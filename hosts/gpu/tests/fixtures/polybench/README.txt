@@ -3049,3 +3049,9 @@ The R88 counted-cycle candidate passed786 broad and25 focused checks, both featu
 R89 used the frozen rejected compiler and recorded existing IR442 runtime libraries while the filesystem stayed IR437 round62. Its diagnostic host emitted byte-exact frozen Objects before collection. The same owned process supplied CPU samples and all64304 executable bytes; only12 bytes within4 explicitly bound BL relocations differed from the Object. Terminal0,C outputs/counters exact. Generated-main self time was68.88%; prominent PCs are captured-input loads directly after private stores. Next investigate current-cycle captured read reuse/scheduling with explicit disjoint-bank/total-address proofs. This is diagnostic evidence, not an additional timing score or proven speedup.
 
 [Failed probe](training-experiments/counted-generator-children-probe.json) · [Foundation recovery](training-experiments/counted-generator-round62-recovery.json) · [Frozen profile](training-experiments/counted-generator-profile.json)
+
+Counted generator children: unselected probe
+
+Qualified current-visit captured read packs retained exact round62 Seidel machine code/stack and matrix preflight, source arithmetic/order and all counters. Full786 broad checks,25 focused checks,both features,all30/restored and17002 finite O C outputs passed. Its sole210-observation O-only probe returned0.9965764632177810x raw speedup and Seidel1.1517119994193536x raw speedup; not selected under the preregistered gate. All sources/failures/samples preserved. Accepted59 source restored; no new formal or holdout observations.
+
+[Probe and restoration](training-experiments/generator-captured-reads-probe.json)

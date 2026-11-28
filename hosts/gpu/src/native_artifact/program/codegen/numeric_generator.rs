@@ -5,7 +5,6 @@ use crate::native_artifact::codegen::common::{
     aggregates, ssa_words::Words, terminators, word_access::SsaWords,
 };
 use crate::native_artifact::codegen::control::plan::CodePlan;
-use crate::native_artifact::codegen::options::{OptimizationOptions, OptimizationPass};
 use crate::native_artifact::program::{
     compact::{
         layout::{Layout as TypedLayout, LayoutKind},
@@ -35,13 +34,10 @@ use std::{
 };
 #[path = "numeric_generator_arrays.rs"]
 mod arrays;
-#[path = "numeric_generator_reads.rs"]
-pub(in crate::native_artifact) mod reads;
 use arrays::{copy, describe, get, require, view, write_view};
 
 pub(in crate::native_artifact) fn emit_entry(
     b: &mut FunctionBuilder<'_>,
-    options: OptimizationOptions,
     code: CodePlan<'_>,
     selected: &super::super::prepare::numeric_generators::funding::Selected,
     locals: Value,
@@ -74,7 +70,6 @@ pub(in crate::native_artifact) fn emit_entry(
     let before = b.func.dfg.num_insts();
     emit(
         b,
-        options,
         code,
         &selected.region,
         &selected.banks,
@@ -127,7 +122,6 @@ pub(in crate::native_artifact) fn emit_entry(
 
 pub(in crate::native_artifact) fn emit(
     b: &mut FunctionBuilder<'_>,
-    options: OptimizationOptions,
     code: CodePlan<'_>,
     region: &Region,
     banks: &Banks,
@@ -142,13 +136,6 @@ pub(in crate::native_artifact) fn emit(
     };
     let m = program.metadata();
     let plan = &m.plan;
-    let packs = if options.enabled(OptimizationPass::GeneratorCapturedReads) {
-        reads::derive(plan, region, banks, &m.closed_tails)
-    } else {
-        reads::Packs::default()
-    };
-    let captured_reads = packs.declare(b);
-
     let selected = region
         .local_values
         .iter()
@@ -309,7 +296,6 @@ pub(in crate::native_artifact) fn emit(
             require(b, good, bad);
             b.def_var(counts[&iteration], next);
         }
-        captured_reads.emit_at(b, site, &words, &layout, plan, bad)?;
         let child_operation = region.children.iter().find_map(|child| {
             m.closed_tails.regions[child.region]
                 .numeric
@@ -327,29 +313,25 @@ pub(in crate::native_artifact) fn emit(
                 | Operation::CellRead {
                     row: index, output, ..
                 } => {
-                    let value = if let Some(value) = captured_reads.value(b, site as usize) {
-                        value
-                    } else {
-                        let Action::LibraryCall { operands, .. } = block.action() else {
-                            return Err(backend("generator read lost source"));
-                        };
-                        let source = operands[0];
-                        let data = view(b, &words, &layout, source.get());
-                        let address = match operation {
-                            Operation::CellRead { row, column, .. } => {
-                                arrays::cell(b, &words, &data, *row, *column, bad)?
-                            }
-                            _ => arrays::linear(
-                                b,
-                                &words,
-                                &data,
-                                *index,
-                                plan.values()[source.get() as usize].definition().body(),
-                                bad,
-                            )?,
-                        };
-                        b.ins().load(types::I64, MemFlags::new(), address, 0)
+                    let Action::LibraryCall { operands, .. } = block.action() else {
+                        return Err(backend("generator read lost source"));
                     };
+                    let source = operands[0];
+                    let data = view(b, &words, &layout, source.get());
+                    let address = match operation {
+                        Operation::CellRead { row, column, .. } => {
+                            arrays::cell(b, &words, &data, *row, *column, bad)?
+                        }
+                        _ => arrays::linear(
+                            b,
+                            &words,
+                            &data,
+                            *index,
+                            plan.values()[source.get() as usize].definition().body(),
+                            bad,
+                        )?,
+                    };
+                    let value = b.ins().load(types::I64, MemFlags::new(), address, 0);
                     words.write(b, *output as usize, value);
                     handled = true;
                 }
