@@ -60,6 +60,7 @@ mod numeric_composition_diagnostic;
 mod numeric_fsm_trips;
 mod numeric_generator_execution;
 mod numeric_generator_kernel;
+mod numeric_generator_reads;
 mod numeric_generators;
 mod numeric_induction;
 mod numeric_matrix_sums;

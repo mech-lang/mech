@@ -62,6 +62,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     AffineMapCells,
     /// Complete fixed matrix generators containing bounded numeric FSMs.
     NumericGenerators,
+    /// Current-visit immutable captured reads inside admitted private generators.
+    GeneratorCapturedReads,
     /// Native typed whole-matrix arithmetic; ordinary calls remain the fallback.
     NumericMatrixArithmetic,
     /// Share right loads and loop control across independent ordered product rows.
