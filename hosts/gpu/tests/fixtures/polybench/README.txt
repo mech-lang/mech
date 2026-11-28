@@ -3079,3 +3079,9 @@ Single-term ordered stream induction: unselected probe
 Qualified single-term shared ordered stream induction retained exact round62 Seidel machine code/stack and matrix preflight, source arithmetic/order and all counters. Full785 broad checks,9 focused checks,both features,all30/restored and17002 finite O C outputs passed. Its sole210-observation O-only probe returned1.0061593651832399x raw speedup and Durbin0.9639813032719273x raw speedup; not selected under the preregistered gate. All sources/failures/samples preserved. Accepted59 source restored; no new formal or holdout observations.
 
 [Probe and restoration](training-experiments/ordered-stream-induction-probe.json)
+
+Source-proved contiguous map coordinates: formal evaluation
+
+Worst optimization target Durbin,selected from bound profile. ExactR62 Seidel lowering,original shared dot core and host preflight retained. Existing non-split interval proof removes unreachable second-interval reconstruction from selected coordinates; Ne keeps both intervals. Source and memory-operation counts/order remain. 786 broad and27 focused checks,both features,all30 original/decoded/restored programs and17002 finite O C outputs passed. One210 O-only probe selected,then one frozen900-observation formal63 matched29482 finite C values. O7.9403534740372610x C,H23.9670636497654996x C,decision:not_promoted. H independently report-only. All source/code/stack/sample/control evidence retained without retries/exclusions. Accepted59 source restored because the strict O score failed.
+
+[Qualification](round-63-qualification.json) · [Audit](round-63-audit.json) · [Complete experiment](training-experiments/contiguous-map-coordinates-formal.json)

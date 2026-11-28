@@ -15,8 +15,8 @@
     "controls": "Report raw Mech runtime, original-reference drift and C drift separately; selection uses the fixed optimization Mech/C score.",
     "historical_decisions": "Retain the original two-set decisions through history46. An explicit user-directed amendment accepts round47 and applies optimization-only promotion from47 onward."
   },
-  "history_sha256": "a826f46a6b5892460b68cb473b763e6b361139f361ba49565ac6117477d5020a",
-  "history_entries": 63,
+  "history_sha256": "dca8719e1ff12f21904a74e4b88b0ff0f4f2fd3b1e7fcb3ba4a6864bcffb3b25",
+  "history_entries": 64,
   "entries": [
     {
       "history_index": 0,
@@ -1268,6 +1268,29 @@
       "multipliers_vs_accepted": {
         "optimization": 1.039781338339416,
         "holdout": 1.0167256839099408
+      },
+      "performance_gate": "not_promoted",
+      "selection_partition": "optimization",
+      "selection_outcome": "optimization_not_improved",
+      "holdout_use": "reported_only",
+      "selection_policy": "optimization-only-v4",
+      "accepted_index_after_run": 59
+    },
+    {
+      "history_index": 63,
+      "label": "round-63-contiguous-map-coordinates",
+      "source_commit": "c0ef657d862019eaf66ae1bf838c3bd0db805636",
+      "history_entry_sha256": "d04cfba67e623627e8aa2cdc22d26772e816c0aefbe5cd222b58b3641021f4ee",
+      "scores": {
+        "optimization": 7.940353474037261,
+        "holdout": 23.9670636497655
+      },
+      "previous_measured_index": 62,
+      "run_outcome": "improved_both",
+      "compared_to_accepted_index": 59,
+      "multipliers_vs_accepted": {
+        "optimization": 1.0111862562706115,
+        "holdout": 0.9990788382479022
       },
       "performance_gate": "not_promoted",
       "selection_partition": "optimization",
