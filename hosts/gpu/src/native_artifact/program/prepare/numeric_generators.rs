@@ -24,7 +24,6 @@ pub(in crate::native_artifact) const HEADER_WORK: u64 = 32768;
 pub(in crate::native_artifact) struct Child {
     pub region: usize,
     pub trips: numeric_phase::StateTrips,
-    pub counted: Option<numeric_phase::CountedState>,
 }
 #[derive(Clone, Debug, serde::Serialize)]
 pub(in crate::native_artifact) struct Region {
@@ -270,13 +269,7 @@ fn candidate(
                     return Err("numeric generator child is not a complete fixed matrix phase");
                 }
                 let trips = numeric_phase::fixed_state_trips(&facts, frames, aggregates, child)?;
-                let counted =
-                    numeric_phase::exact_state_cycle(&facts, frames, aggregates, child, &trips);
-                children.push(Child {
-                    region,
-                    trips,
-                    counted,
-                });
+                children.push(Child { region, trips });
             }
             Loop::Collection(child) => {
                 let map = maps

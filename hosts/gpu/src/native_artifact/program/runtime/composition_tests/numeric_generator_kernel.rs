@@ -101,7 +101,6 @@ fn compile(
         let malformed = b.create_block();
         numeric_generator::emit(
             &mut b,
-            crate::native_artifact::codegen::options::OptimizationOptions::default(),
             CodePlan::Program(&prepared),
             &region,
             &banks,

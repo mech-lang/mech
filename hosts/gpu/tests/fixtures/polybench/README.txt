@@ -3035,3 +3035,9 @@ Checked linear expression prefixes: unselected probe
 Qualified checked single-read linear/cell expression fusion retained exact round62 Seidel machine code/stack and matrix preflight, source arithmetic/order and all counters. Full783 broad checks,9 focused groups,both features,all30/restored and17002 finite O C outputs passed. Its sole210-observation O-only probe returned0.9967072778438564x raw speedup and Seidel1.1539887323943661x raw speedup; not selected under the preregistered gate. All sources/failures/samples preserved. Accepted59 source restored; no new formal or holdout observations.
 
 [Probe and restoration](training-experiments/linear-expression-prefixes-probe.json)
+
+Counted generator children: unselected probe
+
+Qualified exact counted generator children retained exact round62 Seidel machine code/stack and matrix preflight, source arithmetic/order and all counters. Full786 broad checks,25 focused checks,both features,all30/restored and17002 finite O C outputs passed. Its sole210-observation O-only probe returned0.9899762557402816x raw speedup and Seidel1.0315330885858682x raw speedup; not selected under the preregistered gate. All sources/failures/samples preserved. Accepted59 source restored; no new formal or holdout observations.
+
+[Probe and restoration](training-experiments/counted-generator-children-probe.json)

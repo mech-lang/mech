@@ -58,7 +58,6 @@ mod numeric_cell_phases;
 mod numeric_cell_write_ownership;
 mod numeric_composition_diagnostic;
 mod numeric_fsm_trips;
-mod numeric_generator_counted;
 mod numeric_generator_execution;
 mod numeric_generator_kernel;
 mod numeric_generators;
@@ -917,5 +916,3 @@ mod ordered_map_dot_batches;
 mod ordered_map_dots;
 
 mod affine_map_cells;
-
-mod cell_prefix;

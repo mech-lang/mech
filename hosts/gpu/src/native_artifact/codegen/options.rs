@@ -62,8 +62,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     AffineMapCells,
     /// Complete fixed matrix generators containing bounded numeric FSMs.
     NumericGenerators,
-    /// Complete source-proved counted cycles inside admitted private generators.
-    CountedGeneratorChildren,
     /// Native typed whole-matrix arithmetic; ordinary calls remain the fallback.
     NumericMatrixArithmetic,
     /// Share right loads and loop control across independent ordered product rows.
@@ -137,8 +135,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     NumericTreeOwnerHandoff,
     /// Test private ownership before loading/comparing an old write target.
     PrivateWritesFirst,
-    /// Admit a closed pure multi-cell read expression once within its current loan.
-    CellExpressionPrefixes,
     /// Stronger immutable-cell facts require the guarded-load optimization.
     MovableCaptureReads,
     DisjointState,
