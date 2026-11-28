@@ -3041,3 +3041,11 @@ Counted generator children: unselected probe
 Qualified exact counted generator children retained exact round62 Seidel machine code/stack and matrix preflight, source arithmetic/order and all counters. Full786 broad checks,25 focused checks,both features,all30/restored and17002 finite O C outputs passed. Its sole210-observation O-only probe returned0.9899762557402816x raw speedup and Seidel1.0315330885858682x raw speedup; not selected under the preregistered gate. All sources/failures/samples preserved. Accepted59 source restored; no new formal or holdout observations.
 
 [Probe and restoration](training-experiments/counted-generator-children-probe.json)
+
+Frozen counted-generator diagnosis after the unselected probe
+
+The R88 counted-cycle candidate passed786 broad and25 focused checks, both features,all30/restored,17002 finite O C values and exact counters. Its sole210-observation O probe returned0.9899762557402816x raw aggregate speedup,0.9586030672266965x Deriche and1.0315330885858682x Seidel versus accepted59. It was not selected; no formal or holdout observations. All source/attempts/observations retained. Accepted59 remains7.852513248471486x O and23.989161547848273x H. Working source subsequently recovered byte-exact round62, preserving the requested1.62x Seidel foundation without promotion.
+
+R89 used the frozen rejected compiler and recorded existing IR442 runtime libraries while the filesystem stayed IR437 round62. Its diagnostic host emitted byte-exact frozen Objects before collection. The same owned process supplied CPU samples and all64304 executable bytes; only12 bytes within4 explicitly bound BL relocations differed from the Object. Terminal0,C outputs/counters exact. Generated-main self time was68.88%; prominent PCs are captured-input loads directly after private stores. Next investigate current-cycle captured read reuse/scheduling with explicit disjoint-bank/total-address proofs. This is diagnostic evidence, not an additional timing score or proven speedup.
+
+[Failed probe](training-experiments/counted-generator-children-probe.json) · [Foundation recovery](training-experiments/counted-generator-round62-recovery.json) · [Frozen profile](training-experiments/counted-generator-profile.json)
