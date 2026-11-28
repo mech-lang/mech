@@ -3055,3 +3055,15 @@ Counted generator children: unselected probe
 Qualified current-visit captured read packs retained exact round62 Seidel machine code/stack and matrix preflight, source arithmetic/order and all counters. Full786 broad checks,25 focused checks,both features,all30/restored and17002 finite O C outputs passed. Its sole210-observation O-only probe returned0.9965764632177810x raw speedup and Seidel1.1517119994193536x raw speedup; not selected under the preregistered gate. All sources/failures/samples preserved. Accepted59 source restored; no new formal or holdout observations.
 
 [Probe and restoration](training-experiments/generator-captured-reads-probe.json)
+
+Generator F64 SSA homes: qualified, deferred without timing
+
+R91 passed789 broad selected invocations and28 focused checks, both feature configurations,all30 original/decoded/restored programs,17002 finite optimization C values and exact accepted59 counters. Genuine Objects show four enclosing-generator recurrence bodies reduce GP/FP transfers through their latches from5/5/5/5 to3/2/3/2; strict arithmetic/read/write/control order stays. Seidel and all other14 O native functions remain exactR62; Deriche code64568->64504 bytes and native stack528->496. An initial reversed descriptor-exclusion test assertion was corrected before timing; both attempts preserved. The user then directed slowest optimization benchmark first. The candidate and complete evidence are preserved without any performance sample; byte-exact R62 source is restored. This is unmeasured, not a failed timing result or accepted optimization.
+
+[Qualified unmeasured candidate](training-experiments/generator-f64-homes-deferred.json)
+
+Slowest relative to C first: user-directed target policy v2
+
+The user requested returning to the slowest optimization program first and lowest hanging compiler work. Target selection now ranks latest accepted O15 Mech/C ratios descending, starting with Durbin20.321357519826964x C, followed by correlation16.66475005424868x and Gram-Schmidt16.383946719530083x. The previous Seidel closest-parity lock is superseded prospectively. Profile Durbin on the retained exactR62 foundation, select general compiler changes from its measured costs and maintain prior wins. All source/timing/correctness/aggregate gates remain; holdout is report-only. R91 F64 SSA homes are preserved as qualified and unmeasured, rather than timed after the target priority changed. No historical measurements or acceptance decisions change.
+
+[Current target policy](optimization-target-policy-v2.json) · [Target state](optimization-target-state.json) · [Deferred F64 evidence](training-experiments/generator-f64-homes-deferred.json)
