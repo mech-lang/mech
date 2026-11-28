@@ -1,0 +1,825 @@
+{
+  "schema": "mech.polybench.owned-host-admission-diagnostic.v1",
+  "created_at": "2026-11-28T23:23:48.912159+00:00",
+  "complete": true,
+  "plan": {
+    "schema": "mech.polybench.owned-host-admission-diagnostic.v1",
+    "created_at": "2026-11-28T23:20:18.725717+00:00",
+    "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "source_commit": "371533c9d3e7ba377b401446be266a0c2d2dcd22",
+    "driver": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/single-pass-matrix-preflight-complete-driver",
+    "driver_sha256": "a4124616f98754541862071cec15ca5cb7d9b4af95a8a4fc8d4077243f9bdc3d",
+    "case": "durbin",
+    "target_policy": "optimization-target-policy-v2.json",
+    "reference_gate": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/untimed-counter-gate.json",
+    "method": "One owned frozen-source checked call with zero timing samples,debugger entry counters and source stack attribution. Count immutable snapshot ownership traversals/imports specifically under session Prepared::new_with_budget. Read only own native symbols/registers/stacks; no user data or unrelated process.",
+    "basis": "R92 same-PID profile:session new337/1737 inclusive samples19.40percent,independent snapshot imports139/1737=8.00percent. Source loop imports every read constant into an independently owned budget wrapper,requesting full retained byte/node witness each call despite unchanged descriptor Value. Keep admission/work/ownership semantics; determine physical work before a new compiler choice. R93/R94 removed smaller numeric/coordinate work but were not promoted.",
+    "candidate_question": "Can the canonical Core ownership witness be prepared once for an exact immutable compiler constant and safely reused after checking current root/schema/shape identity,while retaining original independent wrapper creation,full reservation/node/allocation/registry behavior and every source fee? No lazy unadmitted Value,dead-live reclassification,other-account alias reuse or weaker accounting proposed. No new compiler candidate selected by this diagnostic.",
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "accepted_round": 59,
+    "formal_history_entries": 64
+  },
+  "trace": {
+    "schema": "mech.polybench.owned-constant-admission-trace.v1",
+    "complete": true,
+    "breakpoints": {
+      "1": {
+        "role": "session",
+        "pattern": "new_with_budget$",
+        "locations": 2
+      },
+      "2": {
+        "role": "independent",
+        "pattern": "into_independent_memory_budget$",
+        "locations": 1
+      },
+      "3": {
+        "role": "inner",
+        "pattern": "into_memory_budget_inner$",
+        "locations": 1
+      },
+      "4": {
+        "role": "witness",
+        "pattern": "memory_budget_ownership_witness$",
+        "locations": 1
+      },
+      "5": {
+        "role": "footprint",
+        "pattern": "retained_footprint$",
+        "locations": 5
+      }
+    },
+    "counts": {
+      "witness": {
+        "total": 27,
+        "within_session_setup": 10
+      },
+      "footprint": {
+        "total": 30,
+        "within_session_setup": 10
+      },
+      "inner": {
+        "total": 13,
+        "within_session_setup": 10
+      },
+      "session": {
+        "total": 1,
+        "within_session_setup": 1
+      },
+      "independent": {
+        "total": 10,
+        "within_session_setup": 10
+      }
+    },
+    "setup_events": [
+      {
+        "role": "session",
+        "function": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+        "pc": 4464322192,
+        "stack": [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main",
+          "start"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      },
+      {
+        "role": "independent",
+        "function": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "pc": 4492692992,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal",
+          "main"
+        ]
+      },
+      {
+        "role": "inner",
+        "function": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "pc": 4492685756,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}",
+          "std::rt::lang_start_internal"
+        ]
+      },
+      {
+        "role": "witness",
+        "function": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+        "pc": 4492693500,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+          "std::rt::lang_start::<()>::{closure#0}"
+        ]
+      },
+      {
+        "role": "footprint",
+        "function": "<mech_core::snapshot::validation::Value>::retained_footprint",
+        "pc": 4492695044,
+        "stack": [
+          "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "polybench_qualification::run",
+          "polybench_qualification::main",
+          "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+        ]
+      }
+    ],
+    "performance_observations": 0,
+    "pid": 29377,
+    "driver_exit_code": 0,
+    "validation": {
+      "count": 40,
+      "finite": true,
+      "max_absolute_error": 0.0
+    },
+    "source_unchanged": true,
+    "counters_match": true
+  },
+  "interpretation": {
+    "schema": "mech.polybench.host-admission-interpretation.v1",
+    "created_at": "2026-11-28T23:23:48.908632+00:00",
+    "source_scope": "Same unchanged Durbin source and qualified exactR62 driver; one checked call,zero samples. Debugger entry counters scoped by actual Prepared::new_with_budget ancestor stack. Process terminal0,all40 finite C values and exact source counters.",
+    "verified_counts": {
+      "witness": 10,
+      "footprint": 10,
+      "inner": 10,
+      "session": 1,
+      "independent": 10
+    },
+    "remaining_physical_work": "Session constructor imports10 live immutable constants. Each import independently recomputes the complete retained payload/schema byte and node footprint even though the compiler descriptor retains that exact immutable Value. R92 warm CPU sample attributes139/1737 inclusive samples8.00percent to independent imports within19.40percent session construction. These inclusive shares overlap and do not forecast latency.",
+    "chosen_scope": "Prepare a private exact-Value ownership quotation during descriptor preparation and on independent image load. Bind actual root,schemas,shape and schema identity; use it only after all identities match. A mismatch uses the original full traversal. Preserve independent wrapper allocation,registry behavior,full current memory/node admission,source work and failure/cleanup ordering. No lazy unadmitted arena values,dead-live reclassification,skipped reservation,new runtime cache or borrowed foreign authority.",
+    "limits": "Only the repeated ownership measurement is removed; imports and their allocation/registry/budget costs remain. Exact current weak identity and complete accounting need Core and original/decoded/restored qualification. No new compiler source or performance candidate measured by this diagnostic."
+  },
+  "archives": {
+    "debugger-exit.json": {
+      "path": "qualification/round-95-constant-admission-diagnostic/debugger-exit.json.gz",
+      "sha256": "282971fb54f15ae899dca118b85cce99368131299aad9293f4d4c4bc31e39712",
+      "compressed_sha256": "02179732fa71fa480ac5b7f327b4180b59fae3a82e8ff6556fb674156b9f77ef"
+    },
+    "debugger.log": {
+      "path": "qualification/round-95-constant-admission-diagnostic/debugger.log.gz",
+      "sha256": "32c08238d11f3c524cd8de2d832a2a92f09f3886ea60754f46b77b4183789d6b",
+      "compressed_sha256": "44bbfe277f7326e793b76de35d34e6dc2352e1a6361c2dd0d6d087399fa320c2"
+    },
+    "driver.stderr": {
+      "path": "qualification/round-95-constant-admission-diagnostic/driver.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "driver.stdout": {
+      "path": "qualification/round-95-constant-admission-diagnostic/driver.stdout.gz",
+      "sha256": "0c000ab16e1011f83374a431f0245e8ee7d8ce41f99216df3b7010d22a7b2b8b",
+      "compressed_sha256": "31387947e23340586b186a72626e374f07febc977617a2e2078116ac45cb6e7d"
+    },
+    "durbin-inputs.json": {
+      "path": "qualification/round-95-constant-admission-diagnostic/durbin-inputs.json.gz",
+      "sha256": "9417fe0f792480da60eb0e9741a032bdf4aea4667f370a3b6f6b8229d33da4c7",
+      "compressed_sha256": "1c4405da5f001d79de3e815ddaed455c7f88e79b19286305a46afec148406310"
+    },
+    "interpretation.json": {
+      "path": "qualification/round-95-constant-admission-diagnostic/interpretation.json.gz",
+      "sha256": "cd3396f6f09a7c6e4a7b230967f06f98a068122d0302444e6e35d80e48579b7a",
+      "compressed_sha256": "8780e3f77fd6b5e33c5c7b36eb99da167a0cdd62121eb6003f65ecd8b9f01058"
+    },
+    "plan.json": {
+      "path": "qualification/round-95-constant-admission-diagnostic/plan.json.gz",
+      "sha256": "e265e5321d77dc4fab25e4a9c9ce3be6a0c1cbea0399ff3e8f423851b747af59",
+      "compressed_sha256": "4fcf5f20ea46d438ac4a8608720c286b9a93113ae562032fe777b8f8c03d3b76"
+    },
+    "prepare.py": {
+      "path": "qualification/round-95-constant-admission-diagnostic/prepare.py.gz",
+      "sha256": "5e2c7579f94d68aaebed08755f3dbb017363416b4701533f2e7b77d316a18583",
+      "compressed_sha256": "2da37e6976d84d617c1dfed0eb1a61300f9e0cf203e4abc5693ba4def906d1e6"
+    },
+    "preserve.py": {
+      "path": "qualification/round-95-constant-admission-diagnostic/preserve.py.gz",
+      "sha256": "fe75a1d1619000adecb71b9c532d1e865ab8ce45077e12463e99360891238fb2",
+      "compressed_sha256": "7d904f7bfb0ee68c22deae3953e62a8a575183d007ee0e364acf9d719273ec70"
+    },
+    "run.py": {
+      "path": "qualification/round-95-constant-admission-diagnostic/run.py.gz",
+      "sha256": "741f49ba21df4a793fb01c8f8601fdf41f828cb0242ed428fcc76ed127f8f47e",
+      "compressed_sha256": "c2e4c0fda858a1c2a8c8075a8b85483af4ca64079ec6c025e14de74690cd5529"
+    },
+    "trace.json": {
+      "path": "qualification/round-95-constant-admission-diagnostic/trace.json.gz",
+      "sha256": "ba0f4390c999ebf9fed2686d7e397c2ae3857605a1cde4f961c9e9e7278ff544",
+      "compressed_sha256": "839034aeecc4a4a97702fc84016030258caf98e83141a6dd3cd2ee4ff1ecc081"
+    },
+    "trace_constants.py": {
+      "path": "qualification/round-95-constant-admission-diagnostic/trace_constants.py.gz",
+      "sha256": "349b5ccd52c88e148a559f7f2829814cd5163b65a1a595091866f35f1c01f6b1",
+      "compressed_sha256": "e442c4fe35f8f60c0306809e0c620ba7d5f0fc79e1b4be5ade4507b49fb9fd3c"
+    }
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "formal_history_entries_unchanged": 64,
+  "accepted_round_unchanged": 59
+}
