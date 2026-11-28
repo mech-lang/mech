@@ -1,0 +1,80 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-28T22:06:01.028673+00:00",
+  "name": "generator-f64-homes",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_commit": "ea00c75242376917689a94f4b85985450578de95",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 63,
+  "versions": {
+    "ir": 444,
+    "work": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs",
+    "hosts/gpu/src/native_artifact/program/compact/layout.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_generator.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_f64_homes.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs"
+  ],
+  "active_target": {
+    "case": "seidel-2d",
+    "mech_over_c": 1.7111946615974802,
+    "mech_median_seconds": 0.000184667,
+    "c_median_seconds": 0.00010791700333356857
+  },
+  "user_direction": "Continue the full H15<1x C goal with O-only general compiler selection and independent H reporting. Preserve round62 Seidel foundation, fill actual compiler representation gaps and reuse shared scalar/SSA machinery. No benchmark names/dimensions/data assumptions or source rewrites.",
+  "profiling_basis": "R88 exact counted loops removed promised controls but O0.989976/Deriche0.958603; R90 captured read packs removed/moved promised input loads but O0.996576/Deriche0.951075. Both unselected, no formal/H measurement. Bound R89 code and R90 actual machine windows still show recurrence values represented as I64 words with repeated GP-to-FP and FP-to-GP transfers. Source inspection confirms shared Words::build declares every variable I64, including F64 scalar/aggregate carrier lanes. This is a representation hypothesis, not a measured attribution or speedup forecast.",
+  "transformation": "Add an optional F64 SSA home to the maintained shared Words facade. Derive precisely the F64 scalar lanes from the current scoped compact layout, recursively through product and disjoint tagged payload lanes; never recurse into array/map pointee elements or mark pointer/extent/owner/tag/integer lanes floating. Only the admitted enclosing generator opts into this representation. Keep read/write/spill/reload ABI I64 words using bitcasts; retain F64 phi/recurrence homes internally so existing inverse-bitcast cleanup can remove local bridge casts. Default scalar/compression/other contexts unchanged. Do not retain rejected counted scheduling or captured-read source changes. No cache, new runtime helpers/frames/storage/per-op allocation, arithmetic rewrite or weaker accounting.",
+  "invariants": [
+    "Unchanged30 idiomatic source ports,inputs,C flags/binaries,tolerance/caps,split,timers/cache and objective. O15 only selects/tunes/promotes; H report-only. No benchmark names,fixed MINI extents or data assumptions in compiler rules.",
+    "Cranelift sole Mech generator. Reuse current source facts, selected generator inventory, admitted current private banks, canonical typed layout, shared scalar and linear-address emitters, original loan/fee/replay/publication machinery. No runtime allocation/cache/helper/frame/ABI/mode/serialized authority or weaker accounting. Efficient scalar/compression code remains.",
+    "The current scoped TypedLayout owns schema-derived compiler coordinates. Tag payload banks are disjoint in existing Type::derive, avoiding mixed-type union reuse. Only Scalar{bytes:8,float:true} lanes qualify; arrays/maps/UTF8 descriptors and all tags/owners/dimensions/integer fields remain I64. Unselected usize::MAX bases are ignored. This is compiler SSA representation, not runtime owner or index permission.",
+    "Every boundary still accepts/returns identical raw I64 words; bitcast rather than numeric conversion in initialization, read, write, spill and reload. Preserve all IEEE payload bits, signedzero/subnormal/Inf/signalingNaN through phi/copy/aggregate/tag paths. No finite assumption, FMA/reassociation or change to current ownership/bounds/caps/errors/replay. Existing scalar default paths and tracked/packet homes remain unchanged.",
+    "Source strict IEEE F64 tree/operation order/rounding stays; no extra finite guard,FMA,reassociation or SIMD of dependent outputs. Current generator private writes,whole-source miss replay, exact original first errors/payloads, old external output atomicity, finite cap refusal, no-op/alias and cleanup/retry remain.",
+    "Retain exact round62 point-prefix,host matrix-preflight and original dot source. Do not carry failed R85 single-read prefix changes. Seidel native functions/code/stack must exactly match1.62 foundation. All O counters exactly match accepted59; no visit/source bill reduction or padding.",
+    "No Rust edits during any owned build/test/profile/timing; preserve failed scripts/logs/snapshots and every observation. One210 probe per fully qualified materially changed FP; one900 formal63 if selected. No retries/exclusions."
+  ],
+  "qualification": "Direct shared Words mixed I64/F64 branching/phis/copies/spill/reload tests preserving exact raw bits including all special IEEE classes. Scoped typed-layout tests cover nested products/disjoint tagged payloads, exclusion of descriptor/owner/tag/integer/unselected lanes. Original/decoded/restored generator pass-only ablation across forward/reverse/conditional mixed carriers, special values, aliases/first errors/finite caps/atomicity/retry/cleanup; complete unchanged optimization source and direct malformed frame/geometry. Full both-feature/all30/restored plus17002 finite O outputs/exact counters. Require actual hot recurrences to retain arithmetic state in FPRs and lose GP/FP bridge transfers; all14 other O native functions including Seidel remain exact round62 before timing.",
+  "untimed_gate": "Optimization15 exact accepted59 counters and17002 finite C liveouts; zero timing samples.",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one prospective fresh-process optimization15 probe per fully qualified materially changed fingerprint. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Seidel raw speedup>1 and all counters/resources match. Retain every observation/regression; no retries/exclusions."
+  },
+  "formal_acceptance": "If selected commit/push exact clean source/driver, one frozen900-observation formal63/29482 finite C values. Promote iff O15 Mech/C<7.852513248471486; H report-only. Preserve all sources/attempts/observations; accepted59 until strict gate passes.",
+  "performance_observations": 0,
+  "static_gate": "Record schema-derived F64 homes for actual active recurrences; genuine machine code must reduce GP-FP bit transfers across the loop-carried arithmetic state, not just static totals. Strict F64 operations/order, original source controls and all memory/ownership guards remain. Report code/stack/metadata and current memory/storage effects. Full O-only timing gates unchanged.",
+  "scope_correction": {
+    "created_at": "2026-11-28T19:08:52.004892+00:00",
+    "basis": "Verified SchemaTable::clone_allocation_bound_bytes returns an already cached bound. The duplicate resource methods read that cached scalar; they do not walk schemas.",
+    "work_removed": "The second pure checked-arithmetic/template-classification pass and duplicate geometry reconstruction disappear. The exact final output ShapeInstance also moves into the loan instead of being constructed again. No claim of schema-traversal removal or speedup forecast.",
+    "source": "src/core/src/schema/table.rs:1046 and src/engine/src/resident/general/native_collection_numeric_binary.rs:297"
+  },
+  "reporting": "Together report Seidel raw accepted/candidate improvement, O15 raw accepted/candidate improvement and O15 Mech/C parity at formal measurement. H independently report-only. Existing decisions/gates unchanged; no retrospective retries or promotion."
+}
