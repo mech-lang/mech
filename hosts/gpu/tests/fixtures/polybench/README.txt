@@ -3073,3 +3073,9 @@ Slowest-first Durbin profile
 One owned30s exactR62 residence and3s/1ms sample retained all1737 execution samples; same-PID24252 code bytes bound to the genuine qualified Object, with only the caller BL relocation differing and explicitly resolved. Terminal0,C outputs/counters exact. Generated self37.59%,schema/planning11.00%,resource bookkeeping12.61%,allocation6.28%,copy/zero4.03%. The hottest ordered-dot header has102 samples; its body still multiplies each term index by both stream byte steps and reconstructs both base addresses. Selected prefix publication and affine update traversal also remain prominent. Next isolate carried stream pointers with one ordered term per loop, retaining source order and exactR62 Seidel. The rejected combined two-term unrolling experiment is preserved and not reinstated. No speedup forecast,official performance observation or holdout diagnosis.
 
 [Bound Durbin profile](training-experiments/slowest-first-durbin-profile.json)
+
+Single-term ordered stream induction: unselected probe
+
+Qualified single-term shared ordered stream induction retained exact round62 Seidel machine code/stack and matrix preflight, source arithmetic/order and all counters. Full785 broad checks,9 focused checks,both features,all30/restored and17002 finite O C outputs passed. Its sole210-observation O-only probe returned1.0061593651832399x raw speedup and Durbin0.9639813032719273x raw speedup; not selected under the preregistered gate. All sources/failures/samples preserved. Accepted59 source restored; no new formal or holdout observations.
+
+[Probe and restoration](training-experiments/ordered-stream-induction-probe.json)
