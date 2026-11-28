@@ -1,0 +1,35 @@
+{
+  "schema": "mech.polybench.diagnostic-foundation-recovery.v1",
+  "created_at": "2026-11-28T23:11:24.009083+00:00",
+  "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "working_source": "Byte-exact previously qualified R62 source,IR437/work157/ABI48. Retains Seidel native code16392B/stack288B that measured1.6208x C. Remains unpromoted. No new observations.",
+  "source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "e508e45403a9ad40d4ebfcf0f617fb5b9f1bd531b1effe9abfc7ae25488e9fc1",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "aec43fa7bfcc14b85fba19325d3eeb8f171d40dc53d03cd01c13d1f84bd9a72f",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a"
+  },
+  "rejected_experiment": "training-experiments/contiguous-map-coordinates-formal.json",
+  "rejected_fingerprint": "3debbe66c744b190c34715f1213aa19fa34244a1d5b78bb71c55599afc2c7ba9",
+  "formal_scores": {
+    "optimization": 7.940353474037261,
+    "holdout": 23.9670636497655
+  },
+  "decision": "R94 completed one210-observation qualified O probe and one900-observation formal63 with29482 finite C values. Formal O7.940353474037261x missed accepted59 O7.852513248471486x; not promoted solely by O gate. H23.9670636497655x independently reported and unused for decisions. Full source/attempts/samples/code/caps retained. Restore exactR62 working foundation to preserve requested Seidel win for continued slowest-first O profiling.",
+  "target_policy": "optimization-target-policy-v2.json",
+  "active_target": "durbin",
+  "accepted_round_unchanged": 59,
+  "accepted_scores_unchanged": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "formal_history_entries": 64,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
