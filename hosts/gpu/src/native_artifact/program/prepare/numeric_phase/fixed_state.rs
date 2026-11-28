@@ -17,20 +17,20 @@ pub(in crate::native_artifact) struct StateTrips {
 }
 
 #[derive(Clone, Copy)]
-struct Constructor {
-    site: usize,
-    tag: Option<u32>,
-    payload: Value,
+pub(super) struct Constructor {
+    pub(super) site: usize,
+    pub(super) tag: Option<u32>,
+    pub(super) payload: Value,
 }
 
-struct Source<'a, 'p> {
-    facts: &'a NativeProgramFacts<'p>,
-    frames: &'a NativeBufferFrames,
-    tail: &'a NativeTailLoop,
-    iteration: u32,
+pub(super) struct Source<'a, 'p> {
+    pub(super) facts: &'a NativeProgramFacts<'p>,
+    pub(super) frames: &'a NativeBufferFrames,
+    pub(super) tail: &'a NativeTailLoop,
+    pub(super) iteration: u32,
 }
 impl Source<'_, '_> {
-    fn plan(&self) -> &Plan {
+    pub(super) fn plan(&self) -> &Plan {
         self.facts.plan()
     }
 
@@ -56,7 +56,7 @@ impl Source<'_, '_> {
         Some(definition.site()? as usize)
     }
 
-    fn constant(&self, mut value: Value) -> Option<u64> {
+    pub(super) fn constant(&self, mut value: Value) -> Option<u64> {
         let mut seen = BTreeSet::new();
         loop {
             if !seen.insert(value.get()) {
@@ -72,7 +72,7 @@ impl Source<'_, '_> {
         }
     }
 
-    fn constructors(&self, value: Value) -> Option<Vec<Constructor>> {
+    pub(super) fn constructors(&self, value: Value) -> Option<Vec<Constructor>> {
         self.constructors_inner(value, &mut BTreeSet::new())
     }
 
@@ -118,7 +118,7 @@ impl Source<'_, '_> {
         (!out.is_empty()).then_some(out)
     }
 
-    fn field(&self, mut payload: Value, ordinal: usize) -> Option<Value> {
+    pub(super) fn field(&self, mut payload: Value, ordinal: usize) -> Option<Value> {
         let mut seen = BTreeSet::new();
         loop {
             if !seen.insert(payload.get()) {
@@ -146,7 +146,7 @@ impl Source<'_, '_> {
         }
     }
 
-    fn primitive(&self, mut value: Value) -> Option<(NativeScalarOp, Vec<Value>)> {
+    pub(super) fn primitive(&self, mut value: Value) -> Option<(NativeScalarOp, Vec<Value>)> {
         let mut seen = BTreeSet::new();
         loop {
             if !seen.insert(value.get()) {

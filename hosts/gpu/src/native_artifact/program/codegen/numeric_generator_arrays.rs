@@ -114,12 +114,15 @@ pub(super) fn linear(
     data: &[Value],
     index: u32,
     schema: &mech_core::SchemaBody,
+    interval_bound: bool,
     bad: Block,
 ) -> Result<Value, NativeCompileError> {
     let index = words.read(b, index as usize);
     let ordinal = b.ins().iadd_imm(index, -1);
-    let valid = b.ins().icmp(IntCC::UnsignedLessThan, ordinal, data[1]);
-    require(b, valid, bad);
+    if !interval_bound {
+        let valid = b.ins().icmp(IntCC::UnsignedLessThan, ordinal, data[1]);
+        require(b, valid, bad);
+    }
     Ok(super::super::numeric_words::linear_address(
         b,
         ordinal,

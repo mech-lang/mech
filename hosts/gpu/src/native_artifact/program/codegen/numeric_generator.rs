@@ -5,6 +5,8 @@ use crate::native_artifact::codegen::common::{
     aggregates, ssa_words::Words, terminators, word_access::SsaWords,
 };
 use crate::native_artifact::codegen::control::plan::CodePlan;
+use crate::native_artifact::codegen::options::{OptimizationOptions, OptimizationPass};
+use crate::native_artifact::program::prepare::numeric_phase::CountedState;
 use crate::native_artifact::program::{
     compact::{
         layout::{Layout as TypedLayout, LayoutKind},
@@ -38,6 +40,7 @@ use arrays::{copy, describe, get, require, view, write_view};
 
 pub(in crate::native_artifact) fn emit_entry(
     b: &mut FunctionBuilder<'_>,
+    options: OptimizationOptions,
     code: CodePlan<'_>,
     selected: &super::super::prepare::numeric_generators::funding::Selected,
     locals: Value,
@@ -70,6 +73,7 @@ pub(in crate::native_artifact) fn emit_entry(
     let before = b.func.dfg.num_insts();
     emit(
         b,
+        options,
         code,
         &selected.region,
         &selected.banks,
@@ -122,6 +126,7 @@ pub(in crate::native_artifact) fn emit_entry(
 
 pub(in crate::native_artifact) fn emit(
     b: &mut FunctionBuilder<'_>,
+    options: OptimizationOptions,
     code: CodePlan<'_>,
     region: &Region,
     banks: &Banks,
@@ -251,51 +256,20 @@ pub(in crate::native_artifact) fn emit(
         }
     };
     let bad = b.create_block();
-    b.ins().jump(target(region.header), &[]);
-    for &site in &region.sites {
-        b.switch_to_block(target(site));
-        let block = &plan.blocks()[site as usize];
-        if let Some(&iteration) = banks
-            .loops
+    let counted = if options.enabled(OptimizationPass::CountedGeneratorChildren) {
+        region
+            .children
             .iter()
-            .find(|&&id| plan.iterations()[id as usize].as_ref().header() == site)
-        {
-            let old = b.use_var(counts[&iteration]);
-            let one = b.ins().iconst(types::I64, 1);
-            let (next, overflow) = b.ins().uadd_overflow(old, one);
-            let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-            require(b, good, bad);
-            let maximum = if iteration == region.iteration {
-                region.count + 1
-            } else if let Some(map) = region
-                .maps
-                .iter()
-                .find(|map| map.region.iteration == iteration)
-            {
-                region
-                    .count
-                    .checked_mul(map.count + 1)
-                    .ok_or_else(|| backend("generator map traversals overflow"))?
-            } else {
-                region
-                    .count
-                    .checked_mul(
-                        region
-                            .children
-                            .iter()
-                            .find(|c| c.trips.iteration == iteration)
-                            .unwrap()
-                            .trips
-                            .maximum,
-                    )
-                    .ok_or_else(|| backend("generator child traversals overflow"))?
-            };
-            let good = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedLessThanOrEqual, next, maximum as i64);
-            require(b, good, bad);
-            b.def_var(counts[&iteration], next);
-        }
+            .filter_map(|c| c.counted.as_ref())
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    let emit_action = |b: &mut FunctionBuilder<'_>,
+                       site: u32,
+                       cycle: Option<&CountedState>|
+     -> Result<(), NativeCompileError> {
+        let block = &plan.blocks()[site as usize];
         let child_operation = region.children.iter().find_map(|child| {
             m.closed_tails.regions[child.region]
                 .numeric
@@ -328,6 +302,7 @@ pub(in crate::native_artifact) fn emit(
                             &data,
                             *index,
                             plan.values()[source.get() as usize].definition().body(),
+                            cycle.is_some_and(|c| c.bounds.contains(&(site as usize))),
                             bad,
                         )?,
                     };
@@ -361,6 +336,7 @@ pub(in crate::native_artifact) fn emit(
                             &data,
                             *index,
                             plan.values()[source.get() as usize].definition().body(),
+                            cycle.is_some_and(|c| c.bounds.contains(&(site as usize))),
                             bad,
                         )?,
                     };
@@ -393,7 +369,25 @@ pub(in crate::native_artifact) fn emit(
                         .iter()
                         .map(|v| words.read(b, v.get() as usize))
                         .collect::<Vec<_>>();
-                    let value = primitive(b, *op, &values, miss);
+                    let value = if cycle.is_some_and(|c| c.total_words.contains(&(site as usize))) {
+                        match op {
+                            mech_engine::native_artifact::NativeScalarOp::U64Add
+                            | mech_engine::native_artifact::NativeScalarOp::U64WrappingAdd => {
+                                b.ins().iadd(values[0], values[1])
+                            }
+                            mech_engine::native_artifact::NativeScalarOp::U64Sub
+                            | mech_engine::native_artifact::NativeScalarOp::U64WrappingSub => {
+                                b.ins().isub(values[0], values[1])
+                            }
+                            _ => {
+                                return Err(backend(
+                                    "counted cycle lost its proved unsigned update",
+                                ));
+                            }
+                        }
+                    } else {
+                        primitive(b, *op, &values, miss)
+                    };
                     words.write(b, output.get() as usize, value);
                 }
                 Action::Initialize { iteration } | Action::Latch { iteration } => match &plan
@@ -538,7 +532,7 @@ pub(in crate::native_artifact) fn emit(
                         let Action::LibraryCall { operands, .. } = block.action() else { return Err(backend("generator map read lost selected call")) };
                         let data = view(b, &words, &layout, operands[0].get());
                         let address = if read.indices.len() == 2 { arrays::cell(b, &words, &data, read.indices[0], read.indices[1], bad)? }
-                            else { arrays::linear(b, &words, &data, read.indices[0], plan.values()[operands[0].get() as usize].definition().body(), bad)? };
+                            else { arrays::linear(b, &words, &data, read.indices[0], plan.values()[operands[0].get() as usize].definition().body(), false, bad)? };
                         let value = b.ins().load(types::I64, MemFlags::new(), address, 0); words.write(b, read.output as usize, value);
                     } else if let Some(binary) = m.numeric_binary.at(site as usize)
                         .filter(|op| matches!(op.kind, crate::native_artifact::program::prepare::numeric_binary::Kind::Elementwise(_))) {
@@ -558,6 +552,90 @@ pub(in crate::native_artifact) fn emit(
                 }
             }
         }
+        Ok(())
+    };
+    b.ins().jump(target(region.header), &[]);
+    for &site in &region.sites {
+        let block = &plan.blocks()[site as usize];
+        if let Some(cycle) = counted
+            .iter()
+            .find(|c| block.iteration() == Some(c.iteration))
+        {
+            if site != cycle.header {
+                continue;
+            }
+            b.switch_to_block(target(site));
+            let header = b.create_block();
+            let body = b.create_block();
+            let finish = b.create_block();
+            b.ins().jump(header, &[]);
+            b.switch_to_block(header);
+            for &at in &cycle.body[..cycle.guard_prefix] {
+                emit_action(b, at, Some(cycle))?;
+            }
+            let more = words.read(b, cycle.predicate as usize);
+            b.ins().brif(more, body, &[], finish, &[]);
+            b.switch_to_block(body);
+            for &at in &cycle.body[cycle.guard_prefix..] {
+                emit_action(b, at, Some(cycle))?;
+            }
+            b.ins().jump(header, &[]);
+            b.switch_to_block(finish);
+            for &at in &cycle.finish[cycle.guard_prefix..] {
+                emit_action(b, at, Some(cycle))?;
+            }
+            // Current admission already covers the source envelope. This exact
+            // count is settled only after this private child completed; a miss
+            // publishes no partial traversal claim and replays the whole source.
+            let old = b.use_var(counts[&cycle.iteration]);
+            let next = b.ins().iadd_imm(old, cycle.traversals as i64);
+            b.def_var(counts[&cycle.iteration], next);
+            b.ins().jump(target(cycle.exit), &[]);
+            continue;
+        }
+        b.switch_to_block(target(site));
+        if let Some(&iteration) = banks
+            .loops
+            .iter()
+            .find(|&&id| plan.iterations()[id as usize].as_ref().header() == site)
+        {
+            let old = b.use_var(counts[&iteration]);
+            let one = b.ins().iconst(types::I64, 1);
+            let (next, overflow) = b.ins().uadd_overflow(old, one);
+            let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            require(b, good, bad);
+            let maximum = if iteration == region.iteration {
+                region.count + 1
+            } else if let Some(map) = region
+                .maps
+                .iter()
+                .find(|map| map.region.iteration == iteration)
+            {
+                region
+                    .count
+                    .checked_mul(map.count + 1)
+                    .ok_or_else(|| backend("generator map traversals overflow"))?
+            } else {
+                region
+                    .count
+                    .checked_mul(
+                        region
+                            .children
+                            .iter()
+                            .find(|c| c.trips.iteration == iteration)
+                            .unwrap()
+                            .trips
+                            .maximum,
+                    )
+                    .ok_or_else(|| backend("generator child traversals overflow"))?
+            };
+            let good = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThanOrEqual, next, maximum as i64);
+            require(b, good, bad);
+            b.def_var(counts[&iteration], next);
+        }
+        emit_action(b, site, None)?;
         match block.terminator() {
             Term::Header {
                 iteration,
