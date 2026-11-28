@@ -2,11 +2,11 @@
 //! publication share this exact mapping; complete or selected-only raw scratch
 //! is governed separately by the phase emitter's initialization certificate.
 use crate::native_artifact::program::prepare::numeric_phase::masks::{
-    Axis, Comparison, Mask,
     domains::{Constraint, Domain},
+    Axis, Comparison, Mask,
 };
-use crate::native_artifact::{NativeCompileError, compiler::backend};
-use cranelift_codegen::ir::{InstBuilder, Value, condcodes::IntCC, types};
+use crate::native_artifact::{compiler::backend, NativeCompileError};
+use cranelift_codegen::ir::{condcodes::IntCC, types, InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;
 use std::collections::BTreeMap;
 
@@ -134,7 +134,10 @@ impl AxisSelection {
         if self.full {
             return ordinal;
         }
-        if self.singleton {
+        // A reached ordinal is below selected. A non-split domain has only
+        // its first interval, so selected == first_count and the second arm
+        // is unreachable. Ne alone may require both disjoint intervals.
+        if !self.split {
             return b.ins().iadd(self.first, ordinal);
         }
         let in_first = b
@@ -329,3 +332,7 @@ impl Selection {
         b.ins().iadd(row, column)
     }
 }
+
+#[cfg(test)]
+#[path = "numeric_map_selection_tests.rs"]
+mod tests;
