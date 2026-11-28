@@ -1,0 +1,84 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-28T23:26:43.071354+00:00",
+  "name": "prepared-constant-imports",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_commit": "a128a329a8d2e08a5aefb3ac4c5bc6dd1ac8a765",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 64,
+  "versions": {
+    "ir": 447,
+    "work": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "src/core/src/snapshot/validation.rs",
+    "src/core/src/snapshot/mod.rs",
+    "src/core/src/snapshot/prepared_import_tests.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/mod.rs",
+    "hosts/gpu/src/native_artifact/program/image/wire/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/prepared_constant_import_tests.rs"
+  ],
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "user_direction": "User returned to slowest optimization benchmark first, picking lowest hanging general compiler work. Active Durbin20.321357519826964x C. Retain exactR62 Seidel1.62 lowering, O-only selection/strict aggregate promotion, H report-only.",
+  "profiling_basis": "R92 owned same-PID currentR62 Durbin profile:session setup19.40percent inclusive,independent snapshot imports8.00percent. R95 debugger-scoped one-call trace verifies10 independent imports,10 Core import inner entries,10 full ownership witnesses and10 footprint traversals under one Prepared::new_with_budget. C40 finite/counters exact,zero performance samples. Descriptor plan constants are immutable retained actual Values. Current source computes their ownership during preparation and repeats it on every invocation.",
+  "transformation": "Add a privately constructed Core PreparedSnapshotImport quotation for the exact immutable Value. Bind weak root/schema/shape identities plus schema id/key and complete retained byte/node witness. Prepared import checks every identity; mismatch follows the original full measurement. Derive optional quotes for live descriptor constants once and independently on image load,not from serialized pointer or numeric authority. Session reuses quotes while retaining original independent import,full same-account/reservation/node/allocation/registration and source work/retirement paths. Native generated computation stays unchanged.",
+  "invariants": [
+    "Unchanged30 programs,inputs,C binaries/flags,tolerances,caps,split,timer/cache and objective. Durbin largest accepted O margin20.321357519826964x C selects diagnosis. O-only selection/strict aggregate promotion,H independently report-only. No benchmark-name,MINI extent or input-value rules in compiler.",
+    "Cranelift sole Mech generator. Reuse canonical Core Value ownership and existing exact independent import code. Quote is immutable retained allocation information,not ownership,account,access,mutation or execution permission. No lazy/unadmitted Value in arena,no dead-live reclassification,scalar backend retirement or new runtime cache/frame/helper/ABI/per-op allocation.",
+    "Construct quote only by full current canonical Core ownership witness. Weak source-root/schema/shape identity prevents ABA and reuse across a rebind or different equal-valued allocation. Match schema id/key too. Weak observers retain fixed control shells only; document/measure metadata. Compiler retains the exact plan Values,so constant clones already take the same shared-root allocation path.",
+    "Keep every full current memory capacity/node/allocation check and independent-wrapper/registry behavior. Only measured byte/node traversal is reused on exact identity; no account is cached. Same-account fast return,foreign-account admission,allocation failure,node-before-byte ordering,independent alias behavior and original errors remain. Mismatch uses original safe measurement.",
+    "Keep constant_bytes,constant_admission_bytes,all logical work/retirement charges,transport,finite caps and source ordering exactly. Quotes are derived and not serialized authority; restored descriptors rebuild from actual restored constants. No new runtime owner/buffer/cache storage; extra descriptor quote metadata measured. All O execution counters match accepted59.",
+    "Keep exactR62 Seidel native code16392B/stack288B and original shared dot/map coordinate kernels. RejectedR93/R94 optimizations,deferredR91 floating homes and rejected generator changes absent. Require all15 O native functions/code/stack to matchR62; this changes host preparation,not arithmetic or source proof.",
+    "No Rust edits during owned build/test/profile/timing. Preserve all source/attempts/logs/samples. Exactly one210 O probe per fully qualified materially changed FP,and one900 frozen formal64/29482 finite C values if selected. No retries/exclusions or H-based decisions."
+  ],
+  "qualification": "Core exact identity/foreign equal value/rebound context/stale weak source tests; shared/same/foreign accounts,independent aliases,all byte/node/admission/allocation failure paths and cleanup/retry,scalar/packed/nested/IEEE values,weak shell metadata bounds. Native session old-import ablation original/decoded/restored constants plus input aliases,cap errors/output atomicity/worker invariants and forged image rejection. Full Core ownership regressions,existing native scalar/compression/all30 restored and both features,17002 finite O C outputs and exact counters. Genuine all15 O native functions/code/stack matchR62. Re-run zero-sample owned trace for final qualified driver:10 inner imports preserved but setup witness/footprint traversals0. No official timing before all gates.",
+  "untimed_gate": "O15 exact accepted59 counters and17002 finite C values; zero performance observations.",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "formal_acceptance": "If selected commit/push clean qualified source/driver,one frozen900-observation formal64/29482 finite C values,append immutable65th history entry. Promote solely O15 Mech/C<7.852513248471486,attained parity wins maintained(currentlynone). H independently report-only. Preserve all raw/reference/C controls and every observation;no retries.",
+  "performance_observations": 0,
+  "static_gate": "All15 O native functions/code/stack exactlyR62; full source recipes and source counters unchanged. Record quote count/descriptor metadata and unchanged invocation storage. Actual final candidate owned setup trace loses10 witness/footprint traversals while retaining10 import inner entries,zero timing samples,C/counters exact. Source audit preserves Core current checks. Static/entry counts are not latency forecasts.",
+  "scope_correction": {
+    "created_at": "2026-11-28T19:08:52.004892+00:00",
+    "basis": "Verified SchemaTable::clone_allocation_bound_bytes returns an already cached bound. The duplicate resource methods read that cached scalar; they do not walk schemas.",
+    "work_removed": "The second pure checked-arithmetic/template-classification pass and duplicate geometry reconstruction disappear. The exact final output ShapeInstance also moves into the loan instead of being constructed again. No claim of schema-traversal removal or speedup forecast.",
+    "source": "src/core/src/schema/table.rs:1046 and src/engine/src/resident/general/native_collection_numeric_binary.rs:297"
+  },
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "prior_related_work": "Dead unread constant owners already omitted; live constants still imported independently. Earlier frame/validated-slot/copy/cache experiments did not reuse the complete exact-Value Core ownership quotation across immutable compiler-constant imports. R93/R94 numeric/address/coordinate attempts were not promoted and remain absent. This removes10 actual full ownership traversals per Durbin call; independent wrapper construction remains.",
+  "reporting": "Report Durbin raw speedup and Mech/C,O raw aggregate speedup and Mech/C,H aggregate independently,controls,all regressions and code/stack/descriptor/invocation storage. Sort per-case tables by Mech/C."
+}
