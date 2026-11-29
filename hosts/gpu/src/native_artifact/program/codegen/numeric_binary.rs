@@ -54,7 +54,7 @@ fn scalar_at(
     b.switch_to_block(done);
     b.block_params(done)[0]
 }
-fn flat(
+pub(super) fn flat(
     b: &mut FunctionBuilder<'_>,
     op: NativeScalarOp,
     left: Value,
@@ -203,6 +203,7 @@ pub(in crate::native_artifact) fn emit_entry(
     is_scalar: impl Fn(NativeMatchValue) -> bool,
     product_row_pairs: bool,
     product_row_quartets: bool,
+    row_broadcasts: bool,
     error: Block,
 ) -> Result<Block, NativeCompileError> {
     if operands.iter().map(|v| v.get()).collect::<Vec<_>>() != op.operands {
@@ -369,25 +370,32 @@ pub(in crate::native_artifact) fn emit_entry(
                 }
             }
             b.switch_to_block(strided);
-            let index = b.declare_var(types::I64);
-            let zero = b.ins().iconst(types::I64, 0);
-            b.def_var(index, zero);
-            let header = b.create_block();
-            let body = b.create_block();
-            b.ins().jump(header, &[]);
-            b.switch_to_block(header);
-            let at = b.use_var(index);
-            let valid = b.ins().icmp(IntCC::UnsignedLessThan, at, count);
-            b.ins().brif(valid, body, &[], complete, &[]);
-            b.switch_to_block(body);
-            let a = scalar_at(b, left, sleft, lmode, at, columns);
-            let c = scalar_at(b, right, sright, rmode, at, columns);
-            let next = f64_arithmetic(b, op, a, c);
-            let p = address(b, output, at);
-            b.ins().store(MemFlags::new(), next, p, 0);
-            let next = b.ins().iadd_imm(at, 1);
-            b.def_var(index, next);
-            b.ins().jump(header, &[]);
+            if row_broadcasts {
+                super::numeric_broadcast_rows::emit(
+                    b, op, left, right, sleft, sright, output, count, columns, lmode, rmode,
+                    complete,
+                );
+            } else {
+                let index = b.declare_var(types::I64);
+                let zero = b.ins().iconst(types::I64, 0);
+                b.def_var(index, zero);
+                let header = b.create_block();
+                let body = b.create_block();
+                b.ins().jump(header, &[]);
+                b.switch_to_block(header);
+                let at = b.use_var(index);
+                let valid = b.ins().icmp(IntCC::UnsignedLessThan, at, count);
+                b.ins().brif(valid, body, &[], complete, &[]);
+                b.switch_to_block(body);
+                let a = scalar_at(b, left, sleft, lmode, at, columns);
+                let c = scalar_at(b, right, sright, rmode, at, columns);
+                let next = f64_arithmetic(b, op, a, c);
+                let p = address(b, output, at);
+                b.ins().store(MemFlags::new(), next, p, 0);
+                let next = b.ins().iadd_imm(at, 1);
+                b.def_var(index, next);
+                b.ins().jump(header, &[]);
+            }
         }
     }
     b.switch_to_block(complete);

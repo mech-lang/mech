@@ -64,6 +64,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     NumericGenerators,
     /// Native typed whole-matrix arithmetic; ordinary calls remain the fallback.
     NumericMatrixArithmetic,
+    /// Traverse admitted row/column broadcasts with row-local SIMD kernels.
+    RowBroadcasts,
     /// Share right loads and loop control across independent ordered product rows.
     ProductRowPairs,
     /// Share the same RHS and k control across four independent ordered rows.

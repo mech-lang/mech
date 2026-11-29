@@ -757,3 +757,88 @@ fn numeric_product_preserves_unfused_terms_signed_zero_and_generated_nan_bits() 
         }
     }
 }
+
+#[test]
+fn numeric_binary_row_broadcast_matches_old_strided_original_decoded_and_restored() {
+    let shapes = [
+        ([3, 5], [1, 5]),
+        ([1, 5], [3, 1]),
+        ([3, 1], [1, 5]),
+        ([3, 5], [3, 1]),
+        ([1, 1], [3, 5]),
+        ([3, 5], [1, 1]),
+        ([0, 5], [1, 5]),
+        ([3, 0], [3, 1]),
+    ];
+    let pattern = [
+        0.0,
+        -0.0,
+        f64::from_bits(1),
+        -f64::MIN_POSITIVE,
+        2.5,
+        -3.25,
+        f64::MAX,
+    ];
+    let catalog = mech_stdlib::source_catalog();
+    for operator in ["+", "-", "*", "/"] {
+        for artifact in artifacts(&expression(operator)) {
+            let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let old = JitProgramArtifact::compile_for_test(
+                &artifact,
+                &catalog,
+                OptimizationPass::RowBroadcasts,
+            )
+            .unwrap();
+            for (ld, rd) in shapes {
+                let mode = NativeProgramLimitMode::NoLimits;
+                let memory = mode.memory_budget();
+                let left = (0..ld[0] * ld[1])
+                    .map(|i| pattern[i as usize % pattern.len()])
+                    .collect::<Vec<_>>();
+                let right = (0..rd[0] * rd[1])
+                    .map(|i| pattern[(i as usize + 2) % pattern.len()])
+                    .collect::<Vec<_>>();
+                let args = numeric_maps::typed_arguments(
+                    &artifact,
+                    &memory,
+                    &[("input", data(&left), &ld), ("peer", data(&right), &rd)],
+                );
+                let before = contents(&args);
+                let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
+                let mut actual = vec![None; artifact.outputs().len()];
+                let mut expected = actual.clone();
+                let (a, counts) =
+                    observe::run(&native, &args, &mut actual, mode.execution(), &memory);
+                let (b, old_counts) =
+                    observe::run(&old, &args, &mut expected, mode.execution(), &memory);
+                assert_eq!(
+                    format!("{a:?}"),
+                    format!("{b:?}"),
+                    "{operator} {ld:?} {rd:?}"
+                );
+                assert_eq!(
+                    outputs(&actual),
+                    outputs(&expected),
+                    "{operator} {ld:?} {rd:?}"
+                );
+                assert_eq!(completed(&counts), completed(&old_counts));
+                let aliases = actual.clone();
+                let (retry, _) =
+                    observe::run_restored(&native, &args, &mut actual, mode.execution(), &memory);
+                retry.unwrap();
+                assert_eq!(outputs(&actual), outputs(&aliases));
+                assert_eq!(contents(&args), before);
+                drop((actual, expected, aliases));
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    baseline
+                );
+                drop(args);
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    (0, 0)
+                );
+            }
+        }
+    }
+}

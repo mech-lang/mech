@@ -139,6 +139,8 @@ mod fp_spill_tests;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_binary;
 #[cfg(feature = "canonical-native-program")]
+mod numeric_broadcast_rows;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_dot_core;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_product;
