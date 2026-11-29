@@ -1,7 +1,7 @@
 {
   "schema": "mech.polybench.optimization-target-state.v2",
   "created_at": "2026-11-28T15:12:22.997557+00:00",
-  "policy": "optimization-target-policy-v3.json",
+  "policy": "optimization-target-policy-v4.json",
   "accepted_history_index": 65,
   "accepted_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
   "accepted_source_commit": "595de696ee320bf626f274faab26946ecdfd5a09",
@@ -136,8 +136,8 @@
   "latest_training_diagnostic": "training-experiments/native-unary-expressions-development.json",
   "latest_training_diagnostic_at": "2026-11-29T14:46:42.713280+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
-  "latest_source_candidate": "training-experiments/native-unary-expressions-development.json",
-  "latest_source_candidate_status": "Accepted65 by strict O-only Mech/C score7.507034995378501x;H21.59965503756393x report-only. Raw inter-round O GM0.9445474509919968x/H0.988538770721753x with C drift retained;no overall latency speedup claim.",
+  "latest_source_candidate": "training-experiments/separate-numeric-admission-plan.json",
+  "latest_source_candidate_status": "Prospective bounded repair of actual accepted65 NaN input scan;no source edits/builds/timing yet.",
   "working_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,11 +147,11 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Current O cost comparison complete;actual NaN admission loop regression identified before next compiler change",
+    "status": "Preregistered physical gate before implementation",
     "cases": [
-      "mvt",
       "doitgen"
     ],
+    "mechanism": "Remove actual extra control work/out-of-line boundary from ordinary numeric input NaN scan.",
     "evidence": "training-experiments/matrix-operation-cost-profile.json",
     "performance_observations": 0,
     "holdout_used": false

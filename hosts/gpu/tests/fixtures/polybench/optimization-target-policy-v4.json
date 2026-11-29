@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.optimization-target-policy.v4",
+  "status": "active",
+  "adopted_at": "2026-11-29T14:58:17.643906+00:00",
+  "supersedes": "optimization-target-policy-v3.json",
+  "interpretation": "Prospective operational rollover after accepted65. Preserve optimization-only selection,strict formal O/C gate,unchanged15/15 measurement contract and report-only holdout. Compare future probes with the latest accepted compiler65 instead of the old accepted59. No historical outcomes or observations changed.",
+  "accepted_history_index": 65,
+  "accepted_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+  "accepted_scores": {
+    "optimization": 7.507034995378501,
+    "holdout": 21.59965503756393
+  },
+  "policy": {
+    "choose_work": "Actual source/profile-confirmed costs on any fixed O program/shared family;no exclusive target lock. Prefer complete repeated units;local counts alone are not latency evidence. Check prior failed work.",
+    "training_selection": "One fully qualified prospective210-observation fresh-process probe per materially changed fingerprint,7samples/actor/case over O15 interleaved with accepted65. Select iff raw equal-weight GM accepted65/candidate median runtimes>1 and source/correctness/resource gates pass. Keep every observation/regression;no retry/exclusion or single-case veto.",
+    "formal_promotion": "After selected probe,commit/push/freeze exact clean source+driver before one900-observation formal66. Promote solely O15 equal-weight kernel Mech/C strictly below7.507034995378501 under unchanged performance-selection-policy-v4. Holdout reported independently.",
+    "holdout_use": "Never choose work,profile,diagnose,tune,select,veto,trigger rollback or retry from H. Aggregate H remains final below1.0x C goal.",
+    "invariants": "Original30 ports/inputs/C flags/binaries/tolerances/caps/split/weights/cache/timer unchanged. General compiler facts;Cranelift sole Mech generator,direct scalar paths,strict arithmetic/ownership/errors/resources and exactR62Seidel lowering. No source-specific names/MINI/value cases or new runtime data caches. No Rust edits while owned builds/profiles/timings live.",
+    "reporting": "Both complete O/H Mech/C aggregates,raw runtimes,reference/C drift,selected target speedup,physical/code/stack effects and all regressions. No whole-compiler raw speedup claim from ratio drift."
+  },
+  "performance_observations": 0,
+  "historical_decisions_changed": false,
+  "measurement_boundary_changes": false
+}

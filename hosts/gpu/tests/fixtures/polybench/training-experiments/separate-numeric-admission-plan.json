@@ -1,0 +1,55 @@
+{
+  "schema": "mech.polybench.separate-numeric-admission-plan.v1",
+  "created_at": "2026-11-29T14:58:17.644381+00:00",
+  "name": "Separate numeric input admission",
+  "source_parent": "fe408bdd503bbe64ad0fd3cc66e1bbf28a79e250",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "accepted_source_sha256": {
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs": "84132c08bdc6067db25ecb775bd41a47fb08d1ffb154fe8aafc22a5a35b98f09",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "a0b0daf158bcd120dd069bf2d0e7985c746318a9665a59b32859a70ff5eba6a3"
+  },
+  "accepted_history_index": 65,
+  "accepted_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-120/native-unary-expressions/native-unary-expressions-complete-driver",
+  "accepted_driver_sha256": "cdc85a9639f417578fcaf81ec95fba6e33836156bb632694c42044a13d43da6b",
+  "accepted_scores": {
+    "optimization": 7.507034995378501,
+    "holdout": 21.59965503756393
+  },
+  "formal_history_entries": 66,
+  "formal_history_next_index": 66,
+  "versions": {
+    "ir": 463,
+    "work": 157,
+    "abi": 48
+  },
+  "policy": "optimization-target-policy-v4.json",
+  "fixed_protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+  "diagnosis": "R121 actual accepted65 Doitgen:182/2252execution samples(8.081705percent self)in numeric_binary_helper closure8. Sample offsets84/100 map to ordinary NaN-only scan. Accepted65 host has7instruction scalar scan and out-of-line call;exactR62 host has5instruction inline scan. LLVM already hoists kind dispatch. MVT generated11.02549percent and numeric product helper54.11974percent inclusive is a separate larger cost;no simple SIMD forecast.",
+  "transformation": "Select sqrt-specific negative/NaN admission once outside the ordinary NaN-only input scan. Preserve standalone transpose bypass and every scalar/matrix validation/reservation/source fee. Restore the straightforward old ordinary scan without the captured operation descriptor;no new runtime helper/frame/cache or JIT arithmetic change.",
+  "invariants": [
+    "General sealed numeric operation kind only;no benchmark/fixedshape/data-value rule or program rewrite.",
+    "Exact NaN payload/fallback,negative sqrt handling,signedzero,Inf and empty matrices;no direct arithmetic or canonical validation weakened.",
+    "All source work/comparison/visits/other counters exactly accepted65;no resource model/ABI change.",
+    "Cranelift sole Mech generator;Rust host admission only. Every O generated function and Seidel code/stack must match accepted65.",
+    "No Rust edits during owned build/test/profile/timing;all failures/source revisions retained."
+  ],
+  "physical_gate": "Before any timing,inspect actual emitted host code and require the ordinary valid-cell NaN loop to remove redundant cmp/cset/result work and restore an inline5instruction-or-smaller scan. If this fails,stop unmeasured and restore accepted65. This is a physical transformation gate,not a latency prediction.",
+  "qualification": "Existing focused unary/NaN/IEEE/geometry/alias/cap/fallback/atomic-retry tests plus full maintained broad source/scalar/numeric/matrix/compression/type/image/protocol suite,fourfeatures and all30original/decoded/restored. Exact O reports and17002finite C outputs;genuine Objects and actual host scan disassembly.",
+  "training_probe": {
+    "actors": [
+      "accepted65",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Raw equal-weight O15 GM accepted65/candidate median runtimes>1 and all gates;no exclusions,retries,H or single-case veto. Preserve all regressions."
+  },
+  "formal_acceptance": "If selected,freeze/push before sole900-observation formal66. Strict O15 Mech/C<7.507034995378501;H report-only. No retiming observed fingerprint.",
+  "prior_work_check": "This repairs actual new R120 standalone-input scan code,not a retry of R34/R46 schema slots or previous arithmetic loops. Initial per-cell-kind-dispatch hypothesis was disproved and is not the mechanism. No claimed large speedup.",
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
