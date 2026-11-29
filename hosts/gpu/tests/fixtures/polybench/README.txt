@@ -3119,3 +3119,9 @@ One owned30s frozenR99 residence and3s/1ms sample:1771 execution samples,all2426
 Direct Durbin C versus Mech comparison
 
 Actual frozen C kernel424B captured byte-exact in sampled PID;one diagnostic cache-flush bypass outside timer only.40 final finite outputs exact. C packs two independent reduction products then adds each in original order,without fast math or FMA. Shared Mech dot core remains scalar. C also pays a measurable prefix memcpy cost;Mech separately pays checked-call setup/resource/schema/ownership costs. Full findings,limits and unchanged acceptance in training-experiments/c-versus-mech-durbin.json. No new latency score or holdout diagnosis.
+
+Ordered term SIMD: unselected probe
+
+All788 broad and23 focused checks,both features,all30/restored,17002 finite O C values/exact counters pass. Shared dot changes recorded across O;Seidel exactR62 and original arithmetic,source charges,scratch publication retained. One210-observation O-only probe returned0.9954292308524351x aggregate speedup and Durbin0.9221721446630758x. Not selected under preregistered aggregate/target gate;all code and samples preserved. Accepted59 restored;no new formal or H observation.
+
+[Probe and restoration](training-experiments/ordered-term-simd-probe.json)

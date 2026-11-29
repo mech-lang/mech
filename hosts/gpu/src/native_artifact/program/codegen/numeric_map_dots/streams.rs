@@ -1,6 +1,4 @@
 use super::*;
-#[path = "directions.rs"]
-mod directions;
 /// Base and signed strides have no owner authority. The enclosing map has
 /// already checked the entire current bank, geometry, width and loan epoch.
 pub(super) struct Prepared {
@@ -9,7 +7,6 @@ pub(super) struct Prepared {
     outer_step: Value,
     outer_dependent: bool,
     inner_dependent: bool,
-    inner_reverse: bool,
 }
 impl Prepared {
     pub fn stream(&self, b: &mut FunctionBuilder<'_>, at: Option<Value>, vector: bool) -> Stream {
@@ -24,7 +21,6 @@ impl Prepared {
             pointer,
             step: self.inner_step,
             vector: vector && self.outer_dependent,
-            reverse: self.inner_reverse,
         }
     }
     pub fn inner_invariant(&self) -> bool {
@@ -216,6 +212,5 @@ pub(super) fn prepare(
         outer_step,
         outer_dependent: operand.indices.iter().any(|i| i.dependencies[1]),
         inner_dependent: operand.indices.iter().any(|i| i.dependencies[0]),
-        inner_reverse: directions::decreasing_inner(operand),
     })
 }

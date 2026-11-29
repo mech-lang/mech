@@ -44,13 +44,11 @@ fn cell(
             pointer: left_pointer,
             step: left_step,
             vector: false,
-            reverse: false,
         }],
         Stream {
             pointer: right_pointer,
             step: right_step,
             vector,
-            reverse: false,
         },
         inner,
         vector,

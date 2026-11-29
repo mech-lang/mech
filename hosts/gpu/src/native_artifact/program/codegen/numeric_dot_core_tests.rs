@@ -21,7 +21,6 @@ fn function(rows: usize, vector: bool, left_vector: bool, right_vector: bool) ->
                     pointer,
                     step: args[4],
                     vector: left_vector,
-                    reverse: false,
                 }
             })
             .collect::<Vec<_>>();
@@ -32,7 +31,6 @@ fn function(rows: usize, vector: bool, left_vector: bool, right_vector: bool) ->
                 pointer: args[1],
                 step: args[5],
                 vector: right_vector,
-                reverse: false,
             },
             args[3],
             vector,
@@ -194,20 +192,20 @@ fn ordered_map_dot_core_ssa_shares_right_load_and_preserves_four_independent_ord
                         .all(|&i| f.dfg.inst_args(i)[1] == f.dfg.inst_args(terms[0])[1])
             })
             .count();
-        assert_eq!(groups, if vector { 1 } else { 2 }, "{}", f.display());
+        assert_eq!(groups, 1, "{}", f.display());
         let adds = f
             .layout
             .blocks()
             .flat_map(|b| f.layout.block_insts(b))
             .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Fadd)
             .collect::<Vec<_>>();
-        assert_eq!(adds.len(), if vector { 4 } else { 12 });
+        assert_eq!(adds.len(), 4);
         assert_eq!(
             adds.iter()
                 .map(|&i| f.dfg.inst_args(i)[0])
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
-            if vector { 4 } else { 12 }
+            4
         );
         let (_module, _, assembly) = compile(f);
         assert!(
@@ -216,6 +214,3 @@ fn ordered_map_dot_core_ssa_shares_right_load_and_preserves_four_independent_ord
         );
     }
 }
-
-#[path = "numeric_dot_pairs_tests.rs"]
-mod pair_tests;
