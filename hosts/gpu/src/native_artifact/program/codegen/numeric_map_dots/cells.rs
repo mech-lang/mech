@@ -124,7 +124,6 @@ fn window(
     source_columns: Value,
     rectangular: bool,
     output: Value,
-    #[cfg(test)] dispatch_visits: Option<cranelift_frontend::Variable>,
 ) -> Result<(), NativeCompileError> {
     let work = b.create_block();
     let done = b.create_block();
@@ -163,8 +162,8 @@ fn window(
     b.def_var(y, zero);
     let rows = b.create_block();
     let row_body = b.create_block();
-    let pair_head = b.create_block();
-    let scalar_head = b.create_block();
+    let head = b.create_block();
+    let body = b.create_block();
     let pair = b.create_block();
     let single = b.create_block();
     let row_done = b.create_block();
@@ -186,31 +185,20 @@ fn window(
         })
         .collect::<Vec<_>>();
     b.def_var(x, zero);
-    // Current stream geometry is invariant for the admitted window. Select
-    // its loop once per row; a scalar backedge must never retest SIMD strides.
-    #[cfg(test)]
-    if let Some(visits) = dispatch_visits {
-        let previous = b.use_var(visits);
-        let next = b.ins().iadd_imm(previous, 1);
-        b.def_var(visits, next);
-    }
-    b.ins().brif(packed, pair_head, &[], scalar_head, &[]);
-    b.switch_to_block(pair_head);
+    b.ins().jump(head, &[]);
+    b.switch_to_block(head);
     let at_x = b.use_var(x);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, at_x, counts[0]);
+    b.ins().brif(more, body, &[], row_done, &[]);
+    b.switch_to_block(body);
     let remaining = b.ins().isub(counts[0], at_x);
     let two = b
         .ins()
         .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
-    b.ins().brif(two, pair, &[], scalar_head, &[]);
-    b.switch_to_block(scalar_head);
-    let at_x = b.use_var(x);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, at_x, counts[0]);
-    b.ins().brif(more, single, &[], row_done, &[]);
-    for (block, vector, step, backedge) in
-        [(pair, true, 2, pair_head), (single, false, 1, scalar_head)]
-    {
+    let two = b.ins().band(two, packed);
+    b.ins().brif(two, pair, &[], single, &[]);
+    for (block, vector, step) in [(pair, true, 2), (single, false, 1)] {
         b.switch_to_block(block);
-        let at_x = b.use_var(x);
         let result = evaluate(b, context, path, &prepared, &row_reads, at_x, at_y, vector)?;
         masks.push(b, result, vector);
         let row = b.ins().imul(at_y, source_columns);
@@ -220,7 +208,7 @@ fn window(
         b.ins().store(MemFlags::new(), result, address, 0);
         let next = b.ins().iadd_imm(at_x, step);
         b.def_var(x, next);
-        b.ins().jump(backedge, &[]);
+        b.ins().jump(head, &[]);
     }
     b.switch_to_block(row_done);
     let next = b.ins().iadd_imm(at_y, 1);
@@ -355,8 +343,6 @@ pub(in crate::native_artifact::program::codegen) fn emit(
                     source_count,
                     rectangular,
                     output,
-                    #[cfg(test)]
-                    None,
                 )?;
             }
         }
@@ -756,7 +742,3 @@ mod tests {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "cell_loop_tests.rs"]
-mod loop_tests;

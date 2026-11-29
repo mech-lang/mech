@@ -3133,3 +3133,9 @@ Qualified788 broad+23 focused checks,all30/restored,bothfeatures,17002 finite O 
 One frozen failed-candidate profile:1718 execution samples,all24432 samePID bytes bound. Generated36.38percent self;runtime63.62percent. Map dispatch andprefix publication remain hot;C chooses loop mode outside its update loop,whileMech repeats stride-dependent dispatch inside. Investigate source-general loop versioning after reviewing earlier versioning history. No new compiler selected,no latency forecast or H diagnosis.
 
 [Direct C comparison](training-experiments/c-versus-mech-durbin.json) [Failed trial](training-experiments/ordered-term-simd-probe.json) [Bound remaining costs](training-experiments/ordered-term-profile.json)
+
+Affine loop dispatch: unselected probe
+
+All787 broad and31 focused checks,both features,all30/restored,17002 finite O C values/exact counters pass. Affine loop changes recorded across O;Seidel exactR62 and original arithmetic,source charges,scratch publication retained. One210-observation O-only probe returned0.9963315537029830x aggregate speedup and Durbin0.9871952154577519x. Not selected under preregistered aggregate/target gate;all code and samples preserved. Accepted59 restored;no new formal or H observation.
+
+[Probe and restoration](training-experiments/map-loop-dispatch-probe.json)
