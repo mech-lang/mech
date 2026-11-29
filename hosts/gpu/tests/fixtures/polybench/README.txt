@@ -3139,3 +3139,11 @@ Affine loop dispatch: unselected probe
 All787 broad and31 focused checks,both features,all30/restored,17002 finite O C values/exact counters pass. Affine loop changes recorded across O;Seidel exactR62 and original arithmetic,source charges,scratch publication retained. One210-observation O-only probe returned0.9963315537029830x aggregate speedup and Durbin0.9871952154577519x. Not selected under preregistered aggregate/target gate;all code and samples preserved. Accepted59 restored;no new formal or H observation.
 
 [Probe and restoration](training-experiments/map-loop-dispatch-probe.json)
+
+Once-per-row affine loop dispatch: failed probe
+
+787 broad+31 focused checks,all30/restored,bothfeatures and17002 finite O outputs/exact counters passed. SamePID8744B numeric4 trace proved39mode selections instead of780,with780scalar updates unchanged. Sole210 O probe returned0.996331553702983x aggregate speedup and0.9871952154577519x Durbin (25.750us ->26.084us);not selected. All880archives retained;accepted59 restored thenexactR62 Seidel foundation recovered. No formal/H timing;accepted O7.852513248471486x C andH23.989161547848273x C remain.
+
+The follow-up allocation diagnostic observed ONE untimed checked call with exact frozenR104 libraries/nativeObject:43Rust allocations/15896requestedB,39frees,4allocations/696B surviving.38allocations/14656B happen inPrepared setup. Sixfixed banks require12data/ownership allocations/9288B;constants require20allocations/2160B;collection metadata3/2192B. Full82events/caller stacks independently replayed,40finite outputs/exact counters,0overflow/mismatch/reentrant/failure. Peak additional live REQUESTED bytes excludespreexisting/JIT/inputs,stack,allocatorrounding,RSS andforeignmalloc;no latency score or proportional speedup claim. Investigate complete planned invocation workspace construction while preserving eachsource resource obligation andlifetime;no newcompiler selected.
+
+[Failed loop probe](training-experiments/map-loop-dispatch-probe.json) [Allocation evidence and limits](training-experiments/checked-call-allocations.json)
