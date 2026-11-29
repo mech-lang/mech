@@ -3153,3 +3153,9 @@ Shared fixed workspace dispatch: unselected probe
 All961 broad and32 focused checks,both features,all30/restored,17002 finite O C values/exact counters pass. Shared fixed workspace changes recorded across O;Seidel exactR62 and original arithmetic,source charges,scratch publication retained. One210-observation O-only probe returned0.9734073061527512x aggregate speedup and Durbin0.9672897196261682x. Not selected under preregistered aggregate/target gate;all code and samples preserved. Accepted59 restored;no new formal or H observation.
 
 [Probe and restoration](training-experiments/fixed-invocation-workspace-probe.json)
+
+Matched Durbin host costs after allocation-only regression
+
+R107 sampled exactR62 and rejectedR106 with identical native code/source/inputs/host wrapper.1760/1730 execution samples;24252same-PIDbytes each bound,40finiteC values and source reports exact. Baseline setup20.2273percent/cleanup9.2045percent;workspace22.3699/6.7630. Canonical imports remain largest disjoint setup subgroup8.7500/8.4393percent. New workspace preparation6.3584percent inclusive;bank materialization baseline3.9205percent. Fractions locate work,not causal timing deltas. No score/throughput/H observation. Next source investigation must eliminate observable preparation/materializations,retain complete logical fees/claims and prove every cold use;do not repeat rejected grouping/copy/quotation changes.
+
+[Matched profiles](training-experiments/checked-setup-comparison.json)
