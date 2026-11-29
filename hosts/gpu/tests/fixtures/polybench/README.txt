@@ -3115,3 +3115,7 @@ Frozen reversed-SIMD Durbin profile
 One owned30s frozenR99 residence and3s/1ms sample:1771 execution samples,all24260 samePID bytes bound,including the caller BL relocation. CurrentR62 source unchanged;warm/final40 finite C values and exact counters. Generated self34.78percent,resource13.27percent,planning/schema11.52percent,allocation6.44percent. Hottest native sites are selected publication and the scalar ordered dot. Earlier packed-copy/coordinate/unrolled-scalar experiments remain rejected. A different shared-kernel opportunity is SIMD multiplication of consecutive independent terms followed by exact ordered scalar accumulation;one-column and source-dot streams currently miss output-column SIMD. No speedup forecast,new benchmark observations or H diagnosis.
 
 [Bound profile and next mechanism](training-experiments/reverse-simd-profile.json)
+
+Direct Durbin C versus Mech comparison
+
+Actual frozen C kernel424B captured byte-exact in sampled PID;one diagnostic cache-flush bypass outside timer only.40 final finite outputs exact. C packs two independent reduction products then adds each in original order,without fast math or FMA. Shared Mech dot core remains scalar. C also pays a measurable prefix memcpy cost;Mech separately pays checked-call setup/resource/schema/ownership costs. Full findings,limits and unchanged acceptance in training-experiments/c-versus-mech-durbin.json. No new latency score or holdout diagnosis.
