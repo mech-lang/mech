@@ -12,9 +12,9 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/native-unary-expressions-formal.json",
-  "latest_experiment_selected": true,
-  "latest_experiment_promoted": true,
+  "latest_experiment": "training-experiments/separate-numeric-admission-probe.json",
+  "latest_experiment_selected": false,
+  "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
     {
@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-11-29T15:08:15.414443+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/separate-numeric-admission-development.json",
-  "latest_source_candidate_status": "Qualified,unmeasured:ordinary scan inline5instructions restored;all15O native functions/code/stack/reports exactaccepted65. One O15 probe pending;accepted65 unchanged;Hreportonly.",
-  "working_compiler_fingerprint": "279738d3cda09e225b590866138161ea3656f3bc1aef9e6506e20ecf8c073ac9",
+  "latest_source_candidate_status": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted65. No formal/H observation or retry.",
+  "working_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,11 +147,11 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualified repair awaiting sole O15 probe",
+    "status": "Probe unselected;exactaccepted65restored",
     "case": "doitgen",
-    "mechanism": "Actual ordinary input NaN scan7to5instructions;no per-cell descriptor or result update.",
-    "evidence": "training-experiments/separate-numeric-admission-development.json",
-    "performance_observations": 0,
+    "raw_speedup": 0.9727272727272727,
+    "optimization_raw_speedup": 0.9936118800526829,
+    "performance_observations": 210,
     "holdout_used": false
   }
 }
