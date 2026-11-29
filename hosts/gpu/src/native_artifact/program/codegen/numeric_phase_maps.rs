@@ -19,6 +19,7 @@ pub(super) struct MapEmission {
     pub source_selector: u32,
     pub guarded_initialization_bytes: Option<u32>,
     pub compound: Option<(usize, Vec<(u8, u32, u8)>)>,
+    pub forwarded_bytes: Option<u32>,
 }
 fn require(b: &mut FunctionBuilder<'_>, good: cranelift_codegen::ir::Value, miss: Block) {
     let next = b.create_block();
@@ -31,6 +32,7 @@ pub(super) fn emit(
     shadow: usize,
     proof: &Proof,
     replacement: &Replacement,
+    forwarding: Option<&super::numeric_map_forwarding::Banks>,
     plan: &Plan,
     masked_maps: bool,
     selective_initialization: bool,
@@ -42,6 +44,7 @@ pub(super) fn emit(
 ) -> Result<MapEmission, NativeCompileError> {
     let source = &replacement.source;
     let target = replacement.target;
+    let forwarding = forwarding.filter(|banks| banks.matches(replacement));
     let width = proof.arrays[target].width;
     if replacement.arrays.len() != source.region.matrices.len()
         || width != source.region.output_width
@@ -91,14 +94,30 @@ pub(super) fn emit(
         .and_then(|n| u32::try_from(n).ok())
         .filter(|&n| n > 0 && n <= 65536)
         .ok_or_else(|| backend("phase map lost finite scratch geometry"))?;
-    let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
-    let scratch = b.ins().stack_addr(types::I64, slot, 0);
+    let scratch = if let Some(banks) = forwarding {
+        let (scratch, home) = banks.stage(b, words, shadow, proof);
+        span(b, home, bytes, miss);
+        banks.guard_home(b, home, miss);
+        scratch
+    } else {
+        let slot =
+            b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
+        b.ins().stack_addr(types::I64, slot, 0)
+    };
     let capacity = b.ins().iconst(types::I64, i64::from(bytes));
     let matrices = replacement
         .arrays
         .iter()
         .map(|&array| std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane)))
         .collect::<Vec<[_; 4]>>();
+    if let Some(banks) = forwarding {
+        let widths = replacement
+            .arrays
+            .iter()
+            .map(|&array| proof.arrays[array].width)
+            .collect::<Vec<_>>();
+        banks.guard_inputs(b, scratch, &matrices, &widths, miss)?;
+    }
     let captures = source
         .region
         .captures
@@ -157,7 +176,11 @@ pub(super) fn emit(
             .icmp(IntCC::UnsignedLessThanOrEqual, scratch_end, old);
         let disjoint = b.ins().bor(before, after);
         require(b, disjoint, miss);
-        if selective_initialization {
+        if forwarding.is_some() {
+            // Initialize only the complement after constructing the exact
+            // current Selection below. The active cells remain private until
+            // every checked source body store has completed successfully.
+        } else if selective_initialization {
             // The body reads only the captured immutable source views. When
             // selected publication targets the identity source itself, no
             // scratch complement will be read. Keep the complete capacity and
@@ -191,6 +214,43 @@ pub(super) fn emit(
             .map(|mask| super::numeric_map::selection::Selection::new(b, mask, &captures))
             .transpose()?
     };
+    // Preserve the established zero-active identity case. Only an already
+    // private complete current representation can bypass a new destination;
+    // a fresh uncommitted owner/different identity still computes normally.
+    let forwarding_done = if forwarding.is_some() {
+        if let (Some(old), Some(selection)) = (old, selection.as_ref()) {
+            let empty = b.ins().icmp_imm(IntCC::Equal, selection.count(), 0);
+            let current = words.read(b, view);
+            let same = b.ins().icmp(IntCC::Equal, current, old);
+            let private = words.read(b, shadow + proof.private_flag(target));
+            let private = b.ins().icmp_imm(IntCC::NotEqual, private, 0);
+            let complete = b.ins().band(same, private);
+            let unchanged = b.ins().band(empty, complete);
+            let compute = b.create_block();
+            let done = b.create_block();
+            b.ins().brif(unchanged, done, &[], compute, &[]);
+            b.switch_to_block(compute);
+            Some(done)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if forwarding.is_some() {
+        if let (Some(old), Some(selection)) = (old, selection.as_ref()) {
+            let spans = selection
+                .inactive_spans(b)
+                .ok_or_else(|| backend("forwarded map lost its flat identity complement"))?;
+            for (first, count) in spans {
+                super::numeric_map_forwarding::copy_span(b, old, scratch, first, count, width)?;
+            }
+            // This is a certificate at SUCCESSFUL completion: initialized
+            // complement + unchanged body writes cover the complete output.
+            // The body reads only disjoint old input views, never these holes.
+            whole_output_initialized = Some(b.ins().iconst(types::I8, 1));
+        }
+    }
     super::numeric_phase_reductions::emit_region_with_selection(
         b,
         &source.region,
@@ -210,36 +270,47 @@ pub(super) fn emit(
     // The complete checked map succeeded. No fallible source operation or
     // helper occurs after the first destination store, so reverse/overlapping
     // source reads observe the entire old vector and failures publish nothing.
-    let base = words.read(b, owned.map_or(view, |bank| shadow + bank));
-    if let (Some(selection), Some(old)) = (&selection, old) {
-        span(b, base, bytes, miss);
-        let partial = b.create_block();
-        let full = b.create_block();
-        let published = b.create_block();
-        let current = b.ins().icmp(IntCC::Equal, base, old);
-        b.ins().brif(current, partial, &[], full, &[]);
-        b.switch_to_block(partial);
-        publish_selected(b, selection, scratch, base, width)?;
-        b.ins().jump(published, &[]);
-        b.switch_to_block(full);
-        if let Some(initialized) = whole_output_initialized {
-            // Recheck after checked evaluation and before any publication.
-            // A skipped initialization can never reach complete publication,
-            // even if a future body implementation changes its destination.
-            require(b, initialized, miss);
-        }
-        publish_complete(b, scratch, base, width, bytes)?;
-        b.ins().jump(published, &[]);
-        b.switch_to_block(published);
+    if let Some(banks) = forwarding {
+        // No per-map publication traversal. The previous complete bank stays
+        // immutable while the other bank is evaluated; commit is one pointer.
+        banks.commit(b, words, shadow, proof, scratch);
     } else {
-        publish_complete(b, scratch, base, width, bytes)?;
+        let base = words.read(b, owned.map_or(view, |bank| shadow + bank));
+        if let (Some(selection), Some(old)) = (&selection, old) {
+            span(b, base, bytes, miss);
+            let partial = b.create_block();
+            let full = b.create_block();
+            let published = b.create_block();
+            let current = b.ins().icmp(IntCC::Equal, base, old);
+            b.ins().brif(current, partial, &[], full, &[]);
+            b.switch_to_block(partial);
+            publish_selected(b, selection, scratch, base, width)?;
+            b.ins().jump(published, &[]);
+            b.switch_to_block(full);
+            if let Some(initialized) = whole_output_initialized {
+                // Recheck after checked evaluation and before any publication.
+                // A skipped initialization can never reach complete publication,
+                // even if a future body implementation changes its destination.
+                require(b, initialized, miss);
+            }
+            publish_complete(b, scratch, base, width, bytes)?;
+            b.ins().jump(published, &[]);
+            b.switch_to_block(published);
+        } else {
+            publish_complete(b, scratch, base, width, bytes)?;
+        }
+        if owned.is_some() {
+            words.write(b, view, base);
+            let one = b.ins().iconst(types::I64, 1);
+            words.write(b, shadow + proof.private_flag(target), one);
+        }
     }
-    if owned.is_some() {
-        words.write(b, view, base);
-        let one = b.ins().iconst(types::I64, 1);
-        words.write(b, shadow + proof.private_flag(target), one);
+    if let Some(done) = forwarding_done {
+        b.ins().jump(done, &[]);
+        b.switch_to_block(done);
     }
     Ok(MapEmission {
+        forwarded_bytes: forwarding.map(|_| bytes),
         source_selector: mask
             .as_ref()
             .map_or(source.region.header, |mask| mask.selector()),
