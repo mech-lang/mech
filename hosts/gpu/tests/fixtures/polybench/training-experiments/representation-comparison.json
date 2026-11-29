@@ -2653,50 +2653,57 @@
         "instructions": [
           "ldr\tx8, [x0], #8",
           "cmp\tx8, #1",
-          "csel\tx0, x0, xzr, eq"
+          "csel\tx0, x0, xzr, eq",
+          "ret"
         ],
-        "instruction_count": 3
+        "instruction_count": 4
       },
       "_representation_flat_empty": {
         "instructions": [
-          "str\txzr, [x8]"
+          "str\txzr, [x8]",
+          "ret"
         ],
-        "instruction_count": 1
+        "instruction_count": 2
       },
       "_representation_flat_is_none": {
         "instructions": [
           "ldr\tx8, [x0]",
           "cmp\tx8, #0",
-          "cset\tw0, eq"
+          "cset\tw0, eq",
+          "ret"
         ],
-        "instruction_count": 3
+        "instruction_count": 4
       },
       "_representation_nested_as_ref": {
         "instructions": [
           "ldr\tx8, [x0]",
           "cmp\tx8, #0",
-          "csel\tx0, xzr, x0, eq"
+          "csel\tx0, xzr, x0, eq",
+          "ret"
         ],
-        "instruction_count": 3
+        "instruction_count": 4
       },
       "_representation_nested_empty": {
         "instructions": [
-          "stp\txzr, xzr, [x8]"
+          "stp\txzr, xzr, [x8]",
+          "ret"
         ],
-        "instruction_count": 1
+        "instruction_count": 2
       },
       "_representation_nested_is_none": {
         "instructions": [
           "ldp\tx8, x9, [x0]",
           "orr\tx8, x8, x9",
           "cmp\tx8, #0",
-          "cset\tw0, eq"
+          "cset\tw0, eq",
+          "ret"
         ],
-        "instruction_count": 4
+        "instruction_count": 5
       }
     },
     "limits": "Safe Rust host-only mirrors, both compiled in one unit against exact frozen Value/ScalarSnapshotClaim payload types. Not measured runtime latency, not actual inlined host code attribution, not proof of R109 regression cause. Actual Core SnapshotSlot remains unchanged and its size/alignment is checked separately. No Mech code generated, no benchmark observation or candidate retry.",
-    "performance_observations": 0
+    "performance_observations": 0,
+    "counting_correction": "Initial diagnostic parser omitted zero-operand RET. Counts now include it;the original result is preserved. No compilation,execution,profile or timing repeated."
   },
   "findings": [
     {
@@ -2726,7 +2733,7 @@
     },
     {
       "finding": "A flat three-way slot enum is larger",
-      "evidence": "Untimed safe Rust mirrors using exact frozen Core Value/ScalarSnapshotClaim types:current nested layout64B,flat Empty/Canonical/Claim72B. is_none is4 versus3 counted ARM64 instructions;as_ref3 versus3.",
+      "evidence": "Untimed safe Rust mirrors using exact frozen Core Value/ScalarSnapshotClaim types:current nested layout64B,flat Empty/Canonical/Claim72B. is_none is5 versus4 ARM64 instructions including RET;as_ref4 versus4. The initial parser omitted RET;its original output remains archived.",
       "implication": "Do not adopt flat variant as a cheap correction:it increases every slot by12.5percent and changes the charged layout envelope. This diagnostic is not actual runtime timing or proof of the regression cause."
     }
   ],
@@ -2951,8 +2958,8 @@
     },
     "comparison.json": {
       "path": "qualification/round-110-representation-comparison/comparison.json.gz",
-      "sha256": "b71002b020750243f18aa5b61ec689db0456272de436a5cdd1933af56ca3e15e",
-      "compressed_sha256": "0479765ddb11a2a416be30369351a3d315623376584ed66d2152e81ed0df9560"
+      "sha256": "c206b14bfb667c38f6d888ae034e481d7a322fcfc0ed6bd07e8198b9de561e69",
+      "compressed_sha256": "8371174262a191e295cffc370b244aaf732f47292adbd7197506e282dc388704"
     },
     "constant-audit-build.json": {
       "path": "qualification/round-110-representation-comparison/constant-audit-build.json.gz",
@@ -3536,8 +3543,8 @@
     },
     "slot-layout.json": {
       "path": "qualification/round-110-representation-comparison/slot-layout.json.gz",
-      "sha256": "fa03029406f3443be5da1cb1607a3d8265fd8a9e39bdec590cf19e774efc02ac",
-      "compressed_sha256": "88b16436ab68ab83e7e9c52f377e7756540b1c5c749c04d31b5af7754a7f7d6b"
+      "sha256": "861b6dc2c974cba567e394c86ad527ef82e97394f1635089c468edc473ba4604",
+      "compressed_sha256": "80c37ee2d4b055f9d4cd3451efcc9297bbdd80de9f6181b2cd7c7a7fef989dd5"
     },
     "slot-layout.py": {
       "path": "qualification/round-110-representation-comparison/slot-layout.py.gz",
@@ -3548,6 +3555,11 @@
       "path": "qualification/round-110-representation-comparison/slot-layout.rs.gz",
       "sha256": "02f62a69d1bcdbfa9c0a1e9f5a180a41e5073e2ad85934cdcfa90fafa6276130",
       "compressed_sha256": "2bde10ff91b29d302a2c1defed114f1cf23387a479df205cd16b79100da422d7"
+    },
+    "slot-layout-initial-count-excluding-ret.json": {
+      "path": "qualification/round-110-representation-comparison/slot-layout-initial-count-excluding-ret.json.gz",
+      "sha256": "fa03029406f3443be5da1cb1607a3d8265fd8a9e39bdec590cf19e774efc02ac",
+      "compressed_sha256": "88b16436ab68ab83e7e9c52f377e7756540b1c5c749c04d31b5af7754a7f7d6b"
     }
   }
 }
