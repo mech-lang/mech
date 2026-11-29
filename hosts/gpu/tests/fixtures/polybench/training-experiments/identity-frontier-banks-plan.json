@@ -25,7 +25,7 @@
   "transformation": [
     "Alternate the existing owner and scratch after complete checked maps,omitting the per-map completed publication pass.",
     "Carry a compile-local SSA identity half-space on one source-proved axis. Before an update,copy only new_identity minus previously_agreed_identity from current bank to opposite bank. Bounds may move arbitrarily;no monotone/data-value assumption.",
-    "First update preserves baseline full scratch initialization/full owned publication and establishes complete bank agreement. Helpers/errors/ordinary continuations/returns flush the complete current view to Core and conservatively reset agreement.",
+    "A fresh preallocated owner retains first full scratch initialization/publication. An already-private first-change owner starts with empty agreement and initializes its required identity region. Every helper/error/ordinary/return boundary flushes the complete current view to Core and resets agreement.",
     "All read streams must be disjoint from the opposite destination before initialization or speculative writes. Current source read bank stays immutable through full-map result checks and word replay."
   ],
   "bounded_source_scope": [
