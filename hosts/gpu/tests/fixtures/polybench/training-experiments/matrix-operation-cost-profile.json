@@ -1,0 +1,1335 @@
+{
+  "schema": "mech.polybench.matrix-operation-cost-profile-result.v1",
+  "complete": true,
+  "compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+  "plan": {
+    "schema": "mech.polybench.matrix-operation-cost-profile.v1",
+    "created_at": "2026-11-29T14:52:24.104134+00:00",
+    "source_commit": "73d8dfbe3e956758d4eaf15693e5eaa4b679646c",
+    "compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+    "previous_goal_turn": "Progress:general unary matrix lowering/fusion accepted65;all900 formal observations and controls audited,4309archives verified and pushed. Correlation targeted gain;formal aggregate raw runtime did not improve,controls retained.",
+    "cases": [
+      "mvt",
+      "doitgen"
+    ],
+    "policy": "optimization-target-policy-v3.json",
+    "Mech": {
+      "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+      "created_at": "2026-11-29T14:51:17.441072+00:00",
+      "workspace_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+      "workspace_source_commit": "73d8dfbe3e956758d4eaf15693e5eaa4b679646c",
+      "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "cases": [
+        "mvt",
+        "doitgen"
+      ],
+      "seconds_per_process": 30,
+      "sample_seconds": 3,
+      "method": "One owned30s checked-call residence per actor and case, one3s/1ms sample each, same-PID complete executable-byte binding. Diagnostic only; no timing score, throughput inference, retry, H diagnosis or production source changes.",
+      "census_actor": "candidate",
+      "performance_observations": 0,
+      "holdout_observations": 0,
+      "compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+      "profiled_driver": "/private/tmp/mech-polybench-optimization/round-120/native-unary-expressions/native-unary-expressions-complete-driver",
+      "profiled_driver_sha256": "cdc85a9639f417578fcaf81ec95fba6e33836156bb632694c42044a13d43da6b",
+      "object_census": "/private/tmp/mech-polybench-optimization/round-120/native-unary-expressions/execution-profile/profile-census.json",
+      "counter_gate": "/private/tmp/mech-polybench-optimization/round-120/native-unary-expressions/untimed-counter-gate.json",
+      "typed_ir_version": 462,
+      "reuse_driver": "/private/tmp/mech-polybench-optimization/round-121/matrix-operation-cost-profile/mech/residence-driver",
+      "reuse_driver_sha256": "676005369d6e3fbd5247e2c41458ca9a94c4fcf8a4357e59550cf7ba3d6428e4",
+      "actor": "accepted65",
+      "purpose": "Distinguish actual arithmetic/loop-control cost from numeric preflight,NaN scans,shape preparation,allocation and canonical publication on two O programs. Check source and C before selecting changes;no prediction or performance resampling."
+    },
+    "C": {
+      "mvt": {
+        "schema": "mech.polybench.c-comparison-diagnostic.v1",
+        "created_at": "2026-11-29T14:52:24.089383+00:00",
+        "case": "mvt",
+        "workspace_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+        "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt",
+        "c_binary_sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+        "c_compile_manifest": {
+          "arrays": {
+            "A": [
+              "n",
+              "n"
+            ],
+            "x1": [
+              "n"
+            ],
+            "x2": [
+              "n"
+            ],
+            "y_1": [
+              "n"
+            ],
+            "y_2": [
+              "n"
+            ]
+          },
+          "array_types": {
+            "A": "DATA_TYPE",
+            "x1": "DATA_TYPE",
+            "x2": "DATA_TYPE",
+            "y_1": "DATA_TYPE",
+            "y_2": "DATA_TYPE"
+          },
+          "outputs": [
+            "x1",
+            "x2"
+          ],
+          "source": "linear-algebra/kernels/mvt/mvt.c",
+          "source_sha256": "201dfe26e1119f3901b11f4c802e970dc48c7f6a0e64dca71854292d0c689465",
+          "compile_command": [
+            "clang",
+            "-DDATA_TYPE_IS_DOUBLE",
+            "-O3",
+            "-ffp-contract=off",
+            "-fno-fast-math",
+            "-DMINI_DATASET",
+            "-DPOLYBENCH_TIME",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/mvt",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt.c",
+            "-lm",
+            "-o",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt"
+          ],
+          "binary_sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+          "validation_count": 80,
+          "status": "ok"
+        },
+        "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-121/matrix-operation-cost-profile/c-mvt/mvt-c-residence",
+        "c_residence_sha256": "b988676c491080cf0c66f216c6740f775fa94949dca5f695a723a10f0ca9c530",
+        "diagnostic_iterations": 4000000,
+        "patch": {
+          "virtual_address": "0x1000028a8",
+          "branch_target": "0x1000028e4",
+          "bytes": 4,
+          "original_bytes": "00208052",
+          "replacement_bytes": "0f000014",
+          "purpose": "Diagnostic copy bypasses only pre-timer cache flush. Original measured C binary/flags/timer/inputs remain unchanged;discard every diagnostic clock."
+        },
+        "byte_exact_kernel": {
+          "start": "0x1000029e8",
+          "end_exclusive": "0x100003c38",
+          "bytes": 4688,
+          "sha256": "880d51a5c3fe102ca5cfe9fe4a8b823896b555666b1a749048595aec49e7b8e4",
+          "scope": "Post-cache-flush original main instruction range containing inlined kernel and following loop/control. Range excludes patch and is byte-identical to original."
+        },
+        "instruction_section_differences_confined_to_patch": true,
+        "method": "One owned process/one3s1ms sample;capture same-PID postflush main bytes,wait natural exit0,validate all finite outputs;discard diagnostic clocks. No latency estimate or benchmark observation.",
+        "performance_observations": 0,
+        "holdout_observations": 0
+      },
+      "doitgen": {
+        "schema": "mech.polybench.c-comparison-diagnostic.v1",
+        "created_at": "2026-11-29T14:52:24.103902+00:00",
+        "case": "doitgen",
+        "workspace_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+        "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+        "c_binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+        "c_compile_manifest": {
+          "arrays": {
+            "A": [
+              "nr",
+              "nq",
+              "np"
+            ],
+            "sum": [
+              "np"
+            ],
+            "C4": [
+              "np",
+              "np"
+            ]
+          },
+          "array_types": {
+            "A": "DATA_TYPE",
+            "sum": "DATA_TYPE",
+            "C4": "DATA_TYPE"
+          },
+          "outputs": [
+            "A"
+          ],
+          "source": "linear-algebra/kernels/doitgen/doitgen.c",
+          "source_sha256": "fb1aed52d0707a37eb557474703b9503b2b103fd9128cce6f125fbbabfe13a5e",
+          "compile_command": [
+            "clang",
+            "-DDATA_TYPE_IS_DOUBLE",
+            "-O3",
+            "-ffp-contract=off",
+            "-fno-fast-math",
+            "-DMINI_DATASET",
+            "-DPOLYBENCH_TIME",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/doitgen",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen.c",
+            "-lm",
+            "-o",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen"
+          ],
+          "binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+          "validation_count": 960,
+          "status": "ok"
+        },
+        "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-121/matrix-operation-cost-profile/c-doitgen/doitgen-c-residence",
+        "c_residence_sha256": "cccc305ef123340b2f383508e36e26052fec4dad5c499b706e6cfbad42d7cf4c",
+        "diagnostic_iterations": 4000000,
+        "patch": {
+          "virtual_address": "0x100001cac",
+          "branch_target": "0x100001ce4",
+          "bytes": 4,
+          "original_bytes": "00208052",
+          "replacement_bytes": "0e000014",
+          "purpose": "Diagnostic copy bypasses only pre-timer cache flush. Original measured C binary/flags/timer/inputs remain unchanged;discard every diagnostic clock."
+        },
+        "byte_exact_kernel": {
+          "start": "0x100001d90",
+          "end_exclusive": "0x100007bec",
+          "bytes": 24156,
+          "sha256": "6624288f057cb05a71f5fde7fdec99720fb909a6e1f468cba038832a2e8907e0",
+          "scope": "Post-cache-flush original main instruction range containing inlined kernel and following loop/control. Range excludes patch and is byte-identical to original."
+        },
+        "instruction_section_differences_confined_to_patch": true,
+        "method": "One owned process/one3s1ms sample;capture same-PID postflush main bytes,wait natural exit0,validate all finite outputs;discard diagnostic clocks. No latency estimate or benchmark observation.",
+        "performance_observations": 0,
+        "holdout_observations": 0
+      }
+    },
+    "questions": [
+      "MVT two fused vector-product epilogues still15.02x C:where does execution spend time?",
+      "Doitgen single product regressed in O probe:actual input scan,arithmetic or surrounding construction?",
+      "Which precise C kernel mechanisms differ while arithmetic remains ordered?"
+    ],
+    "prior_work_check": "Two/four product-row grouping already accepted;transposed views/product epilogues already present in MVT. R34/R46 schema-key reuse failed;R118 shape-only preparation small. R120 new unary input guard might affect old operations but causality unproven. Inspect actual preflight code before blaming it.",
+    "method": "Sequential owned accepted65 MVT/Doitgen then original-C arithmetic residence processes;one3s1ms sample each,complete same-PID executable-byte binding,finite C values and exact current source reports. No Rust edits/builds during profiles;all diagnostic clocks discarded. No H profile,diagnosis,tuning or performance observation.",
+    "accepted_history_index": 65,
+    "formal_history_entries": 66,
+    "accepted_scores": {
+      "optimization": 7.507034995378501,
+      "holdout": 21.59965503756393
+    },
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "source_unchanged": true,
+  "accepted_history_index": 65,
+  "formal_history_entries": 66,
+  "Mech": {
+    "mvt": {
+      "execution_samples": 1687,
+      "self_mechanisms": [
+        {
+          "name": "Other runtime self time",
+          "samples": 709,
+          "percent": 42.02726733847066
+        },
+        {
+          "name": "Allocation and deallocation",
+          "samples": 373,
+          "percent": 22.110254890337877
+        },
+        {
+          "name": "Memory planning, schema and snapshot validation",
+          "samples": 223,
+          "percent": 13.218731475992886
+        },
+        {
+          "name": "Generated code, resolved function",
+          "samples": 186,
+          "percent": 11.025489033787789
+        },
+        {
+          "name": "Resource bookkeeping and locks",
+          "samples": 102,
+          "percent": 6.046235921754594
+        },
+        {
+          "name": "Byte copy and zeroing",
+          "samples": 94,
+          "percent": 5.572021339656194
+        }
+      ],
+      "top_self": [
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "samples": 265,
+          "percent": 15.708358032009484
+        },
+        {
+          "name": "JIT::mech_canonical_program_entry_v1",
+          "samples": 186,
+          "percent": 11.025489033787789
+        },
+        {
+          "name": "_xzm_free",
+          "samples": 76,
+          "percent": 4.5050385299347955
+        },
+        {
+          "name": "sha2::sha256::aarch64_sha2::compress",
+          "samples": 62,
+          "percent": 3.675163011262596
+        },
+        {
+          "name": "_platform_memmove",
+          "samples": 61,
+          "percent": 3.6158861885002964
+        },
+        {
+          "name": "xzm_realloc",
+          "samples": 52,
+          "percent": 3.082394783639597
+        },
+        {
+          "name": "_xzm_xzone_malloc",
+          "samples": 40,
+          "percent": 2.3710729104919976
+        },
+        {
+          "name": "xzm_malloc_zone_size",
+          "samples": 38,
+          "percent": 2.2525192649673977
+        },
+        {
+          "name": "mech_core::schema::shape::evaluate_body_extents",
+          "samples": 37,
+          "percent": 2.193242442205098
+        },
+        {
+          "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          "samples": 34,
+          "percent": 2.015411973918198
+        },
+        {
+          "name": "<deduplicated_symbol>",
+          "samples": 32,
+          "percent": 1.896858328393598
+        },
+        {
+          "name": "_malloc_zone_realloc",
+          "samples": 31,
+          "percent": 1.837581505631298
+        },
+        {
+          "name": "_malloc_zone_malloc",
+          "samples": 27,
+          "percent": 1.6004742145820985
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}",
+          "samples": 24,
+          "percent": 1.4226437462951986
+        },
+        {
+          "name": "_free",
+          "samples": 24,
+          "percent": 1.4226437462951986
+        },
+        {
+          "name": "_platform_memset",
+          "samples": 21,
+          "percent": 1.2448132780082988
+        },
+        {
+          "name": "<mech_core::schema::Schema>::validate_shape_parameters",
+          "samples": 19,
+          "percent": 1.1262596324836989
+        },
+        {
+          "name": "_realloc",
+          "samples": 19,
+          "percent": 1.1262596324836989
+        },
+        {
+          "name": "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+          "samples": 18,
+          "percent": 1.066982809721399
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+          "samples": 17,
+          "percent": 1.007705986959099
+        }
+      ],
+      "top_inclusive": [
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "samples": 1687,
+          "percent": 100.0
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "samples": 1485,
+          "percent": 88.02608180201541
+        },
+        {
+          "name": "JIT::mech_canonical_program_entry_v1",
+          "samples": 1434,
+          "percent": 85.00296384113811
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "samples": 1203,
+          "percent": 71.31001778304683
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "samples": 913,
+          "percent": 54.119739181979845
+        },
+        {
+          "name": "<mech_core::schema::Schema>::key",
+          "samples": 376,
+          "percent": 22.288085358624777
+        },
+        {
+          "name": "<mech_core::schema::Schema>::canonical_bytes",
+          "samples": 282,
+          "percent": 16.716064018968584
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+          "samples": 254,
+          "percent": 15.056312981624185
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+          "samples": 251,
+          "percent": 14.878482513337286
+        },
+        {
+          "name": "<alloc::raw_vec::RawVecInner>::finish_grow",
+          "samples": 220,
+          "percent": 13.040901007705987
+        },
+        {
+          "name": "_realloc",
+          "samples": 214,
+          "percent": 12.685240071132187
+        },
+        {
+          "name": "<alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>",
+          "samples": 207,
+          "percent": 12.270302311796089
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}",
+          "samples": 207,
+          "percent": 12.270302311796089
+        },
+        {
+          "name": "mech_core::dimension::encode_dimension_parameters",
+          "samples": 169,
+          "percent": 10.01778304682869
+        },
+        {
+          "name": "_malloc_zone_realloc",
+          "samples": 156,
+          "percent": 9.24718435091879
+        },
+        {
+          "name": "xzm_realloc",
+          "samples": 121,
+          "percent": 7.172495554238293
+        },
+        {
+          "name": "_xzm_free",
+          "samples": 119,
+          "percent": 7.053941908713693
+        },
+        {
+          "name": "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+          "samples": 107,
+          "percent": 6.342620035566093
+        },
+        {
+          "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>",
+          "samples": 76,
+          "percent": 4.5050385299347955
+        },
+        {
+          "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::state::ExecutionState>",
+          "samples": 72,
+          "percent": 4.267931238885596
+        }
+      ]
+    },
+    "doitgen": {
+      "execution_samples": 2252,
+      "self_mechanisms": [
+        {
+          "name": "Generated code, resolved function",
+          "samples": 1056,
+          "percent": 46.89165186500888
+        },
+        {
+          "name": "Other runtime self time",
+          "samples": 574,
+          "percent": 25.488454706927175
+        },
+        {
+          "name": "Allocation and deallocation",
+          "samples": 249,
+          "percent": 11.056838365896981
+        },
+        {
+          "name": "Memory planning, schema and snapshot validation",
+          "samples": 135,
+          "percent": 5.994671403197158
+        },
+        {
+          "name": "Byte copy and zeroing",
+          "samples": 124,
+          "percent": 5.506216696269982
+        },
+        {
+          "name": "Resource bookkeeping and locks",
+          "samples": 114,
+          "percent": 5.0621669626998225
+        }
+      ],
+      "top_self": [
+        {
+          "name": "JIT::mech_canonical_program_entry_v1",
+          "samples": 1056,
+          "percent": 46.89165186500888
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper::{closure#8}",
+          "samples": 182,
+          "percent": 8.081705150976909
+        },
+        {
+          "name": "_platform_memmove",
+          "samples": 96,
+          "percent": 4.262877442273535
+        },
+        {
+          "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+          "samples": 42,
+          "percent": 1.8650088809946714
+        },
+        {
+          "name": "sha2::sha256::aarch64_sha2::compress",
+          "samples": 40,
+          "percent": 1.7761989342806395
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+          "samples": 35,
+          "percent": 1.5541740674955595
+        },
+        {
+          "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          "samples": 35,
+          "percent": 1.5541740674955595
+        },
+        {
+          "name": "_xzm_free",
+          "samples": 29,
+          "percent": 1.2877442273534636
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          "samples": 25,
+          "percent": 1.1101243339253997
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "samples": 25,
+          "percent": 1.1101243339253997
+        },
+        {
+          "name": "mech_core::schema::shape::evaluate_body_extents",
+          "samples": 24,
+          "percent": 1.0657193605683837
+        },
+        {
+          "name": "_xzm_xzone_malloc",
+          "samples": 22,
+          "percent": 0.9769094138543517
+        },
+        {
+          "name": "_malloc_zone_malloc",
+          "samples": 21,
+          "percent": 0.9325044404973357
+        },
+        {
+          "name": "xzm_realloc",
+          "samples": 21,
+          "percent": 0.9325044404973357
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "samples": 20,
+          "percent": 0.8880994671403197
+        },
+        {
+          "name": "xzm_malloc_zone_size",
+          "samples": 20,
+          "percent": 0.8880994671403197
+        },
+        {
+          "name": "<deduplicated_symbol>",
+          "samples": 18,
+          "percent": 0.7992895204262878
+        },
+        {
+          "name": "_platform_memset",
+          "samples": 18,
+          "percent": 0.7992895204262878
+        },
+        {
+          "name": "_realloc",
+          "samples": 17,
+          "percent": 0.7548845470692718
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "samples": 14,
+          "percent": 0.6216696269982238
+        }
+      ],
+      "top_inclusive": [
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "samples": 2252,
+          "percent": 100.0
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "samples": 2020,
+          "percent": 89.69804618117229
+        },
+        {
+          "name": "JIT::mech_canonical_program_entry_v1",
+          "samples": 1916,
+          "percent": 85.07992895204264
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "samples": 785,
+          "percent": 34.85790408525755
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+          "samples": 732,
+          "percent": 32.5044404973357
+        },
+        {
+          "name": "<mech_core::schema::Schema>::key",
+          "samples": 214,
+          "percent": 9.50266429840142
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper::{closure#8}",
+          "samples": 182,
+          "percent": 8.081705150976909
+        },
+        {
+          "name": "<mech_core::schema::Schema>::canonical_bytes",
+          "samples": 148,
+          "percent": 6.571936056838366
+        },
+        {
+          "name": "<alloc::raw_vec::RawVecInner>::finish_grow",
+          "samples": 111,
+          "percent": 4.928952042628774
+        },
+        {
+          "name": "<alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>",
+          "samples": 106,
+          "percent": 4.706927175843695
+        },
+        {
+          "name": "_realloc",
+          "samples": 106,
+          "percent": 4.706927175843695
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "samples": 98,
+          "percent": 4.351687388987567
+        },
+        {
+          "name": "_platform_memmove",
+          "samples": 96,
+          "percent": 4.262877442273535
+        },
+        {
+          "name": "mech_core::dimension::encode_dimension_parameters",
+          "samples": 95,
+          "percent": 4.218472468916518
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          "samples": 73,
+          "percent": 3.241563055062167
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+          "samples": 72,
+          "percent": 3.197158081705151
+        },
+        {
+          "name": "_malloc_zone_realloc",
+          "samples": 68,
+          "percent": 3.019538188277087
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          "samples": 66,
+          "percent": 2.930728241563055
+        },
+        {
+          "name": "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+          "samples": 65,
+          "percent": 2.886323268206039
+        },
+        {
+          "name": "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          "samples": 63,
+          "percent": 2.797513321492007
+        }
+      ]
+    }
+  },
+  "C": {
+    "mvt": {
+      "same_PID_byte_exact_original_postflush_main": true,
+      "bound_bytes": 4688,
+      "validation": {
+        "count": 80,
+        "finite": true,
+        "max_absolute_error": 0
+      },
+      "diagnostic_clocks_discarded": true,
+      "scope": "C profile includes wrapper reset/timer/control work;do not compare percentages with Mech to predict benchmark latency."
+    },
+    "doitgen": {
+      "same_PID_byte_exact_original_postflush_main": true,
+      "bound_bytes": 24156,
+      "validation": {
+        "count": 960,
+        "finite": true,
+        "max_absolute_error": 0
+      },
+      "diagnostic_clocks_discarded": true,
+      "scope": "C profile includes wrapper reset/timer/control work;do not compare percentages with Mech to predict benchmark latency."
+    }
+  },
+  "findings": [
+    "MVT actual generated numeric self time186/1687samples=11.02549percent. Numeric product helper913/1687inclusive=54.11974percent;allocation373self=22.11025percent;Schema::key376inclusive=22.28809percent. These overlapping inclusive categories must not be added. Transposed product and epilogue fusion already present;row grouping alreadyfour.",
+    "Doitgen generated self1056/2252=46.89165percent;current numeric_binary_helper closure8 self182=8.081705percent. Raw sampled return offsets84/100 locate the non-unary NaN-only scan in immutable accepted65 host assembly. This branch has per-cell cmp,cset,cbz,ldr,sub,fcmp,b.vc;exactR62 host kept the simpler inline cbz,ldr,sub,fcmp,b.vc scan. R120 extracted a larger closure and the old operation path gained redundant loop/result work.",
+    "The initial suspicion of per-element operation-kind dispatch is disproved:accepted65 host already tests operation kind once before scanning. A change must remove the actual extra loop work/out-of-line boundary,not merely claim to hoist the kind test.",
+    "Original C inlined main arithmetic byte-bound in both owned sampled processes. C uses unrolled fixed MINI reductions and direct array stores without Mech numeric admission/schema/canonical publication boundaries. All original C flags,binaries,inputs and timing contract unchanged;no diagnostic clock retained.",
+    "MVT runtime preparation remains a larger architecture target. R34/R46 schema-slot reuse already failed and is not proposed as new. First repair the actual current scan regression through a source-preserving separate admission branch;require emitted host control-flow evidence before one fully qualified new O probe. No latency forecast from instruction counts."
+  ],
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "candidate_selected": false,
+  "interpretation": "Diagnostic changes next action;no accepted-score update or source modification. Current accepted65 O7.507034995378501x/H21.59965503756393x remain;H report-only. All profiles/processes terminal0 and source/Objects/finite values verified.",
+  "archives": {
+    "accepted65-host-symbols.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/accepted65-host-symbols.txt.gz",
+      "sha256": "2c5add615813225cd442d7774d14baef19faeb86a5ba013f76a16ef35eab67b6",
+      "compressed_sha256": "dc1dc4667a1a41df1e8b45ef67576c5856e9be74fa6620ba22ebb2def6858d03",
+      "bytes": 115198382
+    },
+    "accepted65-numeric-input-208108.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/accepted65-numeric-input-208108.disasm.txt.gz",
+      "sha256": "f8e441856d3f9468258859600a3c05444e3313aef24ead44a5fda7d099a241fc",
+      "compressed_sha256": "efad582eeeb10043435e8a7f72f7e7d3aba54e6c06e32316a42b9f878ce1a167",
+      "bytes": 1972
+    },
+    "accepted65-numeric-input-208109.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/accepted65-numeric-input-208109.disasm.txt.gz",
+      "sha256": "0549ac7685eee0e4c259c1f650a4af24e33515e034dc194b91d9f76254091188",
+      "compressed_sha256": "d7145c7bf9d10fb5d217c20f40bd934372221ceff72b59f9f067dd801d176e49",
+      "bytes": 3705
+    },
+    "accepted65-numeric-input-208183.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/accepted65-numeric-input-208183.disasm.txt.gz",
+      "sha256": "55b9ae407ff219bb63ed5e6da2c17054b7293e6ca81b5128f76a43d5d6b1aa6a",
+      "compressed_sha256": "03d9e6065957fa515135aca54a8cd22589749c5fddcaf22f830ed7d1fc1f3910",
+      "bytes": 121216
+    },
+    "analyze-and-preserve.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/analyze-and-preserve.py.gz",
+      "sha256": "dbd38760df20bd660632c110f7e528398a4e4b98750d6ca7301213efc1f7c146",
+      "compressed_sha256": "3cf637294f64d41d14446341655d980be7237d49a0cad1f385e4eea557a8d122",
+      "bytes": 7735
+    },
+    "c-doitgen/c.sample.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/c.sample.txt.gz",
+      "sha256": "b3ac7c24a31c44b93d136608a3db9585c353336491f2f025835e533d6a98122a",
+      "compressed_sha256": "0c56a0f55294a4252cf33148594100c89713be12480f6a389c29e8f5b1b6b423",
+      "bytes": 9497
+    },
+    "c-doitgen/c.stderr": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/c.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "c-doitgen/codesign.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/codesign.log.gz",
+      "sha256": "2c8950a8be40d2987c14799e3bd11eeb2b70432c53a59f32a173a998d9bb92a3",
+      "compressed_sha256": "4398ed3a1544ca00ebd344416b0e0ec59ff47a6604566bc27806d877a57831ed",
+      "bytes": 141
+    },
+    "c-doitgen/collect.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/collect.py.gz",
+      "sha256": "b0b10295610c545b9a84f53dc0718e0d5a4c76b7c84ac00aa0f47a3f2336329f",
+      "compressed_sha256": "88be95af9989466354820cad566743c43f14ee57395efcb13e90bf72576ac630",
+      "bytes": 2121
+    },
+    "c-doitgen/collection-exit.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/collection-exit.json.gz",
+      "sha256": "0992a624de84c371edc19d959acc9ad5654e20afb9dd67f7314128e5364005e7",
+      "compressed_sha256": "5e90edf8a08102e995c3a581b161b0eeb4d4bfc28e3705d8817e972df109e39b",
+      "bytes": 370
+    },
+    "c-doitgen/doitgen-c-residence": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/doitgen-c-residence.gz",
+      "sha256": "cccc305ef123340b2f383508e36e26052fec4dad5c499b706e6cfbad42d7cf4c",
+      "compressed_sha256": "b647f99e602a4a70ccaac58e5ada793c85bdfd95929f44bcc77e6b7e1da17cf2",
+      "bytes": 69808
+    },
+    "c-doitgen/live-kernel.bin": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/live-kernel.bin.gz",
+      "sha256": "6624288f057cb05a71f5fde7fdec99720fb909a6e1f468cba038832a2e8907e0",
+      "compressed_sha256": "7d19ed73d8401de2bc00e3737605868825c73383bffe2cb54ecf902fa47a833b",
+      "bytes": 24156
+    },
+    "c-doitgen/live-outs.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/live-outs.json.gz",
+      "sha256": "7cca599fa4432bdd5e74d2d1bcb29b2d5f0af30877164d3ff6a10962cde4523b",
+      "compressed_sha256": "26f748c42971444a2144583b48e943acd33335af9dadd97c5d5d5ff5da9f5e52",
+      "bytes": 19051
+    },
+    "c-doitgen/lldb.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/lldb.log.gz",
+      "sha256": "84f6311b905e325d101cccc231d1df1205b8933cf165b78595572757dd08b044",
+      "compressed_sha256": "19257013b911f7c7cad032f9caa9fee0c10db94235a597e67f3856b000ddc7af",
+      "bytes": 715
+    },
+    "c-doitgen/original.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/original.disasm.txt.gz",
+      "sha256": "b60559c29f6f25f61260a5b89e58594546c0b65511a1db512f6a42a1a0348870",
+      "compressed_sha256": "f7ba26e53a9d1b721ecb38e350eaacf21d222fa4f7cf0a3fbff5efc60e883dfd",
+      "bytes": 291938
+    },
+    "c-doitgen/plan.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/plan.json.gz",
+      "sha256": "1387ae07eb5b539c48e71e96533f4f344cc155274cc613725f30a6e80ef6e762",
+      "compressed_sha256": "1167e8d0223473e93e6b2635c5b402a9b129292a57e5e593545eaf8b94bc8566",
+      "bytes": 2967
+    },
+    "c-doitgen/process.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/process.json.gz",
+      "sha256": "8378ff7973767f283793505dfa2050fdba5c93798d0a45e45b6f62649748cd88",
+      "compressed_sha256": "796b60dba0bbba72021bfc1665f9d767bee66c545ceb7d73de5a009d34431c4b",
+      "bytes": 472
+    },
+    "c-doitgen/profile_owned.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/profile_owned.py.gz",
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "compressed_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f",
+      "bytes": 2782
+    },
+    "c-doitgen/sample.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen/sample.log.gz",
+      "sha256": "d89ac8ef8967d4a12cbb2b41b3d27393240729f7ea4045da078f2cf2691d5304",
+      "compressed_sha256": "0ccc90e90f182cfa2221bf2424bcba3c5a5881a6899700360288bfa38ab57371",
+      "bytes": 279
+    },
+    "c-doitgen-runner.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen-runner.log.gz",
+      "sha256": "e0d812913ba9c5aa42bc3666f2f139fe0e7dfd179fb786a65263c7535cc66312",
+      "compressed_sha256": "a8fbaaffaaa0d75122a6c65c16fdcbb0f805399645563b9fd06dedbc259137a2",
+      "bytes": 1197
+    },
+    "c-doitgen-step-exit.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-doitgen-step-exit.json.gz",
+      "sha256": "5f5eb363377e4392b4996a9ca6f716170f39a7e6d63b3298c831c4ec7772ab8d",
+      "compressed_sha256": "96154453546e5b6889308935357653654d0db8619e08e94bcca81f2ec09ad606",
+      "bytes": 31
+    },
+    "c-mvt/c.sample.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/c.sample.txt.gz",
+      "sha256": "acc7206b9016b26ee1bafb4385f0990722a1375d9af63a9e31011b8c397f6216",
+      "compressed_sha256": "0478156b48b5c597e676cc759ee7782a5f373edc66721688f2b1161bdfccd6b0",
+      "bytes": 11524
+    },
+    "c-mvt/c.stderr": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/c.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "c-mvt/codesign.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/codesign.log.gz",
+      "sha256": "42a754e408bde4729f1cad2fea8f6553143a3d8251a689410d7a5dce8d2ca40b",
+      "compressed_sha256": "d58142a9681dadd677a3fd40aaf000e3a5bb5296173016bd53ad689bdcfc5166",
+      "bytes": 133
+    },
+    "c-mvt/collect.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/collect.py.gz",
+      "sha256": "b0b10295610c545b9a84f53dc0718e0d5a4c76b7c84ac00aa0f47a3f2336329f",
+      "compressed_sha256": "88be95af9989466354820cad566743c43f14ee57395efcb13e90bf72576ac630",
+      "bytes": 2121
+    },
+    "c-mvt/collection-exit.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/collection-exit.json.gz",
+      "sha256": "d9bd9b07803573ff253518538070ccd39d06162d216aa6aef7cfbb6962bf3ed3",
+      "compressed_sha256": "02bc7db39fac5d848b10df93678da93b2922b8cc73b600636a9f799cca6e01c3",
+      "bytes": 365
+    },
+    "c-mvt/live-kernel.bin": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/live-kernel.bin.gz",
+      "sha256": "880d51a5c3fe102ca5cfe9fe4a8b823896b555666b1a749048595aec49e7b8e4",
+      "compressed_sha256": "8d6bccce210b36fb17d90e27dc3b073a83499d7ce4380e43b06e43ebf7a93230",
+      "bytes": 4688
+    },
+    "c-mvt/live-outs.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/live-outs.json.gz",
+      "sha256": "ea7a3063353c46d8a4b2a0a964c0523ac9d1ef61022cf940cc0e1add06ea53e3",
+      "compressed_sha256": "c98dba9c1e0488a018bae7a3e35e1f5c1367b1c2366991144c311f325409b1f0",
+      "bytes": 1694
+    },
+    "c-mvt/lldb.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/lldb.log.gz",
+      "sha256": "4b5b6c1ffe0dd8c1e8a4c5b25363ef3883757fe63e67c5a523071f1554a679ba",
+      "compressed_sha256": "ebeee0798c71999b7e257c1e8141ed93ac4fe205b2d4fcec0f8aef908e3fed8f",
+      "bytes": 700
+    },
+    "c-mvt/mvt-c-residence": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/mvt-c-residence.gz",
+      "sha256": "b988676c491080cf0c66f216c6740f775fa94949dca5f695a723a10f0ca9c530",
+      "compressed_sha256": "aa178dde4cb4143fa4070edf6144170a9798445715a24bae11a17ea1d6a8a161",
+      "bytes": 53296
+    },
+    "c-mvt/original.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/original.disasm.txt.gz",
+      "sha256": "fae7ed3b008f0eb65f56f279fca944e7b6189dfb9867b99d4a4d529cd8b623cd",
+      "compressed_sha256": "34c58b4d562da0b2bccfc1e54d294a94c00a820391ecd0f88657e4c74ba6958b",
+      "bytes": 125887
+    },
+    "c-mvt/plan.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/plan.json.gz",
+      "sha256": "a57f7c086476b69c6625955c065bcb80a70c136d36e2fbbc010a50e3ee024ee6",
+      "compressed_sha256": "49fc2ebf56e970daea294c8f7c165c2e8d8cca7e2edc1a5adad2ace2bc08e482",
+      "bytes": 3032
+    },
+    "c-mvt/process.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/process.json.gz",
+      "sha256": "187c68255ae59990a360c98be0a7fcc55cbd779921e5e0737297f5c356d6c1c2",
+      "compressed_sha256": "fd1633c9088d6fa478cbe505bd49cdb168d654c88fff2fdcae2ff04e2bafb865",
+      "bytes": 467
+    },
+    "c-mvt/profile_owned.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/profile_owned.py.gz",
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "compressed_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f",
+      "bytes": 2782
+    },
+    "c-mvt/sample.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt/sample.log.gz",
+      "sha256": "9d263db44fe40b7e351e6a145f2ac9e8c7024e6fe77dc5030fdf2b33b18281de",
+      "compressed_sha256": "ac1906bfe8c12fc183dc2e0912f2f79572f579fa0089df1868c3783f0c9f2a76",
+      "bytes": 275
+    },
+    "c-mvt-runner.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt-runner.log.gz",
+      "sha256": "4f1f3641c2eece3b02c4c27ae5a0b4ca88ad81a7cb73c638494b219e5ace3551",
+      "compressed_sha256": "0764fbd88c4c83e31eb61d4bbd8a5249fa97a7ddf48176becfdddadb5a32bdc5",
+      "bytes": 1177
+    },
+    "c-mvt-step-exit.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/c-mvt-step-exit.json.gz",
+      "sha256": "00531c2820d2c340ac7e096aa5fa175b654fe55ac0704b5cf2d9139c1ecf96d5",
+      "compressed_sha256": "d4e3c758a8a7290636ba2cfcda0ebff5a9d0d36a0ab4887a6340300dbbcc71cc",
+      "bytes": 31
+    },
+    "collection-exit.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/collection-exit.json.gz",
+      "sha256": "3e6fcff9a4dd26448e97a0b450f607890434fb5066b4fb237235dbd66da2b6b5",
+      "compressed_sha256": "89da6b3756c70fd0926d2c24ff29040fb431c5ea5e9af2510500740f99a654ba",
+      "bytes": 70
+    },
+    "doitgen-original.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/doitgen-original.disasm.txt.gz",
+      "sha256": "b60559c29f6f25f61260a5b89e58594546c0b65511a1db512f6a42a1a0348870",
+      "compressed_sha256": "f7ba26e53a9d1b721ecb38e350eaacf21d222fa4f7cf0a3fbff5efc60e883dfd",
+      "bytes": 291938
+    },
+    "doitgen-original.nm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/doitgen-original.nm.txt.gz",
+      "sha256": "64951d34143b85196881fd8fc5642eda9a636f54c5481fb12e6fdf3095d2cedd",
+      "compressed_sha256": "86d3b93fba31f01ccfd77f5ff8097fee7ba530a86c18491358d22f655e682e06",
+      "bytes": 1485
+    },
+    "mech/bind-call-relocations.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/bind-call-relocations.py.gz",
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61",
+      "bytes": 3302
+    },
+    "mech/collect.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/collect.py.gz",
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9",
+      "bytes": 4065
+    },
+    "mech/collection-exit.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/collection-exit.json.gz",
+      "sha256": "ece84b2d94d36e71ad6e99a0c03b05577a8fa355b3fae413b2af93590cef694b",
+      "compressed_sha256": "e3392a33b0be347d34c39c4caa24206a2c7cc4c9b3822232fb6b9a1c6cc0cc5b",
+      "bytes": 380
+    },
+    "mech/cpu-analysis.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/cpu-analysis.json.gz",
+      "sha256": "b0c923e2d4eb969f87eb390d4296574704714caaac632ea8cf12df9576c4ae3e",
+      "compressed_sha256": "ea00812e320f6406aefd89c8bb1c6b6aaa531dd0336b8e2fe2256faef1bb6662",
+      "bytes": 55830
+    },
+    "mech/cpu-analyzer.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/cpu-analyzer.log.gz",
+      "sha256": "abb59f6647ed2be3310ffb1e4b86bfd121bd18c05059df4056c6ea17d5819712",
+      "compressed_sha256": "e62befc656970277a2d7903a3ff969c941cd6fec687e8d2bf92b7c7bac037797",
+      "bytes": 386
+    },
+    "mech/cpu-processes.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/cpu-processes.json.gz",
+      "sha256": "53a05a9d4f5c7cbb23a629489f221df840448cc295b01c6f5d606b868e178b25",
+      "compressed_sha256": "196cc91933382a48cfcaf6bc20bc4f5a30dd808874ea4a49a8b66af557437b80",
+      "bytes": 2169
+    },
+    "mech/doitgen-cpu.stderr": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/doitgen-cpu.stdout": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-cpu.stdout.gz",
+      "sha256": "c46870befaecb0717da1e12152a7af72b4221daaafe0e629df5c7471dd7fdca9",
+      "compressed_sha256": "4c8c58e633bee7e5082109a264b7453a11d4a621557b54a9f4c2c1b39b04ef36",
+      "bytes": 29894
+    },
+    "mech/doitgen-inputs.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-inputs.json.gz",
+      "sha256": "6f6c233f541bb809c3daaef615884c2b868b5f25d399f8ed113d8fbea7fd993a",
+      "compressed_sha256": "248848cd22a20ba8f0533633cbd433e7547268b1b8c35953a1a925de1f237d1f",
+      "bytes": 23243
+    },
+    "mech/doitgen-object-relocations.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-object-relocations.txt.gz",
+      "sha256": "72b39a9a4e4d171e0e1ee35a93febfd0accc205af2cdd5031c1a11141362bcf6",
+      "compressed_sha256": "c841e1793973e252e9b9edc56f7a2690c736e0daa0b5abe414baeedd2183f281",
+      "bytes": 790
+    },
+    "mech/doitgen-object.stderr": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/doitgen-object.stdout": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-object.stdout.gz",
+      "sha256": "f150a2e56e820931d433f51c05bc883dfbd805b981c458b9fd997c3adf0f79b3",
+      "compressed_sha256": "1dafd4a97d8d7eb6d23e033dacef27324cbb3b0748de6de531b583b9021138a7",
+      "bytes": 283
+    },
+    "mech/doitgen-residence.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-residence.disasm.txt.gz",
+      "sha256": "4406c3210de3989c185746932f7efee0f90cb264e1287205ff51a317382f18ac",
+      "compressed_sha256": "5183c4887f4607d694e1ec18815a0ef5d19d14d441f4faa916d0693e7f9a38e6",
+      "bytes": 18472
+    },
+    "mech/doitgen-residence.metadata.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-residence.metadata.json.gz",
+      "sha256": "d0ae169edc8a1233e5b6693cc0bfa5ff341f4b40f8dec2b1410472cd7f50e4a3",
+      "compressed_sha256": "bc21d54db0384bc2c10434a7b3544ab9aad7d1d7066c8ce9bb43f2ce77fe13a9",
+      "bytes": 4945
+    },
+    "mech/doitgen-residence.o": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-residence.o.gz",
+      "sha256": "8723062fb3f88cc10c23f01ba7a95bbb0136b473bbac2b483f9928d391483dbe",
+      "compressed_sha256": "20ca65432e136d7297978b7142e238e14057603ba48b563d340c63f02111d7d1",
+      "bytes": 13488
+    },
+    "mech/doitgen-sample.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen-sample.log.gz",
+      "sha256": "6d672e2dbbc74ddd89ca573338c5123bbc255fb660258980c36738648b024b90",
+      "compressed_sha256": "cca22c50ee3fbcfd97481d12a440a9e173c0d0bd68cf3eeeb87076634040d5c3",
+      "bytes": 280
+    },
+    "mech/doitgen.perf.map": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen.perf.map.gz",
+      "sha256": "fa2022527b448184dd9f0a799627719bbf14f5e195a3ef2538c9c3853840c95e",
+      "compressed_sha256": "25e9fd5c3ceee0e9073c7849a027456f282c9c833771305186401b3f7c1ff58f",
+      "bytes": 46
+    },
+    "mech/doitgen.sample.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/doitgen.sample.txt.gz",
+      "sha256": "c019655ea1abae9aec065d231687bfb33c537b8f348f8acf97a5d362f9a587db",
+      "compressed_sha256": "3912da99d408545d465822f80f948873ea88caaa8b284b4a41d24f2286e41ed9",
+      "bytes": 189703
+    },
+    "mech/instruction-binding.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/instruction-binding.json.gz",
+      "sha256": "0b1a90e4ec0cb07f343d02d3700e304a5176213fc8fc80182c055d202a6c7991",
+      "compressed_sha256": "3916b094c8af15bddb6b501b9637a99a20ec77f923f6b9f584632c250ad537e7",
+      "bytes": 1057
+    },
+    "mech/jit-object-verification.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/jit-object-verification.json.gz",
+      "sha256": "eb2a59e88a7680316ea5f7264cc64003e46a486435dc31150ea3a8049f7adc09",
+      "compressed_sha256": "07ae251bbff4637b27659fe02dc8a55f18751d18cc515e27720e81c46f2e5bb0",
+      "bytes": 132805
+    },
+    "mech/live-code/doitgen/jit-code.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/live-code/doitgen/jit-code.json.gz",
+      "sha256": "f3559a84445c7b007a98779f55cd6de07710444dadbedcfb7c4830f66a069815",
+      "compressed_sha256": "1620903456c9cef1ab6a74e0710a87fcd3b54133ce4a9603d6f45da2bb87b4af",
+      "bytes": 531
+    },
+    "mech/live-code/doitgen/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/live-code/doitgen/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "a04ff9e919229808825048e3de5165cf35465946693eb5f371891c8f8cd72833",
+      "compressed_sha256": "995bbeeba8162f5a0dde4491442a0aba0a74d5f629d9b9c382b6b6f2d1d610a8",
+      "bytes": 1948
+    },
+    "mech/live-code/mvt/jit-code.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/live-code/mvt/jit-code.json.gz",
+      "sha256": "c35cab9fe1b4000d95f5ebc0032ba6c432afe4b2456e60eddcbe3e22b171ddd8",
+      "compressed_sha256": "b699748c76bd25dc3e46a5479045f5afc292d711f3fbaa00578df020ddb0ed5b",
+      "bytes": 528
+    },
+    "mech/live-code/mvt/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/live-code/mvt/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "b6b5f8816c59d12b00007a288209b0bba865262a7e1a9130d510d1673fcf1438",
+      "compressed_sha256": "e77c61de9dac1e00f44a1862d3d5f22681393658a947a406861c8e2f77b4dbbb",
+      "bytes": 12688
+    },
+    "mech/lldb-collection.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/lldb-collection.log.gz",
+      "sha256": "c8d909da7bbc171aefe54c7ee9d1a6c5a9971797babc977e2cc4142e448956dc",
+      "compressed_sha256": "b15fae55f51bd7963e5c8e4b35613c5e6f5925d60bcac4a8809ba4d5f496fc3f",
+      "bytes": 1286
+    },
+    "mech/mvt-cpu.stderr": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/mvt-cpu.stdout": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-cpu.stdout.gz",
+      "sha256": "9ef2c21cd2de1b4ff552f4c936645c3bf1b8b930b9b57b82d445e78d3ba44657",
+      "compressed_sha256": "ce2629b0ae9388aacdad34f582cdd200b0ab435adf55e28d41163279a1164dbb",
+      "bytes": 3915
+    },
+    "mech/mvt-inputs.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-inputs.json.gz",
+      "sha256": "fbade0c9877a296d71ab1f406c9e272cc1d24e07cfa9916c41d47b90be287822",
+      "compressed_sha256": "5d7e60c56b967b4d1963e38ff4330e3eefaac46b4c4f46cb28f2107a18154cac",
+      "bytes": 20805
+    },
+    "mech/mvt-object-relocations.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-object-relocations.txt.gz",
+      "sha256": "ed1c791b91316a2112bb591705f95d054f66ac103ef49aa4a32b1c8c9f719019",
+      "compressed_sha256": "a597f29043ed8d56afdd3870dbc9dfd5fafcaaa1a934e7110b87229be5606905",
+      "bytes": 786
+    },
+    "mech/mvt-object.stderr": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/mvt-object.stdout": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-object.stdout.gz",
+      "sha256": "80e1d2b6092003da98bb1ff1fc6e9adf56d207698f726fb147cc8e0149bf2162",
+      "compressed_sha256": "5b6b7519d82909dde829b65a5e5c1d57064544bcc2f64ce2573413cbfcb84b2e",
+      "bytes": 275
+    },
+    "mech/mvt-residence.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-residence.disasm.txt.gz",
+      "sha256": "7a54388b90dba0bdadeb1fd33905a56123ab7683dfec968a314fb5dfe1c63f25",
+      "compressed_sha256": "304430c38714526182bff890a96a63d0432f4b3bc3a6dd5dd9a210f31eb85c5a",
+      "bytes": 124719
+    },
+    "mech/mvt-residence.metadata.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-residence.metadata.json.gz",
+      "sha256": "2a2abb1cc36bacc3e9cc8e6232524be8ed78e4ac88618c66889921056325b18a",
+      "compressed_sha256": "2e33a58a2dbc3dd061502b87df7745b5c4fda55d599b98bebebd705556fed2df",
+      "bytes": 5858
+    },
+    "mech/mvt-residence.o": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-residence.o.gz",
+      "sha256": "82558f7ab6ded97ea9827337a01c5c560975e2b84f53553119d95f23d5930414",
+      "compressed_sha256": "8c6e588fbe789be7c19bf348051dbd167376000dc8e5019511c5048dab01a9da",
+      "bytes": 39992
+    },
+    "mech/mvt-sample.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt-sample.log.gz",
+      "sha256": "02603db706f038eac055f7f39084294bf8b254552badf6f1baf984bc29169e11",
+      "compressed_sha256": "9dd10a55e94ad3901281899c9cd209000975b33b9e0d1e873b52620fce0bf464",
+      "bytes": 276
+    },
+    "mech/mvt.perf.map": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt.perf.map.gz",
+      "sha256": "f075a21a99c51b79e58423f4d8656361d69ddda3751d053833dc16a349c8c6e4",
+      "compressed_sha256": "b1bafba53aaa278e8420a1bf303d93b14f5b14acd77b7702993af7871397454d",
+      "bytes": 47
+    },
+    "mech/mvt.sample.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/mvt.sample.txt.gz",
+      "sha256": "ce47fce06c0cae553d076df2d0c6a73152704ede6fcd6142b5a0d231e7150c7c",
+      "compressed_sha256": "19192687c8ecb386d017f18a704159a431200947d3dc320f38fff7a82ad97c4b",
+      "bytes": 278350
+    },
+    "mech/plan.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/plan.json.gz",
+      "sha256": "2c2bda27a1eb6ffdcfb38e82113b11088dce054d7115415ee5924ff7476f38ff",
+      "compressed_sha256": "7eef7891971203403ec6c8dce261fc6ef51791e8fc268726822d5d6f948f9582",
+      "bytes": 1920
+    },
+    "mech/profile-config.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/profile-config.json.gz",
+      "sha256": "26e7d00cc15705b7444ee0ea7313861b1c6384d3c4e64ccab5f95f6dbbfd4265",
+      "compressed_sha256": "5af2f1843dccc0a4896e47c5334d647108bbf964524b844f45691ef988a38814",
+      "bytes": 707
+    },
+    "mech/profile-result.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/profile-result.json.gz",
+      "sha256": "83fdfbc931a2bb8bd1321ef4a439ad5178338bea297d6458fff55e3b2da1139e",
+      "compressed_sha256": "f672cdc432abb27772d89dfe1134469a092dd1ccc25ea86aa7c17c8eb06072ee",
+      "bytes": 63470
+    },
+    "mech/profile_owned.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/profile_owned.py.gz",
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88",
+      "bytes": 5639
+    },
+    "mech/residence-build.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/residence-build.json.gz",
+      "sha256": "ed20f1a14487466d23571d4da53d5289bf6144cff08a948e542e65f762281d0d",
+      "compressed_sha256": "11cbc5554fa9ff206cef09e03fcb0f1a0b9973cca11d72ee6cf1e9c534367d44",
+      "bytes": 517
+    },
+    "mech/residence.rs": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/residence.rs.gz",
+      "sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "compressed_sha256": "49a1bdb6a5d86947b132be290e5b7255bfdd355ab95aadf66cb8ecb9730f4daf",
+      "bytes": 10892
+    },
+    "mech/verify-and-annotate.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech/verify-and-annotate.py.gz",
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294",
+      "bytes": 4282
+    },
+    "mech-bind-runner.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech-bind-runner.log.gz",
+      "sha256": "7bcd7b305037da0350cfbbe7f88979f3d8edc8644828a62a60055ea49ac6c883",
+      "compressed_sha256": "a71aefcef1271ae9b6bf5e95f5dc670a7c4c9fbbf59cebd2cfcb055f63f107b9",
+      "bytes": 157
+    },
+    "mech-bind-step-exit.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech-bind-step-exit.json.gz",
+      "sha256": "8d1796570d2a7f57183c200c72761497c6678a46da1d0efa97e152f862213e0c",
+      "compressed_sha256": "b720ca28c10b6d1aa61b98dc582bf7b5085b07573488cd225dd09e3fe93a21bc",
+      "bytes": 31
+    },
+    "mech-runner.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech-runner.log.gz",
+      "sha256": "fb1c84fcb2518f96902441d0659ad7b4f7d643845ae647134d68120118a79733",
+      "compressed_sha256": "4dab0733f14efdf1d23f6ba3ed2a1abc90cabee88ecfaaa6cf4ad8a4034ae63c",
+      "bytes": 5541
+    },
+    "mech-step-exit.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech-step-exit.json.gz",
+      "sha256": "e198ad1cceb1145630392a839017d22b755e0f74021f20f18a9aeacb62faedc1",
+      "compressed_sha256": "0cc4ed97c3bbc679fbfb62523e5f2b9da89ba0fbc25d5b95cd06a5e3aea54d18",
+      "bytes": 31
+    },
+    "mech-verify-runner.log": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech-verify-runner.log.gz",
+      "sha256": "f3edc4019234ef63ff3f834ce1b64791d3e4a76a858a01acc7bca725b8755768",
+      "compressed_sha256": "dca2db321c17351c280337ee455f368a72873c1ffb59363a068219a233d1c8c6",
+      "bytes": 11194
+    },
+    "mech-verify-step-exit.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mech-verify-step-exit.json.gz",
+      "sha256": "25324538ff2d7c4432a940e2f14aed14c814a9ede1b68867ff1b42e26ddc026e",
+      "compressed_sha256": "65d58d920c1eaa2de4fd7b6c40f53875882497605b1311a6578d2fe8818f662a",
+      "bytes": 31
+    },
+    "mvt-original.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mvt-original.disasm.txt.gz",
+      "sha256": "fae7ed3b008f0eb65f56f279fca944e7b6189dfb9867b99d4a4d529cd8b623cd",
+      "compressed_sha256": "34c58b4d562da0b2bccfc1e54d294a94c00a820391ecd0f88657e4c74ba6958b",
+      "bytes": 125887
+    },
+    "mvt-original.nm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/mvt-original.nm.txt.gz",
+      "sha256": "937770a8558a3e1b372a08bc5e8bfb990d5fbd389d3b369eec192c7a8a9b3c94",
+      "compressed_sha256": "b4af0f3812c0d848ca21acd6391be037f0501d056a1a20cd114d56a6b5392012",
+      "bytes": 1419
+    },
+    "plan.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/plan.json.gz",
+      "sha256": "a3772651f1db30f17a7a959f8fab0d5c3ca178e42aa684c8cf1b90c37cd80e92",
+      "compressed_sha256": "6fcb974487e93ac274e202322418699a46b909028da0b0a8ae59c053393733a2",
+      "bytes": 10475
+    },
+    "preparation-attempt-1.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/preparation-attempt-1.json.gz",
+      "sha256": "f0115a024ce0d589088ea95b4d33aca0c53bfcb14b56d7fec77899734b2850e0",
+      "compressed_sha256": "d6bafcdaff20105d69941f2b5c9eade19e30315bf2565dc989f9626d663ecd33",
+      "bytes": 270
+    },
+    "result.json": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/result.json.gz",
+      "sha256": "0beb32ba7a860e2050c1be39ee0442ba788c969d2dccca6fa54c42394a850801",
+      "compressed_sha256": "048e8689c8e5333ed176c345f65a3c6016646ab23c1b04895f59b62be71e7a56",
+      "bytes": 29511
+    },
+    "round62-host-symbols.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/round62-host-symbols.txt.gz",
+      "sha256": "b305fb5ed84fd022d904be010cd13b0270616f4e7451fc322da0ef5fed24204f",
+      "compressed_sha256": "4ae76ba58f42ea907393c151bc787fb3464f447c70e128c4e85ad6a8d995f89d",
+      "bytes": 115220522
+    },
+    "round62-numeric-input-208771.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/round62-numeric-input-208771.disasm.txt.gz",
+      "sha256": "f97653f4788d7557870499e57c01617e8aaee2d1396d3f462faeacbf477ed1a6",
+      "compressed_sha256": "eda889aa218c38265b27178a2809b79a61c7c5d3a54296d94758f2dc5bc49bf2",
+      "bytes": 1964
+    },
+    "round62-numeric-input-208846.disasm.txt": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/round62-numeric-input-208846.disasm.txt.gz",
+      "sha256": "0effbaa5c4055cddc893afa9d359c7b78762d3e723cc60b30fabd25a73ebe650",
+      "compressed_sha256": "bd46856976ef17f10a2326858b046540c1efd8f832915547bc5b9096c056656d",
+      "bytes": 117850
+    },
+    "run-profiles.py": {
+      "path": "qualification/round-121-matrix-operation-cost-profile/run-profiles.py.gz",
+      "sha256": "7b9807d7448472a4704247901431d8839b159296bd6564b35fca4f75234cf8ef",
+      "compressed_sha256": "625d6be949f4b2ae3b4539aeed8bdd6305403681fd16e5a378ef8094423099df",
+      "bytes": 1085
+    }
+  },
+  "archives_verified": 99
+}
