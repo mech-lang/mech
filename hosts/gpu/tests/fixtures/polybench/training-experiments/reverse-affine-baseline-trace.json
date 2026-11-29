@@ -1,0 +1,143 @@
+{
+  "schema": "mech.polybench.reverse-affine-baseline-trace.v1",
+  "complete": true,
+  "trace": {
+    "schema": "mech.polybench.reverse-affine-owned-trace.v1",
+    "complete": true,
+    "events": [
+      {
+        "pc": 46175656276,
+        "ordinal": 0,
+        "count": 1,
+        "first_step_bytes": 0,
+        "second_step_bytes": 0,
+        "existing_required_step": 8
+      },
+      {
+        "pc": 46175656276,
+        "ordinal": 0,
+        "count": 2,
+        "first_step_bytes": 8,
+        "second_step_bytes": -8,
+        "existing_required_step": 8
+      }
+    ],
+    "performance_observations": 0,
+    "pid": 39568,
+    "numeric_function_bytes": 8688,
+    "numeric_function_sha256": "173548f14857b7f3276d7f7aec2a7065c85c05a1b209d23006c73e358a7f667d",
+    "exact_qualified_round62_numeric_code": true,
+    "gate_address": 46175656276,
+    "reverse_pair_scalar_gate_verified": true,
+    "driver_exit_code": 0,
+    "process_complete": true,
+    "validation": {
+      "count": 40,
+      "finite": true,
+      "max_absolute_error": 0.0
+    },
+    "all_counters_match": true,
+    "source_unchanged": true
+  },
+  "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "initial_failed_configuration_retained": true,
+  "official_performance_observations": 0,
+  "holdout_observations": 0,
+  "archives": {
+    "baseline-trace/debugger-exit.json": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace/debugger-exit.json.gz",
+      "sha256": "d1763f61d6072b8b15dd14c58135c8a3a722cd91c8a4f130565fc8be5af40987",
+      "compressed_sha256": "c9a4daf2470492419a1b0fbfe21288c0db40badfdd96434d2cca0c2db68af395"
+    },
+    "baseline-trace/debugger.log": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace/debugger.log.gz",
+      "sha256": "ccccde9fa9013d0ac5327d6c2c762e7a0a28c141334ed20fa1300274f404efd7",
+      "compressed_sha256": "980a8864b9c778e0c44fc2be602715782e93aae4d065e83471ced1a309b7157b"
+    },
+    "baseline-trace/driver.stderr": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace/driver.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "baseline-trace/driver.stdout": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace/driver.stdout.gz",
+      "sha256": "f436327c547725d6cc1711933b67f90c452aeb30b3652d1025c086bf0f6d6d35",
+      "compressed_sha256": "9ffb006b324b76cd8919cccd8c21ecf7aee2d0907a71d139292cdb7295cad785"
+    },
+    "baseline-trace/durbin-inputs.json": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace/durbin-inputs.json.gz",
+      "sha256": "9417fe0f792480da60eb0e9741a032bdf4aea4667f370a3b6f6b8229d33da4c7",
+      "compressed_sha256": "1c4405da5f001d79de3e815ddaed455c7f88e79b19286305a46afec148406310"
+    },
+    "baseline-trace/plan.json": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace/plan.json.gz",
+      "sha256": "1465695284aadde4e38c213b0e3e4fd23ba4e2c8dd7f3b7d4318d671e42aaf39",
+      "compressed_sha256": "c6db39864ac1398b3cc8183ce0a5540d1f4a526cd4fc18dee00a34c51faa4f04"
+    },
+    "baseline-trace/run.py": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace/run.py.gz",
+      "sha256": "21d670fd651d2a4a8ac41b1ed07ae34975cb180232b548e1eeaf6ba63be928b2",
+      "compressed_sha256": "4ab5455152f35b6e0616355b020c29908282e00622d3263f72af36a462f53d06"
+    },
+    "baseline-trace/trace.json": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace/trace.json.gz",
+      "sha256": "b5c926e02037fb47b031a11fa61610f946c9db8ce565872854ec9ed82f939e0a",
+      "compressed_sha256": "65d464f1317236d67a86f87b3ca41d4dfdab2d344d1213171f20516067cbb0c9"
+    },
+    "baseline-trace/trace.py": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace/trace.py.gz",
+      "sha256": "1acf73c1fe979eb25f42ef1a279ede884b322958734d41b14fcf8aabf6260ac8",
+      "compressed_sha256": "b92374863d1d178c3cc9fb86f7063ad97d32a901d2a16a2832b88ce7deee677d"
+    },
+    "baseline-trace-attempt-01/debugger-exit.json": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/debugger-exit.json.gz",
+      "sha256": "140b5605ec4a8330edb6e2634bd80c08315249a09f6dc1118bb723552a274466",
+      "compressed_sha256": "d4836eafd7768c8ac474d86cc11fa9b2bfd41261343d9874aa938170a6c143a6"
+    },
+    "baseline-trace-attempt-01/debugger.log": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/debugger.log.gz",
+      "sha256": "43d2158390e3058d3f5e3ef3d5a6fdf6bb9939c3e7699c80f56e6ca68a2d399a",
+      "compressed_sha256": "2b28304c3c653ba5fe4d77dbe08ffc1c2bb3ce8500db64b0e692c1bea4472994"
+    },
+    "baseline-trace-attempt-01/driver.stderr": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/driver.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "baseline-trace-attempt-01/driver.stdout": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/driver.stdout.gz",
+      "sha256": "4e3399167e57c05e391dd0d51027e025b5dbb8ddc8730e98e11d9cfcd3147de9",
+      "compressed_sha256": "2f27c6661374d8f4d4dd8643dc96e8cc41b63a2fe08636fcba4cd73e7e7668bd"
+    },
+    "baseline-trace-attempt-01/durbin-inputs.json": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/durbin-inputs.json.gz",
+      "sha256": "9417fe0f792480da60eb0e9741a032bdf4aea4667f370a3b6f6b8229d33da4c7",
+      "compressed_sha256": "1c4405da5f001d79de3e815ddaed455c7f88e79b19286305a46afec148406310"
+    },
+    "baseline-trace-attempt-01/interpretation.json": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/interpretation.json.gz",
+      "sha256": "425a2ce12a26448d053e20d105dc1f5c441f444f52ddbd6f3c27b9dceaa58310",
+      "compressed_sha256": "0c68c885933707de04f1854558afa4339f4b3bd4b4dadce6a64efe4379db4f57"
+    },
+    "baseline-trace-attempt-01/plan.json": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/plan.json.gz",
+      "sha256": "1465695284aadde4e38c213b0e3e4fd23ba4e2c8dd7f3b7d4318d671e42aaf39",
+      "compressed_sha256": "c6db39864ac1398b3cc8183ce0a5540d1f4a526cd4fc18dee00a34c51faa4f04"
+    },
+    "baseline-trace-attempt-01/run.py": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/run.py.gz",
+      "sha256": "21d670fd651d2a4a8ac41b1ed07ae34975cb180232b548e1eeaf6ba63be928b2",
+      "compressed_sha256": "4ab5455152f35b6e0616355b020c29908282e00622d3263f72af36a462f53d06"
+    },
+    "baseline-trace-attempt-01/trace.json": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/trace.json.gz",
+      "sha256": "46a5503394cd0f65558e54d9d289df8790e696fbefdad7d7ec3919017b5fdf87",
+      "compressed_sha256": "1de9fbd9dbf8122beaaa540f3e4f97c70844522f740a54f757068fbac9ad1b84"
+    },
+    "baseline-trace-attempt-01/trace.py": {
+      "path": "qualification/round-99-reverse-affine-baseline/baseline-trace-attempt-01/trace.py.gz",
+      "sha256": "31429b72bd5793d4a48a35c68fadb72a703838d96c4cfc2dde815180afdb2dd5",
+      "compressed_sha256": "dc556ba7e6986720cd6d45a997245f7521d8b8b5fa90afd94178eb7082f5c752"
+    }
+  }
+}
