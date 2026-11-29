@@ -282,78 +282,6 @@ impl NativePreparedLibraryCall {
         work: &NativeLibraryWorkBudget,
         coexistence: ResourceDemand,
     ) -> Result<(), InvokeError> {
-        self.admit_buffer_frame_composition_with_enum::<false>(
-            inputs,
-            words,
-            current,
-            selector,
-            limits,
-            work,
-            coexistence,
-            |ordinal, memory, context| {
-                self.admit_composed_enum_selector(
-                    inputs
-                        .first()
-                        .and_then(Option::as_ref)
-                        .ok_or(InvokeError::InvalidInput)?,
-                    ordinal,
-                    memory,
-                    context,
-                )
-            },
-        )
-    }
-
-    /// Exact fixed EnumPack selector whose complete independent source import
-    /// is retained by Core's live, identity-bound scoped observation. No source
-    /// Value is registered or accepted as an ordinary canonical owner here.
-    pub fn admit_buffer_frame_index_claim<'a>(
-        &self,
-        inputs: &'a [Option<Value>],
-        words: &[u64],
-        current: impl Fn(Field) -> Option<(Option<&'a Value>, u64)>,
-        selector: mech_core::snapshot::AdmittedIndexSnapshot<'_>,
-        limits: MemoryBudgetLimits,
-        work: &NativeLibraryWorkBudget,
-        coexistence: ResourceDemand,
-    ) -> Result<(), InvokeError> {
-        self.admit_buffer_frame_composition_with_enum::<true>(
-            inputs,
-            words,
-            current,
-            None,
-            limits,
-            work,
-            coexistence,
-            |ordinal, memory, context| {
-                if !self.supports_invariant_tagged_frame(ordinal) {
-                    return Err(InvokeError::InvalidInput);
-                }
-                self.admit_composed_enum_selector_with_capacity(
-                    selector.source(),
-                    ordinal,
-                    context,
-                    || selector.retained_in(memory),
-                )
-            },
-        )
-    }
-
-    fn admit_buffer_frame_composition_with_enum<'a, const CLAIM: bool>(
-        &self,
-        inputs: &'a [Option<Value>],
-        words: &[u64],
-        current: impl Fn(Field) -> Option<(Option<&'a Value>, u64)>,
-        selector: Option<(&Value, usize)>,
-        limits: MemoryBudgetLimits,
-        work: &NativeLibraryWorkBudget,
-        coexistence: ResourceDemand,
-        admit_enum: impl Fn(
-            u32,
-            &mech_core::ManagedMemoryBudget,
-            &NativeProjectionIndexContext<'_>,
-        ) -> Result<(), InvokeError>,
-    ) -> Result<(), InvokeError> {
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
         let recipe = self
             .frame_composition
@@ -361,8 +289,6 @@ impl NativePreparedLibraryCall {
             .ok_or(InvokeError::InvalidInput)?;
         if inputs.len() != words.len()
             || inputs.len() != self.template.inputs().len()
-            || (CLAIM
-                && (recipe.enum_ordinal.is_none() || inputs.first().is_none_or(Option::is_some)))
             || (selector.is_some() != (self.template.primitive() == Primitive::RecordFieldAccess))
         {
             return Err(InvokeError::InvalidInput);
@@ -394,7 +320,15 @@ impl NativePreparedLibraryCall {
                     if words.first() != Some(&0) {
                         return Err(InvokeError::InvalidInput);
                     }
-                    admit_enum(ordinal, &memory, &context)?;
+                    self.admit_composed_enum_selector(
+                        inputs
+                            .first()
+                            .and_then(Option::as_ref)
+                            .ok_or(InvokeError::InvalidInput)?,
+                        ordinal,
+                        &memory,
+                        &context,
+                    )?;
                 }
                 let mut meter = ResidentBudgetMeter::for_native_projection(work, limits)?;
                 let measured = match &recipe.admission {
@@ -490,21 +424,6 @@ impl NativePreparedLibraryCall {
         memory: &mech_core::ManagedMemoryBudget,
         context: &NativeProjectionIndexContext<'_>,
     ) -> Result<(), InvokeError> {
-        self.admit_composed_enum_selector_with_capacity(selector, ordinal, context, || {
-            Some((
-                selector.memory_budget_retained_bytes(memory)?,
-                selector.memory_budget_retained_nodes(memory)?,
-            ))
-        })
-    }
-
-    fn admit_composed_enum_selector_with_capacity(
-        &self,
-        selector: &Value,
-        ordinal: u32,
-        context: &NativeProjectionIndexContext<'_>,
-        retained: impl FnOnce() -> Option<(u64, u64)>,
-    ) -> Result<(), InvokeError> {
         let mech_core::ResolvedOperationContract::Declared(contract) = self.template.contract()
         else {
             return Err(InvokeError::InvalidInput);
@@ -518,7 +437,12 @@ impl NativePreparedLibraryCall {
         selector
             .validate_against(&self.schemas)
             .map_err(|_| InvokeError::InvalidInput)?;
-        let (bytes, nodes) = retained().ok_or(InvokeError::UnadmittedValue)?;
+        let bytes = selector
+            .memory_budget_retained_bytes(memory)
+            .ok_or(InvokeError::UnadmittedValue)?;
+        let nodes = selector
+            .memory_budget_retained_nodes(memory)
+            .ok_or(InvokeError::UnadmittedValue)?;
         let context = context.with_added_capacity(bytes, nodes)?;
         context.check_capacity(0, 0)?;
         let SchemaBody::Enum { variants, .. } = self.template.output().body() else {

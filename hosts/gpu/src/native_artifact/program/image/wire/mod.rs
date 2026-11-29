@@ -907,25 +907,6 @@ fn decode_inner<
         w.scalar_bytes,
         w.observation_schema_bytes,
     );
-    let mut constant_scalar_claims =
-        native::program::prepare::constant_owners::scalar_claims(&plan.facts(), &call_routes)?;
-    let mut constant_index_claims = native::program::prepare::constant_owners::index_claims(
-        &plan.facts(),
-        &call_routes,
-        &buffer_frames,
-        &calls,
-    )?;
-    // Even verified build-owned images rederive the canonical capture reader
-    // for literal claims; a serialized capture list grants no omission right.
-    let literal_captures =
-        native::program::prepare::parallel::Layout::derive(&plan.facts(), &w.scalar_aggregates)
-            .map_err(str::to_owned)?;
-    native::program::prepare::constant_owners::retain_uncaptured(
-        &plan.facts(),
-        &literal_captures,
-        &mut constant_scalar_claims,
-        &mut constant_index_claims,
-    )?;
     let mut descriptor = NativeProgramDescriptor {
         metadata: native::program::prepare::ProgramMetadata {
             plan,
@@ -942,8 +923,6 @@ fn decode_inner<
                     &w.constant_bytes,
                 )?,
             constant_bytes: w.constant_bytes,
-            constant_scalar_claims,
-            constant_index_claims,
             scalar_bytes: w.scalar_bytes,
             observation_schema_bytes: w.observation_schema_bytes,
             max_library_inputs: w.max_library_inputs,

@@ -1,0 +1,83 @@
+{
+  "schema": "mech.polybench.frozen-audit.v1",
+  "created_at": "2026-11-29T23:27:45.132787+00:00",
+  "candidate_label": "round-69-native-literal-claims",
+  "source_commit": "32f97e0ee375c9da857d1f16e11c1f78ae0a2011",
+  "compiler_fingerprint": "0bdf025246ee9be3c300504021118fd82a925a6444f26eece7408ec2bf68fd66",
+  "driver_sha256": "ee2965b14fccb9305ba2ab576eb3c5e54f1def2b346c1bbee04194cda02b9cad",
+  "source_frozen_for_both_sets": true,
+  "owned_raw_observations_reconciled": 900,
+  "all_frozen_source_hashes_match": true,
+  "partitions": {
+    "optimization": {
+      "programs": 15,
+      "liveouts": 17002,
+      "observations": 450
+    },
+    "holdout": {
+      "programs": 15,
+      "liveouts": 12480,
+      "observations": 450
+    }
+  },
+  "observations": 900,
+  "counts_by_actor_mode": {
+    "optimization/kernel/mech": 75,
+    "optimization/kernel/c": 75,
+    "optimization/kernel/reference": 75,
+    "optimization/fresh/mech": 75,
+    "optimization/fresh/c": 75,
+    "optimization/fresh/reference": 75,
+    "holdout/kernel/mech": 75,
+    "holdout/kernel/c": 75,
+    "holdout/kernel/reference": 75,
+    "holdout/fresh/mech": 75,
+    "holdout/fresh/c": 75,
+    "holdout/fresh/reference": 75
+  },
+  "finite_liveouts": 29482,
+  "qualification_checks": 991,
+  "both_feature_checks_passed": true,
+  "history_append_only": true,
+  "history_entries": 70,
+  "performance_acceptance": {
+    "history_index": 69,
+    "label": "round-69-native-literal-claims",
+    "source_commit": "32f97e0ee375c9da857d1f16e11c1f78ae0a2011",
+    "history_entry_sha256": "68ec02fc42c312604aef332f5a6c377f0275a735b37d0b8277060031c9c020e4",
+    "scores": {
+      "optimization": 8.131157365718458,
+      "holdout": 20.633016394042862
+    },
+    "previous_measured_index": 68,
+    "run_outcome": "failed_both_regressed",
+    "compared_to_accepted_index": 68,
+    "multipliers_vs_accepted": {
+      "optimization": 1.2411880915743516,
+      "holdout": 1.0244188508617103
+    },
+    "performance_gate": "not_promoted",
+    "selection_partition": "optimization",
+    "selection_outcome": "optimization_not_improved",
+    "holdout_use": "reported_only",
+    "selection_policy": "optimization-only-v4",
+    "accepted_index_after_run": 68
+  },
+  "aggregate_controls_vs_accepted68": {
+    "optimization": {
+      "raw_mech_speedup": 0.818616798004551,
+      "original_reference_runtime_multiplier": 1.1319068912243608,
+      "reference_adjusted_speedup": 0.9265979949333719,
+      "c_runtime_multiplier": 0.9841963447043336,
+      "raw_regressions_over_five_percent_vs_accepted68": 10
+    },
+    "holdout": {
+      "raw_mech_speedup": 0.970452152425153,
+      "original_reference_runtime_multiplier": 1.0059623452127757,
+      "reference_adjusted_speedup": 0.9762383231703929,
+      "c_runtime_multiplier": 1.005884951228252,
+      "raw_regressions_over_five_percent_vs_accepted68": 8
+    }
+  },
+  "holdout_use": "Reported independently; cannot veto, select, tune or trigger rollback/retry. No per-case holdout diagnosis."
+}

@@ -86,10 +86,6 @@ pub(in crate::native_artifact) struct ProgramMetadata {
     // Zero only for constants with no all-path semantic runtime reader.
     // Independent image loading rederives the complete ownership inventory.
     pub(in crate::native_artifact) constant_bytes: Box<[u64]>,
-    pub(in crate::native_artifact) constant_scalar_claims:
-        Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
-    pub(in crate::native_artifact) constant_index_claims:
-        Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
     // Derived cache, recomputed from the exact bounds when an image is loaded.
     // It grants no independent authority and adds no serialized field.
     pub(in crate::native_artifact) constant_admission_bytes: u64,
@@ -552,15 +548,6 @@ impl PreparedNativeProgram {
             &calls,
             &borrowed_map_keys,
         );
-        let mut constant_scalar_claims = constant_owners::scalar_claims(&facts, &call_routes)?;
-        let mut constant_index_claims =
-            constant_owners::index_claims(&facts, &call_routes, &buffer_frames, &calls)?;
-        constant_owners::retain_uncaptured(
-            &facts,
-            &parallel,
-            &mut constant_scalar_claims,
-            &mut constant_index_claims,
-        )?;
         let call_cache = call_cache::Layout::derive(&plan, &calls)?;
         let numeric_generators = numeric_generators::funding::Layout::derive(
             numeric_generator_candidates,
@@ -583,8 +570,6 @@ impl PreparedNativeProgram {
             visits,
             retirements,
             constant_bytes,
-            constant_scalar_claims,
-            constant_index_claims,
             constant_admission_bytes,
             scalar_bytes,
             observation_schema_bytes,
