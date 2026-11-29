@@ -123,11 +123,11 @@
   "latest_diagnostic": "training-experiments/representation-comparison.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/numeric-cold-call-preservation-prototype.json",
-  "latest_training_diagnostic_at": "2026-11-29T10:33:54.970643+00:00",
+  "latest_training_diagnostic": "training-experiments/forwarded-map-results-development.json",
+  "latest_training_diagnostic_at": "2026-11-29T11:52:53.892722+00:00",
   "latest_training_diagnostic_scope": "One fully preserved210-observation O-only probe with exact counters. Covariance/Doitgen regressions require actual O runtime diagnosis;no causal or noise explanation established. Existing C/profile evidence guided scalar representation;physical14-allocation reduction alone did not yield aggregate win.",
-  "latest_source_candidate": "training-experiments/forwarded-map-results-prototype.json",
-  "latest_source_candidate_status": "R114 checked private map forwarding:28 focused checks and15 O Objects pass. Only Durbin native code changes,+2000B code/+368B stack. Full qualification,publication binding and O probe pending;unpromoted.",
-  "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
-  "working_foundation_recovery_receipt": "training-experiments/numeric-cold-call-round62-recovery.json"
+  "latest_source_candidate": "training-experiments/forwarded-map-results-development.json",
+  "latest_source_candidate_status": "Qualified,unmeasured;single O probe pending. Accepted59 unchanged,H report-only.",
+  "working_compiler_fingerprint": "cd1510ab1db3c29e838a405d53f84066177e1d2c9386a68af2e049422cdd5b62",
+  "working_foundation_recovery_receipt": null
 }
