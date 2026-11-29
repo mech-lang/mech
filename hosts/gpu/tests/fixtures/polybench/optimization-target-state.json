@@ -120,7 +120,7 @@
     "accepted_round_unchanged": 59
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/c-versus-mech-durbin.json",
-  "latest_diagnostic_compiler_fingerprint": "c4d13ab2870dd1ed3e975caca112479e7d0febb6a1f2a61b010d0ac37303db04",
+  "latest_diagnostic": "training-experiments/ordered-term-profile-plan.json",
+  "latest_diagnostic_compiler_fingerprint": "9ca54c2f92adf55a326b3aa9ea0b591ea20cae5e91ddca7c4acf31f146d9e008",
   "latest_diagnostic_official_performance_observations": 0
 }
