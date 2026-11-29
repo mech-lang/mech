@@ -1,0 +1,75 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "name": "identity-frontier-banks",
+  "status": "Prospective before Rust edits/builds/performance",
+  "created_at": "2026-11-29T18:06:20.660173+00:00",
+  "source_parent": "85a4b0d14b00bfdc4e68a6faca10af6d96690570",
+  "accepted_round": 67,
+  "accepted_compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-complete-driver",
+  "accepted_driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+  "accepted_scores": {
+    "optimization": 6.653658612162879,
+    "holdout": 20.622339405846855
+  },
+  "formal_history_index": 68,
+  "versions": {
+    "ir": 466,
+    "work": 157,
+    "abi": 48
+  },
+  "target_policy": "optimization-target-policy-v6.json",
+  "target_policy_sha256": "727a336fb2297ca11a0e66994b0e1eb811893953e11277ba20b889344db11331",
+  "evidence": "accepted67-gramschmidt-cost-profile.json;single checked call A publication8720cells,selected loop186760derived instructions;current row-major SIMD already present. GS12.2589xC. No H diagnosis.",
+  "new_physical_unit": "A complete array representation across repeated phase updates,using its existing fresh Core bank and one existing per-map native scratch bank.",
+  "transformation": [
+    "Alternate the existing owner and scratch after complete checked maps,omitting the per-map completed publication pass.",
+    "Carry a compile-local SSA identity half-space on one source-proved axis. Before an update,copy only new_identity minus previously_agreed_identity from current bank to opposite bank. Bounds may move arbitrarily;no monotone/data-value assumption.",
+    "First update preserves baseline full scratch initialization/full owned publication and establishes complete bank agreement. Helpers/errors/ordinary continuations/returns flush the complete current view to Core and conservatively reset agreement.",
+    "All read streams must be disjoint from the opposite destination before initialization or speculative writes. Current source read bank stays immutable through full-map result checks and word replay."
+  ],
+  "bounded_source_scope": [
+    "Proved numeric phase,without numeric tree,appends,fallback operations or scalar/cell writes. One eligible replacement site per target with a real preallocated map bank. Other map arrays may coexist.",
+    "Identity source is the replacement target;exact fixed positive geometry and <=65536byte existing map bound. Chosen source mask/domain has exactly one Lt/Le/Gt/Ge axis constraint. Eq/Ne/multiaxis domains retain baseline emission.",
+    "No benchmark names,MINI sizes,input-value cases,new runtime data cache,new payload bank,source rewrite or alternative code generator."
+  ],
+  "invariants": [
+    "Source resource/work/comparison/visits remain exact;no permits/checks/errors/replay relaxed. Direct Bool/U64/I64/F64 scalar paths and exact accepted Seidel text preserved.",
+    "Every observer boundary receives complete canonical owner pointers. No stack pointer escapes;late nonfinite/overflow/failed maps restore the prior complete representation.",
+    "Copy budget:per attempt frontier<=N;one full flush may be associated with each completed unpublished map;total<=2*A*N,within unchanged per-map scratch/publication envelope. Full source attempt bills remain. Stack storage reuses one existing scratch payload.",
+    "Guard aliases before writes;unsafe/unknown source shapes/mutations decline. All current input spans and owner spans independently checked."
+  ],
+  "prior_work": [
+    "R114 used two extra payload banks and complete identity-complement copying each map,including741inactive cells for Durbin,and failed. This changes both physical storage and copied domain.",
+    "R55/R112 only changed publication copying instructions and failed;this removes repeated publication. R42 in-place total same-cell maps do not cover checked old-view reads. R94 coordinate cleanup not repeated."
+  ],
+  "qualification": [
+    "Source-proof/domain clipping tests including0/MAX,empty/full,moving bounds and retained aliases.",
+    "Scalar/F64 checked differential original/decoded,late failure after alternating bank commits,nonfinite fallback,signed zero/payload preservation,caps,source counters and native scalar/compression regressions.",
+    "Broad core/engine/native numeric/matrix/PolyBench tests,four native feature configurations,all30original/decoded/restored C;O-only emission/untimed counters/actual copied-cell diagnostics."
+  ],
+  "training_probe": {
+    "actors": [
+      "accepted67",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly once per qualified materially new source fingerprint,interleaved fresh O processes. Select iff raw O equal-weight geomean accepted67/candidate medians>1;all observations/regressions retained,no case veto."
+  },
+  "formal_acceptance": "After selected O probe,freeze and push exact source/driver;sole900-observation formal68. Promote solely strict O Mech/C<6.653658612162879;H reported independently only. Never retime observed fingerprints.",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_boundary.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_frontiers.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_frontiers_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/map_frontiers.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ]
+}
