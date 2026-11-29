@@ -196,3 +196,139 @@ fn direct_homes_require_a_single_definition_before_every_reachable_read() {
         }
     }
 }
+
+#[test]
+fn ssa_f64_homes_preserve_raw_phi_copy_spill_reload_bits_and_integral_lanes() {
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::{Linkage, Module};
+    let mut module =
+        JITModule::new(JITBuilder::new(cranelift_module::default_libcall_names()).unwrap());
+    let mut ctx = module.make_context();
+    ctx.func
+        .signature
+        .params
+        .extend([AbiParam::new(types::I64); 5]);
+    ctx.func.signature.returns.push(AbiParam::new(types::I64));
+    let id = module
+        .declare_function("typed_word_phi_bits", Linkage::Local, &ctx.func.signature)
+        .unwrap();
+    let mut fb = FunctionBuilderContext::new();
+    {
+        let mut b = FunctionBuilder::new(&mut ctx.func, &mut fb);
+        let entry = b.create_block();
+        let yes = b.create_block();
+        let merge = b.create_block();
+        let loop_ = b.create_block();
+        let body = b.create_block();
+        let done = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let args = b.block_params(entry).to_vec();
+        let locals = args[0];
+        let fp = b.declare_var(types::F64);
+        let integer = b.declare_var(types::I64);
+        let initial = b.ins().bitcast(types::F64, MemFlags::new(), args[1]);
+        b.def_var(fp, initial);
+        let zero = b.ins().iconst(types::I64, 0);
+        b.def_var(integer, zero);
+        let flags = MemFlags::new().with_notrap();
+        let words = Words {
+            variables: BTreeMap::from([
+                (0, (Home::FloatVariable(fp), flags)),
+                (1, (Home::Variable(integer), flags)),
+            ]),
+            literal_write: Cell::new(false),
+            tracked: RefCell::new(Vec::new()),
+            promote_tracked: false,
+            native_extent_slots: BTreeMap::new(),
+            native_extent_values: RefCell::new(BTreeMap::new()),
+        };
+        b.ins().brif(args[3], yes, &[], merge, &[]);
+        b.switch_to_block(yes);
+        words.write(&mut b, 0, args[2]);
+        b.ins().jump(merge, &[]);
+        b.switch_to_block(merge);
+        b.ins().jump(loop_, &[]);
+        b.switch_to_block(loop_);
+        let n = words.read(&mut b, 1);
+        let more = b.ins().icmp(
+            cranelift_codegen::ir::condcodes::IntCC::UnsignedLessThan,
+            n,
+            args[4],
+        );
+        b.ins().brif(more, body, &[], done, &[]);
+        b.switch_to_block(body);
+        let bits = words.read(&mut b, 0);
+        let mask = b.ins().iconst(types::I64, i64::MIN);
+        let flipped = b.ins().bxor(bits, mask);
+        words.write(&mut b, 0, flipped);
+        let next = b.ins().iadd_imm(n, 1);
+        words.write(&mut b, 1, next);
+        b.ins().jump(loop_, &[]);
+        b.switch_to_block(done);
+        words.spill_all(&mut b, locals).unwrap();
+        words
+            .reload_live(&mut b, locals, &BTreeSet::from([0, 1]))
+            .unwrap();
+        let result = words.read(&mut b, 0);
+        b.ins().return_(&[result]);
+        b.seal_all_blocks();
+        b.finalize();
+    }
+    let param_types = ctx
+        .func
+        .layout
+        .blocks()
+        .flat_map(|b| ctx.func.dfg.block_params(b).iter())
+        .map(|&v| ctx.func.dfg.value_type(v))
+        .collect::<Vec<_>>();
+    assert!(
+        param_types.contains(&types::F64) && param_types.contains(&types::I64),
+        "mixed phi types: {param_types:?}"
+    );
+    for block in ctx.func.layout.blocks() {
+        for inst in ctx.func.layout.block_insts(block) {
+            match ctx.func.dfg.insts[inst].opcode() {
+                Opcode::Load => assert_eq!(
+                    ctx.func.dfg.value_type(ctx.func.dfg.inst_results(inst)[0]),
+                    types::I64
+                ),
+                Opcode::Store => assert_eq!(
+                    ctx.func.dfg.value_type(ctx.func.dfg.inst_args(inst)[0]),
+                    types::I64
+                ),
+                _ => {}
+            }
+        }
+    }
+    module.define_function(id, &mut ctx).unwrap();
+    module.finalize_definitions().unwrap();
+    let function: unsafe extern "C" fn(*mut u64, u64, u64, u64, u64) -> u64 =
+        unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+    let patterns = [
+        0,
+        0x8000000000000000,
+        1,
+        0x8000000000000001,
+        0x7fefffffffffffff,
+        0x7ff0000000000000,
+        0xfff0000000000000,
+        0x7ff8123456789abc,
+        0x7ff0123456789abc,
+        0xffffffffffffffff,
+    ];
+    for &a in &patterns {
+        for &c in &patterns {
+            for choose in [0, 1] {
+                for n in [0, 1, 2, 5] {
+                    let expected =
+                        (if choose == 0 { a } else { c }) ^ if n % 2 == 0 { 0 } else { 1 << 63 };
+                    let mut local = [0xabcd, 0, 0, 0xdcba];
+                    let actual = unsafe { function(local.as_mut_ptr().add(1), a, c, choose, n) };
+                    assert_eq!(actual, expected);
+                    assert_eq!(local, [0xabcd, expected, n, 0xdcba]);
+                }
+            }
+        }
+    }
+}

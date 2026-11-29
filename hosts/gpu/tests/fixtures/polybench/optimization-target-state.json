@@ -123,11 +123,11 @@
   "latest_diagnostic": "training-experiments/representation-comparison.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/forwarded-map-results-development.json",
-  "latest_training_diagnostic_at": "2026-11-29T11:52:53.892722+00:00",
+  "latest_training_diagnostic": "training-experiments/phase-f64-homes-prototype.json",
+  "latest_training_diagnostic_at": "2026-11-29T12:44:48.834638+00:00",
   "latest_training_diagnostic_scope": "One fully preserved210-observation O-only probe with exact counters. Covariance/Doitgen regressions require actual O runtime diagnosis;no causal or noise explanation established. Existing C/profile evidence guided scalar representation;physical14-allocation reduction alone did not yield aggregate win.",
-  "latest_source_candidate": "training-experiments/forwarded-map-results-development.json",
-  "latest_source_candidate_status": "R114 unselected O probe fully preserved;accepted59 restored then byte-exactR62 working foundation recovered. H report-only.",
+  "latest_source_candidate": "training-experiments/phase-f64-homes-prototype.json",
+  "latest_source_candidate_status": "R11524 focused checks/15 O Objects pass,but active hot loops retain original12/21/23 instruction and0/0/1 GP-FP bridge counts. Stopped before full qualification/timing;restoration follows.",
   "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "working_foundation_recovery_receipt": "training-experiments/forwarded-map-results-round62-recovery.json"
 }

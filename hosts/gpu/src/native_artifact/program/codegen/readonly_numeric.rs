@@ -74,6 +74,8 @@ pub(in crate::native_artifact) struct Report {
     pub refined_capacity_guards: Vec<(usize, usize, usize)>,
     pub scalar_operations: usize,
     pub register_words: usize,
+    /// Compile-local internal representation; never a wire authority.
+    pub phase_f64_homes: Vec<usize>,
     pub fresh_traversal_words: usize,
     pub bounds_error_spill_words: Vec<(usize, usize)>,
     pub boundary_spill_words: Vec<(&'static str, usize, usize)>,
@@ -368,17 +370,25 @@ pub(in crate::native_artifact) fn emit_entry(
             )
         }
     };
+    let f64_homes = if controls.enabled(OptimizationPass::PhaseF64Homes)
+        && !matches!(outline, super::numeric_outlined::Entry::PacketBody { .. })
+    {
+        super::numeric_f64_homes::derive(code, region, shadow, &slots)
+    } else {
+        BTreeSet::new()
+    };
     let mut words =
         if let (Some(packet), super::numeric_outlined::Entry::PacketBody { input, .. }) =
             (&packet, outline)
         {
             packet.words(b, locals, input, code, slots.clone(), home_flags)?
         } else {
-            Words::new_with_initial_regions(
+            Words::new_with_f64_homes_and_regions(
                 b,
                 locals,
                 code,
                 slots.clone(),
+                &f64_homes,
                 |b, slot| {
                     if !(shadow..shadow + proof.words).contains(&slot) {
                         return Ok(None);
@@ -662,6 +672,7 @@ pub(in crate::native_artifact) fn emit_entry(
         refined_capacity_guards: Vec::new(),
         scalar_operations: 0,
         register_words,
+        phase_f64_homes: f64_homes.iter().copied().collect(),
         fresh_traversal_words: fresh.len(),
         bounds_error_spill_words: Vec::new(),
         boundary_spill_words: Vec::new(),

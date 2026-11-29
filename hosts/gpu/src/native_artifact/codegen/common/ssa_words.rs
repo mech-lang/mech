@@ -15,6 +15,8 @@ mod direct_homes;
 #[derive(Clone, Copy)]
 enum Home {
     Variable(Variable),
+    /// Internal numeric SSA only; the maintained boundary remains raw I64 bits.
+    FloatVariable(Variable),
     Literal(Value),
     #[cfg(feature = "canonical-native-program")]
     Tracked(u32),
@@ -156,7 +158,49 @@ impl Words {
         self.literal_write.get()
     }
 
+    /// Floating homes with the caller's unchanged boundary alias regions.
+    pub(in crate::native_artifact) fn new_with_f64_homes_and_regions(
+        b: &mut FunctionBuilder<'_>,
+        locals: Value,
+        code: CodePlan<'_>,
+        slots: BTreeSet<usize>,
+        f64_slots: &BTreeSet<usize>,
+        initial: impl FnMut(
+            &mut FunctionBuilder<'_>,
+            usize,
+        ) -> Result<Option<Value>, NativeCompileError>,
+        flags: impl FnMut(usize) -> MemFlags,
+    ) -> Result<Self, NativeCompileError> {
+        if f64_slots.is_empty() {
+            return Self::new_with_initial_regions(b, locals, code, slots, initial, flags);
+        }
+        assert!(f64_slots.is_subset(&slots));
+        Self::build_with_homes(
+            b,
+            locals,
+            code,
+            slots,
+            initial,
+            flags,
+            None,
+            Some(f64_slots),
+        )
+    }
     fn build(
+        b: &mut FunctionBuilder<'_>,
+        locals: Value,
+        code: CodePlan<'_>,
+        slots: BTreeSet<usize>,
+        initial: impl FnMut(
+            &mut FunctionBuilder<'_>,
+            usize,
+        ) -> Result<Option<Value>, NativeCompileError>,
+        flags: impl FnMut(usize) -> MemFlags,
+        literals: Option<&BTreeSet<usize>>,
+    ) -> Result<Self, NativeCompileError> {
+        Self::build_with_homes(b, locals, code, slots, initial, flags, literals, None)
+    }
+    fn build_with_homes(
         b: &mut FunctionBuilder<'_>,
         locals: Value,
         code: CodePlan<'_>,
@@ -167,6 +211,7 @@ impl Words {
         ) -> Result<Option<Value>, NativeCompileError>,
         mut flags: impl FnMut(usize) -> MemFlags,
         literals: Option<&BTreeSet<usize>>,
+        f64_slots: Option<&BTreeSet<usize>>,
     ) -> Result<Self, NativeCompileError> {
         let constants = (0..code.constant_count())
             .map(|index| code.constant(index))
@@ -177,7 +222,9 @@ impl Words {
         let mut variables = BTreeMap::new();
         for slot in slots {
             let is_literal = literals.is_some_and(|literals| literals.contains(&slot));
-            let variable = (!is_literal).then(|| b.declare_var(types::I64));
+            let floating = f64_slots.is_some_and(|slots| slots.contains(&slot));
+            let variable = (!is_literal)
+                .then(|| b.declare_var(if floating { types::F64 } else { types::I64 }));
             let flags = flags(slot);
             let value = if let Some(value) = initial(b, slot)? {
                 value
@@ -187,8 +234,14 @@ impl Words {
                 b.ins().load(types::I64, flags, locals, offset(slot)?)
             };
             let home = if let Some(variable) = variable {
-                b.def_var(variable, value);
-                Home::Variable(variable)
+                if floating {
+                    let value = b.ins().bitcast(types::F64, MemFlags::new(), value);
+                    b.def_var(variable, value);
+                    Home::FloatVariable(variable)
+                } else {
+                    b.def_var(variable, value);
+                    Home::Variable(variable)
+                }
             } else {
                 Home::Literal(value)
             };
@@ -212,6 +265,10 @@ impl Words {
     ) -> Value {
         let value = match self.variables[&slot].0 {
             Home::Variable(variable) => b.use_var(variable),
+            Home::FloatVariable(variable) => {
+                let value = b.use_var(variable);
+                b.ins().bitcast(types::I64, MemFlags::new(), value)
+            }
             Home::Literal(value) => value,
             #[cfg(feature = "canonical-native-program")]
             Home::Tracked(index) => {
@@ -257,6 +314,10 @@ impl Words {
     ) {
         match self.variables[&slot].0 {
             Home::Variable(variable) => b.def_var(variable, value),
+            Home::FloatVariable(variable) => {
+                let value = b.ins().bitcast(types::F64, MemFlags::new(), value);
+                b.def_var(variable, value);
+            }
             Home::Literal(_) => self.literal_write.set(true),
             #[cfg(feature = "canonical-native-program")]
             Home::Tracked(index) => self.tracked.borrow_mut()[index as usize].write(b, value),
