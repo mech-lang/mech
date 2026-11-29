@@ -3091,3 +3091,9 @@ Prepared immutable constant imports: unselected probe
 All905 broad and15 focused checks,both features,all30/restored,17002 finite O C values/exact counters pass. All15 generated optimization kernels equalR62;prepared quotes retain all current-budget/node/allocation/alias/source fees. One210-observation O-only probe returned1.0037152743705677x aggregate speedup and Durbin0.9566636771300449x. Not selected under preregistered aggregate/target gate;all code and samples preserved. Accepted59 restored;no new formal or H observation.
 
 [Probe and restoration](training-experiments/prepared-constant-imports-probe.json)
+
+Frozen rejected constant-import Durbin profile
+
+One owned30s R96 residence and3s/1ms sample:1769 execution samples,all24252 same-PID native bytes bound. CurrentR62 source unchanged;warm/final40 finite C values and source counters exact. Generated self35.90percent,setup21.54percent inclusive,prepared imports10.18percent inclusive. Imports still read separate plan-value,bound and quotation arrays and perform per-call identity matching. A closed source-owned import template can remove that matching and use one dense entry without changing current-account admission. The profile does not identify the exclusive cause of the prior4.5percent regression or predict a win. Existing one-time private matrix first-change retention is already present and is not a new optimization. No benchmark or H observations.
+
+[Bound diagnostic and next mechanism](training-experiments/prepared-import-profile.json)
