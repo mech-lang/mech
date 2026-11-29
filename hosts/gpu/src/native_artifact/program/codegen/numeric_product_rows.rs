@@ -50,6 +50,7 @@ fn tile(
             pointer: address(b, left, *base),
             step: left_step,
             vector: false,
+            reverse: false,
         })
         .collect::<Vec<_>>();
     let sums = numeric_dot_core::emit(
@@ -59,6 +60,7 @@ fn tile(
             pointer: right_pointer,
             step: right_step,
             vector,
+            reverse: false,
         },
         inner,
         vector,
@@ -200,24 +202,51 @@ mod tests {
         }
         f
     }
+    fn shared_rhs_groups(f: &Function, rows: usize) -> (usize, usize) {
+        let mut scalar = 0;
+        let mut packed = 0;
+        for block in f.layout.blocks() {
+            let products = f
+                .layout
+                .block_insts(block)
+                .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Fmul)
+                .collect::<Vec<_>>();
+            if products.len() != rows {
+                continue;
+            }
+            let right = f.dfg.inst_args(products[0])[1];
+            assert!(
+                products.iter().all(|&i| f.dfg.inst_args(i)[1] == right),
+                "{}",
+                f.display()
+            );
+            let kind = f.dfg.value_type(f.dfg.inst_results(products[0])[0]);
+            assert!(
+                products
+                    .iter()
+                    .all(|&i| f.dfg.value_type(f.dfg.inst_results(i)[0]) == kind)
+            );
+            if kind == types::F64 {
+                scalar += 1;
+            } else {
+                assert_eq!(kind, types::F64.by(2).unwrap());
+                packed += 1;
+            }
+        }
+        (scalar, packed)
+    }
     #[test]
     fn numeric_product_rows_runtime_kernel_shares_right_ssa_and_keeps_order_tails_and_banks() {
         for paired in [false, true] {
             let f = function(paired, false);
-            let shared = f
-                .layout
-                .blocks()
-                .filter(|&block| {
-                    let args = f
-                        .layout
-                        .block_insts(block)
-                        .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Fmul)
-                        .map(|i| f.dfg.inst_args(i)[1])
-                        .collect::<Vec<_>>();
-                    args.len() == 2 && args[0] == args[1]
-                })
-                .count();
-            assert_eq!(shared, if paired { 2 } else { 0 }, "{}", f.display());
+            // One original scalar fallback, one output-column SIMD loop and
+            // one packed-term producer loop must each retain one shared RHS.
+            assert_eq!(
+                shared_rhs_groups(&f, 2),
+                if paired { (1, 2) } else { (0, 0) },
+                "{}",
+                f.display()
+            );
             let mut module = cranelift_jit::JITModule::new(
                 cranelift_jit::JITBuilder::with_flags(
                     &[("opt_level", "speed")],
@@ -301,20 +330,14 @@ mod tests {
     fn numeric_product_quartets_runtime_kernel_shares_four_rhs_uses_order_tails_and_banks() {
         for paired in [true] {
             let f = function(paired, true);
-            let shared = f
-                .layout
-                .blocks()
-                .filter(|&block| {
-                    let args = f
-                        .layout
-                        .block_insts(block)
-                        .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Fmul)
-                        .map(|i| f.dfg.inst_args(i)[1])
-                        .collect::<Vec<_>>();
-                    args.len() == 4 && args.iter().all(|&v| v == args[0])
-                })
-                .count();
-            assert_eq!(shared, if paired { 2 } else { 0 }, "{}", f.display());
+            // One original scalar fallback, one output-column SIMD loop and
+            // one packed-term producer loop must each retain one shared RHS.
+            assert_eq!(
+                shared_rhs_groups(&f, 4),
+                if paired { (1, 2) } else { (0, 0) },
+                "{}",
+                f.display()
+            );
             let mut module = cranelift_jit::JITModule::new(
                 cranelift_jit::JITBuilder::with_flags(
                     &[("opt_level", "speed")],
