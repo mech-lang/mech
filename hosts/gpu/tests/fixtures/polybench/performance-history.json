@@ -5803,6 +5803,92 @@
         "objective_frozen_with_candidate": true,
         "sum_mech_median_seconds": 0.011930458
       }
+    },
+    {
+      "schema": "mech.polybench.performance-progress.v1",
+      "created_at": "2026-11-29T19:38:22.325723+00:00",
+      "candidate": {
+        "schema": "mech.polybench.frozen-candidate.v1",
+        "created_at": "2026-11-29T19:30:58.462755+00:00",
+        "label": "round-68-row-broadcast-kernels",
+        "source_commit": "92a7610d28649bcdeb4875a41a8eebfecc314f54",
+        "compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+        "driver_sha256": "c56883c123dffb6f5a0524c18f0ba6800ae5d71f01988748c24a936f428e87f1",
+        "reference_driver_sha256": "52298504b6a7b7abf44b399ed42f56bb2ee9f335f2601c683a7928041a0b883a",
+        "protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+        "objective_sha256": "96ab4e4282a424d36c7eaf298862d21811e591e00565f85a388991d7c1ec48db",
+        "fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "baseline_sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976",
+        "runner_sha256": "71c7f2e0dc32b5bf0a2b61fff11ec253828634b1933dd4bb308a14ab537963dc",
+        "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)",
+        "machine": {
+          "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+          "processor": "arm64"
+        }
+      },
+      "freeze_sha256": "17c13acf78b113d38b91ddbfb1cada9ddf6d42686735b5433b707e1d728fe426",
+      "optimization_receipt_sha256": "0342da6ac03711bf3ea027a7b3fc01be16a095a5eb5969db9e790b7c975c7bbc",
+      "holdout_receipt_sha256": "600f119b7abac1c9bd7b55249dbde2361552fcf44535c4c1e10213819f7b4222",
+      "aggregates": {
+        "optimization": {
+          "count": 15,
+          "geomean_speedup_from_recorded_baseline": 101.3591364926434,
+          "median_speedup": 11.18158583717741,
+          "minimum_speedup": 4.979499020431011,
+          "maximum_speedup": 30913.475924633636,
+          "regressions_over_five_percent": 0,
+          "geomean_mech_over_c_kernel": 6.551108104336314,
+          "geomean_mech_over_c_fresh": 4.011189000213108,
+          "faster_than_c_kernel": 0,
+          "worst_mech_over_c_kernel": 17.973022886656736,
+          "sum_mech_median_seconds": 0.000879543,
+          "geomean_speedup_from_contemporaneous_baseline": 99.99505971575434,
+          "contemporaneous_regressions_over_five_percent": 0,
+          "minimum_contemporaneous_speedup": 4.443045060173524
+        },
+        "holdout": {
+          "count": 15,
+          "geomean_speedup_from_recorded_baseline": 88.96871838170483,
+          "median_speedup": 113.91263409785402,
+          "minimum_speedup": 9.44978640776699,
+          "maximum_speedup": 716.3682663378545,
+          "regressions_over_five_percent": 0,
+          "geomean_mech_over_c_kernel": 20.14119163922744,
+          "geomean_mech_over_c_fresh": 12.470958111688347,
+          "faster_than_c_kernel": 0,
+          "worst_mech_over_c_kernel": 299.1167295546794,
+          "sum_mech_median_seconds": 0.011895376000000001,
+          "geomean_speedup_from_contemporaneous_baseline": 86.7992888721442,
+          "contemporaneous_regressions_over_five_percent": 0,
+          "minimum_contemporaneous_speedup": 9.28473786407767
+        },
+        "all": {
+          "count": 30,
+          "geomean_speedup_from_recorded_baseline": 94.96205805492409,
+          "median_speedup": 40.88669335518546,
+          "minimum_speedup": 4.979499020431011,
+          "maximum_speedup": 30913.475924633636,
+          "regressions_over_five_percent": 0,
+          "geomean_mech_over_c_kernel": 11.486823920420028,
+          "geomean_mech_over_c_fresh": 7.072720127342997,
+          "faster_than_c_kernel": 0,
+          "worst_mech_over_c_kernel": 299.1167295546794,
+          "sum_mech_median_seconds": 0.012774919000000001,
+          "geomean_speedup_from_contemporaneous_baseline": 93.16383458217605,
+          "contemporaneous_regressions_over_five_percent": 0,
+          "minimum_contemporaneous_speedup": 4.443045060173524
+        }
+      },
+      "goal": {
+        "partition": "holdout",
+        "metric": "geomean_mech_over_c_kernel",
+        "value": 20.14119163922744,
+        "target_strictly_below": 1.0,
+        "achieved": false,
+        "objective_sha256": "96ab4e4282a424d36c7eaf298862d21811e591e00565f85a388991d7c1ec48db",
+        "objective_frozen_with_candidate": true,
+        "sum_mech_median_seconds": 0.011895376000000001
+      }
     }
   ]
 }
