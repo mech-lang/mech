@@ -14,8 +14,10 @@ use mech_engine::native_artifact::NativeScalarOp;
 /// execute. A finite result therefore has its exact original bits, even when
 /// an intermediate Infinity becomes zero through division. Any nonfinite final
 /// result replays the original word DAG before publication, preserving payloads.
-/// Keep scalar/vector masks separate so no lane reduction or branch is needed
-/// inside a cell, row or path. These SSA values grant no scratch certificate.
+/// Keep a NaN-propagating scalar magnitude maximum and a packed result mask
+/// separately. Their equivalent nonfinite predicates are tested only at the
+/// complete scratch boundary; no per-scalar-cell bit classification, packed
+/// lane reduction or branch is needed. These SSA values grant no certificate.
 #[derive(Clone, Copy)]
 struct ResultMasks {
     scalar: cranelift_frontend::Variable,
@@ -23,9 +25,9 @@ struct ResultMasks {
 }
 impl ResultMasks {
     fn new(b: &mut FunctionBuilder<'_>) -> Self {
-        let scalar = b.declare_var(types::I8);
+        let scalar = b.declare_var(types::F64);
         let packed = b.declare_var(types::I64.by(2).unwrap());
-        let zero = b.ins().iconst(types::I8, 0);
+        let zero = b.ins().f64const(0.0);
         b.def_var(scalar, zero);
         let zero = b.ins().iconst(types::I64, 0);
         let zero = b.ins().splat(types::I64.by(2).unwrap(), zero);
@@ -33,16 +35,26 @@ impl ResultMasks {
         Self { scalar, packed }
     }
     fn push(self, b: &mut FunctionBuilder<'_>, value: Value, vector: bool) {
-        let bad = super::super::numeric_product_epilogues::nonfinite_mask(b, value, vector);
-        let variable = if vector { self.packed } else { self.scalar };
-        let previous = b.use_var(variable);
-        let combined = b.ins().bor(previous, bad);
-        b.def_var(variable, combined);
+        if vector {
+            let bad = super::super::numeric_product_epilogues::nonfinite_mask(b, value, true);
+            let previous = b.use_var(self.packed);
+            let combined = b.ins().bor(previous, bad);
+            b.def_var(self.packed, combined);
+        } else {
+            // Only validation observes this collector, never the source result.
+            // fmax propagates NaNs: no later finite cell can hide an earlier
+            // NaN or infinity. Keep the original result and its store intact.
+            let magnitude = b.ins().fabs(value);
+            let previous = b.use_var(self.scalar);
+            let maximum = b.ins().fmax(previous, magnitude);
+            b.def_var(self.scalar, maximum);
+        }
     }
     fn validate(self, b: &mut FunctionBuilder<'_>, slow: Block) {
         let packed = b.use_var(self.packed);
         let packed = b.ins().vany_true(packed);
-        let scalar = b.use_var(self.scalar);
+        let maximum = b.use_var(self.scalar);
+        let scalar = super::super::numeric_product_epilogues::nonfinite_mask(b, maximum, false);
         let bad = b.ins().bor(scalar, packed);
         let good = b.create_block();
         b.ins().brif(bad, slow, &[], good, &[]);
@@ -742,3 +754,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "scalar_result_max_tests.rs"]
+mod scalar_result_max_tests;
