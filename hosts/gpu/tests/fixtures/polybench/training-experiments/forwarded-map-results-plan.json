@@ -122,6 +122,10 @@
     {
       "reason": "Before any prototype/timing,preserve the existing zero-selected-work case:when the target is already private and its current pointer equals the proved identity source,an empty selection retains that already-complete representation. The original full source attempt bill/admission remains. A first uncommitted fresh owner or different identity source still initializes and commits normally. This avoids replacing an existing zero-copy identity step with a complement copy.",
       "performance_observations": 0
+    },
+    {
+      "reason": "Before prototype/timing,preserve existing cold classification for all new restoration/copy blocks and add a late data-dependent U64 overflow witness. A later failed map must replay using the prior complete representation,not stale real-owner data. This adds no source operation,fee or cap change.",
+      "performance_observations": 0
     }
   ]
 }
