@@ -11,6 +11,14 @@ use crate::{
 };
 use core::cell::{Cell, OnceCell};
 
+#[path = "scalar_claims.rs"]
+mod scalar_claims;
+pub use scalar_claims::ScalarSnapshotImportWitness;
+
+#[path = "index_claims.rs"]
+mod index_claims;
+pub use index_claims::{AdmittedIndexSnapshot, IndexSnapshotClaim};
+
 #[path = "string_matrix.rs"]
 mod string_matrix;
 pub use string_matrix::StringMatrixSnapshotConstructor;

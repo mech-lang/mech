@@ -23,7 +23,8 @@
     "hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs",
     "hosts/gpu/src/native_artifact/program/runtime/mod.rs",
     "hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs",
-    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs"
   ],
   "accepted_source_sha256": {
     "src/core/src/memory_runtime/budget.rs": "8d4a941f254ed2bd1e440908c19edf00cbd723413c74f3646ef3b73d2071a0f2",
@@ -45,7 +46,8 @@
     "hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs": null,
     "hosts/gpu/src/native_artifact/program/runtime/mod.rs": "eba083d39184075d73bcf8d273893322cde82d7ade469310c641c5e340d521b0",
     "hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs": "3ea6a5ba816340266ad0be1f7e919b1976564793dc4ef4a37bade536072c92f9",
-    "hosts/gpu/src/native_artifact/program/image/identity.rs": "29d39b00191d67a0e9d811ae44863ad2876c2b72125bb6daa61c2646f209d7be"
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "29d39b00191d67a0e9d811ae44863ad2876c2b72125bb6daa61c2646f209d7be",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs": "72d55c4bc67e28d0e50d6d0b3324c84920c40d6b8fe4c76d07f155e6163b0ae3"
   },
   "accepted_history_index": 68,
   "accepted_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
@@ -97,5 +99,6 @@
   "formal_acceptance": "If selected freeze/push exact qualified source/driver,then sole900-observation formal69. Promote iff O15 kernel Mech/C<6.551108104336314. Report H independently;never choose/profile/diagnose/tune/veto/rollback/retry from H.",
   "performance_observations": 0,
   "holdout_observations": 0,
-  "status": "Prospective before new source edits or timing"
+  "status": "Prospective before new source edits or timing",
+  "scope_amendment": "Before runtime edits or any performance observations:add invocation/mod.rs for the borrowed scoped claim-bank reference. Ordinary arena/state layout and charged caller envelope remain unchanged."
 }
