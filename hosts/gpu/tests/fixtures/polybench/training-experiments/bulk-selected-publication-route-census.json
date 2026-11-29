@@ -1,0 +1,371 @@
+{
+  "schema": "mech.polybench.bulk-publication-static-prototype.v1",
+  "compiler_fingerprint": "8593d676c71126b820c018711cb973bf3929449f408789c96623da85d7553b9d",
+  "driver_sha256": "b109d5481117c7e91094225bd1bd8cbd64e89d072e974b595dda55a510fb0d74",
+  "cases": {
+    "2mm": {
+      "code_bytes": 9768,
+      "reported_native_stack_bytes": 112,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 2442,
+          "disassembly_sha256": "fb20ced0e7263f8d8bd2159349221c70aa75e34a5de7a6bbe881e72b0bd1d33a"
+        }
+      },
+      "object_sha256": "64edb0c0bceff1677983c274fd9bea33bcdcc9c813909aec1abf2c9b9ba77a3c",
+      "metadata_sha256": "69513760993773fda28cde58846bb4acd30e7e7ba268291e3c077b0616b003a3",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "3mm": {
+      "code_bytes": 4256,
+      "reported_native_stack_bytes": 96,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 1064,
+          "disassembly_sha256": "76df42accc90d8e5ea1702a498ee441e2ce2f45dd30911178d6ae1e8fa8bd164"
+        }
+      },
+      "object_sha256": "1ff050b4e6669abc0ff518e65baff64684936e980fef290c42401f9b7483512e",
+      "metadata_sha256": "625059bf595815fe6287e23594c7270281dc0a8f9e0fe7fb0f49d4edf6450aaa",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "atax": {
+      "code_bytes": 3732,
+      "reported_native_stack_bytes": 96,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 933,
+          "disassembly_sha256": "dee1b4e0d69404cb923e0a3413cfe32236f05d9527f5b11522be1c68f49c607e"
+        }
+      },
+      "object_sha256": "91c2a26d97f8429f5d0cace00b70e015094f7c6c6365647e5fd76909b30d9142",
+      "metadata_sha256": "9177a0892481ffac5d937879ec16ed2dc691fbc7360aa40f89cf4ef020575a5a",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "bicg": {
+      "code_bytes": 5232,
+      "reported_native_stack_bytes": 112,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 1308,
+          "disassembly_sha256": "fae62c36acceb39f9fd772b617565302f3b72cf0150275650deff64c61de2430"
+        }
+      },
+      "object_sha256": "e2536babd872b57e913cfba6f8e38d268d55eac9f15acd3af59d806d0fb72070",
+      "metadata_sha256": "c53ca1bd31517ca4f1bfb490c73e90ddf30f49a5a492c8263a13b2b0583b048c",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "cholesky": {
+      "code_bytes": 21692,
+      "reported_native_stack_bytes": 1696,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_5": {
+          "instructions": 1944,
+          "disassembly_sha256": "8b63711db9d379eae007fae942641faffa4ad1dab526f87aae260bc527e4ccca"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 3479,
+          "disassembly_sha256": "291b88f31109ad5d31d9242c4f7c9e8b8d5963519feed095cd468306d831e28f"
+        }
+      },
+      "object_sha256": "dfdcd774c2b32dfc49391c5fa3ae67a0ee7b758d71a60be7f2ce570ed2115c65",
+      "metadata_sha256": "75da2ffbe6ec4742cea0c367e75cd3ecc3fb5e9ac9cbd86933b89a5612fb1782",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": [
+        [
+          29,
+          55,
+          2,
+          1
+        ]
+      ]
+    },
+    "correlation": {
+      "code_bytes": 17400,
+      "reported_native_stack_bytes": 192,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 4350,
+          "disassembly_sha256": "2eccb9b9bd24ba8f9e2d2f4938b904a8449adace79e8d6f8e39237889bf77795"
+        }
+      },
+      "object_sha256": "db7e3e390c2142d81a1e489d6dad6a58727070e42e994cb4421451071fe027ad",
+      "metadata_sha256": "0d80c48e9e3669dd96bad17d0db231976fdd3c2f64d319282f3c9012981f5dba",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "covariance": {
+      "code_bytes": 7040,
+      "reported_native_stack_bytes": 112,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 1760,
+          "disassembly_sha256": "b0ec4e28f7d6e722d52bfe969104bbd718f772a2986e9821559ca9e5bba821f6"
+        }
+      },
+      "object_sha256": "0106e81cead0e4f50b1b679ca164f40d8375b8a3569bc8293fb3aad9ccadc97d",
+      "metadata_sha256": "cd65f18eb61494206a6228c215d1fdf3eed3f625786d1d6d60384fd69e921d30",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "deriche": {
+      "code_bytes": 64568,
+      "reported_native_stack_bytes": 528,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_67": {
+          "instructions": 753,
+          "disassembly_sha256": "43eeb7e601883de4a122e9dffc990d16c0e904e4b62d27e4a3aac76a898ef7d7"
+        },
+        "mech_canonical_program_entry_v1_numeric_142": {
+          "instructions": 686,
+          "disassembly_sha256": "bdb47c88ea6ac69eaaea413dabe351ffd84d54f1bdff9b9005d9b56803888377"
+        },
+        "mech_canonical_program_entry_v1_numeric_232": {
+          "instructions": 753,
+          "disassembly_sha256": "e4b73c5d0ca237be83d186898521ad2c33313c5ffb37bf3170937787b85e00d7"
+        },
+        "mech_canonical_program_entry_v1_numeric_307": {
+          "instructions": 686,
+          "disassembly_sha256": "c86e3ef2a4bb56abf2553fbba813eb0df88aee9072ac3a3ec1bfff09c5e941ff"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 13264,
+          "disassembly_sha256": "f45e770b917eef51ef44ac9eb43b01b05a3f34f4ec12b35a98a8a28df2da8542"
+        }
+      },
+      "object_sha256": "b5323f51f079199de28a6ee46849a017338e6c3b9a14daeacef09da830dc98e0",
+      "metadata_sha256": "04c6fff6cecad75e82cf2bf556746debe32e9b451f4c2915795627eb99a74976",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "doitgen": {
+      "code_bytes": 1948,
+      "reported_native_stack_bytes": 112,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 487,
+          "disassembly_sha256": "042e139b30bfc43eb1101ed5f4334ac1682447988b049b54c1301c4396da1b19"
+        }
+      },
+      "object_sha256": "bfb7288beeb2f084f9531b9687a91fbd07b123968eeefde479416d05a8883276",
+      "metadata_sha256": "078478b0a5d3698a8a4d5d91fc552354d0f6461f18033f9f4ea550cda5d63641",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "durbin": {
+      "code_bytes": 24636,
+      "reported_native_stack_bytes": 2208,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_4": {
+          "instructions": 2268,
+          "disassembly_sha256": "cb249b26ab9b6a9f020563b0e566afd775aeed9007eb13bdff83f7ceef61de96"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 3891,
+          "disassembly_sha256": "496320f67943c90ad1269ad8985ecaa78f1f167408cb1b13cfb2e473d51979cd"
+        }
+      },
+      "object_sha256": "dd6fbcd2efeaa10d3963fe9d62a687581861a48cf6bc48757b319208e9dfdbf4",
+      "metadata_sha256": "b9f2d4e2439d76b5108eacd8ea4c76c55d100b45ff181681d512a906b05b1df0",
+      "bulk_selected_publications": [
+        [
+          53,
+          1
+        ]
+      ],
+      "memcpy_relocation_lines": [
+        "0000159c False long   True   GOTLDPOFFalse     _memcpy",
+        "00001598 True  long   True   GOTLDP  False     _memcpy"
+      ],
+      "native_functions_match_round62": false,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "gemm": {
+      "code_bytes": 7360,
+      "reported_native_stack_bytes": 112,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 1840,
+          "disassembly_sha256": "9de588143b8e5af40b4ee43e4fdc796cacb74ba4d1c5595aa5e9783c49e55b1f"
+        }
+      },
+      "object_sha256": "33aa958320ecd36f7e7256467c60eea610f57c842025538365aec23053c2d56f",
+      "metadata_sha256": "e12e2ae0e3c7912323a7ce7c7d7f32d6094c5a8ec285f282c3928395f6cf9e95",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "gramschmidt": {
+      "code_bytes": 64932,
+      "reported_native_stack_bytes": 23600,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_5": {
+          "instructions": 6170,
+          "disassembly_sha256": "2d9e8d267d86ef593173860b353c34bc7163511c103886e81955e1ed1d305c88"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 10063,
+          "disassembly_sha256": "d654bcbd37dbbffc50ea767b6401ea4e24b098050a096e4fbf22265a142fb54c"
+        }
+      },
+      "object_sha256": "4e9c11ea28431a030260e26e461e22d5fd916abf89fc246b7e4efc9d60851b5b",
+      "metadata_sha256": "1e265eff88e0b1ac2e374cffd29e4a8478ac8a71355017d4be216e7e9d276a43",
+      "bulk_selected_publications": [
+        [
+          118,
+          1
+        ]
+      ],
+      "memcpy_relocation_lines": [
+        "000038c0 False long   True   GOTLDPOFFalse     _memcpy",
+        "000038bc True  long   True   GOTLDP  False     _memcpy"
+      ],
+      "native_functions_match_round62": false,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "mvt": {
+      "code_bytes": 12688,
+      "reported_native_stack_bytes": 128,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 3172,
+          "disassembly_sha256": "29caa0eefd919d0ea4be0c8b643974f29401f7ddde47fc55247f1b0e2c111629"
+        }
+      },
+      "object_sha256": "6691621c7be69c7feb58b40ee8c0bc01cfb23a9881925a0ec2050952b528e44f",
+      "metadata_sha256": "d25dc9517f2c19d7d81b78d5e6fab1696e615a9864eeee8dee3334ecb5e1414f",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": []
+    },
+    "nussinov": {
+      "code_bytes": 19508,
+      "reported_native_stack_bytes": 320,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_6": {
+          "instructions": 1441,
+          "disassembly_sha256": "e8304bfc39bae7729aacd946874bfa34dea8e22a830d8c1bb01831070e0c7b16"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 3436,
+          "disassembly_sha256": "3c9f8678321df4f336fa1121363c82e3492e0cd83d5fa3fc388d4ee12d1e19b9"
+        }
+      },
+      "object_sha256": "f00f35ce3d21f1ba516a6bae8cf6c0abbfa909f0a1033e1b007d16e1970c65c8",
+      "metadata_sha256": "a10f1ca313e8eacbf9f55259f1ef57ee0fdf2c0500f724a557e360b873f738ba",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": [
+        [
+          104,
+          109,
+          2,
+          2
+        ]
+      ]
+    },
+    "seidel-2d": {
+      "code_bytes": 16392,
+      "reported_native_stack_bytes": 288,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_5": {
+          "instructions": 1440,
+          "disassembly_sha256": "69c0a4b9cc11e864bf0d29701fcef358bab8e37e03b62302359306240f81f71c"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 2659,
+          "disassembly_sha256": "1961539adc6047abb251d01917956d5c58915895d154f19739ed81eac929851a"
+        }
+      },
+      "object_sha256": "d16639b0b57a7f25e27873c1a73d4c32a99f677fe353519c7ec29bcff755970b",
+      "metadata_sha256": "636182ed292408989db41ebf0babf570ed2bcf0a938e3d360ff0de417bc8081c",
+      "bulk_selected_publications": [],
+      "memcpy_relocation_lines": [],
+      "native_functions_match_round62": true,
+      "object_executed": false,
+      "cell_expression_prefixes": [
+        [
+          56,
+          86,
+          9,
+          1
+        ]
+      ]
+    }
+  },
+  "changed_cases": [
+    "durbin",
+    "gramschmidt"
+  ],
+  "seidel_lowering_retained": true,
+  "active_target_bulk_call_emitted": true,
+  "source_unchanged": true,
+  "passed": true,
+  "performance_observations": 0,
+  "complete": true,
+  "cell_prefixes_emitted": true,
+  "no_new_fma": true,
+  "fused_multiply_add_instruction_counts": {
+    "2mm": 0,
+    "3mm": 0,
+    "atax": 0,
+    "bicg": 0,
+    "cholesky": 0,
+    "correlation": 0,
+    "covariance": 0,
+    "deriche": 0,
+    "doitgen": 0,
+    "durbin": 0,
+    "gemm": 0,
+    "gramschmidt": 0,
+    "mvt": 0,
+    "nussinov": 0,
+    "seidel-2d": 0
+  },
+  "unproductive_prefixes_absent": true,
+  "host_preflight_reduced": true,
+  "matrix_resource_preflight_retained": true,
+  "host_preflight_retained_round62": true,
+  "seidel_raw_native_text_identical": true,
+  "seidel_text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+  "scope": "Genuine checked Object code/stack and memcpy relocations. Emission metadata is not proof of runtime activation. Actual owned JIT/libc binding required separately. No retired-instruction,latency or RSS claim."
+}

@@ -123,9 +123,9 @@
   "latest_diagnostic": "training-experiments/representation-comparison.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/scoped-scalar-claims-probe.json",
-  "latest_training_diagnostic_at": "2026-11-29T09:15:18.029555+00:00",
+  "latest_training_diagnostic": "training-experiments/bulk-selected-publication-development.json",
+  "latest_training_diagnostic_at": "2026-11-29T10:06:15.141337+00:00",
   "latest_training_diagnostic_scope": "One fully preserved210-observation O-only probe with exact counters. Covariance/Doitgen regressions require actual O runtime diagnosis;no causal or noise explanation established. Existing C/profile evidence guided scalar representation;physical14-allocation reduction alone did not yield aggregate win.",
-  "latest_source_candidate": "training-experiments/scoped-scalar-claims-development.json",
-  "latest_source_candidate_status": "Unselected:O raw aggregate1.0169628102631187 improved;Durbin0.9822896168538026 failed active-target gate. Exactaccepted59 restored,then exactR62 foundation recovered. No formal/H observation."
+  "latest_source_candidate": "training-experiments/bulk-selected-publication-development.json",
+  "latest_source_candidate_status": "Qualified,unmeasured;single O probe pending. Accepted59 unchanged,H report-only."
 }
