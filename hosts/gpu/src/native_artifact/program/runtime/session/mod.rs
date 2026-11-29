@@ -576,6 +576,7 @@ impl<'a> Prepared<'a> {
         })
     }
 
+    #[cfg(any(test, feature = "canonical-native-program-host-runtime"))]
     pub(in crate::native_artifact::program::runtime) fn new(
         descriptor: &'a NativeProgramDescriptor,
         limits: NativeProgramExecutionLimits,
@@ -584,12 +585,38 @@ impl<'a> Prepared<'a> {
         Self::new_with_budget(descriptor, limits, memory, None, None)
     }
 
+    pub(super) fn new_complete(
+        descriptor: &'a NativeProgramDescriptor,
+        limits: NativeProgramExecutionLimits,
+        memory: &ManagedMemoryBudget,
+    ) -> Result<Self, NativeProgramExecutionError> {
+        Self::new_with_storage_mode(descriptor, limits, memory, None, None, true)
+    }
+
     fn new_with_budget(
         descriptor: &'a NativeProgramDescriptor,
         limits: NativeProgramExecutionLimits,
         memory: &ManagedMemoryBudget,
         worker_budget: Option<NativeLibraryWorkBudget>,
         worker_region: Option<usize>,
+    ) -> Result<Self, NativeProgramExecutionError> {
+        Self::new_with_storage_mode(
+            descriptor,
+            limits,
+            memory,
+            worker_budget,
+            worker_region,
+            false,
+        )
+    }
+
+    fn new_with_storage_mode(
+        descriptor: &'a NativeProgramDescriptor,
+        limits: NativeProgramExecutionLimits,
+        memory: &ManagedMemoryBudget,
+        worker_budget: Option<NativeLibraryWorkBudget>,
+        worker_region: Option<usize>,
+        grouped: bool,
     ) -> Result<Self, NativeProgramExecutionError> {
         let worker_constants = worker_region
             .map(|region| {
@@ -676,49 +703,63 @@ impl<'a> Prepared<'a> {
         let physical_words = words
             .checked_sub(retirement_words)
             .ok_or_else(|| invalid("retirement suffix exceeds transport"))?;
-        let storage = NativeWordStorage::new_compact(
-            words,
-            physical_words,
-            limits.execution.max_transport_bytes,
-            memory,
-        )?;
-        // The descriptor owns this exact immutable table for every entry.
-        // Omit only its physical copy; retain the complete transport claim,
-        // logical initialization price and original table-copy work floor.
-        work.charge(
-            NativeExecutionPhase::Setup,
-            amount(descriptor.metadata().retirements.words().len(), 16, 128)?,
-        )?;
-        let slots = worker_region
-            .map(|region| {
-                descriptor
-                    .metadata()
-                    .worker_value_slots
-                    .get(region)
-                    .map(Option::as_ref)
-                    .ok_or_else(|| invalid("worker arena slot inventory absent"))
-            })
-            .transpose()?
-            .flatten();
-        let mut arena = NativeValueArena::new_with_worker_slots(
-            &descriptor.metadata().types,
-            slots,
-            limits.execution.max_transport_bytes,
-            memory,
-            &mut work,
-        )?;
-        let buffer_frames = super::buffer_frames::BufferFrames::new(
-            &descriptor.metadata().buffer_frames,
-            limits.execution.max_transport_bytes,
-            memory,
-            &mut work,
-        )?;
-        let call_inputs = super::call_inputs::CallInputs::new(
-            descriptor.metadata().max_library_inputs,
-            descriptor.metadata().max_call_values,
-            limits.execution.max_transport_bytes,
-            memory,
-        )?;
+        let (storage, mut arena, buffer_frames, call_inputs) =
+            if grouped && fixed_workspace::eligible(descriptor) {
+                debug_assert!(worker_region.is_none());
+                fixed_workspace::prepare(
+                    descriptor,
+                    words,
+                    physical_words,
+                    limits.execution.max_transport_bytes,
+                    memory,
+                    &mut work,
+                )?
+            } else {
+                let storage = NativeWordStorage::new_compact(
+                    words,
+                    physical_words,
+                    limits.execution.max_transport_bytes,
+                    memory,
+                )?;
+                // The descriptor owns this exact immutable table for every entry.
+                // Omit only its physical copy; retain the complete transport claim,
+                // logical initialization price and original table-copy work floor.
+                work.charge(
+                    NativeExecutionPhase::Setup,
+                    amount(descriptor.metadata().retirements.words().len(), 16, 128)?,
+                )?;
+                let slots = worker_region
+                    .map(|region| {
+                        descriptor
+                            .metadata()
+                            .worker_value_slots
+                            .get(region)
+                            .map(Option::as_ref)
+                            .ok_or_else(|| invalid("worker arena slot inventory absent"))
+                    })
+                    .transpose()?
+                    .flatten();
+                let arena = NativeValueArena::new_with_worker_slots(
+                    &descriptor.metadata().types,
+                    slots,
+                    limits.execution.max_transport_bytes,
+                    memory,
+                    &mut work,
+                )?;
+                let buffer_frames = super::buffer_frames::BufferFrames::new(
+                    &descriptor.metadata().buffer_frames,
+                    limits.execution.max_transport_bytes,
+                    memory,
+                    &mut work,
+                )?;
+                let call_inputs = super::call_inputs::CallInputs::new(
+                    descriptor.metadata().max_library_inputs,
+                    descriptor.metadata().max_call_values,
+                    limits.execution.max_transport_bytes,
+                    memory,
+                )?;
+                (storage, arena, buffer_frames, call_inputs)
+            };
         // Constants and their retirement are funded only once, before any
         // generated activation. No fresh Values or observations are touched.
         // Worker entries execute only their outlined CFG, with immutable root
@@ -1630,3 +1671,7 @@ impl<'a> NativeProgramExecutionSession<'a> {
         )
     }
 }
+
+mod fixed_workspace;
+#[cfg(all(test, feature = "canonical-native-program"))]
+mod fixed_workspace_tests;

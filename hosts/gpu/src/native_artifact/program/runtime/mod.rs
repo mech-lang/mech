@@ -284,7 +284,7 @@ fn execute_prepared<F: FnMut(*mut Frame) -> u64>(
     limits: NativeProgramExecutionLimits,
     memory: &ManagedMemoryBudget,
 ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
-    let mut prepared = session::Prepared::new(descriptor, limits, memory)?;
+    let mut prepared = session::Prepared::new_complete(descriptor, limits, memory)?;
     prepared.activate(&mut entry)?;
     prepared.finish(&mut entry, inputs, observations, outputs)
 }

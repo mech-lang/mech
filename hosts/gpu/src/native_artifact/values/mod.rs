@@ -105,6 +105,28 @@ pub struct NativeValueArena<'a> {
     budget: ManagedMemoryBudget,
     work_identity: u64,
 }
+pub(in crate::native_artifact) struct NativeValueArenaSetup<'a> {
+    types: &'a [NativeValueSlot],
+    slots: Option<&'a NativeValueSlotMap>,
+    budget: ManagedMemoryBudget,
+    work_identity: u64,
+}
+impl<'a> NativeValueArenaSetup<'a> {
+    pub(in crate::native_artifact) fn materialize(
+        self,
+        values: NativeTypedStorage<Option<Value>>,
+        generations: NativeWordStorage,
+    ) -> NativeValueArena<'a> {
+        NativeValueArena {
+            values,
+            generations,
+            types: self.types,
+            slots: self.slots,
+            budget: self.budget,
+            work_identity: self.work_identity,
+        }
+    }
+}
 impl<'a> NativeValueArena<'a> {
     pub fn new(
         types: &'a [NativeValueSlot],
@@ -155,6 +177,44 @@ impl<'a> NativeValueArena<'a> {
         budget: &ManagedMemoryBudget,
         work: &mut NativeWorkMeter,
     ) -> Result<Self, NativeValueError> {
+        let (setup, [values, generations]) =
+            Self::admit_storage(types, physical, slots, max_transport_bytes, budget, work)?;
+        Ok(setup.materialize(
+            NativeTypedStorage::materialize(values)?,
+            NativeWordStorage::materialize(generations)?,
+        ))
+    }
+
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(in crate::native_artifact) fn admit_full(
+        types: &'a [NativeValueSlot],
+        max_transport_bytes: u64,
+        budget: &ManagedMemoryBudget,
+        work: &mut NativeWorkMeter,
+    ) -> Result<
+        (
+            NativeValueArenaSetup<'a>,
+            [mech_core::FixedHostArenaAdmission; 2],
+        ),
+        NativeValueError,
+    > {
+        Self::admit_storage(types, types.len(), None, max_transport_bytes, budget, work)
+    }
+
+    fn admit_storage(
+        types: &'a [NativeValueSlot],
+        physical: usize,
+        slots: Option<&'a NativeValueSlotMap>,
+        max_transport_bytes: u64,
+        budget: &ManagedMemoryBudget,
+        work: &mut NativeWorkMeter,
+    ) -> Result<
+        (
+            NativeValueArenaSetup<'a>,
+            [mech_core::FixedHostArenaAdmission; 2],
+        ),
+        NativeValueError,
+    > {
         let count = u32::try_from(types.len()).map_err(|_| NativeValueError::InvalidSlot)?;
         let logical_prefix = slots.map_or(physical, NativeValueSlotMap::logical_prefix);
         if physical > logical_prefix
@@ -187,25 +247,26 @@ impl<'a> NativeValueArena<'a> {
                 reason: "native value setup work overflows",
             })?;
         work.charge(NativeExecutionPhase::Setup, setup)?;
-        let values = NativeTypedStorage::new_values_compact(
+        let values = NativeTypedStorage::<Option<Value>>::admit_compact(
             types.len(),
             physical,
             max_transport_bytes,
             budget,
         )?;
         let generations =
-            NativeWordStorage::new_compact(types.len(), physical, max_transport_bytes, budget)?;
+            NativeWordStorage::admit_compact(types.len(), physical, max_transport_bytes, budget)?;
         work.bind_memory_budget(budget)?;
-        Ok(Self {
-            values,
-            generations,
-            // Types, handles and generated word coordinates remain global.
-            // The checked map affects only these two private physical banks.
-            types: &types[..logical_prefix],
-            slots,
-            budget: budget.clone(),
-            work_identity: work.identity(),
-        })
+        Ok((
+            NativeValueArenaSetup {
+                // Types, handles and generated word coordinates remain global.
+                // The checked map affects only these two private physical banks.
+                types: &types[..logical_prefix],
+                slots,
+                budget: budget.clone(),
+                work_identity: work.identity(),
+            },
+            [values, generations],
+        ))
     }
 
     #[cfg(all(test, feature = "canonical-native-program"))]

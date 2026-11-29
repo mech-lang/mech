@@ -8,6 +8,34 @@ use mech_engine::native_artifact::{
 pub(super) struct BufferFrames {
     inner: Option<Box<FrameLanes>>,
 }
+pub(super) struct BufferFramesSetup {
+    metadata: Option<(
+        mech_core::ManagedNodeReservation,
+        mech_core::ManagedMemoryReservation,
+    )>,
+}
+impl BufferFramesSetup {
+    pub(super) fn has_lanes(&self) -> bool {
+        self.metadata.is_some()
+    }
+    pub(super) fn materialize(
+        self,
+        owners: Option<NativeTypedStorage<Option<Value>>>,
+        words: Option<NativeWordStorage>,
+    ) -> BufferFrames {
+        BufferFrames {
+            inner: self.metadata.map(|(nodes, reservation)| {
+                Box::new(FrameLanes {
+                    private: None,
+                    owners: owners.expect("admitted frame owners"),
+                    words: words.expect("admitted frame words"),
+                    nodes,
+                    _reservation: reservation,
+                })
+            }),
+        }
+    }
+}
 // Heap-owned only when selected; scalar-only callers retain their old layout.
 struct FrameLanes {
     private: Option<PrivateNumeric>,
@@ -150,9 +178,27 @@ impl BufferFrames {
         memory: &ManagedMemoryBudget,
         work: &mut NativeWorkMeter,
     ) -> Result<Self, NativeProgramExecutionError> {
+        let (setup, [owners, words]) = Self::admit(layout, limit, memory, work)?;
+        let owners = owners.map(NativeTypedStorage::materialize).transpose()?;
+        let words = words.map(NativeWordStorage::materialize).transpose()?;
+        Ok(setup.materialize(owners, words))
+    }
+
+    pub(super) fn admit(
+        layout: &Layout,
+        limit: u64,
+        memory: &ManagedMemoryBudget,
+        work: &mut NativeWorkMeter,
+    ) -> Result<
+        (
+            BufferFramesSetup,
+            [Option<mech_core::FixedHostArenaAdmission>; 2],
+        ),
+        NativeProgramExecutionError,
+    > {
         let count = layout.elements();
         if count == 0 {
-            return Ok(Self { inner: None });
+            return Ok((BufferFramesSetup { metadata: None }, [None, None]));
         }
         work.charge(
             NativeExecutionPhase::Setup,
@@ -164,18 +210,26 @@ impl BufferFrames {
         )?;
         let reservation = memory.reserve_capacity(Self::metadata_bytes(layout))?;
         let nodes = memory.reserve_nodes(Self::metadata_nodes(layout)?)?;
-        let owners = NativeTypedStorage::new_values(layout.managed_fields(), limit, memory)?;
-        let words = NativeWordStorage::new(Self::word_count(layout)?, limit, Some(memory))?;
-        Ok(Self {
-            inner: Some(Box::new(FrameLanes {
-                private: None,
-                owners,
-                words,
-                nodes,
-                _reservation: reservation,
-            })),
-        })
+        let owners = NativeTypedStorage::<Option<Value>>::admit_compact(
+            layout.managed_fields(),
+            layout.managed_fields(),
+            limit,
+            memory,
+        )?;
+        let words = NativeWordStorage::admit_compact(
+            Self::word_count(layout)?,
+            Self::word_count(layout)?,
+            limit,
+            memory,
+        )?;
+        Ok((
+            BufferFramesSetup {
+                metadata: Some((nodes, reservation)),
+            },
+            [Some(owners), Some(words)],
+        ))
     }
+
     pub(super) fn metadata_bytes(layout: &Layout) -> u64 {
         if layout.elements() == 0 {
             0
