@@ -12424,7 +12424,7 @@
     "completed_at": "2026-11-29T18:46:28.137824+00:00"
   },
   "interpretation": {
-    "schema": "mech.polybench.consumed-input-probe-interpretation.v1",
+    "schema": "mech.polybench.identity-frontier-probe-interpretation.v1",
     "created_at": "2026-11-29T18:49:08.665769+00:00",
     "complete": true,
     "compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
@@ -12465,7 +12465,7 @@
       "all30original_decoded_restored": true
     },
     "decision": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted67. No formal/H observation or retry.",
-    "causal_limit": "Single preregistered full checked-call probe establishes selection outcome;sample shares,static scan elimination and code changes do not establish broad causality. All per-case regressions retained. H never profiled,diagnosed,tuned,selected,vetoed or used for retry."
+    "causal_limit": "One preregistered full checked-call probe determines selection. Executed copy elimination explains physical work removed;it does not predict aggregate latency. Thirteen O generated programs remained byte-identical,so the three regressions among them require shared-host or environmental diagnosis rather than claims of changed kernel arithmetic. No formal or H performance observation or retry."
   },
   "development_receipt": "training-experiments/identity-frontier-banks-development.json",
   "archives": {
@@ -16720,5 +16720,9 @@
   "formal_history_entries_unchanged": 68,
   "accepted_history_index_unchanged": 67,
   "no_retry_or_exclusion": true,
-  "restored_compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73"
+  "restored_compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "receipt_metadata_correction": {
+    "scope": "Schema identifier and explanatory wording only;original archived bytes retained. All samples,source fingerprints,hashes,medians,decisions and restoration unchanged.",
+    "new_performance_observations": 0
+  }
 }
