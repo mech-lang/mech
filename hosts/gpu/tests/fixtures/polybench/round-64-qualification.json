@@ -1,0 +1,396 @@
+{
+  "schema": "mech.polybench.optimization-qualification.v3",
+  "label": "round-64-closed-constant-imports",
+  "compiler_commit": "7f772bfc8574da9ec36d1660c66598238c3ef2cc",
+  "compiler_fingerprint": "1226257af57c3bfed3cae524916507ee8211e804613621164a23b34bec3cfafb",
+  "driver_sha256": "f99e60f10e5600cace876946343ebea3d588626ebdf1778eb62ba0839a5968b4",
+  "frozen_candidate_sha256": "5c6d867fe864c5b1a8098e4ef70b60d45b755c47dcb8d085f1cb1dd04c4bd2b2",
+  "native_typed_ir_version": 448,
+  "native_work_policy_version": 157,
+  "native_abi_version": 48,
+  "dataset": "MINI",
+  "numeric_profile": "F64",
+  "comparison": {
+    "rtol": 1e-10,
+    "atol": 1e-09,
+    "finite_required": true,
+    "corpus_liveouts": 29482
+  },
+  "checks": [
+    {
+      "name": "shared-constructor-regressions.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-core",
+        "--no-default-features",
+        "--features",
+        "baselib,compiler,serde",
+        "--lib",
+        "--",
+        "composite_constructor",
+        "prepared_composite",
+        "closed_constructor",
+        "frame_recipe",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.17298741731792688,
+      "passed_tests": [
+        11
+      ]
+    },
+    {
+      "name": "core-ownership-regressions.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-core",
+        "--no-default-features",
+        "--features",
+        "baselib,compiler,serde",
+        "--lib",
+        "--",
+        "snapshot::validation",
+        "snapshot_import",
+        "frozen_identity",
+        "resident_token",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.14452499989420176,
+      "passed_tests": [
+        95
+      ]
+    },
+    {
+      "name": "constant-session-regressions.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "closed_constant_imports",
+        "dead_constant_owners",
+        "worker_constant_owners",
+        "call_cache",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 6.121074750088155,
+      "passed_tests": [
+        26
+      ]
+    },
+    {
+      "name": "semantic-catalog-solver.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-core",
+        "--no-default-features",
+        "--features",
+        "functions",
+        "--test",
+        "type_system_catalog",
+        "--test",
+        "type_system_solver",
+        "--",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 13.100678874645382,
+      "passed_tests": [
+        27,
+        34
+      ]
+    },
+    {
+      "name": "source-broadcast-regressions.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-engine",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "mech-gpu/canonical-native-program",
+        "--test",
+        "canonical_source_semantics",
+        "--test",
+        "canonical_source_review",
+        "--",
+        "broadcast",
+        "arithmetic",
+        "matrix",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 7.931740417145193,
+      "passed_tests": [
+        6,
+        9
+      ]
+    },
+    {
+      "name": "type-image-regressions.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-engine",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "mech-gpu/canonical-native-program",
+        "--lib",
+        "--",
+        "program_image_read",
+        "guarded_histogram_query_schema_certificate_declines_hidden_distinct_constraints",
+        "tail_proof_keeps_nominal_enum_identity_and_validates_tag_and_projection_paths",
+        "closed_constructor",
+        "frame_recipe",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 126.59063554089516,
+      "passed_tests": [
+        31,
+        0
+      ]
+    },
+    {
+      "name": "numeric-regressions.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "ssa_words",
+        "numeric",
+        "rectangular_map",
+        "phase",
+        "row_block",
+        "huffman",
+        "private_publication",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 129.9515342079103,
+      "passed_tests": [
+        495
+      ]
+    },
+    {
+      "name": "matrix-polybench.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--test",
+        "canonical_artifact_matrix",
+        "--test",
+        "canonical_artifact_polybench",
+        "--",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 15.204216625075787,
+      "passed_tests": [
+        24,
+        30
+      ]
+    },
+    {
+      "name": "program-regressions.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--test",
+        "canonical_artifact_program",
+        "--",
+        "buffer_frame_qualification",
+        "nested_frame_qualification",
+        "numeric_tail_qualification",
+        "numeric_write_qualification",
+        "scalar_state_qualification",
+        "scalar_record_qualification",
+        "word_read_qualification",
+        "huffman_qualification",
+        "sequence_writer_qualification",
+        "collection_qualification",
+        "packed_update_qualification",
+        "range_cursor_qualification",
+        "range_qualification",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 30.139506333041936,
+      "passed_tests": [
+        114
+      ]
+    },
+    {
+      "name": "protocol.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "collection_helpers_have_distinct_roundtrip_codes_and_reserve_output_space",
+        "native_runtime_consolidation_preserves_the_charged_layout_envelope",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.18651458295062184,
+      "passed_tests": [
+        2
+      ]
+    },
+    {
+      "name": "abi-layout.log",
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "worker_abi_keeps_the_frozen_scalar_prefix_and_disjoint_helper_lanes",
+        "ordered_product_frame_preserves_product_and_scalar_prefixes",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.16808312525972724,
+      "passed_tests": [
+        2
+      ]
+    },
+    {
+      "name": "runtime-feature.log",
+      "command": [
+        "cargo",
+        "check",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program-runtime",
+        "--lib"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 16.51580712525174,
+      "passed_tests": []
+    },
+    {
+      "name": "production-feature.log",
+      "command": [
+        "cargo",
+        "check",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 20.57995841698721,
+      "passed_tests": []
+    }
+  ],
+  "broad_selected_checks": 906,
+  "focused_selected_checks": 16,
+  "restored_corpus": {
+    "programs": 30,
+    "forms": 60,
+    "finite_liveouts": 58964
+  },
+  "both_feature_checks_passed": true,
+  "source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "e508e45403a9ad40d4ebfcf0f617fb5b9f1bd531b1effe9abfc7ae25488e9fc1",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "46dc3726777203db4574baaf389c55ef9cae054a4d85dc10e8c03bd40b3157c5",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+    "src/core/src/snapshot/validation.rs": "7b2df2bc5e1edc5790eed8eb1dd926278036ea1580d048004779b42b2ca89017",
+    "src/core/src/snapshot/mod.rs": "ca66b9f5050c77307c855abfac117ccfdea5b13dbc2814a1419546d6649da739",
+    "src/core/src/snapshot/closed_import_tests.rs": "358cf57322d3901bfd3c1dc5c7264190272cf435577622d94f4c0b5630e4f1f3",
+    "hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs": "7a13dc9fbeef5157c49e9fe51439dcb6d2345161f559360504de99e2c53e6a7e",
+    "hosts/gpu/src/native_artifact/program/prepare/mod.rs": "b614b14ead7f226f81dd85dd16e2ff5c2d1c0c2258888661fdd80361afc619aa",
+    "hosts/gpu/src/native_artifact/program/image/wire/mod.rs": "202511e73a370c5f4041f9dc7e469f0d04b3c40a3098c22ccccf0ce500c2acb1",
+    "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs": "42253dec573b37b3a7037ac127198c3563652ceaa02c4630a128130d2a0b97c7",
+    "hosts/gpu/src/native_artifact/program/runtime/session/closed_constant_import_tests.rs": "52aa2eddf74f576560c783f1c3ebb569cda8eb8aa9c50bb9a4acb1b487c083a1"
+  },
+  "training_qualification_sha256": "fc72bcbfac2df0542ab4818a0f40434d26fd98a09614666cdc8115b3f52bea50",
+  "training_selection_sha256": "94672787d5910c72f8464aea631859747dd1731ae0a89d7cf90a4ddbf3719841",
+  "training_probe_sha256": "a4eff9e61c198b4494c6d46224841036e0ae8d00739533eb21b0a410a65f7617",
+  "route_census_sha256": "6ef6ae76eefaa2d711d0438edb1f783e46a8c987f0d2c013f7c9f5339babdd54",
+  "source_work_comparison_never_reduced": true,
+  "physical_visits": "All source counters exactly match accepted59. Every generated optimization kernel/code/stack remains exactR62. Closed immutable source templates import their own captured source using its complete allocation measurement,retaining current capacity,node,allocation,independent-wrapper,registry and source fees. The owned final-driver setup trace verifies witness/footprint traversals10to0,with all10 inner imports retained.",
+  "invariants": [
+    "Unchanged30 programs,inputs,C binaries/flags,tolerances,caps,split,timer/cache and equal weights. Active Durbin selected solely from accepted O20.321357519826964x C. Strict O-only selection/promotion;H report-only. No benchmark-name,MINI extent or input-value production rules.",
+    "Cranelift sole Mech generator. Core closed immutable template owns its actual source Value and full checked retained byte/node witness;private fields,no serde,immutable source API. Strong source metadata cannot rebind externally. Import has no Value parameter,so no foreign witness substitution or per-call cross-value identity check is needed.",
+    "No memory account,access,mutable owner or execution permission is cached. Import calls the original Core independent inner with the exact source clone and witness. Current same-account fast return,physical-ticket discount,full current capacity,node-before-byte charges,allocation failure checks,independent wrappers,registry/aliases,error order,cleanup and retry remain.",
+    "Keep constant_bytes/constant_admission_bytes and all source work,retirement,transport,finite-cap obligations exactly. Closed entries copy the original source destination/bound and are independently rebuilt on image loading. Worker original indices/capture rules unchanged. No omitted live canonical owners,lazy unadmitted Value,new runtime cache/frame/helper/ABI/per-op allocation or scalar backend retirement.",
+    "Store destination,bound and template together. This removes two separate runtime constant-table accesses and the R96 quotation-to-caller identity matching. Actual immutable payload remains shared with the plan;extra strong references do not copy payload. Measure exact entry array/field bytes and retained-source quotation,including generic already-budgeted source lifetime. No per-invocation storage growth;old-import ablation usage/counters exact.",
+    "Keep exactR62 Seidel native code16392B/stack288B,original shared dot/map coordinates and host preflight. All15 O native functions/code/stack must matchR62. RejectedR93/R94,R96 weak quotations and deferredR91 floating homes absent. Numeric arithmetic,source failure/replay and SIMD paths unchanged.",
+    "No Rust edits during owned build/test/profile/timing. Preserve every attempt/source/log/sample. One210 O-only probe per qualified materially changed FP,aggregate and Durbin raw speedup>1;one900 frozen formal64/29482 finite C values if selected. No retries/exclusions or H-based choices."
+  ],
+  "formal_observations": 900,
+  "audit_sha256": "b4f574f54b84c67e071816dbe6ab576dedcb79d10266314344c233964f965372",
+  "selection_policy_sha256": "9c3cda614649612594e8729cd55f8f91f9f930e4e971437d8e4ed43a7f071e36",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "promotion": "Strict optimization15 aggregate improvement only; holdout independently reported and cannot select,tune,veto,trigger rollback or retries."
+}

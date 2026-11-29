@@ -3097,3 +3097,9 @@ Frozen rejected constant-import Durbin profile
 One owned30s R96 residence and3s/1ms sample:1769 execution samples,all24252 same-PID native bytes bound. CurrentR62 source unchanged;warm/final40 finite C values and source counters exact. Generated self35.90percent,setup21.54percent inclusive,prepared imports10.18percent inclusive. Imports still read separate plan-value,bound and quotation arrays and perform per-call identity matching. A closed source-owned import template can remove that matching and use one dense entry without changing current-account admission. The profile does not identify the exclusive cause of the prior4.5percent regression or predict a win. Existing one-time private matrix first-change retention is already present and is not a new optimization. No benchmark or H observations.
 
 [Bound diagnostic and next mechanism](training-experiments/prepared-import-profile.json)
+
+Closed immutable constant imports: formal evaluation
+
+Durbin selected from the largest accepted optimization-set margin. Closed immutable Core source templates remove cross-value matching and separate import-table reads as well as repeated footprint traversals; every current-budget/node/allocation/independent-wrapper and source charge remains. All15 generated optimization kernels/code/stack equalR62,including the Seidel1.62 lowering. 906 broad and16 focused checks,both features,all30 original/decoded/restored,17002 finite O C outputs and exact counters pass. One210 O-only probe selected;one900 formal64 matched29482 finite C values. O8.1580915829891225x C,H23.0690044167034891x C. Decision:not_promoted. H independently report-only. All sources,storage,trace,samples and controls preserved;no retries/exclusions. Accepted59 source restored solely because strict O score failed.
+
+[Qualification](round-64-qualification.json) · [Audit](round-64-audit.json) · [Experiment](training-experiments/closed-constant-imports-formal.json)
