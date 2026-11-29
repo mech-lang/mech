@@ -17,7 +17,7 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/bulk-selected-publication-probe.json",
+  "latest_experiment": "training-experiments/numeric-cold-call-preservation-prototype.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-28T22:26:56.984026+00:00",
@@ -123,9 +123,9 @@
   "latest_diagnostic": "training-experiments/representation-comparison.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/bulk-selected-publication-development.json",
-  "latest_training_diagnostic_at": "2026-11-29T10:06:15.141337+00:00",
+  "latest_training_diagnostic": "training-experiments/numeric-cold-call-preservation-prototype.json",
+  "latest_training_diagnostic_at": "2026-11-29T10:33:54.970643+00:00",
   "latest_training_diagnostic_scope": "One fully preserved210-observation O-only probe with exact counters. Covariance/Doitgen regressions require actual O runtime diagnosis;no causal or noise explanation established. Existing C/profile evidence guided scalar representation;physical14-allocation reduction alone did not yield aggregate win.",
-  "latest_source_candidate": "training-experiments/bulk-selected-publication-development.json",
-  "latest_source_candidate_status": "Unselected:O raw aggregate1.0185850886164305 improved,but activeDurbin0.9919482832036541 failed target gate. Exactaccepted59 restored;R62 recovery follows."
+  "latest_source_candidate": "training-experiments/numeric-cold-call-preservation-prototype.json",
+  "latest_source_candidate_status": "Unmeasured prototype stopped:four hot loop opcode histograms/stack counts unchanged,code+340B,stack+752B.41 focused tests and target output/accounting pass. Exactaccepted59 restored;R62 recovery follows."
 }
