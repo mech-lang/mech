@@ -1,26 +1,21 @@
 {
   "schema": "mech.polybench.optimization-target-state.v2",
   "created_at": "2026-11-28T15:12:22.997557+00:00",
-  "policy": "optimization-target-policy-v2.json",
+  "policy": "optimization-target-policy-v3.json",
   "accepted_history_index": 59,
   "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
   "accepted_source_commit": "1fc9f28e254cf688fc5cbec8b926f5c0f568c0ea",
   "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
   "accepted_optimization_receipt": "round-59-optimization.json",
   "accepted_optimization_receipt_sha256": "aa81c0d49649912206d04b9d436c0aa2929387fd59e08fcfd971ffa737046ed5",
-  "active_target": {
-    "case": "durbin",
-    "mech_over_c": 20.321357519826964,
-    "mech_median_seconds": 2.625e-05,
-    "c_median_seconds": 1.2917444109916687e-06
-  },
+  "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
   "latest_experiment": "training-experiments/scalar-result-max-probe.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
-  "policy_changed_at": "2026-11-28T22:26:56.984026+00:00",
+  "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
     {
       "case": "durbin",
@@ -113,7 +108,7 @@
       "c_median_seconds": 0.00010791700333356857
     }
   ],
-  "target_review": "Re-rank by descending accepted optimization Mech/C after each accepted formal run; choose lowest hanging general compiler work from the current worst target profile.",
+  "target_review": "Choose any fixed O case or shared family from actual source/profile evidence. Former mandatory Durbin gate removed;aggregate O remains metric.",
   "preserved_working_foundation": {
     "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
     "source": "Exact round62 source remains unpromoted; retain Seidel code16392B and stack288B that measured1.6208x C.",
@@ -126,8 +121,25 @@
   "latest_training_diagnostic": "training-experiments/scalar-result-max-development.json",
   "latest_training_diagnostic_at": "2026-11-29T13:09:53.541013+00:00",
   "latest_training_diagnostic_scope": "Unmeasured source-derived phase F64 SSA prototype: hot dot/vector/scalar loops remain 12/21/23 instructions and 0/0/1 GP-FP bridge sites. Smaller total code/stack is not a speedup claim. No H observation.",
-  "latest_source_candidate": "training-experiments/scalar-result-max-development.json",
-  "latest_source_candidate_status": "R116 unselected O probe fully preserved;accepted59 restored then byte-exactR62 working foundation recovered. H report-only.",
+  "latest_source_candidate": "training-experiments/paired-inplace-maps-deferred.json",
+  "latest_source_candidate_status": "Unbuilt/unmeasured Durbin dependency prototype preserved and deferred on user instruction. ExactR62 restored. No exclusive target;O aggregate selects,H report-only.",
   "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
-  "working_foundation_recovery_receipt": "training-experiments/scalar-result-max-round62-recovery.json"
+  "working_foundation_recovery_receipt": "training-experiments/scalar-result-max-round62-recovery.json",
+  "previous_exclusive_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "research_focus": {
+    "status": "Investigating;no new candidate selected",
+    "scope": "Any optimization15 case;prioritize shared complete costs",
+    "initial_question": "Are virtual intermediate matrix shape factories actually constructing/discarding allocation-bearing ShapeInstances? Review source and allocation evidence before choosing implementation.",
+    "candidate_cases": [
+      "correlation",
+      "2mm",
+      "gemm",
+      "covariance"
+    ]
+  }
 }
