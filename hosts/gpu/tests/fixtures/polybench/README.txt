@@ -3103,3 +3103,9 @@ Closed immutable constant imports: formal evaluation
 Durbin selected from the largest accepted optimization-set margin. Closed immutable Core source templates remove cross-value matching and separate import-table reads as well as repeated footprint traversals; every current-budget/node/allocation/independent-wrapper and source charge remains. All15 generated optimization kernels/code/stack equalR62,including the Seidel1.62 lowering. 906 broad and16 focused checks,both features,all30 original/decoded/restored,17002 finite O C outputs and exact counters pass. One210 O-only probe selected;one900 formal64 matched29482 finite C values. O8.1580915829891225x C,H23.0690044167034891x C. Decision:not_promoted. H independently report-only. All sources,storage,trace,samples and controls preserved;no retries/exclusions. Accepted59 source restored solely because strict O score failed.
 
 [Qualification](round-64-qualification.json) · [Audit](round-64-audit.json) · [Experiment](training-experiments/closed-constant-imports-formal.json)
+
+Reverse-affine SIMD: unselected probe
+
+All789 broad and31 focused checks,both features,all30/restored,17002 finite O C values/exact counters pass. All unaffected optimization kernels equalR62;reverse SIMD retains original checked arithmetic,source charges and scratch publication. One210-observation O-only probe returned0.9937745245582661x aggregate speedup and Durbin1.0271387559808611x. Not selected under preregistered aggregate/target gate;all code and samples preserved. Accepted59 restored;no new formal or H observation.
+
+[Probe and restoration](training-experiments/reverse-affine-simd-probe.json)
