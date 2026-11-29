@@ -115,7 +115,7 @@
     "accepted_round_unchanged": 59
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/shape-cost-audit.json",
+  "latest_diagnostic": "training-experiments/correlation-cost-profile.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/scalar-result-max-development.json",
@@ -132,20 +132,12 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Shape-cost audit complete;no compiler candidate selected",
-    "scope": "Any optimization15 case;O aggregate decides,H report-only",
-    "completed_question": "Virtual shape storage is real but small:4to10 requests in fused preparations,including required final shape. Existing covariance named fused-shape CPU sample share1.522percent.",
-    "next_question": "Which unchanged Correlation source operations enter regular library-call binding (212 allocation requests/18438B),and what actual execution share do they occupy relative to the C implementation? Also inspect actual Schema::key canonical encoding inside numeric helpers. Allocation counts alone do not select an implementation.",
-    "candidate_cases": [
-      "correlation",
-      "covariance",
-      "gemm",
-      "2mm",
-      "mvt",
-      "bicg",
-      "atax"
-    ],
-    "evidence": "training-experiments/shape-cost-audit.json",
-    "performance_observations": 0
+    "status": "Actual large recurring path identified;next candidate not implemented",
+    "case": "correlation",
+    "mechanism": "Source site8 MatrixSqrt is the sole observed general call:571/1683 samples(33.9275percent),from byte-bound returnPC0x122c.",
+    "next": "Lower selected dense F64 unary operations and fuse sole-consumer same-cell producers using shared numeric loans;retain full source obligations,exact arithmetic/errors/caps and cold fallback.",
+    "evidence": "training-experiments/correlation-cost-profile.json",
+    "performance_observations": 0,
+    "holdout_used": false
   }
 }
