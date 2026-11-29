@@ -1,0 +1,84 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-29T05:00:55.448351+00:00",
+  "name": "fixed-invocation-workspace",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_commit": "44af259afca86fd38e8821844b1bb672a2049138",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 65,
+  "versions": {
+    "ir": 452,
+    "work": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "src/core/src/memory_runtime/allocation.rs",
+    "src/core/src/memory_runtime/fixed_workspace.rs",
+    "src/core/src/memory_runtime/fixed_workspace_tests.rs",
+    "src/core/src/memory_runtime/mod.rs",
+    "hosts/gpu/src/native_artifact/memory/mod.rs",
+    "hosts/gpu/src/native_artifact/values/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/fixed_workspace.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/fixed_workspace_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/buffer_frames.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/call_inputs.rs"
+  ],
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "user_direction": "User returned to slowest optimization benchmark first, picking lowest hanging general compiler work. Active Durbin20.321357519826964x C. Retain exactR62 Seidel1.62 lowering, O-only selection/strict aggregate promotion, H report-only.",
+  "profiling_basis": "Actual byte-bound C Durbin R101 uses prepared raw arrays and stack scratch. R103 generated self36.38percent, outside generated63.62percent, Prepared new21.42percent inclusive and destructor7.51percent inclusive. R105 actual R104 one-call allocator trace:43 allocations/15896 requestedB,38/14656 during Prepared new. Six fixed typed banks use12 allocations/9288 requestedB (8808 data plus six80B Rc authorities). No per-pivot native allocation. Diagnostic is not timing/RSS evidence. Both C-inspired R102/R104 candidates rejected. No H used.",
+  "transformation": "Plan and admit the complete six fixed-bank invocation workspace together, retaining original sequential source checks/fees/claims. After all six admissions, realize disjoint aligned typed slices of one raw block with one shared authority. Transfer/merge only same-account existing claims without resizing or new quota. Keep per-bank fresh IDs, initialized Rust elements, distinct exclusive projections and exact logical prefixes. Ordinary complete checked-call entry only; captured sessions/workers keep original path because partial state can retire independently. General shape/ownership/layout proof, no benchmark names/sizes. All native numeric code remains exactR62.",
+  "invariants": [
+    "Fixed30 idiomatic programs/inputs/C flags/binaries/caps/tolerances/split/timer/cache/weights unchanged; active slowest O Durbin20.321357519826964x. O-only selection/promotion, H report-only, never diagnoses/selects/vetoes/retries.",
+    "Cranelift sole Mech generator. Preserve efficient native scalar Bool/U64/I64/F64. No source rewrite, interpreter, generic per-op dispatch/allocation, session reuse, lowered source fees, weakened accounting or global storage cache.",
+    "Factor admission from materialization through existing FixedHostArenaPlan. Each original per-bank geometry/transport/type/prefix/work/byte/node check and fresh identity stays in original order, same account/tighter budget view. Reject before allocation on quota. Reservations are moved/merged without resize; original initialization coverage envelope retained. Constants/imports/caches unaffected.",
+    "Only combine aligned nonoverlapping private banks. Closed sealed element kinds u8/u64/f64/String/Option<Value>; validate type before exclusive issuance, including zero-length views. Box initializes/destroys every actual typed element once. Thin Rc slot handles preserve allocator/projection/FrameLanes layouts. No arbitrary byte reinterpretation or overlapping mutable aliases.",
+    "Full merged charge retained until last grouped projection retires; block freed once after elements drop and before charge release. Group owner/geometry must fit original standalone data+authority envelope, otherwise use ordinary path. If group layout/allocation cannot be admitted safely, retain already-admitted standalone materialization, no duplicated quota. Wrong accounts cannot combine.",
+    "Grouping only constructor used by single complete execute_prepared; Prepared::new/captured sessions/workers unchanged. No partial capture/poisoned session can retain another bank claim or block. Complete-call failure/publication remains atomic with no admission after private workspace destruction.",
+    "ExactR62 numeric/host preflight retained; IR452/work157/ABI48. Same reports/counters, source work, memory/node denials/cleanup/retry. No failed R99/R102/R104/R96/R98 changes present.",
+    "No edits while owned Rust jobs alive. Preserve every attempt/source/log/sample. One qualified210 O probe per material FP, raw GM>1 and Durbin>1; if selected freeze/push then one900 formal65. Promote solely O<7.852513248471486; H independently report-only. No retries/exclusions."
+  ],
+  "qualification": "Core grouped/standalone tests for exact admission/order/tighter views/account identity, alignment/disjoint mutable slices, initialized/drop String and admitted Value owners, zero/compact/missing/single-use/wrong-type/overflow, metadata fallback and last-owner cleanup. Native complete vs captured path finite caps, byte/node/work denial/first error/cleanup/retry and exact layout; maintained scalar lane allocation behavior. Existing all30 original/decoded/restored, both feature builds and scalar/compression/numeric/resource tests. O17002 finite C values and counters exact. All O native functions byte-exact R62 and Seidel16392B/288stack. Actual external one-call allocation trace links frozen candidate libs and same Object/counters; fewer physical fixed-bank allocations, no diagnostic latency claims.",
+  "untimed_gate": "O15 exact accepted59 counters and17002 finite C values; zero performance observations.",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "formal_acceptance": "If selected commit/push clean qualified source/driver,one frozen900-observation formal65/29482 finite C values,append immutable66th history entry. Promote solely O15 Mech/C<7.852513248471486,attained parity wins maintained(currentlynone). H independently report-only. Preserve all raw/reference/C controls and every observation;no retries.",
+  "performance_observations": 0,
+  "static_gate": "ExactR62 all O native functions/code/stack; full typed storage and FrameLanes layout envelope unchanged. Actual allocator trace must identify group backing plus owner replacing six backing/Rc pairs; separate other setup allocations, surviving output owners and full claim used/release tests. No count-only speedup forecast.",
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "prior_related_work": "R96/R98 constant import ownership tried and rejected; do not repeat. R102 packed ordered products and R104 invariant row dispatch both fully qualified then failed O/target probes. This removes a complete invocation storage ownership unit rather than retuning arithmetic or metadata lookup. Existing input imports already borrow admitted roots; no nonexistent input rebudgeting claimed.",
+  "reporting": "O/target raw speedups and every regression; formal O/H separately only if selected. Allocation counts/requested bytes are diagnostic not RSS or total peak memory. Native static instruction/code/stack does not claim hardware retired instructions. Accepted remains7.852513/23.989162 until strict formal promotion.",
+  "previous_goal_turn_classification": "progress: completed actual43-allocation one-call trace, mapped six banks12allocations/9288B; preserved failed candidate/source restoration. This prospective larger workspace implementation follows that evidence."
+}
