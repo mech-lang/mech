@@ -1,0 +1,75 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 65,
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "reporting": "O/target raw speedups and every regression; formal O/H separately only if selected. Allocation counts/requested bytes are diagnostic not RSS or total peak memory. Native static instruction/code/stack does not claim hardware retired instructions. Accepted remains7.852513/23.989162 until strict formal promotion.",
+  "created_at": "2026-11-29T06:56:48.897776+00:00",
+  "name": "inline-snapshot-registration",
+  "foundation_commit": "695da6d5b72f9eeef8e9287b2fa389c4d698e98c",
+  "versions": {
+    "ir": 453,
+    "work": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "src/core/src/memory_runtime/budget.rs",
+    "src/core/src/memory_runtime/mod.rs",
+    "src/core/src/snapshot/validation.rs",
+    "src/core/src/snapshot/private_unsigned_matrix.rs",
+    "src/core/src/snapshot/private_unsigned_append.rs",
+    "src/core/src/snapshot/owned_string.rs",
+    "src/core/src/snapshot/unique_admission_tests.rs",
+    "src/core/src/snapshot/inline_registration_tests.rs",
+    "src/engine/src/resident/numeric/mod.rs"
+  ],
+  "profiling_basis": "R101 actual byte-bound C uses prepared raw arrays. R107 matched checked-call profiles place 8.75%/8.44% total self-context samples in canonical constant imports. R105/R106 actual allocation traces locate ten independent imports with twenty allocations/2160 requested bytes. R106 reducing fixed-bank allocations failed O and Durbin selection. Its setup+cleanup fractions stayed near29%. Constant inventory is seven native scalars and three Index literals; this change preserves all ten canonical owners rather than requiring unproved scalar-only elision.",
+  "transformation": "Keep every canonical Value and full original byte/node/work obligation. Give immutable payload registry one inline weak-root slot; only further simultaneous/rebound imports use existing bounded intrusive registration nodes. Root ownership retains either inline-slot proof or original stable registration. Combine the same-account byte/node claim ownership so the smaller wrapper pays for inline registry metadata within the original complete owner envelope. Preserve registry alias reuse, latest regular entry precedence and independent imports, failed admission, no external owner/canonical read removal. No unsafe registry or variable-sized weak vector.",
+  "invariants": [
+    "Fixed30 sources,inputs,C flags/binaries,caps,tolerances,split,timer/cache/weights unchanged; slowest optimization Durbin. H report-only, never profiles/selects/vetoes/retries.",
+    "Cranelift sole Mech generator; maintain direct native scalar Bool/U64/I64/F64 and exact R62 generated numeric code/Seidel lowering. No interpreter, generic per-op dispatch/allocation, global cache or session reuse.",
+    "Canonical owners remain real Values; public budget import reuse, schema owner/shape identity, private numeric handoff, cold paths and external aliases remain supported. Inline slot only for original payload shape; rebound shapes retain regular node. No benchmark names,dimensions or value special cases.",
+    "Keep original logical owner/container/claim envelopes,source work and error hooks. Compact node+byte token retains same account and restrictive views, nodes-before-bytes claim order, transactional failure and release; no node count/byte price reduction. Complete actual metadata must fit original paired root/data allowance on supported layouts.",
+    "Inline weak slot cannot be reused until its owner unlinks, including strong-count-zero concurrent destruction. Regular nodes retain bounded neighbor removal. Lookup must never drop a possibly-last upgraded nonmatching root under the shared registry gate. No strong data/root cycle.",
+    "All physical construction completes before registry publication. Cleanup unlinks before byte/node release; no stale weak root can bind a new allocation. Private unpublished values have no weak owner until finish; append shape updates remain exact.",
+    "No edits while owned jobs run; preserve every attempt/log/source. Four scalar/program feature configurations, core alias/concurrent/poison/resource/private ownership tests, all30 original/decoded/restored checks, scalar/compression regressions, O17002 finite C values and exact accepted59 counters. Byte-exact O native code required. Actual allocation diagnostic must demonstrate the eliminated ownership allocations; no latency inference from counts.",
+    "Exactly one qualified210 O probe; select raw aggregate>1 and Durbin>1. Freeze and push before formal65 (900 observations) if selected. Strict O<7.852513248471486 promotion; H report only. No performance retries or exclusions; restore exact accepted59 then R62 after rejection."
+  ],
+  "qualification": "Before timing, measure actual core layouts and original complete logical envelope; prove compatibility formulas independently against prechange fixtures. Cover inline,regular,mixed,same/foreign/restricted budget,same/different schema owner,rebound shape, raw/admitted aliases, private matrix append/publication/string transfer, failure hook sequence,node overflow/denial, poisoned gate, concurrent matching/nonmatching lookup/destruction, weak lifetime and no residual claims. Existing broad gates plus physical one-call allocation trace. All source counters and O native code identical to comparator.",
+  "status": "Prospective unimplemented source plan; zero candidate performance observations."
+}
