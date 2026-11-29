@@ -7509,7 +7509,7 @@
     "source_scope": "Shared Cranelift affine F64 cell-stream emitter only, private emission facts and focused tests; IR449/work157/ABI48. Existing ordered-dot core, scalar emitters, current runtime import/owner/resource/publication paths unchanged.",
     "proof": "Recursively derive checked signed coefficients of already source-closed affine selectors. A nonpositive coefficient for every selector and at least one negative selects decreasing emission. Unknown capture factors,mixed signs or arithmetic overflow retain original emission. Existing corner/subexpression,physical-span,current immutable loan and geometry guards remain authority.",
     "behavior": "For two remaining outputs and actual signed stride -8, load16bytes from the lower proved address and swap complete64bit lanes. Each independent output keeps original scalar arithmetic tree and rounding. Positive streams use original+8 gate/load. Ordered dot streams and reductions retain their exact emitter. Odd tails/nonunit strides use original scalar cell path. Nonfinite replay and private scratch publication unchanged.",
-    "storage": "Compile-time Prepared field only; no runtime frame,helper ABI,descriptor,allocation,cache or resource policy change. All measured O source counters including memory/node reservations exactly match accepted59. Native code/stack/metadata changes are recorded separately; no RSS,hardware instruction or traffic claim.",
+    "storage": "Compile-time Prepared emission fact only; no runtime frame,helper ABI,descriptor,allocation,cache or resource policy change. All reported O execution counters exactly match accepted59. ExecutionReport does not measure memory bytes,node totals or peakRSS; unchanged admission paths and cap/error behavior are supported by source equality and correctness tests. Native code,declared stack,metadata and binary file sizes are separate measurements.",
     "qualification": "Direct signed coefficient/overflow/unknown/mixed cases; executable pair markers and exact IEEE signed-zero,subnormal,NaN payload bits over unaligned/tail/nonunit inputs; complete dynamic affine maps with row/column/nonvector shapes,bounds/overflow/null/inactive/alias/nonfinite completion. Existing original/decoded/restored maps,dots,source errors/resources/cleanup and all30/both features.17002 finite O C values/exact counters. Final samePID byte-bound trace proves reverse packed execution.",
     "history": "R96/R98 constant imports,R93 ordered pointer induction,R94 coordinates and deferredR91 floating homes absent. ExactR62 Seidel and host preflight retained; all non-Durbin O kernels matchR62 byte/instruction/stack evidence.",
     "limits": "Physical path proof and source checks are not speedup forecasts. One210 O-only probe requires raw aggregate and active Durbin speedups>1; one900 formal65 if selected,strict O aggregate<7.852513248471486. H report-only; every failed attempt/source/script/sample preserved."
@@ -10275,5 +10275,6 @@
       "sha256": "817569315d9ae7ab9b9a76e1e2dcec6d7b377315fbcdfd2652893b8ff0e883e9",
       "compressed_sha256": "84d7a011623092a6ff205449ba7a03b16f8ceb2f3101efa356042f760ae5316d"
     }
-  }
+  },
+  "telemetry_clarification": "training-experiments/reverse-affine-simd-telemetry-clarification.json"
 }
