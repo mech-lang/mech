@@ -18826,10 +18826,7 @@ pub(in crate::resident) fn native_product_geometry(
 
 /// Current row-major broadcast geometry shared with the native matrix emitter.
 /// This computes no value and grants no execution or allocation permission.
-#[cfg(all(
-    feature = "native-artifact",
-    any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers")
-))]
+#[cfg(feature = "native-artifact")]
 pub(in crate::resident) fn native_binary_geometry(
     left: (usize, usize),
     right: (usize, usize),

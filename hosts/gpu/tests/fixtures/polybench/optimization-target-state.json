@@ -17,7 +17,7 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/phase-f64-homes-prototype.json",
+  "latest_experiment": "training-experiments/scalar-result-max-probe.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-28T22:26:56.984026+00:00",
@@ -127,7 +127,7 @@
   "latest_training_diagnostic_at": "2026-11-29T13:09:53.541013+00:00",
   "latest_training_diagnostic_scope": "Unmeasured source-derived phase F64 SSA prototype: hot dot/vector/scalar loops remain 12/21/23 instructions and 0/0/1 GP-FP bridge sites. Smaller total code/stack is not a speedup claim. No H observation.",
   "latest_source_candidate": "training-experiments/scalar-result-max-development.json",
-  "latest_source_candidate_status": "Qualified,unmeasured;Durbin scalar loop23->19 instructions,GP-FP transfer1->0;single O probe pending. Accepted59 unchanged;H report-only.",
+  "latest_source_candidate_status": "Unselected:O raw aggregate0.9716972473997525x,Durbin0.8683473389355743x. Exactaccepted59 restored;R62 recovery follows.",
   "working_compiler_fingerprint": "ed4a2ca3f93ad4abfa6f363ccf3a73a77cb1206357686b7e9a33a8d066a23d9a",
   "working_foundation_recovery_receipt": null
 }
