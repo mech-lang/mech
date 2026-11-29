@@ -94,7 +94,7 @@
     "Never expose native stack pointers to host reconciliation or immutable Values. Flush latest complete result and restore real owner BEFORE every ordinary snapshot,source failure,first-change helper,header bailout,terminal exit and arithmetic failure. Prior completed writes remain visible to source error paths;failed current maps publish nothing.",
     "All current input spans must be disjoint from chosen output bank BEFORE complement initialization. Two explicit stack slots have disjoint admitted lifetimes;current source may be old Core backing or the other completed private bank. Input aliases retain original semantics.",
     "Inactive spans plus selected writes partition the complete output. No uninitialized hole is read or certified before successful body completion;empty/full/split/equality and0/MAX bounds retain exact clipped coverage. Every copy is integer byte-preserving with bounded packed loads/exact scalar tails.",
-    "No source fee/work/comparison/visit reduction. For K completed maps between materializations,the copy envelope is at most(K+1)*N<=2*K*N for K>=1;with no completed map no copy occurs. Existing original map budget includes full scratch/copy and16*bank temporary/clone bytes. Additional native stack is included in the existing compile/runtime native-stack limits,not hidden. If a bound cannot be proved,decline instead of loosening it.",
+    "No source fee/work/comparison/visit reduction. Count A attempted maps and M materializations with a completed result since the preceding boundary. Every initialized complement costs at most N copied cells;M<=completed<=A,so total complement+materialization copies are at most(A+M)*N<=2*A*N. Failed attempts retain their already-paid independent source attempt/replay bounds;with no committed bank no materialization occurs. The original per-attempt map budget includes full scratch/copy and16*bank temporary/clone bytes. Additional native stack is included in existing compile/runtime native-stack limits,never hidden. Unknown bounds decline instead of loosening caps.",
     "All30 programs,inputs,C binaries/flags,tolerances,limits,split,weights,timers/cache unchanged. Maintain efficient direct Bool/U64/I64/F64 scalar/compression paths. No Rust edits during any owned build/test/profile/timing."
   ],
   "qualification": [
@@ -113,5 +113,11 @@
     "R32_R40_R55_R112": "Copy traversal/instruction changes;retained per-map completed publication. All unselected.",
     "R42_R43": "Total same-cell direct writes to final private owner,with disjoint non-target inputs. They eliminated large copies but failed their gates. They did not forward a checked nonpointwise result across recurrence steps.",
     "R113": "Register-preserving bridge did not change hot loops and added storage;absent from this source."
-  }
+  },
+  "prospective_refinements": [
+    {
+      "reason": "Make the copy bound explicit for failed attempts as well as successful maps before any source change/build/timing. A counts paid attempts;M counts actual boundary materializations and cannot exceed committed maps. No gate,fees or caps changed.",
+      "performance_observations": 0
+    }
+  ]
 }
