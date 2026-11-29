@@ -12,8 +12,8 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/consumed-input-validation-plan.json",
-  "latest_experiment_selected": false,
+  "latest_experiment": "training-experiments/consumed-input-validation-probe.json",
+  "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
@@ -137,7 +137,7 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/consumed-input-validation-development.json",
-  "latest_source_candidate_status": "Qualified,unmeasured:closed nonempty products validate consumed inputs instead of a separate NaN pass. Empty/uncertain inputs retain original scans;final nonfinite result cancels/replays. One O15 probe pending;accepted66unchanged;Hreportonly.",
+  "latest_source_candidate_status": "Selected solely raw O15 aggregate>1;freeze before formal67.",
   "working_compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,11 +147,11 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualified candidate awaiting sole O15 probe",
+    "status": "Selected probe;formal67pending",
     "case": "mvt",
-    "mechanism": "Private source-derived proof admits closed product DAGs of ordered product,virtual transpose,and NaN-propagating add/sub/mul/div/sqrt. Current positive M,N,K geometry proves every external matrix cell consumed. Retain product/intermediate finite guards and add final epilogue guard. Remove independent host matrix NaN pass only under complete coverage. Nonfinite private result cancels exact loan before publication and replays original source. Empty/uncertain coverage retains full original scan. Keep scalar/header/owner/shape/cap/currentness checks,arithmetic tree/order and full replay funding.",
-    "evidence": "training-experiments/consumed-input-validation-development.json",
-    "performance_observations": 0,
+    "raw_speedup": 1.0054050575896019,
+    "optimization_raw_speedup": 1.0478940056786912,
+    "performance_observations": 210,
     "holdout_used": false
   }
 }
