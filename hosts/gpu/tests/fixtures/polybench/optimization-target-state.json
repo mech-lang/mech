@@ -127,7 +127,7 @@
   "latest_training_diagnostic_at": "2026-11-29T11:52:53.892722+00:00",
   "latest_training_diagnostic_scope": "One fully preserved210-observation O-only probe with exact counters. Covariance/Doitgen regressions require actual O runtime diagnosis;no causal or noise explanation established. Existing C/profile evidence guided scalar representation;physical14-allocation reduction alone did not yield aggregate win.",
   "latest_source_candidate": "training-experiments/forwarded-map-results-development.json",
-  "latest_source_candidate_status": "Unselected:O raw aggregate0.9904854260834924x,Durbin0.9760765550239234x. Exactaccepted59 restored;R62 recovery follows.",
-  "working_compiler_fingerprint": "cd1510ab1db3c29e838a405d53f84066177e1d2c9386a68af2e049422cdd5b62",
-  "working_foundation_recovery_receipt": null
+  "latest_source_candidate_status": "R114 unselected O probe fully preserved;accepted59 restored then byte-exactR62 working foundation recovered. H report-only.",
+  "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "working_foundation_recovery_receipt": "training-experiments/forwarded-map-results-round62-recovery.json"
 }
