@@ -136,8 +136,8 @@
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
-  "latest_source_candidate": "training-experiments/native-literal-claims-development.json",
-  "latest_source_candidate_status": "Not promoted:strict O15 Mech/C gate failed;exact accepted68 restored solely from O. H report-only;no veto/diagnosis/tuning/retry.",
+  "latest_source_candidate": "training-experiments/two-product-regions-plan.json",
+  "latest_source_candidate_status": "Preregistered whole two-product source region before source edits;accepted68 unchanged",
   "working_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,10 +147,9 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Exact accepted68 matrix-chain/C profiles complete;source-closed whole-chain proof is next proposed unit",
+    "status": "Implement full two-product/transpose region from current O/C profiles",
     "cases": [
-      "atax",
-      "2mm"
+      "atax"
     ],
     "evidence": "training-experiments/matrix-chain-cost-profile.json",
     "performance_observations": 0,

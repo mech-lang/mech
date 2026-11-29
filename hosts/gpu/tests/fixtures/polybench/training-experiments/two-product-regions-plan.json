@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.compiler-experiment-plan.v1",
+  "created_at": "2026-11-29T23:43:55.822381+00:00",
+  "name": "two-product-regions",
+  "source_parent": "a331aaa5f0a040068f050bc92530a76882378dd8",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_chains.rs",
+    "hosts/gpu/src/native_artifact/program/protocol/abi.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_chains.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "accepted_source_sha256": {
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs": "00203b5fe41ccb6d0b8997ac26ab73b93442ca24c38a06a903fffdf7e29c1338",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs": "a29ea8ec4fde5afb5dfaec4334ee09702e39bef29f29584a7ccee84c56879937",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "0df21ca9551dbac5d99677856791d5bff9dab5a5c696307356fc5c778cc525ee",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs": "eaa4dabcf4f425200ef7c2e2004e1f4f142e7d020e52b258cd36b211898a9508",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": "d81f87ceeec201ce0bcd62212e1af3c32f6f918b20a7509b06e9f0d3f4a70e02",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_chains.rs": null,
+    "hosts/gpu/src/native_artifact/program/protocol/abi.rs": "5c77f83b8ea390613b5f1c11113dc6e8fc5f24a815e80c69349d2af67825908c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_epilogues.rs": "13d976b2ebaca7a70c33634cefe42d00eb4aa99da40aaacf78d0c12272ba7cc2",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_chains.rs": null,
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "29d39b00191d67a0e9d811ae44863ad2876c2b72125bb6daa61c2646f209d7be"
+  },
+  "accepted_history_index": 68,
+  "accepted_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-129/row-broadcast-kernels/row-broadcast-kernels-complete-driver",
+  "accepted_driver_sha256": "c56883c123dffb6f5a0524c18f0ba6800ae5d71f01988748c24a936f428e87f1",
+  "accepted_scores": {
+    "optimization": 6.551108104336314,
+    "holdout": 20.14119163922744
+  },
+  "formal_history_entries": 70,
+  "formal_history_next_index": 70,
+  "versions": {
+    "ir": 470,
+    "work": 157,
+    "abi": 48
+  },
+  "target_policy": "optimization-target-policy-v7.json",
+  "fixed_protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+  "diagnosis": {
+    "receipt": "training-experiments/matrix-chain-cost-profile.json",
+    "cases": [
+      "atax",
+      "2mm"
+    ],
+    "scope": "O-only actual accepted68 complete checked-call and original C kernels,same-PID executable bytes and full finite output/counter validation. ATAX3732B current body still performs1596-cell transpose with scalar UDIV coordinates;zero existing epilogue regions. Generated self42.13%,helper descendants41.34%,setup3.37%. C uses original matrix directly. Percentages are warm sample shares,not formal timer shares or forecasts."
+  },
+  "transformation": "Compile a source-closed transpose followed by two ordered products,including an intervening first product: X transpose ** (Y ** Z). All original roots must dominate the transpose and every produced intermediate must have only proved region uses. Preserve complete straight CFG/aliases/current context. Retain one private first-product buffer,consume X through exchanged strides in the second product,and publish only final output. No transpose allocation/traversal/canonical result or first-product canonical result. Do not reassociate the product tree or recompute first-product terms. Reuse existing shared strict ordered scalar/SIMD/two/four-row kernels and exact source factories/bounds;full input NaN scan initially retained once per actual external root,with intermediate/final nonfinite cancellation and ordinary source replay.",
+  "implementation": [
+    "Extend independently source-derived existing expression recipe with an exact bounded three-operator shape,not arbitrary operator grouping. Derived again on all image paths;no serialized pointer/proof authority. Existing single-product/pointwise/reduction regions keep their old emission.",
+    "Keep current NumericProductFrame size and original80B product prefix. A source-proved chain alone interprets a bounded part of its unused leaf words as the first product frame;explicit typed word packing/unpacking,sealed issued-frame equality,no unsafe union or layout cast. Root frame/helper/scalar ABI unchanged. IR470 pins the interpretation.",
+    "One additional scoped Vec of F64Bits inside the existing boxed Loan owns only the private first result. Empty Vec for ordinary regions;no new Invocation/Prepared/Value-slot field or tag. Full source coexistence plus explicit physical byte/node checks fund the extra backing and metadata. Initial and final banks remain fully initialized and disjoint;all immutable original owners pinned.",
+    "Validate every original node geometry/schema/current owner/capacity/resource demand and source-order replay credit before execution. Invalid/incomplete admission declines to ordinary source. Use unchanged finish/cancel helpers,exact epoch/context/issued fields and atomic final publication. Never drop logical source fees because physical visits disappear."
+  ],
+  "prior_related_work": [
+    "Rejected36 executed a physical kernel/output bank for every operator,including transpose. This new unit removes the full transpose and two canonical intermediate boundaries;it retains the expensive first-product payload deliberately.",
+    "Old transpose-view proof required the other operand to dominate the transpose;intervening products were not admitted. This proof encompasses that product,not a widened skip over an arbitrary callback.",
+    "R57 transpose tiles retained the transpose pass and failed. R93 already changed shared dot-core address induction and failed;do not include it. R133 resource-only literal owners failed formal69;accepted68 restored. No observed fingerprint is retried or historical decision reclassified."
+  ],
+  "proof_and_invariants": [
+    "No benchmark names,MINI dimensions,input-value cases,port rewrites,runtime payload caches or changed C flags/binaries/tolerances/caps/timer/cache/split/weights. O alone chooses;H report-only.",
+    "All roots immutable and current;sole region escape is final result;exact predecessor/iteration/activation/source use roles. Unsupported DAGs and additional escapes remain ordinary.",
+    "Original ordered +0 seed and separate rounded F64 multiply/add per product term;no FMA,reassociation,horizontal sums or recomputation. Private nonfinite results cancel before final publication and replay original source for exact NaN payload/error behavior.",
+    "Physical first buffer never becomes a canonical Value. Source compute/comparison obligations nondecreasing;every physical visit delta must be explained by exact recipe steps. All unrelated counters and exact accepted68 Seidel16392B/288B retained.",
+    "All four required native feature configurations,direct scalar/compression,type/image/resources/errors/alias/cleanup tests and all30original/decoded/restored finite C qualify before sole210O probe. No Rust edits while owned build/test/profile/timing live."
+  ],
+  "qualification": [
+    "Original/decoded/restored positive chain/aliases/repeated original roots and negative missing dominance,extra use/escape,wrong factories,intervening other operation,activation/context/predecessor tests.",
+    "Dynamic rectangular/odd/empty M,N,K,exact ordered scalar and materialized/ordinary oracles,signed zeros,subnormals,NaN payloads,Inf/cancellation,wrong shapes,caps/spent/physical denial,atomic output/alias lifetime/cleanup/retry and sealed frame tampering.",
+    "Explicit frame word round-trip/layout funding and actual private scratch/no intermediate Value witnesses. Full maintained broad qualification and production Object emission."
+  ],
+  "physical_gate": [
+    "All17002O finite C values;source fees nondecreasing and exact proved visit deltas. Genuine Objects/code/stack census allO,noFMA,Seidel exact.",
+    "Prove actual checked ATAX chain uses two ordered product kernels,zero materialized transpose traversal/allocation and zero intermediate canonical publications. Full same-PID native byte binding;counts are not a speedup forecast."
+  ],
+  "training_probe": {
+    "observations": 210,
+    "samples_per_actor_case": 7,
+    "comparator": "accepted68",
+    "selection": "One interleaved fresh-process O15 probe;select raw equal-weight GM accepted68/candidate medians>1. No case veto,retry,exclusion;retain every observation and regression.",
+    "holdout_observations": 0
+  },
+  "formal_acceptance": {
+    "history_index": 70,
+    "observations": 900,
+    "criterion": "Strict O15 kernel Mech/C<6.551108104336314. Freeze/push exact qualified selected source+driver before both sets. H independently reported,never selects/vetoes/tunes/diagnoses/rolls back/retries. Preserve every observation;restore exactaccepted68 if unselected/unpromoted."
+  },
+  "previous_goal_turn_classification": "Progress:one qualified selected probe and failed900-observation formal69 audited/restored/pushed;new same-PID actual O ATAX/2mm and unchanged C profiles narrowed next action to a full matrix-chain region. No accepted speedup claimed.",
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
