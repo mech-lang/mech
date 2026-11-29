@@ -31,3 +31,40 @@ pub(in crate::native_artifact) fn admission_bounds(
         })
         .collect()
 }
+
+/// One source-owned entry; runtime reads this rather than three separate
+/// constant-value, bound and quotation tables. No serialized authority.
+#[derive(Debug)]
+pub(in crate::native_artifact) struct Import {
+    pub(in crate::native_artifact) destination: u32,
+    pub(in crate::native_artifact) admission_bytes: u64,
+    pub(in crate::native_artifact) source: mech_core::snapshot::SnapshotImportTemplate,
+}
+/// Keep original source constant ordinals for worker capture recipes. Only
+/// all-path unread constants omit an entry, exactly as their zero bound does.
+pub(in crate::native_artifact) fn import_recipes(
+    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+    bytes: &[u64],
+) -> Result<Box<[Option<Import>]>, String> {
+    if bytes.len() != plan.constants().len() {
+        return Err("constant import inventory differs".into());
+    }
+    plan.constants()
+        .iter()
+        .zip(bytes)
+        .map(|(constant, &bound)| {
+            if bound == 0 {
+                return Ok(None);
+            }
+            let source = constant
+                .constant()
+                .prepare_memory_budget_import()
+                .map_err(|error| format!("constant closed import: {error:?}"))?;
+            Ok(Some(Import {
+                destination: constant.value().get(),
+                admission_bytes: bound,
+                source,
+            }))
+        })
+        .collect()
+}

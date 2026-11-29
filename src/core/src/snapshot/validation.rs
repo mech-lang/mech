@@ -42,6 +42,10 @@ pub use private_unsigned_matrix::{
 mod unique_admission_tests;
 
 #[cfg(test)]
+#[path = "closed_import_tests.rs"]
+mod closed_import_tests;
+
+#[cfg(test)]
 #[path = "frozen_identity_tests.rs"]
 mod frozen_identity_tests;
 
@@ -435,6 +439,43 @@ impl core::fmt::Debug for FrozenSnapshotIdentity {
     }
 }
 
+/// A closed import recipe for one retained immutable canonical Value.
+/// Its source and complete allocation quotation are inseparable and private.
+/// This owns the source Value (including any existing source-account lifetime),
+/// but grants no admission in a destination account. Import always performs
+/// the original current-account, node, allocation and registration checks.
+#[derive(Clone)]
+pub struct SnapshotImportTemplate {
+    source: Value,
+    retained: (u64, u64),
+}
+impl SnapshotImportTemplate {
+    /// Full canonical ownership quotation, not a current-account reservation.
+    pub const fn source_required_bytes(&self) -> u64 {
+        self.retained.0
+    }
+
+    /// Import only the source captured during preparation. No caller-supplied
+    /// Value can substitute a different root, schema, shape or metadata here.
+    /// The cloned source keeps the ordinary shared-root independent import.
+    #[inline]
+    pub fn import_independent(
+        &self,
+        reservation: &mut crate::ManagedMemoryReservation,
+    ) -> crate::MemoryRuntimeResult<Value> {
+        self.source
+            .clone()
+            .into_memory_budget_inner(reservation, false, Some(self.retained))
+    }
+}
+impl core::fmt::Debug for SnapshotImportTemplate {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("SnapshotImportTemplate")
+            .finish_non_exhaustive()
+    }
+}
+
 /// Detached immutable canonical ownership. Cloning a [`Value`] retains this
 /// root instead of recursively cloning its payload tree. The root contains no
 /// mutable memory domain, cell, or executor authority.
@@ -764,6 +805,19 @@ impl Value {
         reservation: &mut crate::ManagedMemoryReservation,
     ) -> crate::MemoryRuntimeResult<Self> {
         self.into_memory_budget_inner(reservation, false, None)
+    }
+
+    /// Prepare a closed immutable source for repeated independent imports.
+    /// A strong Value clone binds its full quotation without per-import cross-
+    /// Value identity matching. Payload remains shared; no budget is cached.
+    pub fn prepare_memory_budget_import(
+        &self,
+    ) -> crate::MemoryRuntimeResult<SnapshotImportTemplate> {
+        let retained = self.memory_budget_ownership_witness()?;
+        Ok(SnapshotImportTemplate {
+            source: self.clone(),
+            retained,
+        })
     }
 
     fn into_memory_budget_inner(

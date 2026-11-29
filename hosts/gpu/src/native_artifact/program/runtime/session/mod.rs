@@ -29,6 +29,8 @@ mod capture_host_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod capture_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
+mod closed_constant_import_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
 mod dead_constant_owners;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod identity_inventory_tests;
@@ -725,30 +727,38 @@ impl<'a> Prepared<'a> {
         // values supplied by its checked capture plan. The compiler's ordered
         // import recipe excludes both unread globals and those captured owners.
         // Parent activation retains the complete existing constant inventory.
-        let constant_count = worker_constants.map_or(plan.constants().len(), <[u32]>::len);
+        let imports = &descriptor.metadata().constant_imports;
+        let constant_count = worker_constants.map_or(imports.len(), <[u32]>::len);
         for ordinal in 0..constant_count {
             let index = worker_constants.map_or(ordinal, |indices| indices[ordinal] as usize);
-            let constant = plan
-                .constants()
+            let entry = imports
                 .get(index)
                 .ok_or_else(|| invalid("worker constant recipe outside plan"))?;
-            let bound = descriptor.metadata().constant_bytes[index];
-            if bound == 0 {
+            let Some(entry) = entry.as_ref() else {
                 continue;
-            }
+            };
             work.charge(
                 NativeExecutionPhase::Setup,
-                bound
+                entry
+                    .admission_bytes
                     .checked_mul(8)
                     .and_then(|n| n.checked_add(128))
                     .ok_or_else(|| invalid("constant admission work overflow"))?,
             )?;
-            let mut reservation = memory.reserve_capacity(bound)?;
-            let value = constant
-                .constant()
-                .clone()
-                .into_independent_memory_budget(&mut reservation)?;
-            arena.put(constant.value().get(), &value, &mut work)?;
+            let mut reservation = memory.reserve_capacity(entry.admission_bytes)?;
+            #[cfg(all(test, feature = "canonical-native-program"))]
+            let original_import = closed_constant_import_tests::original_import();
+            #[cfg(not(all(test, feature = "canonical-native-program")))]
+            let original_import = false;
+            let value = if original_import {
+                descriptor.metadata().plan.constants()[index]
+                    .constant()
+                    .clone()
+                    .into_independent_memory_budget(&mut reservation)?
+            } else {
+                entry.source.import_independent(&mut reservation)?
+            };
+            arena.put(entry.destination, &value, &mut work)?;
         }
         let collections = crate::native_artifact::program::runtime::collections::State::new(
             descriptor, caps, memory, &mut work,
