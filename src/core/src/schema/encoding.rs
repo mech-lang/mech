@@ -68,8 +68,10 @@ impl Schema {
         writer.finish()
     }
 
-    pub fn key(&self) -> SchemaKey {
-        Self::key_for_canonical_bytes(&self.canonical_bytes())
+    /// Durable identity derived from this immutable schema after validation.
+    #[inline]
+    pub const fn key(&self) -> SchemaKey {
+        self.canonical_key
     }
 
     pub(crate) fn key_for_canonical_bytes(bytes: &[u8]) -> SchemaKey {
