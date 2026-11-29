@@ -132,6 +132,10 @@
     {
       "reason": "Before four-feature qualification,retain the previously qualified R111/R112 feature-only cfg correction for native_binary_geometry: expose it only with a feature that supplies matrix broadcast geometry. No body/full-program code/ABI change. Re-run focused and all broad checks and bind final Objects/driver to the new complete source fingerprint.",
       "performance_observations": 0
+    },
+    {
+      "reason": "Four-feature qualification stopped after948 broad checks/all30 passed:scalar-codegen-only build failed8 imports from pre-existing unguarded program modules. Retain the exact R112 cfg gates on numeric_phase_summary,numeric_dot_core,numeric_product,numeric_sum,numeric_reduction_producers. Snapshot failed full qualification/source/driver;re-run focused,all16 broad/four-feature checks,and all15 Object census against final FP before timing. Gates/source bills unchanged.",
+      "performance_observations": 0
     }
   ]
 }
