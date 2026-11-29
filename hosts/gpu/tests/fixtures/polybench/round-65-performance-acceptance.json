@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.round-performance-acceptance.v1",
+  "policy": {
+    "metric": "geomean_mech_over_c_kernel",
+    "lower_is_better": true,
+    "selection_partition": "optimization",
+    "promotion": "Optimization score must be strictly below the last accepted optimization score. Holdout never vetoes, selects or retunes a candidate.",
+    "failed_run": "Optimization score fails to strictly improve the last accepted optimization score.",
+    "comparison_threshold": "Strict optimization improvement; no post-hoc tolerance or observation exclusions.",
+    "scope": "Performance selection only; correctness and frozen-source qualification remain prerequisites. Both complete aggregate sets are reported.",
+    "holdout_use": "Report aggregate generalization and the below1.0x C goal separately; no promotion/rollback decision, per-case diagnosis, tuning or candidate retry based on holdout.",
+    "controls": "Report raw Mech runtime, original-reference drift and C drift separately; selection uses the fixed optimization Mech/C score.",
+    "historical_decisions": "Retain the original two-set decisions through history46. An explicit user-directed amendment accepts round47 and applies optimization-only promotion from47 onward."
+  },
+  "decision": {
+    "history_index": 65,
+    "label": "round-65-native-unary-expressions",
+    "source_commit": "595de696ee320bf626f274faab26946ecdfd5a09",
+    "history_entry_sha256": "1080225a1517e67328b83c6e9454d373e1b90d71fad47ea589f5f1895f8c28fc",
+    "scores": {
+      "optimization": 7.507034995378501,
+      "holdout": 21.59965503756393
+    },
+    "previous_measured_index": 64,
+    "run_outcome": "improved_both",
+    "compared_to_accepted_index": 59,
+    "multipliers_vs_accepted": {
+      "optimization": 0.9560041171327877,
+      "holdout": 0.9003922456598459
+    },
+    "performance_gate": "accepted",
+    "selection_partition": "optimization",
+    "selection_outcome": "optimization_improved",
+    "holdout_use": "reported_only",
+    "selection_policy": "optimization-only-v4",
+    "accepted_index_after_run": 65
+  },
+  "performance_history_sha256": "79cbc22606662a89e7c203baa5f1206a87753a512c0eb9fb881ba93402486950",
+  "interpretation": "Promote solely optimization15 kernel Mech/C<7.852513248471486, the accepted59 score. Holdout independently reported, never selection/tuning/veto/retry. All observations retained. Maintained rank2 F64 MatrixSqrt is lowered through shared direct unary arithmetic; sole-consumer same-domain pointwise producers feed it without an intermediate bank or generic library-call boundary. Correlation division and sqrt sites7/8 fuse, physical source visits26to25 are independently proved; source work/comparison envelopes increase and other counters remain exact. Full original/decoded correctness, replay, source ownership checks and exactR62 Seidel lowering remain. All probe and formal regressions retained."
+}

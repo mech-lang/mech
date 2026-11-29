@@ -2,127 +2,142 @@
   "schema": "mech.polybench.optimization-target-state.v2",
   "created_at": "2026-11-28T15:12:22.997557+00:00",
   "policy": "optimization-target-policy-v3.json",
-  "accepted_history_index": 59,
-  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
-  "accepted_source_commit": "1fc9f28e254cf688fc5cbec8b926f5c0f568c0ea",
-  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
-  "accepted_optimization_receipt": "round-59-optimization.json",
-  "accepted_optimization_receipt_sha256": "aa81c0d49649912206d04b9d436c0aa2929387fd59e08fcfd971ffa737046ed5",
+  "accepted_history_index": 65,
+  "accepted_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+  "accepted_source_commit": "595de696ee320bf626f274faab26946ecdfd5a09",
+  "accepted_driver_sha256": "cdc85a9639f417578fcaf81ec95fba6e33836156bb632694c42044a13d43da6b",
+  "accepted_optimization_receipt": "round-65-optimization.json",
+  "accepted_optimization_receipt_sha256": "9fea6ed9d7ac61409f80cf3f728592938289ba5fdae0f2c9cd5b24619e0e3c61",
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/native-unary-expressions-probe.json",
+  "latest_experiment": "training-experiments/native-unary-expressions-formal.json",
   "latest_experiment_selected": true,
-  "latest_experiment_promoted": false,
+  "latest_experiment_promoted": true,
   "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
     {
       "case": "durbin",
-      "mech_over_c": 20.321357519826964,
-      "mech_median_seconds": 2.625e-05,
-      "c_median_seconds": 1.2917444109916687e-06
-    },
-    {
-      "case": "correlation",
-      "mech_over_c": 16.66475005424868,
-      "mech_median_seconds": 7.2208e-05,
-      "c_median_seconds": 4.332978278398514e-06
-    },
-    {
-      "case": "gramschmidt",
-      "mech_over_c": 16.383946719530083,
-      "mech_median_seconds": 5.8708e-05,
-      "c_median_seconds": 3.5832636058330536e-06
-    },
-    {
-      "case": "atax",
-      "mech_over_c": 13.384104910260602,
-      "mech_median_seconds": 1.6167e-05,
-      "c_median_seconds": 1.2079253792762756e-06
+      "mech_over_c": 18.137675953746395,
+      "mech_median_seconds": 2.8708e-05,
+      "c_median_seconds": 1.5827827155590057e-06,
+      "raw_speedup_vs_accepted59": 0.9143792671032465
     },
     {
       "case": "mvt",
-      "mech_over_c": 12.860210284254231,
-      "mech_median_seconds": 1.875e-05,
-      "c_median_seconds": 1.4579854905605316e-06
+      "mech_over_c": 15.023720952690255,
+      "mech_median_seconds": 2.2541e-05,
+      "c_median_seconds": 1.5003606677055359e-06,
+      "raw_speedup_vs_accepted59": 0.8318175768599441
+    },
+    {
+      "case": "gramschmidt",
+      "mech_over_c": 12.433669952263154,
+      "mech_median_seconds": 5.4917e-05,
+      "c_median_seconds": 4.416797310113907e-06,
+      "raw_speedup_vs_accepted59": 1.0690314474570715
     },
     {
       "case": "bicg",
-      "mech_over_c": 12.659933942760778,
-      "mech_median_seconds": 1.8458e-05,
-      "c_median_seconds": 1.4579854905605316e-06
+      "mech_over_c": 11.505271532709772,
+      "mech_median_seconds": 2.2041e-05,
+      "c_median_seconds": 1.9157305359840393e-06,
+      "raw_speedup_vs_accepted59": 0.8374393176353159
+    },
+    {
+      "case": "atax",
+      "mech_over_c": 11.071325758439025,
+      "mech_median_seconds": 2.0292e-05,
+      "c_median_seconds": 1.8328428268432617e-06,
+      "raw_speedup_vs_accepted59": 0.7967179183914842
     },
     {
       "case": "2mm",
-      "mech_over_c": 9.524244268551358,
-      "mech_median_seconds": 1.6667e-05,
-      "c_median_seconds": 1.7499551177024841e-06
+      "mech_over_c": 10.298209821138212,
+      "mech_median_seconds": 1.8875e-05,
+      "c_median_seconds": 1.8328428268432617e-06,
+      "raw_speedup_vs_accepted59": 0.8830198675496689
     },
     {
-      "case": "deriche",
-      "mech_over_c": 7.067010828526914,
-      "mech_median_seconds": 0.000207,
-      "c_median_seconds": 2.9291026294231415e-05
-    },
-    {
-      "case": "cholesky",
-      "mech_over_c": 6.097893544507162,
-      "mech_median_seconds": 4.4209e-05,
-      "c_median_seconds": 7.2498805820941925e-06
-    },
-    {
-      "case": "nussinov",
-      "mech_over_c": 5.914713941655955,
-      "mech_median_seconds": 0.000182125,
-      "c_median_seconds": 3.079185262322426e-05
-    },
-    {
-      "case": "covariance",
-      "mech_over_c": 5.8618773967603035,
-      "mech_median_seconds": 2.6625e-05,
-      "c_median_seconds": 4.542060196399689e-06
+      "case": "correlation",
+      "mech_over_c": 9.601593386038004,
+      "mech_median_seconds": 4.4e-05,
+      "c_median_seconds": 4.582572728395462e-06,
+      "raw_speedup_vs_accepted59": 1.6410909090909092
     },
     {
       "case": "3mm",
-      "mech_over_c": 5.573025661386977,
-      "mech_median_seconds": 1.7416e-05,
-      "c_median_seconds": 3.125052899122238e-06
+      "mech_over_c": 7.40952531908281,
+      "mech_median_seconds": 2.2541e-05,
+      "c_median_seconds": 3.0421651899814606e-06,
+      "raw_speedup_vs_accepted59": 0.7726365289916153
+    },
+    {
+      "case": "deriche",
+      "mech_over_c": 6.698476035697139,
+      "mech_median_seconds": 0.000208208,
+      "c_median_seconds": 3.1082890927791595e-05,
+      "raw_speedup_vs_accepted59": 0.9941981095827249
+    },
+    {
+      "case": "cholesky",
+      "mech_over_c": 6.675389010046862,
+      "mech_median_seconds": 4.6167e-05,
+      "c_median_seconds": 6.9160014390945435e-06,
+      "raw_speedup_vs_accepted59": 0.9575887538718133
+    },
+    {
+      "case": "nussinov",
+      "mech_over_c": 6.152766790727229,
+      "mech_median_seconds": 0.000179708,
+      "c_median_seconds": 2.920767292380333e-05,
+      "raw_speedup_vs_accepted59": 1.0134495960113072
+    },
+    {
+      "case": "covariance",
+      "mech_over_c": 5.258604831257893,
+      "mech_median_seconds": 2.6292e-05,
+      "c_median_seconds": 4.999805241823196e-06,
+      "raw_speedup_vs_accepted59": 1.012665449566408
     },
     {
       "case": "doitgen",
-      "mech_over_c": 4.166961392923914,
-      "mech_median_seconds": 1.3542e-05,
-      "c_median_seconds": 3.2498501241207123e-06
+      "mech_over_c": 4.518506867761918,
+      "mech_median_seconds": 1.5625e-05,
+      "c_median_seconds": 3.4580007195472717e-06,
+      "raw_speedup_vs_accepted59": 0.866688
     },
     {
       "case": "gemm",
-      "mech_over_c": 3.892823781141803,
-      "mech_median_seconds": 1.6708e-05,
-      "c_median_seconds": 4.292000085115433e-06
+      "mech_over_c": 4.392677587707045,
+      "mech_median_seconds": 2.05e-05,
+      "c_median_seconds": 4.666857421398163e-06,
+      "raw_speedup_vs_accepted59": 0.8150243902439024
     },
     {
       "case": "seidel-2d",
-      "mech_over_c": 1.7111946615974802,
-      "mech_median_seconds": 0.000184667,
-      "c_median_seconds": 0.00010791700333356857
+      "mech_over_c": 1.4926512067610946,
+      "mech_median_seconds": 0.000182166,
+      "c_median_seconds": 0.00012204190716147423,
+      "raw_speedup_vs_accepted59": 1.0137292359715864
     }
   ],
   "target_review": "Choose any fixed O case or shared family from actual source/profile evidence. Former mandatory Durbin gate removed;aggregate O remains metric.",
   "preserved_working_foundation": {
     "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
-    "source": "Exact round62 source remains unpromoted; retain Seidel code16392B and stack288B that measured1.6208x C.",
-    "accepted_round_unchanged": 59
+    "source": "R62 foundation is included in accepted65 plus R120 unary expressions. ExactSeidel16392B/288B retained. R62 alone remains historically unpromoted.",
+    "accepted_round": 65
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
   "latest_diagnostic": "training-experiments/correlation-cost-profile.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/native-unary-expressions-development.json",
-  "latest_training_diagnostic_at": "2026-11-29T14:27:49.748938+00:00",
-  "latest_training_diagnostic_scope": "R116 scalar-result F64 maximum candidate fully qualified and physically reduced scalar loop23to19instructions. Its sole210 O probe failed:O raw GM0.9716972474x,Durbin0.8683473389x;5regressions>5percent. Preserved/restored;no formal/H observations.",
+  "latest_training_diagnostic_at": "2026-11-29T14:46:42.713280+00:00",
+  "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/native-unary-expressions-development.json",
-  "latest_source_candidate_status": "Selected by sole O15 probe:rawGM1.024893x,Correlation1.704023x;2regressions>5percent retained. Formal65 pending;accepted59 unchanged;H report-only.",
+  "latest_source_candidate_status": "Accepted65 by strict O-only Mech/C score7.507034995378501x;H21.59965503756393x report-only. Raw inter-round O GM0.9445474509919968x/H0.988538770721753x with C drift retained;no overall latency speedup claim.",
   "working_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -132,11 +147,11 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualified candidate awaiting sole O15 probe",
-    "case": "correlation",
-    "mechanism": "Native matrix unary coverage and same-cell expression fusion;actual generic-call path removed.",
-    "evidence": "training-experiments/native-unary-expressions-development.json",
-    "performance_observations": 0,
-    "holdout_used": false
+    "status": "Accepted65 complete;choose next O-only profile-confirmed cost",
+    "case": null,
+    "mechanism": "Remove complete source-derived native operation/ownership boundaries;inspect current O raw regressions without H tuning.",
+    "evidence": "training-experiments/native-unary-expressions-formal.json",
+    "performance_observations": 1110,
+    "holdout_used_for_selection": false
   }
 }
