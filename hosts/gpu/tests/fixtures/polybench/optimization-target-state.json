@@ -115,12 +115,12 @@
     "accepted_round_unchanged": 59
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/representation-comparison.json",
+  "latest_diagnostic": "training-experiments/shape-cost-audit.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/scalar-result-max-development.json",
   "latest_training_diagnostic_at": "2026-11-29T13:09:53.541013+00:00",
-  "latest_training_diagnostic_scope": "Unmeasured source-derived phase F64 SSA prototype: hot dot/vector/scalar loops remain 12/21/23 instructions and 0/0/1 GP-FP bridge sites. Smaller total code/stack is not a speedup claim. No H observation.",
+  "latest_training_diagnostic_scope": "R116 scalar-result F64 maximum candidate fully qualified and physically reduced scalar loop23to19instructions. Its sole210 O probe failed:O raw GM0.9716972474x,Durbin0.8683473389x;5regressions>5percent. Preserved/restored;no formal/H observations.",
   "latest_source_candidate": "training-experiments/paired-inplace-maps-deferred.json",
   "latest_source_candidate_status": "Unbuilt/unmeasured Durbin dependency prototype preserved and deferred on user instruction. ExactR62 restored. No exclusive target;O aggregate selects,H report-only.",
   "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
@@ -132,14 +132,20 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Investigating;no new candidate selected",
-    "scope": "Any optimization15 case;prioritize shared complete costs",
-    "initial_question": "Are virtual intermediate matrix shape factories actually constructing/discarding allocation-bearing ShapeInstances? Review source and allocation evidence before choosing implementation.",
+    "status": "Shape-cost audit complete;no compiler candidate selected",
+    "scope": "Any optimization15 case;O aggregate decides,H report-only",
+    "completed_question": "Virtual shape storage is real but small:4to10 requests in fused preparations,including required final shape. Existing covariance named fused-shape CPU sample share1.522percent.",
+    "next_question": "Which unchanged Correlation source operations enter regular library-call binding (212 allocation requests/18438B),and what actual execution share do they occupy relative to the C implementation? Also inspect actual Schema::key canonical encoding inside numeric helpers. Allocation counts alone do not select an implementation.",
     "candidate_cases": [
       "correlation",
-      "2mm",
+      "covariance",
       "gemm",
-      "covariance"
-    ]
+      "2mm",
+      "mvt",
+      "bicg",
+      "atax"
+    ],
+    "evidence": "training-experiments/shape-cost-audit.json",
+    "performance_observations": 0
   }
 }
