@@ -3147,3 +3147,9 @@ Once-per-row affine loop dispatch: failed probe
 The follow-up allocation diagnostic observed ONE untimed checked call with exact frozenR104 libraries/nativeObject:43Rust allocations/15896requestedB,39frees,4allocations/696B surviving.38allocations/14656B happen inPrepared setup. Sixfixed banks require12data/ownership allocations/9288B;constants require20allocations/2160B;collection metadata3/2192B. Full82events/caller stacks independently replayed,40finite outputs/exact counters,0overflow/mismatch/reentrant/failure. Peak additional live REQUESTED bytes excludespreexisting/JIT/inputs,stack,allocatorrounding,RSS andforeignmalloc;no latency score or proportional speedup claim. Investigate complete planned invocation workspace construction while preserving eachsource resource obligation andlifetime;no newcompiler selected.
 
 [Failed loop probe](training-experiments/map-loop-dispatch-probe.json) [Allocation evidence and limits](training-experiments/checked-call-allocations.json)
+
+Shared fixed workspace dispatch: unselected probe
+
+All961 broad and32 focused checks,both features,all30/restored,17002 finite O C values/exact counters pass. Shared fixed workspace changes recorded across O;Seidel exactR62 and original arithmetic,source charges,scratch publication retained. One210-observation O-only probe returned0.9734073061527512x aggregate speedup and Durbin0.9672897196261682x. Not selected under preregistered aggregate/target gate;all code and samples preserved. Accepted59 restored;no new formal or H observation.
+
+[Probe and restoration](training-experiments/fixed-invocation-workspace-probe.json)

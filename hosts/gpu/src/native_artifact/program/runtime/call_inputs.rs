@@ -13,27 +13,16 @@ impl CallInputs {
         limit: u64,
         memory: &ManagedMemoryBudget,
     ) -> Result<Self, NativeProgramExecutionError> {
-        let backing = NativeTypedStorage::materialize(Self::admit(funded, values, limit, memory)?)?;
-        Ok(Self::from_admitted(backing, funded))
-    }
-
-    pub(super) fn admit(
-        funded: usize,
-        values: usize,
-        limit: u64,
-        memory: &ManagedMemoryBudget,
-    ) -> Result<mech_core::FixedHostArenaAdmission, NativeProgramExecutionError> {
         if values > funded {
             return Err(invalid("canonical arguments exceed admitted backing"));
         }
-        // The original complete logical claim includes omitted raw arguments.
-        Ok(NativeTypedStorage::<Option<Value>>::admit_compact(
-            funded, values, limit, memory,
-        )?)
-    }
-
-    pub(super) fn from_admitted(backing: NativeTypedStorage<Option<Value>>, funded: usize) -> Self {
-        Self { backing, funded }
+        Ok(Self {
+            // The same full claim and setup price remain in force; only the
+            // canonical-owner prefix is physically initialized. Raw numeric
+            // arguments retain their separate original typed word backing.
+            backing: NativeTypedStorage::new_values_compact(funded, values, limit, memory)?,
+            funded,
+        })
     }
 
     pub(super) fn values(&self) -> &[Option<Value>] {

@@ -124,7 +124,6 @@ struct FixedHostArenaAuthority {
 enum PlannedHostArenaAllocatorKind {
     Arena(Rc<PlannedHostArenaAuthority>),
     Fixed(Rc<FixedHostArenaAuthority>),
-    Grouped(fixed_workspace::GroupHandle),
     Empty { alignment: usize },
 }
 
@@ -148,10 +147,6 @@ impl core::fmt::Debug for PlannedHostArenaAllocator {
                 .debug_struct("PlannedHostArenaAllocator")
                 .field("bytes", &0)
                 .field("alignment", alignment)
-                .finish(),
-            PlannedHostArenaAllocatorKind::Grouped(handle) => formatter
-                .debug_struct("GroupedHostArenaAllocator")
-                .field("bytes", &handle.slot().bytes)
                 .finish(),
             PlannedHostArenaAllocatorKind::Fixed(authority) => formatter
                 .debug_struct("FixedHostArenaAllocator")
@@ -212,7 +207,6 @@ impl PlannedHostArenaAllocator {
 unsafe impl Allocator for PlannedHostArenaAllocator {
     fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
         match &self.kind {
-            PlannedHostArenaAllocatorKind::Grouped(handle) => handle.allocate(layout),
             PlannedHostArenaAllocatorKind::Fixed(authority) => {
                 if layout.size() != authority.block.bytes()
                     || layout.align() > authority.block.alignment()
@@ -256,7 +250,6 @@ unsafe impl Allocator for PlannedHostArenaAllocator {
 
     unsafe fn deallocate(&self, pointer: NonNull<u8>, layout: Layout) {
         match &self.kind {
-            PlannedHostArenaAllocatorKind::Grouped(handle) => handle.deallocate(pointer, layout),
             PlannedHostArenaAllocatorKind::Fixed(authority) => {
                 if layout.size() != 0 {
                     debug_assert_eq!(Some(pointer), authority.block.pointer());
@@ -356,18 +349,6 @@ impl<T: PlannedArenaElement> FixedHostArenaPlan<T> {
         physical_count: usize,
         budget: &super::ManagedMemoryBudget,
     ) -> MemoryRuntimeResult<(PlannedArenaProjection<T>, super::MemoryDomainId)> {
-        self.admit_prefix(physical_count, budget)?
-            .materialize::<T>()
-    }
-
-    /// Admit the original logical capacity without acquiring physical storage.
-    /// A workspace may move this exclusive receipt into a shared realization;
-    /// the original account, finite claim and fresh lane identity are retained.
-    pub fn admit_prefix(
-        &self,
-        physical_count: usize,
-        budget: &super::ManagedMemoryBudget,
-    ) -> MemoryRuntimeResult<FixedHostArenaAdmission> {
         if physical_count > self.count {
             return Err(MemoryRuntimeError::InvalidLayout {
                 object: None,
@@ -377,16 +358,28 @@ impl<T: PlannedArenaElement> FixedHostArenaPlan<T> {
             });
         }
         let identity = super::MemoryDomainId::issue()?;
-        let charge = if self.count == 0 {
-            None
-        } else {
-            Some(budget.reserve(self.admission_bytes()?)?)
+        if self.count == 0 {
+            return PlannedArenaProjection::empty().map(|values| (values, identity));
+        }
+        let charge = budget.reserve(self.admission_bytes()?)?;
+        // The original plan validated Layout::array<T>(self.count), and the
+        // prefix bound above makes this product no larger than self.bytes.
+        let physical_bytes = (physical_count * core::mem::size_of::<T>()) as u64;
+        let block = HostBlock::allocate(
+            Some(MemoryObjectId::new(0)),
+            physical_bytes,
+            core::mem::align_of::<T>() as u32,
+            MemorySpace::Host,
+        )?;
+        let allocator = PlannedHostArenaAllocator {
+            kind: PlannedHostArenaAllocatorKind::Fixed(Rc::new(FixedHostArenaAuthority {
+                block,
+                _charge: charge,
+                claimed: Cell::new(false),
+            })),
         };
-        Ok(FixedHostArenaAdmission::new::<T>(
-            physical_count,
-            identity,
-            charge,
-        ))
+        PlannedArenaProjection::initialize(physical_count, allocator, Some(MemoryObjectId::new(0)))
+            .map(|values| (values, identity))
     }
 }
 
@@ -544,7 +537,3 @@ impl<T: PlannedArenaElement> DerefMut for PlannedArenaProjection<T> {
         &mut self.values
     }
 }
-
-#[path = "fixed_workspace.rs"]
-mod fixed_workspace;
-pub use fixed_workspace::{FixedHostArenaAdmission, FixedHostArenaWorkspace};
