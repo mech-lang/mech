@@ -16,6 +16,8 @@ use std::collections::BTreeMap;
 /// Descriptive emission information; authority remains in the source mask.
 pub(super) struct MapEmission {
     pub mask: Option<(u32, u8)>,
+    pub bulk_publication_spans: Option<usize>,
+    pub bulk_calls: Vec<super::numeric_map_bulk_copy::CopyCall>,
     pub source_selector: u32,
     pub guarded_initialization_bytes: Option<u32>,
     pub compound: Option<(usize, Vec<(u8, u32, u8)>)>,
@@ -27,6 +29,7 @@ fn require(b: &mut FunctionBuilder<'_>, good: cranelift_codegen::ir::Value, miss
 }
 pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,
+    target_config: cranelift_codegen::isa::TargetFrontendConfig,
     words: &Words,
     shadow: usize,
     proof: &Proof,
@@ -38,6 +41,7 @@ pub(super) fn emit(
     typed_folds: bool,
     ordered_dots: bool,
     affine_cells: bool,
+    bulk_publication: bool,
     miss: Block,
 ) -> Result<MapEmission, NativeCompileError> {
     let source = &replacement.source;
@@ -211,6 +215,8 @@ pub(super) fn emit(
     // helper occurs after the first destination store, so reverse/overlapping
     // source reads observe the entire old vector and failures publish nothing.
     let base = words.read(b, owned.map_or(view, |bank| shadow + bank));
+    let mut bulk_publication_spans = None;
+    let mut bulk_calls = Vec::new();
     if let (Some(selection), Some(old)) = (&selection, old) {
         span(b, base, bytes, miss);
         let partial = b.create_block();
@@ -219,7 +225,20 @@ pub(super) fn emit(
         let current = b.ins().icmp(IntCC::Equal, base, old);
         b.ins().brif(current, partial, &[], full, &[]);
         b.switch_to_block(partial);
-        publish_selected(b, selection, scratch, base, width)?;
+        if bulk_publication && let Some(spans) = selection.contiguous_spans(b) {
+            bulk_calls = super::numeric_map_bulk_copy::emit(
+                b,
+                target_config,
+                scratch,
+                base,
+                width,
+                &spans,
+                bytes,
+            );
+            bulk_publication_spans = Some(spans.len());
+        } else {
+            publish_selected(b, selection, scratch, base, width)?;
+        }
         b.ins().jump(published, &[]);
         b.switch_to_block(full);
         if let Some(initialized) = whole_output_initialized {
@@ -240,6 +259,8 @@ pub(super) fn emit(
         words.write(b, shadow + proof.private_flag(target), one);
     }
     Ok(MapEmission {
+        bulk_publication_spans,
+        bulk_calls,
         source_selector: mask
             .as_ref()
             .map_or(source.region.header, |mask| mask.selector()),

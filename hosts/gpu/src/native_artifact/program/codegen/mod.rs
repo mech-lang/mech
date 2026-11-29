@@ -88,11 +88,14 @@ pub(in crate::native_artifact) mod numeric_generator;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_map;
 #[cfg(feature = "canonical-native-program")]
+mod numeric_map_bulk_copy;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_map_dots;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_phase_maps;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_phase_reductions;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_phase_summary;
 
 #[cfg(feature = "canonical-native-program")]
@@ -137,14 +140,18 @@ mod fp_spill_tests;
 
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_binary;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_dot_core;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_product;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_sum;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_transpose;
 
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_product_epilogues;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_reduction_producers;
 
 #[cfg(feature = "canonical-native-program")]

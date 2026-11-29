@@ -1077,6 +1077,7 @@ impl<'plan> CfgDefinition<'plan> {
                 let numeric_function = if phase { None } else { numeric_function };
                 crate::native_artifact::program::codegen::readonly_numeric::emit_entry(
                     &controls,
+                    module.target_config(),
                     b,
                     frame,
                     locals,

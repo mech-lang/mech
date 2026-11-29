@@ -58,7 +58,8 @@
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy.rs",
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy_tests.rs",
     "hosts/gpu/src/native_artifact/program/runtime/composition_tests/bulk_map_publication.rs",
-    "src/engine/src/resident/numeric/mod.rs"
+    "src/engine/src/resident/numeric/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_region_outlined.rs"
   ],
   "foundation_source_sha256": {
     "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
@@ -78,7 +79,8 @@
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy.rs": null,
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy_tests.rs": null,
     "hosts/gpu/src/native_artifact/program/runtime/composition_tests/bulk_map_publication.rs": null,
-    "src/engine/src/resident/numeric/mod.rs": "cf665d7d1bcd628431ecc82046d805fda5e07810694c3b25326f48133233b43b"
+    "src/engine/src/resident/numeric/mod.rs": "cf665d7d1bcd628431ecc82046d805fda5e07810694c3b25326f48133233b43b",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_region_outlined.rs": "8b4fa7f78675339659d47d945516c4eea6f332182714f2a6c25cc8a9922a5f0d"
   },
   "previous_goal_turn": "Progress:R111 implemented/qualified952 broad+163 focused/four features/all30/restored;proved literal code exact and12 fewer allocation calls plus1 realloc;single210 probe O1.0169628102631187,Durb0.9822896168538026,target gate failed. All956 archives verified/pushed865993e487;accepted59 then exactR62 restored. No H/formal. Do not retry its unchanged source/driver.",
   "profiling_basis": {
@@ -98,5 +100,19 @@
     "Require genuine checked Object memcpy relocation on active Durbin and absence of its old publication loop;inspect code/stack/spills and exact Seidel bytes. Bind at least one actual selected memcpy call in an owned checked Durbin process to sampled/captured JIT code and libc target,validate final40 C values/counters,natural exit0. Diagnostic clock observations discarded,no latency ratio.",
     "One fully qualified materially changed210-observation fresh-process O probe,select iff raw O GM>1 AND Durbin>1,counters exact/Seidel retained. Commit/push qualified source first. If selected freeze/push exact source/driver before one900 formal65;promote solely O/C<7.852513248471486,H independently reported. No retries/exclusions. Rejection preserves all evidence and restores accepted59 then exactR62."
   ],
-  "qualification": "Exact production emitter tests across all admitted widths and clipping,empty/split/contiguous/noncontiguous selections,canaries/poisoned holes/source immutability. Compare source-enabled/ablation in original/decoded/restored helpers,with finite/nonfinite values and checked failure/alias/resource/retry. Genuine Objects and actual JIT activation binding;all30 C cases/scalar/compression/four features,exact O counters. Static instruction or sample changes never substitute for the single timing gate."
+  "qualification": "Exact production emitter tests across all admitted widths and clipping,empty/split/contiguous/noncontiguous selections,canaries/poisoned holes/source immutability. Compare source-enabled/ablation in original/decoded/restored helpers,with finite/nonfinite values and checked failure/alias/resource/retry. Genuine Objects and actual JIT activation binding;all30 C cases/scalar/compression/four features,exact O counters. Static instruction or sample changes never substitute for the single timing gate.",
+  "prospective_refinements": [
+    {
+      "created_at": "2026-11-29T09:41:28.233162+00:00",
+      "prior_unobserved_fingerprint": "a069ab0f42a6f13042439b73a9640ea3827cf9784fc48d0629eeb038d1c687da",
+      "reason": "First owned native build terminated101 before tests:secondary numeric_region_outlined called readonly_numeric::emit_entry through super::emit_entry and missed actual module target config. Forward module.target_config through this third existing caller;extend source inventory. No timing observations.",
+      "performance_observations": 0
+    },
+    {
+      "created_at": "2026-11-29T09:45:26.364712+00:00",
+      "prior_unobserved_fingerprint": "c3cbc5f01f5bc084ea585045ae979ff5d8950aff558bd98f60020d79dbe81a6a",
+      "reason": "Focused direct native-copy test passed,9 tests passed/15 source tests failed at the existing structural no-general-call check. Extend that check only for sealed exact emitted memcpy instruction IDs,callee/signature/arguments and source maximum span;keep generic helpers rejected and expose actual bulk calls separately. No source fees/caps weakened;no timing.",
+      "performance_observations": 0
+    }
+  ]
 }
