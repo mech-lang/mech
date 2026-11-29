@@ -316,20 +316,24 @@ impl Invocation<'_, '_, '_> {
                 }
                 // Retain exact ordinary NaN payload choice after host/native
                 // instruction selection. No output is changed on this miss.
-                if !matches!(op.kind, Kind::Transpose { .. })
-                    && cells(&value).is_none_or(|v| {
+                // Select the additional unary domain check before scanning.
+                // Keep the ordinary NaN-only admission independent of the
+                // operation descriptor so its short circuit loop stays simple.
+                let invalid_input = if matches!(
+                    op.kind,
+                    Kind::Unary(mech_engine::native_artifact::NativeScalarOp::F64Sqrt)
+                ) {
+                    cells(&value).is_none_or(|v| {
                         v.iter().any(|x| {
                             let number = x.to_f64();
-                            number.is_nan()
-                                || (matches!(
-                                    op.kind,
-                                    Kind::Unary(
-                                        mech_engine::native_artifact::NativeScalarOp::F64Sqrt
-                                    )
-                                ) && number < 0.0)
+                            number.is_nan() || number < 0.0
                         })
                     })
-                {
+                } else {
+                    !matches!(op.kind, Kind::Transpose { .. })
+                        && cells(&value).is_none_or(|v| v.iter().any(|x| x.to_f64().is_nan()))
+                };
+                if invalid_input {
                     return Ok(Some(0));
                 }
                 values[at] = Some(value);
