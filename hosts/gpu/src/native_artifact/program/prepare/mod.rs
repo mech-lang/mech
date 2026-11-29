@@ -86,6 +86,10 @@ pub(in crate::native_artifact) struct ProgramMetadata {
     // Zero only for constants with no all-path semantic runtime reader.
     // Independent image loading rederives the complete ownership inventory.
     pub(in crate::native_artifact) constant_bytes: Box<[u64]>,
+    // All-path word-use proof plus exact immutable Core scalar facts. Pure
+    // cache, rebuilt independently on image load; never serialized authority.
+    pub(in crate::native_artifact) constant_scalar_claims:
+        Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
     // Derived cache, recomputed from the exact bounds when an image is loaded.
     // It grants no independent authority and adds no serialized field.
     pub(in crate::native_artifact) constant_admission_bytes: u64,
@@ -558,6 +562,7 @@ impl PreparedNativeProgram {
             scalar_bytes,
             observation_schema_bytes,
         );
+        let constant_scalar_claims = constant_owners::scalar_claims(&facts, &call_routes)?;
         let (scalar_aggregates, line_retention_frontiers) = facts.into_preparation_inventories();
         let mut metadata = ProgramMetadata {
             plan,
@@ -570,6 +575,7 @@ impl PreparedNativeProgram {
             visits,
             retirements,
             constant_bytes,
+            constant_scalar_claims,
             constant_admission_bytes,
             scalar_bytes,
             observation_schema_bytes,

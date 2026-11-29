@@ -28,6 +28,7 @@ mod call_cache_tests;
 mod capture_host_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod capture_tests;
+mod constant_claims;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod dead_constant_owners;
 #[cfg(all(test, feature = "canonical-native-program"))]
@@ -40,6 +41,8 @@ mod numeric_composite_tests;
 mod prefix_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod prefix_window_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
+mod scalar_constant_owners;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod worker_constant_owners;
 
@@ -377,6 +380,8 @@ impl<'plan> CallCacheLane<'plan> {
 pub(in crate::native_artifact::program::runtime) struct Prepared<'a> {
     descriptor: &'a NativeProgramDescriptor,
     state: Option<ExecutionState<'a>>,
+    // Root literal obligations outlive dependent state, without canonical slots.
+    _scalar_constant_claims: Option<Box<constant_claims::ConstantClaims>>,
     storage: NativeWordStorage,
     memory: ManagedMemoryBudget,
     limits: NativeProgramExecutionLimits,
@@ -576,6 +581,7 @@ impl<'a> Prepared<'a> {
         })
     }
 
+    #[cfg(any(test, feature = "canonical-native-program-host-runtime"))]
     pub(in crate::native_artifact::program::runtime) fn new(
         descriptor: &'a NativeProgramDescriptor,
         limits: NativeProgramExecutionLimits,
@@ -590,6 +596,32 @@ impl<'a> Prepared<'a> {
         memory: &ManagedMemoryBudget,
         worker_budget: Option<NativeLibraryWorkBudget>,
         worker_region: Option<usize>,
+    ) -> Result<Self, NativeProgramExecutionError> {
+        Self::new_with_constant_representation(
+            descriptor,
+            limits,
+            memory,
+            worker_budget,
+            worker_region,
+            false,
+        )
+    }
+
+    pub(in crate::native_artifact::program::runtime) fn new_complete(
+        descriptor: &'a NativeProgramDescriptor,
+        limits: NativeProgramExecutionLimits,
+        memory: &ManagedMemoryBudget,
+    ) -> Result<Self, NativeProgramExecutionError> {
+        Self::new_with_constant_representation(descriptor, limits, memory, None, None, true)
+    }
+
+    fn new_with_constant_representation(
+        descriptor: &'a NativeProgramDescriptor,
+        limits: NativeProgramExecutionLimits,
+        memory: &ManagedMemoryBudget,
+        worker_budget: Option<NativeLibraryWorkBudget>,
+        worker_region: Option<usize>,
+        scalar_claims: bool,
     ) -> Result<Self, NativeProgramExecutionError> {
         let worker_constants = worker_region
             .map(|region| {
@@ -725,6 +757,8 @@ impl<'a> Prepared<'a> {
         // values supplied by its checked capture plan. The compiler's ordered
         // import recipe excludes both unread globals and those captured owners.
         // Parent activation retains the complete existing constant inventory.
+        let scalar_claims = scalar_claims && constant_claims::ConstantClaims::supported();
+        let mut scalar_constant_claims = None;
         let constant_count = worker_constants.map_or(plan.constants().len(), <[u32]>::len);
         for ordinal in 0..constant_count {
             let index = worker_constants.map_or(ordinal, |indices| indices[ordinal] as usize);
@@ -744,6 +778,21 @@ impl<'a> Prepared<'a> {
                     .ok_or_else(|| invalid("constant admission work overflow"))?,
             )?;
             let mut reservation = memory.reserve_capacity(bound)?;
+            if scalar_claims
+                && let Some(witness) = &descriptor.metadata().constant_scalar_claims[index]
+                && let Some(claim) = constant
+                    .constant()
+                    .claim_scalar_snapshot_import(witness, &mut reservation)?
+            {
+                arena.settle_scalar_constant(
+                    constant.value().get(),
+                    constant.constant(),
+                    &claim,
+                    &mut work,
+                )?;
+                constant_claims::ConstantClaims::push(&mut scalar_constant_claims, claim)?;
+                continue;
+            }
             let value = constant
                 .constant()
                 .clone()
@@ -780,6 +829,7 @@ impl<'a> Prepared<'a> {
             window_work_seen: 0,
             worker: None,
             _fixed_nodes: fixed_nodes,
+            _scalar_constant_claims: scalar_constant_claims,
             state: Some(ExecutionState {
                 map_owners: crate::native_artifact::program::runtime::maps::owner::Session::new(
                     descriptor,
