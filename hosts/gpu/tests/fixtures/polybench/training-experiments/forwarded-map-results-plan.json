@@ -118,6 +118,10 @@
     {
       "reason": "Make the copy bound explicit for failed attempts as well as successful maps before any source change/build/timing. A counts paid attempts;M counts actual boundary materializations and cannot exceed committed maps. No gate,fees or caps changed.",
       "performance_observations": 0
+    },
+    {
+      "reason": "Before any prototype/timing,preserve the existing zero-selected-work case:when the target is already private and its current pointer equals the proved identity source,an empty selection retains that already-complete representation. The original full source attempt bill/admission remains. A first uncommitted fresh owner or different identity source still initializes and commits normally. This avoids replacing an existing zero-copy identity step with a complement copy.",
+      "performance_observations": 0
     }
   ]
 }
