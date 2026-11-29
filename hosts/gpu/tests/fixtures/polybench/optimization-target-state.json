@@ -123,7 +123,9 @@
   "latest_diagnostic": "training-experiments/checked-setup-comparison.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/inline-snapshot-registration-rejected.json",
-  "latest_training_diagnostic_at": "2026-11-29T07:11:04.234144+00:00",
-  "latest_training_diagnostic_scope": "Unmeasured general runtime ownership prototype rejected by two existing Core qualification tests;107 passed,seven new focused passed. No O/H observation,selection or accepted-source change. Exact R62 source restored."
+  "latest_training_diagnostic": "training-experiments/unreified-scalar-constants-development.json",
+  "latest_training_diagnostic_at": "2026-11-29T08:09:49.200714+00:00",
+  "latest_training_diagnostic_scope": "Unmeasured general runtime ownership prototype rejected by two existing Core qualification tests;107 passed,seven new focused passed. No O/H observation,selection or accepted-source change. Exact R62 source restored.",
+  "latest_source_candidate": "training-experiments/unreified-scalar-constants-development.json",
+  "latest_source_candidate_status": "Qualified,unmeasured. Awaiting the single O15 probe;accepted59 and H report-only policy unchanged."
 }

@@ -75,12 +75,40 @@ impl NativeTypedStorage<Option<mech_core::Value>> {
 
     /// Physical canonical-owner storage need not include raw numeric argument
     /// words. Keep the same complete logical admission and transport ceiling.
+    #[cfg(feature = "canonical-native-program-runtime")]
     pub(in crate::native_artifact) fn new_values_compact(
         funded: usize,
         physical: usize,
         limit: u64,
         budget: &ManagedMemoryBudget,
     ) -> Result<Self, NativeExecutionError> {
+        Self::for_slot(
+            funded,
+            physical,
+            PlannedSlotKind::CanonicalValueHandle,
+            limit,
+            Some(budget),
+        )
+    }
+}
+impl NativeTypedStorage<mech_core::snapshot::SnapshotSlot> {
+    pub(in crate::native_artifact) fn new_snapshot_slots_compact(
+        funded: usize,
+        physical: usize,
+        limit: u64,
+        budget: &ManagedMemoryBudget,
+    ) -> Result<Self, NativeExecutionError> {
+        // This safe representation occupies the original canonical-owner slot.
+        // Keep both original backing admission and initialization work prices.
+        if core::mem::size_of::<mech_core::snapshot::SnapshotSlot>()
+            != core::mem::size_of::<Option<mech_core::Value>>()
+            || core::mem::align_of::<mech_core::snapshot::SnapshotSlot>()
+                != core::mem::align_of::<Option<mech_core::Value>>()
+        {
+            return Err(NativeExecutionError::Descriptor {
+                reason: "snapshot slot exceeds canonical owner layout",
+            });
+        }
         Self::for_slot(
             funded,
             physical,

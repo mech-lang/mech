@@ -907,6 +907,8 @@ fn decode_inner<
         w.scalar_bytes,
         w.observation_schema_bytes,
     );
+    let constant_scalar_claims =
+        native::program::prepare::constant_owners::scalar_claims(&plan.facts(), &call_routes)?;
     let mut descriptor = NativeProgramDescriptor {
         metadata: native::program::prepare::ProgramMetadata {
             plan,
@@ -923,6 +925,7 @@ fn decode_inner<
                     &w.constant_bytes,
                 )?,
             constant_bytes: w.constant_bytes,
+            constant_scalar_claims,
             scalar_bytes: w.scalar_bytes,
             observation_schema_bytes: w.observation_schema_bytes,
             max_library_inputs: w.max_library_inputs,

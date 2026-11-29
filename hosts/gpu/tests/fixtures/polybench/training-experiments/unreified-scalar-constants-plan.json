@@ -1,0 +1,101 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 65,
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "reporting": "O/target raw speedups and every regression; formal O/H separately only if selected. Allocation counts/requested bytes are diagnostic not RSS or total peak memory. Native static instruction/code/stack does not claim hardware retired instructions. Accepted remains7.852513/23.989162 until strict formal promotion.",
+  "created_at": "2026-11-29T07:22:05.817758+00:00",
+  "name": "unreified-scalar-constants",
+  "foundation_commit": "b4df62aab18baa76668bd6386b95592eecf31149",
+  "versions": {
+    "ir": 454,
+    "work": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "src/core/src/memory_runtime/budget.rs",
+    "src/core/src/memory_runtime/mod.rs",
+    "src/core/src/memory_runtime/allocation.rs",
+    "src/core/src/snapshot/mod.rs",
+    "src/core/src/snapshot/validation.rs",
+    "src/core/src/snapshot/scalar_claims.rs",
+    "src/core/src/snapshot/scalar_claims_tests.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/mod.rs",
+    "hosts/gpu/src/native_artifact/program/image/wire/mod.rs",
+    "hosts/gpu/src/native_artifact/memory/mod.rs",
+    "hosts/gpu/src/native_artifact/values/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/mod.rs",
+    "src/engine/src/resident/numeric/mod.rs"
+  ],
+  "profiling_basis": "R101 byte-bound C uses prepared raw arrays,ordered SIMD and changed-prefix copy. R107 matched checked-call profiles:canonical constant imports8.75%/8.44% of execution-context samples,ten independent imports/twenty physical allocations2160B. R108 inline canonical registry was rejected before timing for foreign-owner transient retention and extra unique publication gate. Retain standalone Core canonical import semantics. New complete read-role audit finds hidden U64Range reads omitted from flat instruction scanning:Durbin IDs3..5 have such reads;seven native scalar literals and three nonnative Index literals.",
+  "transformation": "All-path compiler proof chooses native-word scalar constants whose canonical owner is never consumed,including cold,virtual and loop reads. Keep plan Values/provenance,all original source fees,scalar put/generation/retirement and full independent byte/node claims. Replace per-call canonical wrapper/registration construction with a compact resource-only claim occupying that constant's existing admitted arena element. A safe data-carrying enum canonical Value|optional claim is64B,the original Option<Value> size;claim is48B. No side bank,extra allocation,fake Value or canonical registry modification. Templates cache checked scalar byte/node facts with exact source data/schema/shape weak identities. Rebuild private proof/templates on independent image loading;not serialized authority.",
+  "invariants": [
+    "Fixed30 programs,inputs,C flags/binaries,caps,tolerances,split,timer/cache/weights unchanged. Active slowest O Durbin. H report-only,never diagnosis/selection/veto/retry. PR1001 only.",
+    "Cranelift sole Mech generator; maintain direct native scalar Bool/U64/I64/F64. Same R62 generated native code and Seidel lowering. No interpreter,generic per-op dispatch/allocation,session reuse or global cache.",
+    "Word ownership proof uses complete NativeProgramFacts read roles,not flat or selected paths. Require live primitive scalar constant and immutable root scope. Structural/unknown canonical readers,collection sources,effects and unsupported library strategies keep canonical ownership. Prove scalar moves/loop carriers,range bounds,branches,admitted word-operand library strategies and scalar publication individually. Three Index tags remain ordinary canonical owners.",
+    "Ordinary complete checked-call constructor uses proved claims;captured sessions and workers retain original materialization. Scalar typed captures use existing raw-word transport. Scalar constants are excluded from lexical retirement tables,so their original owner lifetime is the complete invocation. Claim resides in same arena entry and drops with it on success,failure or early state retirement.",
+    "Core canonical Value/import/alias/weak registry behavior unchanged. Resource-only claim explicitly supplies no Value,read capability or canonical identity;it is a logical source obligation for an elided representation. No unadmitted/placeholder Value. Descriptor source Values remain real immutable owners;source data/schema/shape identities checked before claim admission.",
+    "Preserve original constant full-reservation,work,registration-then-wrapper failure hooks,nodes-before-byte transfer,put checks/generation and prepaid retirement bill on same restrictive account. Same-account already-admitted source declines claim before fault hooks and uses ordinary canonical route. No quota discount or changed source price. Joint token drops original full bytes/nodes,never transfers to another budget.",
+    "New safe SnapshotSlot element supports the same planned CanonicalValueHandle category and is fully initialized/dropped by existing typed arena. Its actual size/alignment must fit original Option<Value> slot on the native target;native persistent/frame layout and original full admissions remain. No unsafe overlay or reinterpretation.",
+    "No Rust edits while owned jobs live. Preserve every attempted source/log/sample. Core scalar claim exact bytes/nodes/error/fault/alias/identity/lifetime,typed slot projection/cleanup tests;native complete vs captured setup/all-path proof/scalar/publication/failure tests. Four scalar/program feature configurations,all30 original/decoded/restored,scalar/compression/errors/resources;O17002 finite C outputs and exact accepted59 counters. Literal native code equality to R62. Actual allocator trace must show eliminated constant imports;counts are not RSS or latency.",
+    "One qualified210-observation fresh-process O probe:raw GM>1 and Durbin>1. Freeze/push qualified source before probe;selected source/driver before one900 formal65. Promote solely O<7.852513248471486;H separately report-only. No performance retry/exclusion. On rejection restore exact accepted59 and exact R62."
+  ],
+  "qualification": "Mechanically audit all-path roles and matching runtime handlers;derive conservative per-constant witness for supported word paths only. Actual sizeof/value arena layouts and charged resource envelope. Compare all setup work,current byte/node totals,generation,full claims and release against canonical constructor;fail every preserved import/put/work/node/byte stage,cleanup/retry,original+decoded+restored. Independently restored images recompute proof/cache and reject changed bounds. Unsupported/cold canonical readers retain actual Values. Core canonical concurrency tests remain unchanged. Existing full broad/C/code gates and actual one-call allocation evidence before timing.",
+  "status": "Prospective before production implementation;layout prototype only. No performance observations.",
+  "prospective_refinements": [
+    {
+      "created_at": "2026-11-29T07:36:23.062501+00:00",
+      "prior_unobserved_fingerprint": "17a4803cc5e016e201abe15b04caf485163e43cc821403efa8714337dafaf338",
+      "reason": "Source audit requires explicit scalar destination proof for copies/loop carrier/result transport and scalar output type. Literal terminators must have the shared compatible native scalar kind; ordinary Branch requires Bool. Do not infer these from source constant type alone. This closes proof against managed destinations/cold comparisons,independent of any benchmark timing.",
+      "change_status": "Implemented after owned first native qualification process terminated; all final qualification must use refined source fingerprint.",
+      "performance_observations": 0,
+      "implemented_at": "2026-11-29T07:41:34.918577+00:00"
+    },
+    {
+      "created_at": "2026-11-29T07:56:47.018659+00:00",
+      "prior_unobserved_fingerprint": "277e399a7412fb7b9890d8a1eb71af69f6142e980057c5bc693832a11b671feb",
+      "reason": "All12 production test groups passed949 selected tests;minimal scalar runtime feature fails unused Option<Value>::new_values_compact after NativeValueArena adopts SnapshotSlot. Its only remaining caller is program-runtime CallInputs. Gate it to canonical-native-program-runtime,matching the actual caller;do not remove or weaken the maintained scalar arena/entry. Original Option<Value>::new_values remains available under its existing test/program gate.",
+      "all_prior_evidence": "gates-attempt1 plus attempt1/2 and gpu-attempt1/2",
+      "performance_observations": 0
+    }
+  ],
+  "formal_acceptance": "After one selected O-only210-observation probe and frozen pushed source/driver,run exactly900 prospective formal observations at history65 with unchanged protocol/weights/C flags. Promote iff O geometric mean Mech/C <7.852513248471486. H independently report-only and cannot select,tune,veto,retry or trigger rollback."
+}

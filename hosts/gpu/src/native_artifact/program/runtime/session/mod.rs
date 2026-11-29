@@ -41,6 +41,8 @@ mod prefix_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod prefix_window_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
+mod scalar_constant_owners;
+#[cfg(all(test, feature = "canonical-native-program"))]
 mod worker_constant_owners;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
@@ -576,6 +578,7 @@ impl<'a> Prepared<'a> {
         })
     }
 
+    #[cfg(any(test, feature = "canonical-native-program-host-runtime"))]
     pub(in crate::native_artifact::program::runtime) fn new(
         descriptor: &'a NativeProgramDescriptor,
         limits: NativeProgramExecutionLimits,
@@ -590,6 +593,32 @@ impl<'a> Prepared<'a> {
         memory: &ManagedMemoryBudget,
         worker_budget: Option<NativeLibraryWorkBudget>,
         worker_region: Option<usize>,
+    ) -> Result<Self, NativeProgramExecutionError> {
+        Self::new_with_constant_representation(
+            descriptor,
+            limits,
+            memory,
+            worker_budget,
+            worker_region,
+            false,
+        )
+    }
+
+    pub(in crate::native_artifact::program::runtime) fn new_complete(
+        descriptor: &'a NativeProgramDescriptor,
+        limits: NativeProgramExecutionLimits,
+        memory: &ManagedMemoryBudget,
+    ) -> Result<Self, NativeProgramExecutionError> {
+        Self::new_with_constant_representation(descriptor, limits, memory, None, None, true)
+    }
+
+    fn new_with_constant_representation(
+        descriptor: &'a NativeProgramDescriptor,
+        limits: NativeProgramExecutionLimits,
+        memory: &ManagedMemoryBudget,
+        worker_budget: Option<NativeLibraryWorkBudget>,
+        worker_region: Option<usize>,
+        scalar_claims: bool,
     ) -> Result<Self, NativeProgramExecutionError> {
         let worker_constants = worker_region
             .map(|region| {
@@ -744,6 +773,20 @@ impl<'a> Prepared<'a> {
                     .ok_or_else(|| invalid("constant admission work overflow"))?,
             )?;
             let mut reservation = memory.reserve_capacity(bound)?;
+            if scalar_claims
+                && let Some(witness) = &descriptor.metadata().constant_scalar_claims[index]
+                && let Some(claim) = constant
+                    .constant()
+                    .claim_scalar_snapshot_import(witness, &mut reservation)?
+            {
+                arena.put_scalar_claim(
+                    constant.value().get(),
+                    constant.constant(),
+                    claim,
+                    &mut work,
+                )?;
+                continue;
+            }
             let value = constant
                 .constant()
                 .clone()

@@ -3,6 +3,7 @@
 //! Current-visit and live geometry proof remain the compiled caller's duty.
 use crate::native_artifact::memory::{NativeTypedStorage, NativeWordStorage};
 use crate::native_artifact::{NativeExecutionError, NativeExecutionPhase, NativeWorkMeter};
+use mech_core::snapshot::SnapshotSlot;
 use mech_core::{ManagedMemoryBudget, MemoryDomainId, SchemaId, SchemaKey, Value};
 
 /// Descriptive slot type from the checked native plan. It grants no execution
@@ -98,7 +99,7 @@ impl NativeValueSlotMap {
 /// the caller's existing finite account. Values retain their existing shared
 /// root ownership; this arena never imports or traverses unadmitted payloads.
 pub struct NativeValueArena<'a> {
-    values: NativeTypedStorage<Option<Value>>,
+    values: NativeTypedStorage<SnapshotSlot>,
     generations: NativeWordStorage,
     types: &'a [NativeValueSlot],
     slots: Option<&'a NativeValueSlotMap>,
@@ -187,7 +188,7 @@ impl<'a> NativeValueArena<'a> {
                 reason: "native value setup work overflows",
             })?;
         work.charge(NativeExecutionPhase::Setup, setup)?;
-        let values = NativeTypedStorage::new_values_compact(
+        let values = NativeTypedStorage::new_snapshot_slots_compact(
             types.len(),
             physical,
             max_transport_bytes,
@@ -374,7 +375,7 @@ impl<'a> NativeValueArena<'a> {
             return Err(NativeValueError::UnadmittedPayload);
         }
         let index = self.writable_index(slot)?;
-        self.values.values_mut()[index] = Some(value);
+        self.values.values_mut()[index] = SnapshotSlot::Canonical(value);
         self.generations.values_mut()[index] = ticket.handle.generation;
         Ok(())
     }
@@ -412,13 +413,49 @@ impl<'a> NativeValueArena<'a> {
             })?;
         work.charge(NativeExecutionPhase::Setup, retirement)?;
         let index = self.writable_index(slot)?;
-        self.values.values_mut()[index] = Some(value.clone());
+        self.values.values_mut()[index] = SnapshotSlot::Canonical(value.clone());
         self.generations.values_mut()[index] = generation;
         Ok(NativeValueHandle {
             domain: self.values.domain_id(),
             slot,
             generation,
         })
+    }
+
+    /// Install only a compiler-proved resource obligation. No canonical read
+    /// handle is exposed. Preserve put's checks, generation and prepaid fee.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(in crate::native_artifact) fn put_scalar_claim(
+        &mut self,
+        slot: u32,
+        source: &Value,
+        claim: mech_core::ScalarSnapshotClaim,
+        work: &mut NativeWorkMeter,
+    ) -> Result<(), NativeValueError> {
+        self.check_work(work)?;
+        work.charge(NativeExecutionPhase::Setup, 32)?;
+        let ty = self.logical_type(slot)?;
+        if source.schema() != ty.schema || source.schema_key() != ty.key {
+            return Err(NativeValueError::TypeMismatch);
+        }
+        let retained = claim
+            .memory_budget_retained_bytes(&self.budget)
+            .ok_or(NativeValueError::UnadmittedPayload)?;
+        let generation = self
+            .generation(slot)?
+            .checked_add(1)
+            .ok_or(NativeValueError::GenerationExhausted)?;
+        let retirement = retained
+            .checked_mul(4)
+            .and_then(|n| n.checked_add(32))
+            .ok_or(NativeExecutionError::Descriptor {
+                reason: "native value retirement work overflows",
+            })?;
+        work.charge(NativeExecutionPhase::Setup, retirement)?;
+        let index = self.writable_index(slot)?;
+        self.values.values_mut()[index] = SnapshotSlot::ScalarClaim(Some(claim));
+        self.generations.values_mut()[index] = generation;
+        Ok(())
     }
 
     /// Consume a worker's already-owned immutable capture into its fresh
@@ -466,7 +503,7 @@ impl<'a> NativeValueArena<'a> {
                 batch.charge(retirement, 0).map_err(error)?;
                 // Freshness was checked before entering this callback. These
                 // fixed writes drop no old owner and access no memory account.
-                self.values.values_mut()[index] = owner.take();
+                self.values.values_mut()[index] = SnapshotSlot::from(owner.take());
                 self.generations.values_mut()[index] = 1;
                 Ok::<_, NativeValueError>(handle)
             });
@@ -587,7 +624,7 @@ impl<'a> NativeValueArena<'a> {
         work.charge(NativeExecutionPhase::Setup, 32)?;
         let index = self.writable_index(target)?;
         let value = value.clone();
-        self.values.values_mut()[index] = Some(value);
+        self.values.values_mut()[index] = SnapshotSlot::Canonical(value);
         self.generations.values_mut()[index] = generation;
         Ok(NativeValueHandle {
             domain: self.values.domain_id(),
@@ -642,7 +679,7 @@ impl<'a> NativeValueArena<'a> {
             .checked_add(1)
             .ok_or(NativeValueError::GenerationExhausted)?;
         let index = self.writable_index(slot)?;
-        self.values.values_mut()[index] = None;
+        self.values.values_mut()[index] = SnapshotSlot::default();
         self.generations.values_mut()[index] = generation;
         Ok(NativeValueHandle {
             domain: self.values.domain_id(),
@@ -698,13 +735,18 @@ impl<'a> NativeValueArena<'a> {
     ) -> Result<Option<u64>, NativeValueError> {
         self.check_work(work)?;
         work.charge(NativeExecutionPhase::Setup, 16)?;
-        self.current(slot)?
-            .map(|value| {
-                value
-                    .memory_budget_retained_bytes(&self.budget)
-                    .ok_or(NativeValueError::UnadmittedPayload)
-            })
-            .transpose()
+        self.logical_type(slot)?;
+        let Some(index) = self.physical_index(slot) else {
+            return Ok(None);
+        };
+        let entry = &self.values.values()[index];
+        if entry.is_none() {
+            return Ok(None);
+        }
+        entry
+            .memory_budget_retained_bytes(&self.budget)
+            .map(Some)
+            .ok_or(NativeValueError::UnadmittedPayload)
     }
 
     /// Pure current-entry availability, geometry and retirement previews.
@@ -795,7 +837,7 @@ impl<'a> NativeValueArena<'a> {
                 .checked_add(1)
                 .ok_or(NativeValueError::GenerationExhausted)?;
             self.generations.values_mut()[index] = next;
-            *value = None;
+            *value = SnapshotSlot::default();
         }
         Ok(())
     }
