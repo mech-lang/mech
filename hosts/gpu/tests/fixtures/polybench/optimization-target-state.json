@@ -130,7 +130,7 @@
     "accepted_round": 67
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/preparation-cost-analysis.json",
+  "latest_diagnostic": "training-experiments/accepted67-gramschmidt-profile-plan.json",
   "latest_diagnostic_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
@@ -147,10 +147,9 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Formal67 accepted;next work chosen from O-only evidence",
-    "case": null,
-    "evidence": "training-experiments/consumed-input-validation-formal.json",
-    "performance_observations": 1110,
-    "holdout_used_for_selection": false
+    "status": "Preregistered current GS/C instruction cost comparison",
+    "case": "gramschmidt",
+    "performance_observations": 0,
+    "holdout_used": false
   }
 }
