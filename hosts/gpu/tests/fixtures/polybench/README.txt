@@ -3109,3 +3109,9 @@ Reverse-affine SIMD: unselected probe
 All789 broad and31 focused checks,both features,all30/restored,17002 finite O C values/exact counters pass. All unaffected optimization kernels equalR62;reverse SIMD retains original checked arithmetic,source charges and scratch publication. One210-observation O-only probe returned0.9937745245582661x aggregate speedup and Durbin1.0271387559808611x. Not selected under preregistered aggregate/target gate;all code and samples preserved. Accepted59 restored;no new formal or H observation.
 
 [Probe and restoration](training-experiments/reverse-affine-simd-probe.json)
+
+Frozen reversed-SIMD Durbin profile
+
+One owned30s frozenR99 residence and3s/1ms sample:1771 execution samples,all24260 samePID bytes bound,including the caller BL relocation. CurrentR62 source unchanged;warm/final40 finite C values and exact counters. Generated self34.78percent,resource13.27percent,planning/schema11.52percent,allocation6.44percent. Hottest native sites are selected publication and the scalar ordered dot. Earlier packed-copy/coordinate/unrolled-scalar experiments remain rejected. A different shared-kernel opportunity is SIMD multiplication of consecutive independent terms followed by exact ordered scalar accumulation;one-column and source-dot streams currently miss output-column SIMD. No speedup forecast,new benchmark observations or H diagnosis.
+
+[Bound profile and next mechanism](training-experiments/reverse-simd-profile.json)
