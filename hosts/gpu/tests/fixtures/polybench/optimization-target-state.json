@@ -1,7 +1,7 @@
 {
   "schema": "mech.polybench.optimization-target-state.v2",
   "created_at": "2026-11-28T15:12:22.997557+00:00",
-  "policy": "optimization-target-policy-v4.json",
+  "policy": "optimization-target-policy-v5.json",
   "accepted_history_index": 66,
   "accepted_compiler_fingerprint": "5f02aa20ec79f028ac57bf002d2a4fa58a618d95b0440d154f3fc0e8c7da9f0a",
   "accepted_source_commit": "608130fb82d45b0e1960d24309e992776be80d67",
@@ -12,9 +12,9 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/canonical-schema-identity-formal.json",
-  "latest_experiment_selected": true,
-  "latest_experiment_promoted": true,
+  "latest_experiment": "training-experiments/consumed-input-validation-plan.json",
+  "latest_experiment_selected": false,
+  "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
     {
@@ -147,10 +147,9 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Formal66 accepted;next work chosen from current O-only evidence",
-    "case": null,
-    "evidence": "training-experiments/canonical-schema-identity-formal.json",
-    "performance_observations": 1110,
+    "status": "Preregistered consumed-input validation;no timing",
+    "case": "mvt",
+    "performance_observations": 0,
     "holdout_used_for_selection": false
   }
 }

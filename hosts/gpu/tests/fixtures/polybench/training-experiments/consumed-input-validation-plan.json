@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.compiler-experiment-plan.v1",
+  "created_at": "2026-11-29T16:41:44.013113+00:00",
+  "name": "consumed-input-validation",
+  "source_parent": "abf40ae805fc6a369725e133440a75632bd24197",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "accepted_source_sha256": {
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs": "a11264fb8fbf0fb6341890f9946d6e95e679d63f7b88db13388229108faefee7",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "864356c6e6dcb12ce147bc8d086569e215bffdb6d8a5ee5fac706a773eb5cc44",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": "b18632effe14dee21d83ea13e7347b02155e70d3a2c72e8e9e5551ed20c0281d",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": "8d981b3b291c0bcfe007899992965308a27db782ffcda831c1f3481bc6cdd160",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_epilogues.rs": "ddf789a7210b088370dc44fdc74d253796c0e8a2bcb900064ba4d57ce3b9b5de",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "4de9c566a1d6e1171a09e727f69f99a96579dc2f13fe0a5a111e25ba7b467e55"
+  },
+  "accepted_history_index": 66,
+  "accepted_compiler_fingerprint": "5f02aa20ec79f028ac57bf002d2a4fa58a618d95b0440d154f3fc0e8c7da9f0a",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-124/canonical-schema-identity/canonical-schema-identity-complete-driver",
+  "accepted_driver_sha256": "0d7a52794d0436d11a62f04f8a769020c2e68f8018352e96a8fd653b4d7c08db",
+  "accepted_scores": {
+    "optimization": 6.980622927728522,
+    "holdout": 22.821473001477873
+  },
+  "formal_history_entries": 67,
+  "formal_history_next_index": 67,
+  "versions": {
+    "ir": 465,
+    "work": 157,
+    "abi": 48
+  },
+  "policy": "optimization-target-policy-v5.json",
+  "fixed_protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+  "diagnosis": {
+    "case": "mvt",
+    "profile_source": "qualification/round-124-canonical-schema-identity/development/execution-profile/mvt.sample.txt.gz",
+    "execution_samples": 1298,
+    "scalar_nan_scan_self_samples": 163,
+    "fraction": 0.12557781201849,
+    "actual_helper_binary": "/private/tmp/mech-polybench-optimization/round-124/canonical-schema-identity/execution-profile/residence-driver",
+    "actual_helper_binary_sha256": "976d95e63d9df9fdb36d76232845ed5d4038ddd25afdf8d0beff787c44df79e2",
+    "function_offsets": [
+      4972,
+      4980,
+      4988,
+      4992
+    ],
+    "instruction_unit": "Separate scalar full-input NaN traversal before every fused product;actual optimized cmp/branch/load/add/fcmp/branch. C direct product loops have no separate NaN prepass. Generated product already checks product and consumed intermediate results."
+  },
+  "transformation": "Private source-derived proof admits closed product DAGs of ordered product,virtual transpose,and NaN-propagating add/sub/mul/div/sqrt. Current positive M,N,K geometry proves every external matrix cell consumed. Retain product/intermediate finite guards and add final epilogue guard. Remove independent host matrix NaN pass only under complete coverage. Nonfinite private result cancels exact loan before publication and replays original source. Empty/uncertain coverage retains full original scan. Keep scalar/header/owner/shape/cap/currentness checks,arithmetic tree/order and full replay funding.",
+  "prior_work_check": [
+    "R122 shorter ordinary admission loop failed O probe0.99361188x;it removed no traversal and is not retried.",
+    "Rejected R36 used finite guards in grouped regions retaining physical bank/kernel per operator. This starts from accepted66 fused product epilogues,removes a sampled input pass using complete-consumption proof and final-result guard,and does not reintroduce per-operator banks or reclassify historical results.",
+    "R118 shape audit did not establish narrow virtual-shape allocation as a large cost;no shape-only candidate selected."
+  ],
+  "invariants": [
+    "Original30 ports/inputs,C flags/binaries,tolerances,caps,split,weights,cache and timing unchanged. O15 chooses;H15report-only.",
+    "No benchmark names,MINI shapes,input-value special cases or runtime data caches in compiler rules.",
+    "Cranelift sole Mech generator;reuse shared resident/SIMD products,preserve direct scalar paths,strict arithmetic,checked errors/ownership/resources.",
+    "No Rust edits while owned build/test/profile/timing jobs live.",
+    "Work/comparison not reduced;all other counters exact. No physical visit reduction planned.",
+    "Exact accepted66 Seidel16392Bcode/288Bstack;no FMA/reassociation."
+  ],
+  "physical_gate": [
+    "Actual nonempty product host bypasses the complete NaN traversal.",
+    "Test observed all-cell coverage and retained empty scans,loan cancellation,exactNaNpayload,alias/atomicpublication/cleanup;original/decoded/restored execution.",
+    "O15Objects,17002finite C values,source counters/code/stack;all deltas attributed and Seidel exact.",
+    "163sample share/traversal counts are not latency predictions."
+  ],
+  "qualification": [
+    "Focused product/transpose/epilogue/reduction/unary/empty/broadcast/tail/nonfinite/resource/image tests.",
+    "Full broad scalar/matrix/compression/error/resource checks,all30original/decoded/restored C,four feature configurations before timing."
+  ],
+  "training_probe": {
+    "comparator": "accepted66",
+    "observations": 210,
+    "samples_per_actor_case": 7,
+    "selection": "One interleaved fresh-process O15 probe;select raw equal-weight GM accepted66/candidate medians>1. No case veto,retry,exclusion;retain every observation/regression.",
+    "holdout_observations": 0
+  },
+  "formal_acceptance": {
+    "history_index": 67,
+    "observations": 900,
+    "freeze_before_measurement": true,
+    "criterion": "Strict O15 kernel Mech/C<6.980622927728522. H independently reported;cannot select/veto/tune/diagnose/rollback/retry. One run,all observations retained."
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
