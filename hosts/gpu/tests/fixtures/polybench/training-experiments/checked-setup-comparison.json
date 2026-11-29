@@ -7075,18 +7075,700 @@
       "src/engine/src/resident/general/native_collection_word_reads.rs": "fac034cfc06d4b167b95f0cff4a61dd670c70068c1e6ec59ab1bf23d7841fac1"
     },
     "observed_structure": [
-      "Session imports every constant as a new independent budgeted canonical Value,then arena.put retains it. R105/R106 traces identify ten scalar imports/twenty allocations2160B. Their source fees and byte/node admissions are real contract obligations.",
+      "Session imports every constant as a new independent budgeted canonical Value,then arena.put retains it. R105/R106 identify ten imports/twenty allocations2160B. New native-plan inventory proves seven native scalar literals (threeU64,twoF64,twoBool) and three Index enum-tag literals without a native scalar kind. Their source fees and byte/node admissions remain contract obligations.",
       "Invocation::scalar already reconstructs Bool/U64/I64/F64 canonical operands from current native word bits when a helper needs a scalar; ordinary scalar copies avoid managed moves. This suggests some literal canonical owners may be unobservable, but scalar_kind alone is not yet a proof that no arena read/retirement/capture/fallback path observes one.",
       "begin_numeric_views performs current-owner/account previews,publication/cold-alias bounds,resource checks,reduction admission,retained-footprint bounds,selected-factory view validation,scalar binding checks,private ticket preparation and map-bank setup. Initial cold first-write materialization settles the loan and enters the same preparation again. These steps contain semantic first-error,alias and resource requirements.",
       "NativePublication selected-span vectorization/coordinate lowering already attempted in rejected55;64B packed copy emitter already attempted in rejected32. Generator F64 homesR91 was qualified/deferred,changesDeriche only and leaves activeDurbin native code identical;oldF64 homesR34 was measured/rejected. No blind repetition selected here."
     ],
     "next_source_investigation": {
       "unit": "Eliminate complete unobservable canonical scalar-constant materializations, then examine a closed numeric invocation preparation unit. This is a consumer representation proof, not another shared allocation owner or quotation cache.",
-      "physical_work_to_remove": "Where the ORIGINAL typed program and every generic/native/cold path consume a literal only as raw scalar words,omit its independent canonical wrapper/registration construction and destruction. Keep raw word initialization and ordinary on-demand scalar boxing for actual helper/output consumers. Prove all arena metadata/liveness/capture uses before enabling.",
+      "physical_work_to_remove": "Prove which of the SEVEN native-word scalar literals are never read as canonical owners on any path. For proved slots,omit independent canonical wrapper/registration construction and destruction while retaining complete source fees,byte/node claims and logical lifetime through a Core admission receipt. Retain canonical materialization for all observed uses and the three Index literals unless a separate general carrier proof exists. Ordinary helper/output scalar boxing from words already exists;its validation and fees stay.",
       "resource_requirement": "A private Core admission receipt must preserve original independent import byte/node claims,source work/retirement fees,quota order,fault-injection behavior,source/account identity and logical lifetime even when physical wrappers disappear. No unadmitted or placeholder Value may be exposed;no weakened accounting,skipped first error,cross-call cache or benchmark-specific rule. Existing efficient scalar paths remain.",
       "distinction_from_prior_work": "R96/R98 retained all ten imports/twenty wrappers and changed witness/lookup preparation. R106 coalesced six banks but retained those imports,all schema/resource preparation and extra grouping work. The next proof must remove the canonical materializations themselves,with an original route for any observable use.",
       "not_yet_selected": true,
-      "performance_observations": 0
+      "performance_observations": 0,
+      "proof_not_established": true
+    },
+    "constant_inventory": {
+      "audit": {
+        "compiler_fingerprint": "7d7620dd6392c32e6c8508554a52ccfbc159c4d7abfd44095391b7e9a6837154",
+        "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+        "driver_sha256": "15ca384e2b685d93cdbace7784c44d7a489ed090f61336e6ace6246c26323723",
+        "source_sha256": "1b4df3a0a2673bda154074479e4257e0edcbc45b6f9e489de3c98bb5bca46ba9",
+        "source_program_sha256": "62da21e96d894e89a7f94f39d14795e70413a86053487aa7cb2e2c35fa4edf77",
+        "result": {
+          "actions": [
+            {
+              "action": "Scalar(None)",
+              "site": 0,
+              "terminator": "Scalar(Jump(1))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 1,
+              "terminator": "Scalar(Jump(2))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Root(NativeCollectionOperationTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), node: NodeId(0), target: CellSlotId(3), sources: [Constant(ConstantId(3)), Slot(CellSlotId(1))], leaf: SelectedCollectionLeaf { primitive: EnumPack, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"core\"], operation_name: \"enum-pack\" }, inputs: [Schema { dimension_parameters: [], body: Index }, Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }], output: Schema { dimension_parameters: [], body: Enum { key: NominalKey([236, 128, 172, 51, 142, 132, 153, 88, 222, 132, 247, 124, 189, 199, 156, 16, 230, 255, 43, 67, 117, 138, 102, 179, 59, 43, 56, 151, 242, 105, 224, 155]), variants: [EnumVariantSchema { name: \"Start\", payload: Some(Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }) }, EnumVariantSchema { name: \"Coefficient\", payload: Some(Tuple([Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }, FloatingPoint(W64), FloatingPoint(W64), UnsignedInteger(W64)])) }, EnumVariantSchema { name: \"Done\", payload: Some(Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }) }] } }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(1), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(4), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(6), NativeMatchValue(1)], output: NativeMatchValue(13) }",
+              "site": 2,
+              "terminator": "Scalar(Jump(3))"
+            },
+            {
+              "action": "Initialize { iteration: 0 }",
+              "site": 3,
+              "terminator": "Scalar(Jump(4))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 4,
+              "terminator": "TailHeader { iteration: 0, body: 6 }"
+            },
+            {
+              "action": "Latch { iteration: 0 }",
+              "site": 5,
+              "terminator": "Scalar(Jump(4))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 6,
+              "terminator": "Scalar(Jump(9))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 7,
+              "terminator": "Scalar(Jump(111))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 8,
+              "terminator": "Scalar(Jump(22))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [], observation: EnumOrdinal { ordinal: 0 }, output: NativeMatchValue(18) }",
+              "site": 9,
+              "terminator": "Scalar(Branch { condition: NativeMatchValue(18), yes: 10, no: 8 })"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 10,
+              "terminator": "Scalar(Jump(11))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 0 }], observation: CanonicalValue, output: NativeMatchValue(19) }",
+              "site": 11,
+              "terminator": "Scalar(Jump(12))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 12,
+              "terminator": "Scalar(Jump(13))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(0), local: 0, sources: [Control(Parameter { block: ControlBlockId(0), ordinal: 0 }), Control(Constant(ConstantId(0)))], leaf: SelectedCollectionLeaf { primitive: MatrixScalarAccess, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"access\"], operation_name: \"scalar\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: FloatingPoint(W64) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(3), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(0), NativeMatchValue(3)], output: NativeMatchValue(20) }",
+              "site": 13,
+              "terminator": "Scalar(Jump(14))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Sub, operands: [NativeMatchValue(9), NativeMatchValue(20)], output: NativeMatchValue(21) })",
+              "site": 14,
+              "terminator": "Scalar(Jump(15))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(0), local: 2, sources: [Control(Parameter { block: ControlBlockId(0), ordinal: 1 }), Control(Local { block: ControlBlockId(0), node: 1 }), Control(Constant(ConstantId(0)))], leaf: SelectedCollectionLeaf { primitive: MatrixIndexedReplace, implementation_memory: PackedUnsignedMatrixUpdateOrCanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"core\", \"assign\"], operation_name: \"indexed-axis\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: FloatingPoint(W64) }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(3), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(8), access: ReadWrite, delivery: Signal, construction: ReadModifyWrite { base_input: 0, regions: IndexedAxis { axis: 0 } }, alias: MayAlias { input: 0 }, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(19), NativeMatchValue(21), NativeMatchValue(3)], output: NativeMatchValue(22) }",
+              "site": 15,
+              "terminator": "Scalar(Jump(16))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(0), local: 3, sources: [Control(Parameter { block: ControlBlockId(0), ordinal: 0 }), Control(Constant(ConstantId(0)))], leaf: SelectedCollectionLeaf { primitive: MatrixScalarAccess, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"access\"], operation_name: \"scalar\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: FloatingPoint(W64) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(3), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(0), NativeMatchValue(3)], output: NativeMatchValue(23) }",
+              "site": 16,
+              "terminator": "Scalar(Jump(17))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Sub, operands: [NativeMatchValue(9), NativeMatchValue(23)], output: NativeMatchValue(24) })",
+              "site": 17,
+              "terminator": "Scalar(Jump(18))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(0), local: 5, sources: [Control(Local { block: ControlBlockId(0), node: 2 }), Control(Local { block: ControlBlockId(0), node: 4 }), Control(Constant(ConstantId(7))), Control(Constant(ConstantId(1)))], leaf: SelectedCollectionLeaf { primitive: CompositePack(4), implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"core\"], operation_name: \"composite-pack\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: FloatingPoint(W64) }, Schema { dimension_parameters: [], body: FloatingPoint(W64) }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: Tuple([Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }, FloatingPoint(W64), FloatingPoint(W64), UnsignedInteger(W64)]) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(3), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(3), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(9), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(22), NativeMatchValue(24), NativeMatchValue(10), NativeMatchValue(4)], output: NativeMatchValue(25) }",
+              "site": 18,
+              "terminator": "Scalar(Jump(19))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(0), local: 6, sources: [Control(Constant(ConstantId(4))), Control(Local { block: ControlBlockId(0), node: 5 })], leaf: SelectedCollectionLeaf { primitive: EnumPack, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"core\"], operation_name: \"enum-pack\" }, inputs: [Schema { dimension_parameters: [], body: Index }, Schema { dimension_parameters: [], body: Tuple([Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }, FloatingPoint(W64), FloatingPoint(W64), UnsignedInteger(W64)]) }], output: Schema { dimension_parameters: [], body: Enum { key: NominalKey([236, 128, 172, 51, 142, 132, 153, 88, 222, 132, 247, 124, 189, 199, 156, 16, 230, 255, 43, 67, 117, 138, 102, 179, 59, 43, 56, 151, 242, 105, 224, 155]), variants: [EnumVariantSchema { name: \"Start\", payload: Some(Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }) }, EnumVariantSchema { name: \"Coefficient\", payload: Some(Tuple([Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }, FloatingPoint(W64), FloatingPoint(W64), UnsignedInteger(W64)])) }, EnumVariantSchema { name: \"Done\", payload: Some(Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }) }] } }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(1), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(9), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(4), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(7), NativeMatchValue(25)], output: NativeMatchValue(26) }",
+              "site": 19,
+              "terminator": "Scalar(Jump(20))"
+            },
+            {
+              "action": "Scalar(Copy { source: NativeMatchValue(26), output: NativeMatchValue(16) })",
+              "site": 20,
+              "terminator": "Scalar(Jump(5))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 21,
+              "terminator": "Scalar(Jump(96))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [], observation: EnumOrdinal { ordinal: 1 }, output: NativeMatchValue(27) }",
+              "site": 22,
+              "terminator": "Scalar(Branch { condition: NativeMatchValue(27), yes: 23, no: 21 })"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 23,
+              "terminator": "Scalar(Jump(24))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 1 }, TupleItem { ordinal: 0 }], observation: CanonicalValue, output: NativeMatchValue(28) }",
+              "site": 24,
+              "terminator": "Scalar(Jump(25))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 1 }, TupleItem { ordinal: 1 }], observation: CanonicalValue, output: NativeMatchValue(29) }",
+              "site": 25,
+              "terminator": "Scalar(Jump(26))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 1 }, TupleItem { ordinal: 2 }], observation: CanonicalValue, output: NativeMatchValue(30) }",
+              "site": 26,
+              "terminator": "Scalar(Jump(27))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 1 }, TupleItem { ordinal: 3 }], observation: U64, output: NativeMatchValue(31) }",
+              "site": 27,
+              "terminator": "Scalar(Jump(93))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 28,
+              "terminator": "Scalar(Jump(29))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Mul, operands: [NativeMatchValue(29), NativeMatchValue(29)], output: NativeMatchValue(32) })",
+              "site": 29,
+              "terminator": "Scalar(Jump(30))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Sub, operands: [NativeMatchValue(10), NativeMatchValue(32)], output: NativeMatchValue(33) })",
+              "site": 30,
+              "terminator": "Scalar(Jump(31))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Mul, operands: [NativeMatchValue(33), NativeMatchValue(30)], output: NativeMatchValue(34) })",
+              "site": 31,
+              "terminator": "Scalar(Jump(32))"
+            },
+            {
+              "action": "CollectionBegin { collection: 0 }",
+              "site": 32,
+              "terminator": "Scalar(Jump(34))"
+            },
+            {
+              "action": "CollectionFinish { collection: 0 }",
+              "site": 33,
+              "terminator": "Scalar(Jump(47))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 34,
+              "terminator": "Scalar(Jump(35))"
+            },
+            {
+              "action": "PrepareU64Range { iteration: 1 }",
+              "site": 35,
+              "terminator": "Scalar(Jump(36))"
+            },
+            {
+              "action": "Initialize { iteration: 1 }",
+              "site": 36,
+              "terminator": "Scalar(Jump(37))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 37,
+              "terminator": "Header { iteration: 1, body: 38, exit: 46 }"
+            },
+            {
+              "action": "CollectionElement { iteration: 1 }",
+              "site": 38,
+              "terminator": "Scalar(Jump(40))"
+            },
+            {
+              "action": "Latch { iteration: 1 }",
+              "site": 39,
+              "terminator": "Scalar(Jump(37))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 40,
+              "terminator": "Scalar(Jump(41))"
+            },
+            {
+              "action": "Scalar(Primitive { op: U64Sub, operands: [NativeMatchValue(31), NativeMatchValue(37)], output: NativeMatchValue(38) })",
+              "site": 41,
+              "terminator": "Scalar(Jump(42))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(3), local: 3, sources: [Comprehension(Input(1)), Comprehension(Local(2))], leaf: SelectedCollectionLeaf { primitive: MatrixScalarAccess, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"access\"], operation_name: \"scalar\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: FloatingPoint(W64) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(3), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(0), NativeMatchValue(38)], output: NativeMatchValue(39) }",
+              "site": 42,
+              "terminator": "Scalar(Jump(43))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(3), local: 4, sources: [Comprehension(Input(2)), Comprehension(Local(1))], leaf: SelectedCollectionLeaf { primitive: MatrixScalarAccess, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"access\"], operation_name: \"scalar\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: FloatingPoint(W64) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(3), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(28), NativeMatchValue(37)], output: NativeMatchValue(40) }",
+              "site": 43,
+              "terminator": "Scalar(Jump(44))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Mul, operands: [NativeMatchValue(39), NativeMatchValue(40)], output: NativeMatchValue(41) })",
+              "site": 44,
+              "terminator": "Scalar(Jump(45))"
+            },
+            {
+              "action": "CollectionPush { collection: 0, value: NativeMatchValue(41) }",
+              "site": 45,
+              "terminator": "Scalar(Jump(39))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 46,
+              "terminator": "Scalar(Jump(33))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(2), local: 4, sources: [Control(Local { block: ControlBlockId(2), node: 3 })], leaf: SelectedCollectionLeaf { primitive: SumColumns, implementation_memory: NoAdditionalScratch, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"stats\", \"sum\"], operation_name: \"column\" }, inputs: [Schema { dimension_parameters: [DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(1), Parameter(DimensionParameterId(0))] } }], output: Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(1), Constant(1)] } }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(11), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(6), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(35)], output: NativeMatchValue(42) }",
+              "site": 47,
+              "terminator": "Scalar(Jump(48))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(2), local: 5, sources: [Control(Local { block: ControlBlockId(2), node: 4 }), Control(Constant(ConstantId(0)))], leaf: SelectedCollectionLeaf { primitive: MatrixScalarAccess, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"access\"], operation_name: \"scalar\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(1), Constant(1)] } }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: FloatingPoint(W64) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(6), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(3), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(42), NativeMatchValue(3)], output: NativeMatchValue(43) }",
+              "site": 48,
+              "terminator": "Scalar(Jump(49))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(2), local: 6, sources: [Control(Parameter { block: ControlBlockId(2), ordinal: 3 }), Control(Parameter { block: ControlBlockId(2), ordinal: 2 })], leaf: SelectedCollectionLeaf { primitive: MatrixScalarAccess, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"access\"], operation_name: \"scalar\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: FloatingPoint(W64) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(3), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(0), NativeMatchValue(31)], output: NativeMatchValue(44) }",
+              "site": 49,
+              "terminator": "Scalar(Jump(50))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Add, operands: [NativeMatchValue(44), NativeMatchValue(43)], output: NativeMatchValue(45) })",
+              "site": 50,
+              "terminator": "Scalar(Jump(51))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Sub, operands: [NativeMatchValue(9), NativeMatchValue(45)], output: NativeMatchValue(46) })",
+              "site": 51,
+              "terminator": "Scalar(Jump(52))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Div, operands: [NativeMatchValue(46), NativeMatchValue(34)], output: NativeMatchValue(47) })",
+              "site": 52,
+              "terminator": "Scalar(Jump(53))"
+            },
+            {
+              "action": "CollectionBegin { collection: 1 }",
+              "site": 53,
+              "terminator": "Scalar(Jump(55))"
+            },
+            {
+              "action": "CollectionFinish { collection: 1 }",
+              "site": 54,
+              "terminator": "Scalar(Jump(88))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 55,
+              "terminator": "Scalar(Jump(56))"
+            },
+            {
+              "action": "PrepareU64Range { iteration: 2 }",
+              "site": 56,
+              "terminator": "Scalar(Jump(57))"
+            },
+            {
+              "action": "Initialize { iteration: 2 }",
+              "site": 57,
+              "terminator": "Scalar(Jump(58))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 58,
+              "terminator": "Header { iteration: 2, body: 59, exit: 87 }"
+            },
+            {
+              "action": "CollectionElement { iteration: 2 }",
+              "site": 59,
+              "terminator": "Scalar(Jump(61))"
+            },
+            {
+              "action": "Latch { iteration: 2 }",
+              "site": 60,
+              "terminator": "Scalar(Jump(58))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 61,
+              "terminator": "Scalar(Jump(62))"
+            },
+            {
+              "action": "Scalar(Primitive { op: U64Lt, operands: [NativeMatchValue(50), NativeMatchValue(31)], output: NativeMatchValue(51) })",
+              "site": 62,
+              "terminator": "Scalar(Jump(63))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 63,
+              "terminator": "Scalar(LiteralBranch { left: NativeMatchValue(51), right: NativeMatchValue(12), yes: 66, no: 65 })"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 64,
+              "terminator": "Scalar(Jump(86))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 65,
+              "terminator": "Scalar(LiteralBranch { left: NativeMatchValue(51), right: NativeMatchValue(11), yes: 74, no: 73 })"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 66,
+              "terminator": "Scalar(Jump(67))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(5), local: 0, sources: [Control(Parameter { block: ControlBlockId(5), ordinal: 0 }), Control(Parameter { block: ControlBlockId(5), ordinal: 1 })], leaf: SelectedCollectionLeaf { primitive: MatrixScalarAccess, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"access\"], operation_name: \"scalar\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: FloatingPoint(W64) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(3), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(28), NativeMatchValue(50)], output: NativeMatchValue(53) }",
+              "site": 67,
+              "terminator": "Scalar(Jump(68))"
+            },
+            {
+              "action": "Scalar(Primitive { op: U64Sub, operands: [NativeMatchValue(31), NativeMatchValue(50)], output: NativeMatchValue(54) })",
+              "site": 68,
+              "terminator": "Scalar(Jump(69))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(5), local: 2, sources: [Control(Parameter { block: ControlBlockId(5), ordinal: 0 }), Control(Local { block: ControlBlockId(5), node: 1 })], leaf: SelectedCollectionLeaf { primitive: MatrixScalarAccess, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"access\"], operation_name: \"scalar\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: FloatingPoint(W64) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(3), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(28), NativeMatchValue(54)], output: NativeMatchValue(55) }",
+              "site": 69,
+              "terminator": "Scalar(Jump(70))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Mul, operands: [NativeMatchValue(47), NativeMatchValue(55)], output: NativeMatchValue(56) })",
+              "site": 70,
+              "terminator": "Scalar(Jump(71))"
+            },
+            {
+              "action": "Scalar(Primitive { op: F64Add, operands: [NativeMatchValue(53), NativeMatchValue(56)], output: NativeMatchValue(57) })",
+              "site": 71,
+              "terminator": "Scalar(Jump(72))"
+            },
+            {
+              "action": "Scalar(Copy { source: NativeMatchValue(57), output: NativeMatchValue(52) })",
+              "site": 72,
+              "terminator": "Scalar(Jump(64))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 73,
+              "terminator": "Scalar(Reject)"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 74,
+              "terminator": "Scalar(Jump(75))"
+            },
+            {
+              "action": "Scalar(Primitive { op: U64Eq, operands: [NativeMatchValue(50), NativeMatchValue(31)], output: NativeMatchValue(58) })",
+              "site": 75,
+              "terminator": "Scalar(Jump(76))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 76,
+              "terminator": "Scalar(LiteralBranch { left: NativeMatchValue(58), right: NativeMatchValue(12), yes: 79, no: 78 })"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 77,
+              "terminator": "Scalar(Jump(85))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 78,
+              "terminator": "Scalar(LiteralBranch { left: NativeMatchValue(58), right: NativeMatchValue(11), yes: 82, no: 81 })"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 79,
+              "terminator": "Scalar(Jump(80))"
+            },
+            {
+              "action": "Scalar(Copy { source: NativeMatchValue(47), output: NativeMatchValue(59) })",
+              "site": 80,
+              "terminator": "Scalar(Jump(77))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 81,
+              "terminator": "Scalar(Reject)"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 82,
+              "terminator": "Scalar(Jump(83))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(8), local: 0, sources: [Control(Parameter { block: ControlBlockId(8), ordinal: 0 }), Control(Parameter { block: ControlBlockId(8), ordinal: 1 })], leaf: SelectedCollectionLeaf { primitive: MatrixScalarAccess, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"access\"], operation_name: \"scalar\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: FloatingPoint(W64) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(3), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(28), NativeMatchValue(50)], output: NativeMatchValue(60) }",
+              "site": 83,
+              "terminator": "Scalar(Jump(84))"
+            },
+            {
+              "action": "Scalar(Copy { source: NativeMatchValue(60), output: NativeMatchValue(59) })",
+              "site": 84,
+              "terminator": "Scalar(Jump(77))"
+            },
+            {
+              "action": "Scalar(Copy { source: NativeMatchValue(59), output: NativeMatchValue(52) })",
+              "site": 85,
+              "terminator": "Scalar(Jump(64))"
+            },
+            {
+              "action": "CollectionPush { collection: 1, value: NativeMatchValue(52) }",
+              "site": 86,
+              "terminator": "Scalar(Jump(60))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 87,
+              "terminator": "Scalar(Jump(54))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(2), local: 11, sources: [Control(Local { block: ControlBlockId(2), node: 10 })], leaf: SelectedCollectionLeaf { primitive: MatrixTranspose, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"matrix\"], operation_name: \"transpose\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(1), Constant(40)] } }], output: Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(7), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(8), access: Write, delivery: Signal, construction: FullWrite { shape: TransposeOf { input: 0 } }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(48)], output: NativeMatchValue(61) }",
+              "site": 88,
+              "terminator": "Scalar(Jump(89))"
+            },
+            {
+              "action": "Scalar(Primitive { op: U64Add, operands: [NativeMatchValue(31), NativeMatchValue(3)], output: NativeMatchValue(62) })",
+              "site": 89,
+              "terminator": "Scalar(Jump(90))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(2), local: 13, sources: [Control(Local { block: ControlBlockId(2), node: 11 }), Control(Local { block: ControlBlockId(2), node: 9 }), Control(Local { block: ControlBlockId(2), node: 2 }), Control(Local { block: ControlBlockId(2), node: 12 })], leaf: SelectedCollectionLeaf { primitive: CompositePack(4), implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"core\"], operation_name: \"composite-pack\" }, inputs: [Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }, Schema { dimension_parameters: [], body: FloatingPoint(W64) }, Schema { dimension_parameters: [], body: FloatingPoint(W64) }, Schema { dimension_parameters: [], body: UnsignedInteger(W64) }], output: Schema { dimension_parameters: [], body: Tuple([Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }, FloatingPoint(W64), FloatingPoint(W64), UnsignedInteger(W64)]) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(3), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(3), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(9), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(61), NativeMatchValue(47), NativeMatchValue(34), NativeMatchValue(62)], output: NativeMatchValue(63) }",
+              "site": 90,
+              "terminator": "Scalar(Jump(91))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(2), local: 14, sources: [Control(Constant(ConstantId(4))), Control(Local { block: ControlBlockId(2), node: 13 })], leaf: SelectedCollectionLeaf { primitive: EnumPack, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"core\"], operation_name: \"enum-pack\" }, inputs: [Schema { dimension_parameters: [], body: Index }, Schema { dimension_parameters: [], body: Tuple([Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }, FloatingPoint(W64), FloatingPoint(W64), UnsignedInteger(W64)]) }], output: Schema { dimension_parameters: [], body: Enum { key: NominalKey([236, 128, 172, 51, 142, 132, 153, 88, 222, 132, 247, 124, 189, 199, 156, 16, 230, 255, 43, 67, 117, 138, 102, 179, 59, 43, 56, 151, 242, 105, 224, 155]), variants: [EnumVariantSchema { name: \"Start\", payload: Some(Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }) }, EnumVariantSchema { name: \"Coefficient\", payload: Some(Tuple([Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }, FloatingPoint(W64), FloatingPoint(W64), UnsignedInteger(W64)])) }, EnumVariantSchema { name: \"Done\", payload: Some(Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }) }] } }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(1), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(9), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(4), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(7), NativeMatchValue(63)], output: NativeMatchValue(64) }",
+              "site": 91,
+              "terminator": "Scalar(Jump(92))"
+            },
+            {
+              "action": "Scalar(Copy { source: NativeMatchValue(64), output: NativeMatchValue(16) })",
+              "site": 92,
+              "terminator": "Scalar(Jump(5))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 93,
+              "terminator": "Scalar(Jump(94))"
+            },
+            {
+              "action": "Scalar(Primitive { op: U64Le, operands: [NativeMatchValue(31), NativeMatchValue(2)], output: NativeMatchValue(65) })",
+              "site": 94,
+              "terminator": "Scalar(Branch { condition: NativeMatchValue(65), yes: 28, no: 21 })"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 95,
+              "terminator": "Scalar(Jump(106))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [], observation: EnumOrdinal { ordinal: 1 }, output: NativeMatchValue(66) }",
+              "site": 96,
+              "terminator": "Scalar(Branch { condition: NativeMatchValue(66), yes: 97, no: 95 })"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 97,
+              "terminator": "Scalar(Jump(98))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 1 }, TupleItem { ordinal: 0 }], observation: CanonicalValue, output: NativeMatchValue(67) }",
+              "site": 98,
+              "terminator": "Scalar(Jump(99))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 1 }, TupleItem { ordinal: 1 }], observation: CanonicalValue, output: NativeMatchValue(68) }",
+              "site": 99,
+              "terminator": "Scalar(Jump(100))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 1 }, TupleItem { ordinal: 2 }], observation: CanonicalValue, output: NativeMatchValue(69) }",
+              "site": 100,
+              "terminator": "Scalar(Jump(101))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 1 }, TupleItem { ordinal: 3 }], observation: U64, output: NativeMatchValue(70) }",
+              "site": 101,
+              "terminator": "Scalar(Jump(102))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 102,
+              "terminator": "Scalar(Jump(103))"
+            },
+            {
+              "action": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Lexical(NativeCollectionLexicalTemplate { revision: ProgramRevision([248, 211, 198, 240, 53, 105, 237, 61, 148, 208, 71, 254, 212, 187, 30, 248, 78, 123, 60, 64, 103, 119, 76, 220, 113, 255, 79, 137, 60, 138, 209, 23]), owner: NodeId(1), block: ControlBlockId(9), local: 0, sources: [Control(Constant(ConstantId(5))), Control(Parameter { block: ControlBlockId(9), ordinal: 0 })], leaf: SelectedCollectionLeaf { primitive: EnumPack, implementation_memory: CanonicalFinalize, metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"core\"], operation_name: \"enum-pack\" }, inputs: [Schema { dimension_parameters: [], body: Index }, Schema { dimension_parameters: [], body: Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] } }], output: Schema { dimension_parameters: [], body: Enum { key: NominalKey([236, 128, 172, 51, 142, 132, 153, 88, 222, 132, 247, 124, 189, 199, 156, 16, 230, 255, 43, 67, 117, 138, 102, 179, 59, 43, 56, 151, 242, 105, 224, 155]), variants: [EnumVariantSchema { name: \"Start\", payload: Some(Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }) }, EnumVariantSchema { name: \"Coefficient\", payload: Some(Tuple([Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }, FloatingPoint(W64), FloatingPoint(W64), UnsignedInteger(W64)])) }, EnumVariantSchema { name: \"Done\", payload: Some(Matrix { element: FloatingPoint(W64), dimensions: [Constant(40), Constant(1)] }) }] } }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(1), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(8), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(4), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(8), NativeMatchValue(67)], output: NativeMatchValue(71) }",
+              "site": 103,
+              "terminator": "Scalar(Jump(104))"
+            },
+            {
+              "action": "Scalar(Copy { source: NativeMatchValue(71), output: NativeMatchValue(16) })",
+              "site": 104,
+              "terminator": "Scalar(Jump(5))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 105,
+              "terminator": "Scalar(Reject)"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [], observation: EnumOrdinal { ordinal: 2 }, output: NativeMatchValue(72) }",
+              "site": 106,
+              "terminator": "Scalar(Branch { condition: NativeMatchValue(72), yes: 107, no: 105 })"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 107,
+              "terminator": "Scalar(Jump(108))"
+            },
+            {
+              "action": "Structural { source: NativeMatchValue(15), path: [EnumPayload { ordinal: 2 }], observation: CanonicalValue, output: NativeMatchValue(73) }",
+              "site": 108,
+              "terminator": "Scalar(Jump(109))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 109,
+              "terminator": "Scalar(Jump(110))"
+            },
+            {
+              "action": "Scalar(Copy { source: NativeMatchValue(73), output: NativeMatchValue(17) })",
+              "site": 110,
+              "terminator": "Scalar(Jump(7))"
+            },
+            {
+              "action": "Scalar(Copy { source: NativeMatchValue(17), output: NativeMatchValue(14) })",
+              "site": 111,
+              "terminator": "Scalar(Jump(112))"
+            },
+            {
+              "action": "Scalar(None)",
+              "site": 112,
+              "terminator": "Scalar(Complete)"
+            }
+          ],
+          "constant_count": 10,
+          "constants": [
+            {
+              "bits": 1,
+              "kind": "U64",
+              "native_kind": "Some(U64)",
+              "nonword_data": null,
+              "shape_parameters": [],
+              "value": 3
+            },
+            {
+              "bits": 2,
+              "kind": "U64",
+              "native_kind": "Some(U64)",
+              "nonword_data": null,
+              "shape_parameters": [],
+              "value": 4
+            },
+            {
+              "bits": 40,
+              "kind": "U64",
+              "native_kind": "Some(U64)",
+              "nonword_data": null,
+              "shape_parameters": [],
+              "value": 5
+            },
+            {
+              "bits": null,
+              "kind": "Other",
+              "native_kind": "None",
+              "nonword_data": "Index(1)",
+              "shape_parameters": [],
+              "value": 6
+            },
+            {
+              "bits": null,
+              "kind": "Other",
+              "native_kind": "None",
+              "nonword_data": "Index(2)",
+              "shape_parameters": [],
+              "value": 7
+            },
+            {
+              "bits": null,
+              "kind": "Other",
+              "native_kind": "None",
+              "nonword_data": "Index(3)",
+              "shape_parameters": [],
+              "value": 8
+            },
+            {
+              "bits": 0,
+              "kind": "F64",
+              "native_kind": "Some(F64)",
+              "nonword_data": null,
+              "shape_parameters": [],
+              "value": 9
+            },
+            {
+              "bits": 4607182418800017408,
+              "kind": "F64",
+              "native_kind": "Some(F64)",
+              "nonword_data": null,
+              "shape_parameters": [],
+              "value": 10
+            },
+            {
+              "bits": 0,
+              "kind": "Bool",
+              "native_kind": "Some(Bool)",
+              "nonword_data": null,
+              "shape_parameters": [],
+              "value": 11
+            },
+            {
+              "bits": 1,
+              "kind": "Bool",
+              "native_kind": "Some(Bool)",
+              "nonword_data": null,
+              "shape_parameters": [],
+              "value": 12
+            }
+          ],
+          "performance_observations": 0
+        },
+        "scope": "Untimed source/native-plan inventory with frozen R106 libraries and public Cranelift JIT APIs. No evaluate call,benchmark latency or H observation."
+      },
+      "native_word_scalars": 7,
+      "native_word_scalar_ids": [
+        3,
+        4,
+        5,
+        9,
+        10,
+        11,
+        12
+      ],
+      "nonword_indices": 3,
+      "nonword_index_ids": [
+        6,
+        7,
+        8
+      ],
+      "correction": "Initial ten-scalar wording was an inference from equal allocation sizes. The typed inventory corrects it to seven native scalar literals and three Index literals. No compiler change or timing decision depended on the initial wording.",
+      "source_consumer_requirement": "Every original/generic/cold/worker/capture/retirement/metadata read must be audited before omitting any canonical root. The three Index literals currently have no native scalar kind and cannot be treated as U64 or omitted merely because they encode small integers. No source/benchmark-dimension rule or fake Value is permitted."
     }
   },
   "interpretation": {
@@ -7658,6 +8340,71 @@
       "path": "qualification/round-107-checked-setup-comparison/workspace-verify-and-annotate.py.stage.log.gz",
       "sha256": "6d8deaf4aebc99c935e5d740c86681bf9939c96a287478eb1e4ad307c413a7e0",
       "compressed_sha256": "d751b04213a0f9f5773cee47f9d78e464653b4eeb1a6c2f6450dc8b8d65a8e1a"
+    },
+    "constant-inventory/constant-audit-attempt1/constant-audit-build.json": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit-attempt1/constant-audit-build.json.gz",
+      "sha256": "652daeb293a8396848dddcfbb2fbe9eebc340ef73a5fa4760bb8286fef95f7a3",
+      "compressed_sha256": "16495545bdeaee9df7793f6d3e4fff08042618239b120696756a7ad7a308d43b"
+    },
+    "constant-inventory/constant-audit-attempt1/constant-audit-build.log": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit-attempt1/constant-audit-build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "constant-inventory/constant-audit-attempt1/constant-audit.json": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit-attempt1/constant-audit.json.gz",
+      "sha256": "335bfc210253dd5f97b2c4b71ddf26f8fa4ab72eb996152e3918b009362cd863",
+      "compressed_sha256": "ea87825e780f3d515672ea438921e7d5aa42f61d1a0d62e4a170bcc45f914f4d"
+    },
+    "constant-inventory/constant-audit-attempt1/constant-audit.rs": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit-attempt1/constant-audit.rs.gz",
+      "sha256": "aad08ced4c4abfe9b69c7302d16f483b6cb2cee00dcb9b4d789644132b332ca4",
+      "compressed_sha256": "319c53570ac9cf7a2ff30a956433c27c73697e3cd544776b7fab7ef398d8b255"
+    },
+    "constant-inventory/constant-audit-attempt1/constant-audit.stderr": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit-attempt1/constant-audit.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "constant-inventory/constant-audit-attempt1/constant-audit.stdout": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit-attempt1/constant-audit.stdout.gz",
+      "sha256": "95b900abbdeeb0655881d0d4b0b224a21e6b762676e0e4b0f2c37e969f89c7ad",
+      "compressed_sha256": "8953a827bec2c416be6b0dc4b4675f12f33347b67f43e839dcf9d51df94f6393"
+    },
+    "constant-inventory/constant-audit-build.json": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit-build.json.gz",
+      "sha256": "06824b897a5a870396eaf71d4716cf152ef0d77111caf1390202abce4ecb072d",
+      "compressed_sha256": "ef0241071bdae75bbde77257903931624a5330a2ea12c2735a2974e5eb38abec"
+    },
+    "constant-inventory/constant-audit-build.log": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit-build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "constant-inventory/constant-audit-review.json": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit-review.json.gz",
+      "sha256": "dad7064ffe89a04d6c0a9d2d1255f1b1839ec4e5fbcaefc9ae7caefae2fe1963",
+      "compressed_sha256": "107835b1ab13dce28ec760b84ed468343061086db83b9dd7f1f1b7bce64a7cd9"
+    },
+    "constant-inventory/constant-audit.json": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit.json.gz",
+      "sha256": "2c05a021589aa719c8fee2b8609ea741a0efeed405cfed64eeda88469b91467f",
+      "compressed_sha256": "59bd5de35fbd35cc0741b1f840d8365843ee2b67717e7449226010882a171593"
+    },
+    "constant-inventory/constant-audit.rs": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit.rs.gz",
+      "sha256": "1b4df3a0a2673bda154074479e4257e0edcbc45b6f9e489de3c98bb5bca46ba9",
+      "compressed_sha256": "cc073ce036bde1c0c08f8d314d542955fbf450667309086682fbc0d9a1bf68fe"
+    },
+    "constant-inventory/constant-audit.stderr": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "constant-inventory/constant-audit.stdout": {
+      "path": "qualification/round-107-checked-setup-comparison/constant-inventory/constant-audit.stdout.gz",
+      "sha256": "b7997ac875cf22300558283b16c1ba8887ceb061610ad9ef297670a67ffd7bab",
+      "compressed_sha256": "afada25363f383527da2c4ac2213dcd57fcac1f062dcf607c9c70f3e889f2767"
     }
   },
   "workspace_fingerprint_unchanged": true,
