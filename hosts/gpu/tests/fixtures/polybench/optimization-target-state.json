@@ -12,8 +12,8 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/identity-frontier-banks-probe.json",
-  "latest_experiment_selected": false,
+  "latest_experiment": "training-experiments/row-broadcast-kernels-probe.json",
+  "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
@@ -137,7 +137,7 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/row-broadcast-kernels-development.json",
-  "latest_source_candidate_status": "Qualified;actual row-broadcast SIMD execution bound to complete same-process native code. Sole O15 probe pending;accepted67 unchanged,Hreport-only.",
+  "latest_source_candidate_status": "Selected solely raw O15 aggregate>1;freeze before formal68.",
   "working_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,14 +147,17 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualified candidate awaiting sole O15 probe",
+    "status": "Selected probe;formal68pending",
     "cases": [
       "covariance",
       "correlation"
     ],
-    "mechanism": "Preserve ordinary flat scalar/exact emission. For strided broadcasts choose each operands contiguous-versus-repeated class once before traversal,carry row and output-row start,resolve exact/row pointers or scalar/column values outside the inner loop,and reuse existing flat two-F64-lane kernel with one-cell row tails. No per-cell quotient/remainder or mode dispatch in the new inner loop. No new buffer,helper,runtime metadata,cache,resource or arithmetic change.",
-    "evidence": "training-experiments/row-broadcast-kernels-development.json",
-    "performance_observations": 0,
+    "raw_speedups": {
+      "covariance": 1.0982155740464623,
+      "correlation": 1.0881604164878858
+    },
+    "optimization_raw_speedup": 1.0093316934761927,
+    "performance_observations": 210,
     "holdout_used": false
   }
 }
