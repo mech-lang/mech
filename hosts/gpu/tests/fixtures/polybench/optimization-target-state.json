@@ -127,5 +127,7 @@
   "latest_training_diagnostic_at": "2026-11-29T10:33:54.970643+00:00",
   "latest_training_diagnostic_scope": "One fully preserved210-observation O-only probe with exact counters. Covariance/Doitgen regressions require actual O runtime diagnosis;no causal or noise explanation established. Existing C/profile evidence guided scalar representation;physical14-allocation reduction alone did not yield aggregate win.",
   "latest_source_candidate": "training-experiments/numeric-cold-call-preservation-prototype.json",
-  "latest_source_candidate_status": "Unmeasured prototype stopped:four hot loop opcode histograms/stack counts unchanged,code+340B,stack+752B.41 focused tests and target output/accounting pass. Exactaccepted59 restored;R62 recovery follows."
+  "latest_source_candidate_status": "R113 unmeasured prototype stopped at physical-work gate and fully preserved. Accepted59 restored first;exactR62 working foundation now recovered and remains unpromoted.",
+  "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "working_foundation_recovery_receipt": "training-experiments/numeric-cold-call-round62-recovery.json"
 }
