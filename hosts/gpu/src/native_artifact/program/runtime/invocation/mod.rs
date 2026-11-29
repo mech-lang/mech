@@ -209,6 +209,8 @@ impl NumericPrepaid {
 pub(in crate::native_artifact::program::runtime) struct Invocation<'state, 'visit, 'plan> {
     pub(in crate::native_artifact::program::runtime) state: &'state mut ExecutionState<'plan>,
     pub(in crate::native_artifact::program::runtime) descriptor: &'plan NativeProgramDescriptor,
+    pub(in crate::native_artifact::program::runtime) constant_claims:
+        Option<&'state super::session::constant_claims::ConstantClaims>,
     pub(in crate::native_artifact::program::runtime) retirements: &'visit [u64],
     pub(in crate::native_artifact::program::runtime) progress: &'visit mut [u64],
     pub(in crate::native_artifact::program::runtime) borrowed_strings: Option<borrowed::State>,

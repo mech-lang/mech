@@ -24,7 +24,9 @@
     "hosts/gpu/src/native_artifact/program/runtime/mod.rs",
     "hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs",
     "hosts/gpu/src/native_artifact/program/image/identity.rs",
-    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs"
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs"
   ],
   "accepted_source_sha256": {
     "src/core/src/memory_runtime/budget.rs": "8d4a941f254ed2bd1e440908c19edf00cbd723413c74f3646ef3b73d2071a0f2",
@@ -47,7 +49,9 @@
     "hosts/gpu/src/native_artifact/program/runtime/mod.rs": "eba083d39184075d73bcf8d273893322cde82d7ade469310c641c5e340d521b0",
     "hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs": "3ea6a5ba816340266ad0be1f7e919b1976564793dc4ef4a37bade536072c92f9",
     "hosts/gpu/src/native_artifact/program/image/identity.rs": "29d39b00191d67a0e9d811ae44863ad2876c2b72125bb6daa61c2646f209d7be",
-    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs": "72d55c4bc67e28d0e50d6d0b3324c84920c40d6b8fe4c76d07f155e6163b0ae3"
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs": "72d55c4bc67e28d0e50d6d0b3324c84920c40d6b8fe4c76d07f155e6163b0ae3",
+    "hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs": "07b676ed3978921237aff42bcc4baf47ae3c2a40c481be5b2eb09f4828129d76",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs": "e711062d07433ab059217530b3d3025ab5fe2b041b746a7483dcb1f522215d03"
   },
   "accepted_history_index": 68,
   "accepted_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
@@ -100,5 +104,6 @@
   "performance_observations": 0,
   "holdout_observations": 0,
   "status": "Prospective before new source edits or timing",
-  "scope_amendment": "Before runtime edits or any performance observations:add invocation/mod.rs for the borrowed scoped claim-bank reference. Ordinary arena/state layout and charged caller envelope remain unchanged."
+  "scope_amendment": "Before runtime edits or any performance observations:add invocation/mod.rs for the borrowed scoped claim-bank reference. Ordinary arena/state layout and charged caller envelope remain unchanged.",
+  "test_scope_amendment": "Before timing:reuse the existing outlined-worker fixture and its typed arguments;correct the caller-geometry histogram fixture to use a genuinely unconstrained input producer so all four intended builder families actually execute. The canonical-owner diagnostic reproduced the same original fixed-producer failure. No production histogram eligibility or benchmark source is changed."
 }

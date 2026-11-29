@@ -4,8 +4,8 @@ use mech_engine::native_artifact::NativeProgramFacts;
 
 /// Keep every immutable plan constant for compilation/provenance. A zero bound
 /// means its value has no canonical semantic reader, including virtual actions,
-/// loop seeds/returns, effects and outputs. Live scalar-only values still own
-/// their ordinary canonical representation; that is a separate optimization.
+/// loop seeds/returns, effects and outputs. Live literals retain the full source allowance even when a separate
+/// all-path word/selector proof removes their physical canonical wrapper.
 pub(in crate::native_artifact) fn admission_bounds(
     facts: &NativeProgramFacts<'_>,
 ) -> Result<Box<[u64]>, String> {
@@ -30,4 +30,220 @@ pub(in crate::native_artifact) fn admission_bounds(
                 .ok_or_else(|| "constant admission overflows".to_owned())
         })
         .collect()
+}
+
+/// Resource-only representation is an independently rederived cache, never
+/// serialized permission. Unsupported readers retain their canonical owner.
+pub(in crate::native_artifact) fn scalar_claims(
+    facts: &NativeProgramFacts<'_>,
+    routes: &[super::call_routes::LibraryCallRoute],
+) -> Result<Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>, String> {
+    use super::call_routes::LibraryCallRoute as Route;
+    use mech_engine::native_artifact::{
+        NativeControlLoopRef as Control, NativeIterationAction as Action,
+        NativeIterationTerminator as Terminator, NativeIterationValueScope as Scope,
+        NativeMatchAction as Scalar, NativeMatchTerminator as Term, NativeProgramReadRole as Read,
+        NativeScalarKind,
+    };
+    let plan = facts.plan();
+    if routes.len() != plan.blocks().len() {
+        return Err("scalar constant call route inventory differs".into());
+    }
+    plan.constants()
+        .iter()
+        .map(|constant| {
+            let value = constant.value();
+            let index = value.get() as usize;
+            if plan.values()[index].scalar_kind().is_none()
+                || !matches!(
+                    plan.value_scopes()[index],
+                    Scope::Immutable { iteration: None }
+                )
+            {
+                return Ok(None);
+            }
+            let reads = facts.read_roles(value).map_err(str::to_owned)?;
+            if reads.is_empty() {
+                return Ok(None);
+            }
+            let word_only = reads.iter().all(|role| match *role {
+                // These exact shared scalar paths transport native words. Scalar
+                // constants have no lexical retirement-table entry.
+                Read::Terminator(site) => match plan.blocks()[site as usize].terminator() {
+                    Terminator::Scalar(Term::Branch { condition, .. }) => {
+                        plan.values()[condition.get() as usize].scalar_kind()
+                            == Some(NativeScalarKind::Bool)
+                    }
+                    Terminator::Scalar(Term::LiteralBranch { left, right, .. }) => {
+                        let left = &plan.values()[left.get() as usize];
+                        let right = &plan.values()[right.get() as usize];
+                        left.scalar_kind().is_some()
+                            && left.scalar_kind() == right.scalar_kind()
+                            && left.schema_key() == right.schema_key()
+                    }
+                    _ => false,
+                },
+                Read::LoopSeed(id) | Read::LoopNext(id) => {
+                    let carrier = match plan.iterations()[id as usize].as_ref() {
+                        Control::Iteration(loop_) => Some(loop_.carrier()),
+                        Control::Tail(loop_) => Some(loop_.carrier()),
+                        Control::Collection(_) => None,
+                    };
+                    carrier.is_some_and(|carrier| {
+                        plan.values()[carrier.get() as usize]
+                            .scalar_kind()
+                            .is_some()
+                    })
+                }
+                Read::LoopReturned(id) => match plan.iterations()[id as usize].as_ref() {
+                    Control::Tail(loop_) => plan.values()[loop_.result().get() as usize]
+                        .scalar_kind()
+                        .is_some(),
+                    _ => false,
+                },
+                Read::Output(index) => plan
+                    .outputs()
+                    .get(index)
+                    .is_some_and(|output| output.ty().scalar_kind().is_some()),
+                Read::Action(site) => match plan.blocks()[site as usize].action() {
+                    Action::Scalar(
+                        Scalar::Copy { output, .. } | Scalar::Primitive { output, .. },
+                    ) => plan.values()[output.get() as usize].scalar_kind().is_some(),
+                    Action::PrepareU64Range { .. } => true,
+                    // Each selected strategy reads scalar operands from words.
+                    // Its ordinary declined/cold route reconstructs scalar Values
+                    // from those same words, never from a constant arena owner.
+                    Action::LibraryCall { .. } => matches!(
+                        routes[site as usize],
+                        Route::BufferFrame
+                            | Route::NumericComposite
+                            | Route::UnsignedMatrixElement
+                            | Route::ScalarMatrixElement
+                            | Route::UnsignedMatrixReplace
+                            | Route::ScalarMatrixReplace
+                            | Route::UnsignedBuffer
+                    ),
+                    // Structural and virtual semantic actions need their own
+                    // canonical-read proof. Unknown strategies do not inherit one.
+                    _ => false,
+                },
+                Read::CollectionSource(_) | Read::Effect(_) => false,
+            });
+            if !word_only {
+                return Ok(None);
+            }
+            constant
+                .constant()
+                .scalar_snapshot_import_witness()
+                .map_err(|e| format!("scalar constant claim: {e:?}"))
+        })
+        .collect()
+}
+
+/// An Index is resource-only only when EVERY source reader is an exact fixed
+/// selector of the selected private EnumPack. Ordinals and calls are rederived
+/// from genuine source on all image paths; serialized data grants no authority.
+pub(in crate::native_artifact) fn index_claims(
+    facts: &NativeProgramFacts<'_>,
+    routes: &[super::call_routes::LibraryCallRoute],
+    frames: &mech_engine::native_artifact::NativeBufferFrames,
+    calls: &[Option<mech_engine::native_artifact::NativePreparedLibraryCall>],
+) -> Result<Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>, String> {
+    use super::call_routes::LibraryCallRoute as Route;
+    use mech_engine::native_artifact::{
+        NativeBufferFrameOperation as Frame, NativeIterationAction as Action,
+        NativeIterationValueScope as Scope, NativeProgramReadRole as Read,
+    };
+    let plan = facts.plan();
+    if routes.len() != plan.blocks().len() || calls.len() != routes.len() {
+        return Err("Index constant call inventory differs".into());
+    }
+    plan.constants()
+        .iter()
+        .map(|constant| {
+            let value = constant.value();
+            let index = value.get() as usize;
+            let mech_core::ValueData::Index(selected) = constant.constant().data() else {
+                return Ok(None);
+            };
+            if *selected == 0
+                || !constant.constant().shape().parameter_values().is_empty()
+                || !matches!(
+                    plan.value_scopes()[index],
+                    Scope::Immutable { iteration: None }
+                )
+            {
+                return Ok(None);
+            }
+            let reads = facts.read_roles(value).map_err(str::to_owned)?;
+            if reads.is_empty()
+                || !reads.iter().all(|read| {
+                    let Read::Action(site) = *read else {
+                        return false;
+                    };
+                    let site = site as usize;
+                    if routes[site] != Route::BufferFrame {
+                        return false;
+                    }
+                    let Action::LibraryCall {
+                        operands, output, ..
+                    } = plan.blocks()[site].action()
+                    else {
+                        return false;
+                    };
+                    let Some(Frame::EnumPack {
+                        output: target,
+                        payload,
+                        ordinal,
+                    }) = frames.action(site).map(|action| action.operation())
+                    else {
+                        return false;
+                    };
+                    operands.len() == 2
+                        && operands[0] == value
+                        // Read roles group uses by action. A selector that is
+                        // ALSO the payload still has an ordinary canonical read.
+                        && operands[1] != value
+                        && operands[1] == *payload
+                        && output == target
+                        && selected.checked_sub(1) == Some(u64::from(*ordinal))
+                        && calls[site]
+                            .as_ref()
+                            .is_some_and(|call| call.supports_invariant_tagged_frame(*ordinal))
+                })
+            {
+                return Ok(None);
+            }
+            constant
+                .constant()
+                .scalar_snapshot_import_witness()
+                .map_err(|error| format!("Index constant claim: {error:?}"))
+        })
+        .collect()
+}
+
+/// Worker capture handoff is a separate canonical reader from source actions.
+/// Only a capture inventory derived from the genuine source may remove claims;
+/// serialized execution permissions must never suppress this exclusion.
+pub(in crate::native_artifact) fn retain_uncaptured(
+    facts: &NativeProgramFacts<'_>,
+    parallel: &super::parallel::Layout,
+    words: &mut [Option<mech_core::snapshot::ScalarSnapshotImportWitness>],
+    indices: &mut [Option<mech_core::snapshot::ScalarSnapshotImportWitness>],
+) -> Result<(), String> {
+    let constants = facts.plan().constants();
+    if words.len() != constants.len() || indices.len() != constants.len() {
+        return Err("literal capture proof inventory differs".into());
+    }
+    for (index, constant) in constants.iter().enumerate() {
+        if parallel
+            .regions
+            .iter()
+            .any(|region| region.captures.contains(&constant.value().get()))
+        {
+            words[index] = None;
+            indices[index] = None;
+        }
+    }
+    Ok(())
 }
