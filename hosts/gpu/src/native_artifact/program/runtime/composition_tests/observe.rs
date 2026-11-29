@@ -18,6 +18,8 @@ type TailBoundary = (
 #[derive(Default, Debug)]
 pub(in crate::native_artifact::program::runtime) struct Counts {
     pub product_epilogues: Vec<(usize, usize, usize, bool)>,
+    pub product_input_validation: Vec<(usize, usize, bool)>,
+    pub product_cancellations: Vec<usize>,
     pub tail_entries: Vec<(u64, usize, Option<(usize, u32)>)>,
     pub tail_funding: Vec<(usize, u64, bool, u64)>,
     pub tail_bailouts: Vec<(usize, bool, Option<(usize, u32)>)>,
@@ -900,4 +902,22 @@ pub(in crate::native_artifact::program::runtime) fn product_epilogue(
             .product_epilogues
             .push((site, nodes, cells, present))
     });
+}
+
+// Physical input admission, independent of logical source fees. `guarded`
+// means the checked native product consumes this complete current bank.
+pub(in crate::native_artifact::program::runtime) fn product_input_validation(
+    site: usize,
+    cells: usize,
+    guarded: bool,
+) {
+    COUNTS.with(|counts| {
+        counts
+            .borrow_mut()
+            .product_input_validation
+            .push((site, cells, guarded));
+    });
+}
+pub(in crate::native_artifact::program::runtime) fn product_cancelled(site: usize) {
+    COUNTS.with(|counts| counts.borrow_mut().product_cancellations.push(site));
 }

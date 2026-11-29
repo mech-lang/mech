@@ -6,7 +6,7 @@ use crate::native_artifact::iteration_abi::Progress;
 use crate::native_artifact::program::{
     prepare::{
         numeric_binary::Kind,
-        numeric_product_epilogues::{MAX_INPUTS, Source, Step},
+        numeric_product_epilogues::{InputValidation, MAX_INPUTS, Source, Step},
     },
     protocol::{
         GlobalHelper,
@@ -496,6 +496,15 @@ impl Invocation<'_, '_, '_> {
                 origin: m.plan.blocks()[site].origin(),
                 error,
             })?;
+        // With positive M,N,K every admitted product operand cell is read.
+        // Broadcast geometry covers every epilogue input, and the closed DAG
+        // uses only NaN-propagating arithmetic with checked final results.
+        // Empty products retain the original full-input admission scan: an
+        // unread nonempty operand must not acquire a false coverage witness.
+        let guarded_inputs = recipe.input_validation != InputValidation::Scan
+            && rows != 0
+            && columns != 0
+            && inner != 0;
         let mut inputs = Vec::with_capacity(recipe.external.len());
         let mut frame = NumericProductFrame::default();
         for (at, &id) in recipe.external.iter().enumerate() {
@@ -517,7 +526,13 @@ impl Invocation<'_, '_, '_> {
                 let Some(bank) = cells(&value) else {
                     return Ok(Some(0));
                 };
-                if bank.iter().any(|x| x.to_f64().is_nan()) {
+                #[cfg(all(test, feature = "canonical-native-program"))]
+                super::super::composition_tests::observe::product_input_validation(
+                    site,
+                    bank.len(),
+                    guarded_inputs,
+                );
+                if !guarded_inputs && bank.iter().any(|x| x.to_f64().is_nan()) {
                     return Ok(Some(0));
                 }
                 frame.leaves[at].pointer = bank.as_ptr() as u64;
@@ -612,6 +627,8 @@ impl Invocation<'_, '_, '_> {
         // Cancellation discards every private cell and leaves the original
         // admitted producer unconsumed, with complete ordinary replay credit.
         if args[2] == 1 {
+            #[cfg(all(test, feature = "canonical-native-program"))]
+            super::super::composition_tests::observe::product_cancelled(site);
             return Ok(Some(0));
         }
         let m = self.descriptor.metadata();

@@ -4,7 +4,7 @@ use super::{hooks::Hooks, numeric_binary::address};
 use crate::native_artifact::program::{
     prepare::{
         numeric_binary::Kind,
-        numeric_product_epilogues::{Candidate, Source},
+        numeric_product_epilogues::{Candidate, InputValidation, Source},
     },
     protocol::{
         GlobalHelper,
@@ -15,7 +15,11 @@ use crate::native_artifact::{
     NativeCompileError,
     compiler::{backend, f64_arithmetic, f64_unary, guard},
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    Block, InstBuilder, MemFlags, Value,
+    condcodes::{FloatCC, IntCC},
+    types,
+};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeMatchValue;
 use std::mem::offset_of;
@@ -53,6 +57,14 @@ pub(super) fn finite(b: &mut FunctionBuilder<'_>, value: Value, vector: bool, ca
     let bad = if vector { b.ins().vany_true(bad) } else { bad };
     let good = b.create_block();
     b.ins().brif(bad, cancelled, &[], good, &[]);
+    b.switch_to_block(good);
+}
+
+fn not_nan(b: &mut FunctionBuilder<'_>, value: Value, vector: bool, cancelled: Block) {
+    let nan = b.ins().fcmp(FloatCC::Unordered, value, value);
+    let nan = if vector { b.ins().vany_true(nan) } else { nan };
+    let good = b.create_block();
+    b.ins().brif(nan, cancelled, &[], good, &[]);
     b.switch_to_block(good);
 }
 
@@ -150,6 +162,10 @@ impl Epilogue<'_> {
             // input validation and NaN payload behavior remain authoritative.
             if at + 1 < self.recipe.nodes.len() || matches!(node.kind, Kind::Unary(_)) {
                 finite(b, value, vector, self.cancelled);
+            } else if self.recipe.input_validation == InputValidation::ConsumedWithFinalNanGuard {
+                // The accepted final operation permits infinity. Reject only
+                // NaN from a newly consumed input, preserving that same route.
+                not_nan(b, value, vector, self.cancelled);
             }
             values.push(Some(value));
         }

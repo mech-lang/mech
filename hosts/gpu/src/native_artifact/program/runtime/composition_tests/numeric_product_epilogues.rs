@@ -936,3 +936,272 @@ fn numeric_product_epilogues_rederive_private_recipes_and_scalar_capacity_from_g
         }
     }
 }
+
+#[test]
+fn numeric_product_epilogues_consumed_inputs_keep_nan_payloads_and_empty_coverage() {
+    use crate::native_artifact::codegen::options::OptimizationPass;
+    use mech_core::snapshot::F64Bits;
+    let catalog = mech_stdlib::source_catalog();
+    for (source, transposed) in [
+        ("a<[f64]> ** b<[f64]> + c<[f64]>\n", false),
+        ("a<[f64]>' ** b<[f64]> + c<[f64]>\n", true),
+    ] {
+        for artifact in artifacts(source) {
+            let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let ordinary = JitProgramArtifact::compile_for_test(
+                &artifact,
+                &catalog,
+                OptimizationPass::NumericMatrixArithmetic,
+            )
+            .unwrap();
+            for (logical_a, b, c) in [
+                ([3, 2], [2, 5], [3, 5]),
+                ([3, 2], [2, 5], [1, 5]),
+                ([3, 2], [2, 5], [3, 1]),
+                ([3, 2], [2, 5], [1, 1]),
+                ([0, 2], [2, 5], [0, 5]),
+                ([3, 0], [0, 5], [3, 5]),
+                ([3, 2], [2, 0], [3, 0]),
+            ] {
+                let a = if transposed {
+                    [logical_a[1], logical_a[0]]
+                } else {
+                    logical_a
+                };
+                let shapes = [a, b, c];
+                let covered = logical_a[0] != 0 && logical_a[1] != 0 && b[1] != 0;
+                let cells = shapes.map(|axes| (axes[0] * axes[1]) as usize);
+                let mut scenarios = vec![None];
+                for (input, &count) in cells.iter().enumerate() {
+                    scenarios.extend((0..count).map(|at| Some((input, at))));
+                }
+                for bad in scenarios {
+                    let mode = NativeProgramLimitMode::NoLimits;
+                    let memory = mode.memory_budget();
+                    let data = std::array::from_fn::<_, 3, _>(|input| {
+                        Data::Matrix(
+                            (0..cells[input])
+                                .map(|at| {
+                                    let word = if bad == Some((input, at)) {
+                                        [
+                                            0x7ff8_0000_0000_0042,
+                                            0x7ff0_0000_0000_0031,
+                                            0xfff8_0000_0000_0074,
+                                        ][at % 3]
+                                    } else {
+                                        (1.0 + at as f64 / 16.0).to_bits()
+                                    };
+                                    Data::F64(F64Bits::from_bits(word))
+                                })
+                                .collect(),
+                        )
+                    });
+                    let args = numeric_maps::typed_arguments(
+                        &artifact,
+                        &memory,
+                        &[
+                            ("a", data[0].clone(), &a),
+                            ("b", data[1].clone(), &b),
+                            ("c", data[2].clone(), &c),
+                        ],
+                    );
+                    let before = contents(&args);
+                    let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
+                    let mut expected = vec![None; artifact.outputs().len()];
+                    ordinary
+                        .evaluate_into(&args, &mut expected, mode.execution(), &memory)
+                        .unwrap();
+                    let expected_data = output_data(&expected);
+                    drop(expected);
+                    for restored in [false, true] {
+                        let mut actual = vec![None; artifact.outputs().len()];
+                        let (result, counts) = if restored {
+                            observe::run_restored(
+                                &native,
+                                &args,
+                                &mut actual,
+                                mode.execution(),
+                                &memory,
+                            )
+                        } else {
+                            observe::run(&native, &args, &mut actual, mode.execution(), &memory)
+                        };
+                        result.unwrap();
+                        assert_eq!(
+                            output_data(&actual),
+                            expected_data,
+                            "{transposed}/{shapes:?}/{bad:?}"
+                        );
+                        assert!(!counts.product_input_validation.is_empty());
+                        assert!(
+                            counts
+                                .product_input_validation
+                                .iter()
+                                .all(|&(_, _, guarded)| guarded == covered)
+                        );
+                        if covered {
+                            // A cancelled virtual-transpose prefix replays the
+                            // transpose, then its independently proved product
+                            // suffix can also attempt and cancel. Each attempt
+                            // must cover its complete admitted input banks.
+                            let attempts = 1 + usize::from(transposed && bad.is_some());
+                            assert_eq!(
+                                counts
+                                    .product_input_validation
+                                    .iter()
+                                    .map(|&(_, n, _)| n)
+                                    .sum::<usize>(),
+                                cells.iter().sum::<usize>() * attempts,
+                            );
+                            assert_eq!(
+                                counts.product_epilogues.len(),
+                                attempts,
+                                "{transposed}/{shapes:?}/{bad:?}/{restored}"
+                            );
+                            assert_eq!(
+                                counts.product_cancellations.len(),
+                                usize::from(bad.is_some()) * attempts,
+                            );
+                        } else {
+                            assert!(counts.product_cancellations.is_empty());
+                        }
+                        drop(actual);
+                        assert_eq!(
+                            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                            baseline
+                        );
+                    }
+                    assert_eq!(contents(&args), before);
+                    drop(args);
+                    assert_eq!(
+                        (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                        (0, 0)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn numeric_product_epilogues_coverage_inventory_rejects_orphan_inputs_and_other_operations() {
+    use crate::native_artifact::program::prepare::{
+        numeric_binary::Kind, numeric_product_epilogues::guardable_product_inputs,
+    };
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts("a<[f64]> ** b<[f64]> + c<[f64]>\n") {
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let m = native.descriptor().metadata();
+        let recipe = (0..m.plan.blocks().len())
+            .find_map(|site| m.numeric_binary.epilogue(site))
+            .unwrap();
+        assert_ne!(recipe.input_validation, crate::native_artifact::program::prepare::numeric_product_epilogues::InputValidation::Scan);
+        assert!(guardable_product_inputs(
+            &recipe.nodes,
+            recipe.external.len()
+        ));
+        assert!(!guardable_product_inputs(
+            &recipe.nodes,
+            recipe.external.len() + 1
+        ));
+        // Mutated descriptive metadata is never executed or used for a loan.
+        let mut other = recipe.nodes.clone();
+        other.last_mut().unwrap().kind = Kind::Sum {
+            axis: 0,
+            input: [None; 2],
+        };
+        assert!(!guardable_product_inputs(&other, recipe.external.len()));
+    }
+}
+
+#[test]
+fn numeric_product_epilogues_input_validation_classifies_guards_and_keeps_final_infinity() {
+    use crate::native_artifact::{
+        codegen::options::OptimizationPass,
+        program::prepare::numeric_product_epilogues::InputValidation as I,
+    };
+    use mech_core::snapshot::F64Bits;
+    let catalog = mech_stdlib::source_catalog();
+    for (source, expected) in [
+        (
+            "a<[f64]> ** b<[f64]> + c<[f64]>\n",
+            I::ConsumedWithFinalNanGuard,
+        ),
+        (EXPRESSION, I::Consumed),
+        ("(a<[f64]> ** b<[f64]>) * scale<f64>\n", I::Consumed),
+        ("a<[f64]>' ** b<[f64]>\n", I::Consumed),
+        ("+> stats\nstats/sum/row(a<[f64]> * a)\n", I::Scan),
+    ] {
+        for artifact in artifacts(source) {
+            let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let m = native.descriptor().metadata();
+            let recipe = (0..m.plan.blocks().len())
+                .find_map(|site| m.numeric_binary.epilogue(site))
+                .unwrap();
+            assert_eq!(recipe.input_validation, expected, "{source}");
+            if expected != I::ConsumedWithFinalNanGuard {
+                continue;
+            }
+            let ordinary = JitProgramArtifact::compile_for_test(
+                &artifact,
+                &catalog,
+                OptimizationPass::NumericMatrixArithmetic,
+            )
+            .unwrap();
+            for infinity in [f64::INFINITY, f64::NEG_INFINITY] {
+                let mode = NativeProgramLimitMode::NoLimits;
+                let memory = mode.memory_budget();
+                let args = numeric_maps::typed_arguments(
+                    &artifact,
+                    &memory,
+                    &[
+                        ("a", bits_matrix(&[1.0f64.to_bits()], [3, 2]), &[3, 2]),
+                        ("b", bits_matrix(&[1.0f64.to_bits()], [2, 5]), &[2, 5]),
+                        (
+                            "c",
+                            Data::Matrix(
+                                vec![Data::F64(F64Bits::from_f64(infinity)); 15].into_boxed_slice(),
+                            ),
+                            &[3, 5],
+                        ),
+                    ],
+                );
+                let mut expected = vec![None; artifact.outputs().len()];
+                ordinary
+                    .evaluate_into(&args, &mut expected, mode.execution(), &memory)
+                    .unwrap();
+                let expected_data = output_data(&expected);
+                drop(expected);
+                for restored in [false, true] {
+                    let mut actual = vec![None; artifact.outputs().len()];
+                    let (result, counts) = if restored {
+                        observe::run_restored(
+                            &native,
+                            &args,
+                            &mut actual,
+                            mode.execution(),
+                            &memory,
+                        )
+                    } else {
+                        observe::run(&native, &args, &mut actual, mode.execution(), &memory)
+                    };
+                    result.unwrap();
+                    assert_eq!(output_data(&actual), expected_data);
+                    assert_eq!(counts.product_epilogues.len(), 1);
+                    assert!(counts.product_cancellations.is_empty());
+                    assert!(
+                        counts
+                            .product_input_validation
+                            .iter()
+                            .all(|&(_, _, covered)| covered)
+                    );
+                }
+                drop(args);
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    (0, 0)
+                );
+            }
+        }
+    }
+}

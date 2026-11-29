@@ -6,7 +6,7 @@ use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeIterationTerminator as Terminator,
     NativeMatchAction as Scalar, NativeMatchTerminator as Term, NativeMatchValue as Value,
     NativeProgramArtifactPlan as Plan, NativeProgramFacts as Facts, NativeProgramReadRole as Read,
-    NativeScalarKind,
+    NativeScalarKind, NativeScalarOp,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -59,6 +59,15 @@ impl Step {
         }
     }
 }
+/// Descriptive source proof; current positive product geometry and the complete
+/// checked loan remain required before any physical input scan can be omitted.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact) enum InputValidation {
+    Scan,
+    Consumed,
+    ConsumedWithFinalNanGuard,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) struct Candidate {
     pub entry: u32,
@@ -71,6 +80,10 @@ pub(in crate::native_artifact) struct Candidate {
     pub steps: Vec<Step>,
     pub output: Value,
     pub elided_values: Vec<u32>,
+    /// Source-only proof: every external contributes through NaN-propagating
+    /// arithmetic to a checked product or epilogue result. Runtime additionally
+    /// requires positive product axes before omitting any input traversal.
+    pub input_validation: InputValidation,
 }
 impl Candidate {
     pub fn product_index(&self) -> Option<usize> {
@@ -124,6 +137,65 @@ impl Candidate {
         }
     }
 }
+/// Inventory condition for an already closed product DAG. This is descriptive
+/// source metadata, never a current-shape, owner or execution witness. An alias
+/// can introduce an unused external, whose cells would not be consumed.
+pub(in crate::native_artifact) fn guardable_product_inputs(
+    nodes: &[Node],
+    externals: usize,
+) -> bool {
+    nodes.iter().all(|node| {
+        matches!(
+            node.kind,
+            Kind::Product
+                | Kind::Transpose { .. }
+                | Kind::Elementwise(
+                    NativeScalarOp::F64Add
+                        | NativeScalarOp::F64Sub
+                        | NativeScalarOp::F64Mul
+                        | NativeScalarOp::F64Div
+                )
+                | Kind::Unary(NativeScalarOp::F64Sqrt)
+        )
+    }) && (0..externals).all(|at| {
+        nodes
+            .iter()
+            .any(|node| node.operands().contains(&Source::External(at)))
+    })
+}
+
+fn input_validation(
+    plan: &Plan,
+    product: bool,
+    nodes: &[Node],
+    external: &[Value],
+) -> InputValidation {
+    if !product || !guardable_product_inputs(nodes, external.len()) {
+        return InputValidation::Scan;
+    }
+    let Some(last) = nodes.last() else {
+        return InputValidation::Scan;
+    };
+    // Product and consumed intermediates already have finite-result guards.
+    // Scalars retain ordinary host NaN admission. Only a matrix introduced at
+    // the final binary node can remain unchecked by those existing guards.
+    let final_matrix_input = matches!(last.kind, Kind::Elementwise(_))
+        && last.operands().iter().any(|&source| {
+            let Source::External(at) = source else {
+                return false;
+            };
+            plan.values()[external[at].get() as usize].scalar_kind() != Some(NativeScalarKind::F64)
+                && !nodes[..nodes.len() - 1]
+                    .iter()
+                    .any(|node| node.operands().contains(&source))
+        });
+    if final_matrix_input {
+        InputValidation::ConsumedWithFinalNanGuard
+    } else {
+        InputValidation::Consumed
+    }
+}
+
 fn typed(plan: &Plan, value: Value) -> bool {
     let ty = &plan.values()[value.get() as usize];
     ty.definition().dimension_parameters().len() <= 2
@@ -354,6 +426,7 @@ fn discover(
                 end: steps.last()?.site(),
                 resume: next,
                 parent,
+                input_validation: input_validation(plan, product, &nodes, &external),
                 external: external.clone(),
                 scalars: external
                     .iter()
