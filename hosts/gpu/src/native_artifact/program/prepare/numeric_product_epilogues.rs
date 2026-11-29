@@ -115,6 +115,17 @@ impl Candidate {
             Some([left, right])
         }
     }
+    /// Only a same-source transposed-left product permits commuted dot reuse.
+    /// This is descriptive; current issued geometry/owners and finite-result
+    /// cancellation remain required. Equal contents or runtime addresses do
+    /// not derive this fact for distinct source values.
+    #[cfg(feature = "canonical-native-program")]
+    pub fn symmetric_product(&self) -> bool {
+        self.transposed_left()
+            && self
+                .physical_roots()
+                .is_some_and(|[left, right]| left == right)
+    }
     /// A source-closed same-cell expression ending in a unary operation.
     /// Current admission additionally requires equal produced-node domains,
     /// so smaller producers are never recomputed across a larger broadcast.

@@ -74,6 +74,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     ProductEpilogues,
     /// Consume a closed left transpose inside the existing product/epilogue loan.
     TransposeProductEpilogues,
+    /// Reuse ordered same-root Gram dots before coordinate-specific epilogues.
+    SymmetricGramProducts,
     /// Fuse nonescaping pointwise producers into original ordered sum terms.
     ReductionProducers,
     /// Same-domain nonescaping cell expressions ending in a selected unary op.

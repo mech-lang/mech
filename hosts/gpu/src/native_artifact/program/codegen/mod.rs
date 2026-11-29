@@ -143,6 +143,8 @@ mod numeric_broadcast_rows;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_dot_core;
 #[cfg(feature = "canonical-native-program")]
+mod numeric_gram;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_product;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_sum;

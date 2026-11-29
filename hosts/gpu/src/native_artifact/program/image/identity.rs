@@ -564,7 +564,8 @@ fn selected_template(
 // IR409 selects canonical numeric tuple/record construction from the same sealed factory.
 // IR412 evaluates source-proved nonidentity matrix regions in full private scratch.
 // IR467 selects broadcast classes once and traverses row-local SIMD cells.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 467;
+// IR468 reuses finite ordered same-source Gram products before epilogues.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 468;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses

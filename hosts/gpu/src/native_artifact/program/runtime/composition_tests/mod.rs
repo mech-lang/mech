@@ -69,6 +69,7 @@ mod numeric_product_epilogues;
 mod numeric_product_quartets;
 mod numeric_product_rows;
 mod numeric_product_views;
+mod numeric_gram;
 mod numeric_reduction_producers;
 mod numeric_summary_branches;
 mod numeric_transpose;
