@@ -122,10 +122,6 @@ impl Leaf {
     }
 }
 impl Epilogue<'_> {
-    pub(super) fn cancellation(&self) -> Block {
-        self.cancelled
-    }
-
     pub(super) fn transposed_left(&self) -> bool {
         self.recipe.transposed_left()
     }
@@ -231,7 +227,6 @@ pub(in crate::native_artifact) fn emit_entry(
     is_scalar: impl Fn(NativeMatchValue) -> bool,
     row_pairs: bool,
     row_quartets: bool,
-    symmetric_products: bool,
     target: Block,
     error: Block,
 ) -> Result<(), NativeCompileError> {
@@ -291,10 +286,6 @@ pub(in crate::native_artifact) fn emit_entry(
         );
     } else if recipe.pointwise() {
         super::numeric_pointwise::emit(b, output, count, columns, &epilogue, complete);
-    } else if symmetric_products && recipe.symmetric_product() {
-        super::numeric_gram::emit(
-            b, left, right, output, count, columns, inner, &epilogue, complete,
-        );
     } else {
         super::numeric_product::emit_epilogue(
             b,

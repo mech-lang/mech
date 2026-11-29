@@ -12,9 +12,9 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/row-broadcast-kernels-formal.json",
-  "latest_experiment_selected": true,
-  "latest_experiment_promoted": true,
+  "latest_experiment": "training-experiments/symmetric-gram-products-probe.json",
+  "latest_experiment_selected": false,
+  "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
     {
@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/symmetric-gram-products-development.json",
-  "latest_source_candidate_status": "Qualified;actual symmetric Gram lowering execution bound to complete same-process native code. Sole O15 probe pending;accepted68 unchanged,Hreport-only.",
-  "working_compiler_fingerprint": "76af36c866594174d559295b0631aec18649f470caae2ab5c6107817f6ef8876",
+  "latest_source_candidate_status": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted68. No formal/H observation or retry.",
+  "working_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,14 +147,17 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualified candidate awaiting sole O15 probe",
+    "status": "Probe unselected;exactaccepted68restored",
     "cases": [
       "covariance",
       "correlation"
     ],
-    "mechanism": "Compute each ordered Gram dot once in the upper triangle using shared Cranelift dot core and bounded2x2 independent output tiles. Reflect RAW accumulator bits to the mirrored output coordinate;apply the original epilogue independently on upper/lower coordinates before final stores. Diagonal and odd tails cover every output exactly. Keep complete current output bank,ownership/resource admission,full source bills and cancel/discard/replay boundary.",
-    "evidence": "training-experiments/symmetric-gram-products-development.json",
-    "performance_observations": 0,
+    "raw_speedups": {
+      "covariance": 1.0228520107773675,
+      "correlation": 1.0160274914089347
+    },
+    "optimization_raw_speedup": 0.9955062197447518,
+    "performance_observations": 210,
     "holdout_used": false
   }
 }
