@@ -17,7 +17,7 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/forwarded-map-results-probe.json",
+  "latest_experiment": "training-experiments/phase-f64-homes-prototype.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-28T22:26:56.984026+00:00",
@@ -125,9 +125,9 @@
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/phase-f64-homes-prototype.json",
   "latest_training_diagnostic_at": "2026-11-29T12:44:48.834638+00:00",
-  "latest_training_diagnostic_scope": "One fully preserved210-observation O-only probe with exact counters. Covariance/Doitgen regressions require actual O runtime diagnosis;no causal or noise explanation established. Existing C/profile evidence guided scalar representation;physical14-allocation reduction alone did not yield aggregate win.",
+  "latest_training_diagnostic_scope": "Unmeasured source-derived phase F64 SSA prototype: hot dot/vector/scalar loops remain 12/21/23 instructions and 0/0/1 GP-FP bridge sites. Smaller total code/stack is not a speedup claim. No H observation.",
   "latest_source_candidate": "training-experiments/phase-f64-homes-prototype.json",
-  "latest_source_candidate_status": "R11524 focused checks/15 O Objects pass,but active hot loops retain original12/21/23 instruction and0/0/1 GP-FP bridge counts. Stopped before full qualification/timing;restoration follows.",
-  "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "latest_source_candidate_status": "R115 stopped before timing: sampled hot-loop instruction/bridge counts unchanged. 24 focused checks and 15 O Objects preserved; exact accepted59 restored before R62 recovery.",
+  "working_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
   "working_foundation_recovery_receipt": "training-experiments/forwarded-map-results-round62-recovery.json"
 }

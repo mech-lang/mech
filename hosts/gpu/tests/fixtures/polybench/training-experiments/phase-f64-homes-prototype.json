@@ -1896,5 +1896,13 @@
   "holdout_observations": 0,
   "full_broad_four_feature_all30_qualification_run": false,
   "accepted_round_unchanged": 59,
-  "formal_history_entries_unchanged": 65
+  "formal_history_entries_unchanged": 65,
+  "complete": true,
+  "selected": false,
+  "promoted": false,
+  "status": "Stopped at preregistered physical-work gate before full qualification or timing",
+  "prototype_source_commit": "6bb379c8db731bc9998228ea8623b59f9bdc20a0",
+  "archives_verified": 256,
+  "restored_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "measured_performance_regression_claimed": false
 }
