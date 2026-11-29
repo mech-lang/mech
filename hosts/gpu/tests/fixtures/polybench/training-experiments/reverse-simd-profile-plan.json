@@ -1,0 +1,29 @@
+{
+  "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+  "created_at": "2026-11-29T03:17:09.564729+00:00",
+  "compiler_fingerprint": "c4d13ab2870dd1ed3e975caca112479e7d0febb6a1f2a61b010d0ac37303db04",
+  "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "workspace_source_commit": "8a8884a83121fefcf907392e68913d4e0b48082c",
+  "profiled_driver": "/private/tmp/mech-polybench-optimization/round-99/reverse-affine-simd/reverse-affine-simd-complete-driver",
+  "profiled_driver_sha256": "0d7dac012e10e0e95945d83e04207f74a5d93b3c687d7a9a05ddbfb594d3d1b1",
+  "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+  "cases": [
+    "durbin"
+  ],
+  "seconds_per_process": 30,
+  "sample_seconds": 3,
+  "method": "Optimization-only owned30s residence,one3s/1ms CPU sample and same-PID executable-byte binding. No benchmark latency observations,retries or holdout diagnosis. Do not derive throughput from residence_calls.",
+  "object_census": "/private/tmp/mech-polybench-optimization/round-99/reverse-affine-simd/emission-census.json",
+  "census_actor": "candidate",
+  "counter_gate": "/private/tmp/mech-polybench-optimization/round-99/reverse-affine-simd/untimed-counter-gate.json",
+  "purpose": "Explain remaining Durbin execution costs after the qualified reverse-SIMD trial proved380 pairs/20 scalar tails but achieved only1.0271387559808611 target speedup and0.9937745245582661 O aggregate speedup,so was unselected. Profile its actual main numeric function and host setup to locate substantial removable work;do not select another small code cleanup solely from static counts. R62 source and exact Seidel lowering remain untouched. No H diagnosis or new latency samples.",
+  "runtime_library_method": "No Cargo or repository source rebuild. Target example SHA is still byte-exact frozenR99. Resolve each external host library from that example own Cargo dependency fingerprint,record SHA before/after linking,and require exact frozen IR449 Object before CPU collection. Cranelift remains sole Mech generator; rustc links only the diagnostic host.",
+  "runtime_library_manifest_sha256": "2a6b2682d34263d89fcbcf77a61819dad69a5666f3c1d75439b810815e368606",
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "previous_goal_turn_classification": "progress: qualified new reverse SIMD,proved actual execution,completed sole210-observation probe and preserved rejection/restoration onPR1001",
+  "formal_history_entries": 65,
+  "accepted_round": 59,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
