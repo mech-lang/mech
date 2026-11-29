@@ -1,0 +1,3791 @@
+{
+  "schema": "mech.polybench.frozen-optimization-diagnostic.v1",
+  "created_at": "2026-11-29T04:03:00.659869+00:00",
+  "complete": true,
+  "plan": {
+    "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+    "created_at": "2026-11-29T03:59:08.203103+00:00",
+    "compiler_fingerprint": "9ca54c2f92adf55a326b3aa9ea0b591ea20cae5e91ddca7c4acf31f146d9e008",
+    "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "workspace_source_commit": "99adc609dc6d82154bb0bd1364b73c486ddc5cd2",
+    "profiled_driver": "/private/tmp/mech-polybench-optimization/round-102/ordered-term-simd/ordered-term-simd-complete-driver",
+    "profiled_driver_sha256": "915d3ed7a36f51cb890e7b2e45f2aaa8cd4bed731c4217a200e6cde9b1c1af94",
+    "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+    "cases": [
+      "durbin"
+    ],
+    "seconds_per_process": 30,
+    "sample_seconds": 3,
+    "method": "Optimization-only owned30s residence,one3s/1ms CPU sample and same-PID executable-byte binding. No benchmark latency observations,retries or holdout diagnosis. Do not derive throughput from residence_calls.",
+    "object_census": "/private/tmp/mech-polybench-optimization/round-102/ordered-term-simd/emission-census.json",
+    "census_actor": "candidate",
+    "counter_gate": "/private/tmp/mech-polybench-optimization/round-102/ordered-term-simd/untimed-counter-gate.json",
+    "purpose": "Profile actual remaining Durbin costs after the C-inspired ordered-term SIMD candidate proved380packed products and exact original scalaradds,but failed sole O probe:raw0.9954292308524351 aggregate and0.9221721446630758 target. Compare locations with frozenR100 and direct C profile R101,without treating noncontemporaneous diagnostic percentages as causal timing differences. Locate substantial remaining generated/host/copy work before another compiler change. CurrentR62 source and Seidel exact retained. No new latency observations,H diagnosis or retries.",
+    "runtime_library_method": "No Cargo or repository source rebuild. Target example SHA is still byte-exact frozenR102. Resolve each external host library from that example own Cargo dependency fingerprint,record SHA before/after linking,and require exact frozen IR450 Object before CPU collection. Cranelift remains sole Mech generator; rustc links only the diagnostic host.",
+    "runtime_library_manifest_sha256": "9d7254acf2c71a053f6e8c60b0d6852292815882bc481d5261cdee357900323e",
+    "target_policy": "optimization-target-policy-v2.json",
+    "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+    "previous_goal_turn_classification": "progress: directly profiled byte-exact C kernel;qualified new ordered-term SIMD;proved executed products/adds;completed sole210 O probe,rejected and preserved/restored onPR1001",
+    "formal_history_entries": 65,
+    "accepted_round": 59,
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "compiler_fingerprint": "9ca54c2f92adf55a326b3aa9ea0b591ea20cae5e91ddca7c4acf31f146d9e008",
+  "workspace_fingerprint_unchanged": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "build": {
+    "compiler_fingerprint": "9ca54c2f92adf55a326b3aa9ea0b591ea20cae5e91ddca7c4acf31f146d9e008",
+    "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "source_unchanged": true,
+    "driver": "/private/tmp/mech-polybench-optimization/round-103/ordered-term-profile/residence-driver",
+    "driver_sha256": "4d85d34439b04233df7fa05c5ba1b0c42f1e0d60da1cf19951e0fa44e128b862",
+    "command": [
+      "rustc",
+      "--edition=2024",
+      "-C",
+      "opt-level=3",
+      "-D",
+      "warnings",
+      "-L",
+      "dependency=/private/tmp/mech-polybench-pr1000-target/release/deps",
+      "/private/tmp/mech-polybench-optimization/round-103/ordered-term-profile/residence.rs",
+      "-o",
+      "/private/tmp/mech-polybench-optimization/round-103/ordered-term-profile/residence-driver",
+      "--extern",
+      "serde_json=/private/tmp/mech-polybench-pr1000-target/release/deps/libserde_json-d4cbf430bef4d513.rlib",
+      "--extern",
+      "mech_core=/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_core-3f09556dc3716cd3.rlib",
+      "--extern",
+      "mech_syntax=/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_syntax-235f3926eeaaf33c.rlib",
+      "--extern",
+      "mech_engine=/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_engine-aab75a1b7100ce56.rlib",
+      "--extern",
+      "mech_stdlib=/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_stdlib-ee892d22170132e4.rlib",
+      "--extern",
+      "mech_gpu=/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_gpu-c25b6658c3ed1a3f.rlib"
+    ],
+    "cargo_invoked": false,
+    "frozen_libraries": {
+      "serde_json": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libserde_json-d4cbf430bef4d513.rlib",
+        "sha256": "1902102d3e3cba3237004fe1a28ea47ad996854af8ee0236d18e920252b719cf",
+        "cargo_dependency_fingerprint": 10708935163989416037,
+        "fingerprint_path": "/private/tmp/mech-polybench-pr1000-target/release/.fingerprint/serde_json-d4cbf430bef4d513/lib-serde_json",
+        "fingerprint_sha256": "9768a72c5c9bfcc3832b7c32459dc4d53b6b8615a5109fecdef32df321a61abf",
+        "fingerprint_json_sha256": "4d345dcfec0c74f316029df6a0d0302da9308e181c427664052069fad276ac0b"
+      },
+      "mech_core": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_core-3f09556dc3716cd3.rlib",
+        "sha256": "d171bb6d238194e6f7357a5e861959bf730f096e0d6a9b794cfaa6cf017c0447",
+        "cargo_dependency_fingerprint": 8097219012770732940,
+        "fingerprint_path": "/private/tmp/mech-polybench-pr1000-target/release/.fingerprint/mech-core-3f09556dc3716cd3/lib-mech_core",
+        "fingerprint_sha256": "f499c004c7bf25c3cc7a7595adf2903116344f97fa364dc232d1db50e20680bf",
+        "fingerprint_json_sha256": "51e5281bd5ea2d3e17bd58a2cf7ae72a25d4387580ea2d8585ef9f2a027c615f"
+      },
+      "mech_syntax": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_syntax-235f3926eeaaf33c.rlib",
+        "sha256": "806505df0569c44725989a183ad1860ed7e9cd1cc6a02cee4a5d051e75ff867a",
+        "cargo_dependency_fingerprint": 17742782614422502061,
+        "fingerprint_path": "/private/tmp/mech-polybench-pr1000-target/release/.fingerprint/mech-syntax-235f3926eeaaf33c/lib-mech_syntax",
+        "fingerprint_sha256": "19b1313cd0249cb388feebc9bfa29a1cce7880fb83752dda447b20c14fb38626",
+        "fingerprint_json_sha256": "fe3f40bb77d99aab684293eafa8c63702848be4183a30de582a6012a1b2893cd"
+      },
+      "mech_engine": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_engine-aab75a1b7100ce56.rlib",
+        "sha256": "dbed92469f060bb6d07f695704fa1cf46b21f0c00230d03992306a5a2a7df245",
+        "cargo_dependency_fingerprint": 6386960802456719562,
+        "fingerprint_path": "/private/tmp/mech-polybench-pr1000-target/release/.fingerprint/mech-engine-aab75a1b7100ce56/lib-mech_engine",
+        "fingerprint_sha256": "fc0ae15785fe4709ef5afa24b9e333b04c0b40f76ac5d6e57370374dd207f8c8",
+        "fingerprint_json_sha256": "3b7149b291e58b1b6676ce065b2477e6e3b9d8d3868cc8764ba2ceb49ed90799"
+      },
+      "mech_stdlib": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_stdlib-ee892d22170132e4.rlib",
+        "sha256": "992b2e1f775ddd52cd771df477007b590ed20dea82e533525266258019dfd80e",
+        "cargo_dependency_fingerprint": 15474493849853569445,
+        "fingerprint_path": "/private/tmp/mech-polybench-pr1000-target/release/.fingerprint/mech-stdlib-ee892d22170132e4/lib-mech_stdlib",
+        "fingerprint_sha256": "446b6f20a6773030576add588e2c22a5769c0bf7af22b9328f62633ff373b68f",
+        "fingerprint_json_sha256": "2968644c6429c2cd97b2c4a5e6d5d9a8dcb05bd5b0b88f95cdbba675d2ee4f46"
+      },
+      "mech_gpu": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_gpu-c25b6658c3ed1a3f.rlib",
+        "sha256": "5df44e2537310641b8aca8bdbb40421572458f5bf774531d0068c7f7d80e55a2",
+        "cargo_dependency_fingerprint": 8903600114032711488,
+        "fingerprint_path": "/private/tmp/mech-polybench-pr1000-target/release/.fingerprint/mech-gpu-c25b6658c3ed1a3f/lib-mech_gpu",
+        "fingerprint_sha256": "e55b299a4398d281427d6794803cc54819a7d43d26c4158f71d0e42647fad959",
+        "fingerprint_json_sha256": "f062737b5a0bed21011e7ab89aa86a0ce435f0faf2e7cca8b3d6fcc0749d0d1a"
+      }
+    },
+    "compiler_binding": "Exact frozenR102 target driver SHA and Cargo dependency fingerprints bind runtime libraries. The host emits the exact frozen IR450 Object,unlike currentIR437 source. Cranelift generates Mech;rustc links host only.",
+    "performance_observations": 0
+  },
+  "frozen_object_verification": {
+    "compiler_fingerprint": "9ca54c2f92adf55a326b3aa9ea0b591ea20cae5e91ddca7c4acf31f146d9e008",
+    "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+    "typed_ir_version": 450,
+    "object_sha256": "bf65a87e67f21a266c93dc41b9174d09efd9ef34969cc09a440a9f5d078354fb",
+    "exact_qualified_round102_object": true,
+    "metadata_sha256": "84f7db22f9b6c3027b05c7d9fec4e6cd96b12e01e94ef80849c109e39eb2a054",
+    "object_executed": false,
+    "performance_observations": 0
+  },
+  "cpu": {
+    "schema": "mech.polybench.unselected-optimization-profile.v1",
+    "plan": {
+      "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+      "created_at": "2026-11-29T03:59:08.203103+00:00",
+      "compiler_fingerprint": "9ca54c2f92adf55a326b3aa9ea0b591ea20cae5e91ddca7c4acf31f146d9e008",
+      "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+      "workspace_source_commit": "99adc609dc6d82154bb0bd1364b73c486ddc5cd2",
+      "profiled_driver": "/private/tmp/mech-polybench-optimization/round-102/ordered-term-simd/ordered-term-simd-complete-driver",
+      "profiled_driver_sha256": "915d3ed7a36f51cb890e7b2e45f2aaa8cd4bed731c4217a200e6cde9b1c1af94",
+      "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "cases": [
+        "durbin"
+      ],
+      "seconds_per_process": 30,
+      "sample_seconds": 3,
+      "method": "Optimization-only owned30s residence,one3s/1ms CPU sample and same-PID executable-byte binding. No benchmark latency observations,retries or holdout diagnosis. Do not derive throughput from residence_calls.",
+      "object_census": "/private/tmp/mech-polybench-optimization/round-102/ordered-term-simd/emission-census.json",
+      "census_actor": "candidate",
+      "counter_gate": "/private/tmp/mech-polybench-optimization/round-102/ordered-term-simd/untimed-counter-gate.json",
+      "purpose": "Profile actual remaining Durbin costs after the C-inspired ordered-term SIMD candidate proved380packed products and exact original scalaradds,but failed sole O probe:raw0.9954292308524351 aggregate and0.9221721446630758 target. Compare locations with frozenR100 and direct C profile R101,without treating noncontemporaneous diagnostic percentages as causal timing differences. Locate substantial remaining generated/host/copy work before another compiler change. CurrentR62 source and Seidel exact retained. No new latency observations,H diagnosis or retries.",
+      "runtime_library_method": "No Cargo or repository source rebuild. Target example SHA is still byte-exact frozenR102. Resolve each external host library from that example own Cargo dependency fingerprint,record SHA before/after linking,and require exact frozen IR450 Object before CPU collection. Cranelift remains sole Mech generator; rustc links only the diagnostic host.",
+      "runtime_library_manifest_sha256": "9d7254acf2c71a053f6e8c60b0d6852292815882bc481d5261cdee357900323e",
+      "target_policy": "optimization-target-policy-v2.json",
+      "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+      "previous_goal_turn_classification": "progress: directly profiled byte-exact C kernel;qualified new ordered-term SIMD;proved executed products/adds;completed sole210 O probe,rejected and preserved/restored onPR1001",
+      "formal_history_entries": 65,
+      "accepted_round": 59,
+      "performance_observations": 0,
+      "holdout_observations": 0
+    },
+    "compiler_fingerprint": "9ca54c2f92adf55a326b3aa9ea0b591ea20cae5e91ddca7c4acf31f146d9e008",
+    "driver_sha256": "4d85d34439b04233df7fa05c5ba1b0c42f1e0d60da1cf19951e0fa44e128b862",
+    "complete": true,
+    "official_performance_observations": 0,
+    "source_and_history_unchanged": true,
+    "processes": {
+      "scope": "Optimization-only owned30s residence,one3s/1ms CPU sample and same-PID executable-byte binding. No benchmark latency observations,retries or holdout diagnosis. Do not derive throughput from residence_calls.",
+      "compiler_fingerprint": "9ca54c2f92adf55a326b3aa9ea0b591ea20cae5e91ddca7c4acf31f146d9e008",
+      "driver_sha256": "4d85d34439b04233df7fa05c5ba1b0c42f1e0d60da1cf19951e0fa44e128b862",
+      "cases": {
+        "durbin": {
+          "pid": 48114,
+          "launch_error": null,
+          "started_ns": 1795924807322904000,
+          "sample_exit_code": 0,
+          "driver_exit_code": 0,
+          "complete": true,
+          "sample_command": [
+            "/usr/bin/sample",
+            "48114",
+            "3",
+            "1",
+            "-file",
+            "/private/tmp/mech-polybench-optimization/round-103/ordered-term-profile/durbin.sample.txt"
+          ],
+          "code_capture_same_pid": true,
+          "captured_code_bytes": 24432,
+          "warmup_validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "final_validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "residence_calls": 3947520,
+          "frozen_execution_counters_match": true
+        }
+      },
+      "complete": true,
+      "official_performance_observations": 0
+    },
+    "analysis": {
+      "durbin.sample.txt": {
+        "all_thread_samples": 1746,
+        "execution_samples": 1718,
+        "excluded_samples": 28,
+        "action_categories": [
+          {
+            "name": "Other execution and generated code",
+            "samples": 1180,
+            "percent": 68.68451688009313
+          },
+          {
+            "name": "Other helper dispatch",
+            "samples": 290,
+            "percent": 16.88009313154831
+          },
+          {
+            "name": "Private frame transport",
+            "samples": 142,
+            "percent": 8.265424912689173
+          },
+          {
+            "name": "Source visits and admission",
+            "samples": 105,
+            "percent": 6.111757857974389
+          },
+          {
+            "name": "Other selected library dispatch",
+            "samples": 1,
+            "percent": 0.05820721769499418
+          }
+        ],
+        "self_time_mechanisms": [
+          {
+            "name": "Generated code, resolved function",
+            "samples": 625,
+            "percent": 36.37951105937136
+          },
+          {
+            "name": "Other runtime self time",
+            "samples": 490,
+            "percent": 28.52153667054715
+          },
+          {
+            "name": "Resource bookkeeping and locks",
+            "samples": 213,
+            "percent": 12.39813736903376
+          },
+          {
+            "name": "Memory planning, schema and snapshot validation",
+            "samples": 189,
+            "percent": 11.0011641443539
+          },
+          {
+            "name": "Allocation and deallocation",
+            "samples": 117,
+            "percent": 6.810244470314319
+          },
+          {
+            "name": "Byte copy and zeroing",
+            "samples": 84,
+            "percent": 4.889406286379511
+          }
+        ],
+        "top_self_functions": [
+          {
+            "name": "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "samples": 612,
+            "percent": 35.62281722933644
+          },
+          {
+            "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+            "samples": 52,
+            "percent": 3.026775320139697
+          },
+          {
+            "name": "_platform_memmove",
+            "samples": 50,
+            "percent": 2.910360884749709
+          },
+          {
+            "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+            "samples": 45,
+            "percent": 2.619324796274738
+          },
+          {
+            "name": "_xzm_free",
+            "samples": 36,
+            "percent": 2.0954598370197903
+          },
+          {
+            "name": "<deduplicated_symbol>",
+            "samples": 29,
+            "percent": 1.6880093131548313
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "samples": 25,
+            "percent": 1.4551804423748544
+          },
+          {
+            "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "samples": 24,
+            "percent": 1.3969732246798603
+          },
+          {
+            "name": "_platform_memset",
+            "samples": 23,
+            "percent": 1.3387660069848661
+          },
+          {
+            "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "samples": 22,
+            "percent": 1.280558789289872
+          },
+          {
+            "name": "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+            "samples": 19,
+            "percent": 1.1059371362048893
+          },
+          {
+            "name": "<mech_core::snapshot::validation::Value>::retained_footprint",
+            "samples": 19,
+            "percent": 1.1059371362048893
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+            "samples": 18,
+            "percent": 1.0477299185098952
+          },
+          {
+            "name": "_free",
+            "samples": 17,
+            "percent": 0.989522700814901
+          },
+          {
+            "name": "_xzm_xzone_malloc",
+            "samples": 17,
+            "percent": 0.989522700814901
+          },
+          {
+            "name": "mech_core::snapshot::encoding::encode_data::<mech_core::snapshot::encoding::LengthSnapshotSink>",
+            "samples": 17,
+            "percent": 0.989522700814901
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "samples": 16,
+            "percent": 0.9313154831199069
+          },
+          {
+            "name": "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+            "samples": 16,
+            "percent": 0.9313154831199069
+          },
+          {
+            "name": "_malloc_zone_malloc",
+            "samples": 16,
+            "percent": 0.9313154831199069
+          },
+          {
+            "name": "_xzm_xzone_malloc_tiny",
+            "samples": 14,
+            "percent": 0.8149010477299186
+          },
+          {
+            "name": "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+            "samples": 13,
+            "percent": 0.7566938300349243
+          },
+          {
+            "name": "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+            "samples": 13,
+            "percent": 0.7566938300349243
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "samples": 13,
+            "percent": 0.7566938300349243
+          },
+          {
+            "name": "JIT::mech_canonical_program_entry_v1",
+            "samples": 13,
+            "percent": 0.7566938300349243
+          },
+          {
+            "name": "<core::option::Option<&[mech_engine::native_artifact::buffer_frames::NativeBufferFrameField]>>::map_or::<usize, <mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::field_count::{closure#0}::{closure#0}>",
+            "samples": 12,
+            "percent": 0.6984866123399301
+          }
+        ],
+        "top_inclusive_functions": [
+          {
+            "name": "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "samples": 1718,
+            "percent": 100.0
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "samples": 1177,
+            "percent": 68.50989522700814
+          },
+          {
+            "name": "JIT::mech_canonical_program_entry_v1",
+            "samples": 1124,
+            "percent": 65.42491268917345
+          },
+          {
+            "name": "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "samples": 727,
+            "percent": 42.316647264260766
+          },
+          {
+            "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "samples": 438,
+            "percent": 25.49476135040745
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "samples": 368,
+            "percent": 21.42025611175786
+          },
+          {
+            "name": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+            "samples": 148,
+            "percent": 8.614668218859139
+          },
+          {
+            "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+            "samples": 148,
+            "percent": 8.614668218859139
+          },
+          {
+            "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>",
+            "samples": 129,
+            "percent": 7.508731082654249
+          },
+          {
+            "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::state::ExecutionState>",
+            "samples": 125,
+            "percent": 7.275902211874272
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "samples": 114,
+            "percent": 6.635622817229336
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "samples": 113,
+            "percent": 6.577415599534342
+          },
+          {
+            "name": "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            "samples": 103,
+            "percent": 5.9953434225844005
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "samples": 102,
+            "percent": 5.9371362048894065
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+            "samples": 98,
+            "percent": 5.70430733410943
+          },
+          {
+            "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueArena>",
+            "samples": 94,
+            "percent": 5.471478463329452
+          },
+          {
+            "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>",
+            "samples": 86,
+            "percent": 5.005820721769499
+          },
+          {
+            "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "samples": 84,
+            "percent": 4.889406286379511
+          },
+          {
+            "name": "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>",
+            "samples": 83,
+            "percent": 4.8311990686845165
+          },
+          {
+            "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "samples": 82,
+            "percent": 4.772991850989523
+          },
+          {
+            "name": "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+            "samples": 80,
+            "percent": 4.656577415599535
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+            "samples": 78,
+            "percent": 4.540162980209546
+          },
+          {
+            "name": "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+            "samples": 71,
+            "percent": 4.132712456344587
+          },
+          {
+            "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+            "samples": 70,
+            "percent": 4.074505238649593
+          },
+          {
+            "name": "mech_gpu::native_artifact::program::runtime::hooks::admit",
+            "samples": 57,
+            "percent": 3.317811408614668
+          },
+          {
+            "name": "<alloc::sync::Arc<mech_core::snapshot::validation::FrozenSnapshotStorage>>::drop_slow",
+            "samples": 56,
+            "percent": 3.2596041909196742
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::end_closed_tail",
+            "samples": 56,
+            "percent": 3.2596041909196742
+          },
+          {
+            "name": "<deduplicated_symbol>",
+            "samples": 55,
+            "percent": 3.20139697322468
+          },
+          {
+            "name": "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+            "samples": 54,
+            "percent": 3.1431897555296855
+          },
+          {
+            "name": "_platform_memmove",
+            "samples": 50,
+            "percent": 2.910360884749709
+          }
+        ],
+        "top_leaf_stacks": [
+          {
+            "samples": 612,
+            "percent": 35.62281722933644,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "JIT::mech_canonical_program_entry_v1",
+              "JIT::mech_canonical_program_entry_v1_numeric_4"
+            ]
+          },
+          {
+            "samples": 44,
+            "percent": 2.561117578579744,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+              "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+              "<mech_core::snapshot::validation::Value>::into_memory_budget_inner"
+            ]
+          },
+          {
+            "samples": 34,
+            "percent": 1.979045401629802,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "_platform_memmove"
+            ]
+          },
+          {
+            "samples": 25,
+            "percent": 1.4551804423748544,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "JIT::mech_canonical_program_entry_v1",
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views"
+            ]
+          },
+          {
+            "samples": 23,
+            "percent": 1.3387660069848661,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "JIT::mech_canonical_program_entry_v1",
+              "mech_gpu::native_artifact::program::runtime::hooks::helper"
+            ]
+          },
+          {
+            "samples": 22,
+            "percent": 1.280558789289872,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "JIT::mech_canonical_program_entry_v1",
+              "JIT::mech_canonical_program_entry_v1_numeric_4",
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>"
+            ]
+          },
+          {
+            "samples": 16,
+            "percent": 0.9313154831199069,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget"
+            ]
+          },
+          {
+            "samples": 15,
+            "percent": 0.8731082654249127,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "JIT::mech_canonical_program_entry_v1",
+              "mech_gpu::native_artifact::program::runtime::hooks::admit",
+              "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit"
+            ]
+          },
+          {
+            "samples": 14,
+            "percent": 0.8149010477299186,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+              "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+              "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+              "<mech_core::snapshot::validation::Value>::retained_footprint"
+            ]
+          },
+          {
+            "samples": 13,
+            "percent": 0.7566938300349243,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+              "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+              "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+              "<mech_core::snapshot::validation::Value>::retained_footprint",
+              "mech_core::snapshot::encoding::encode_data::<mech_core::snapshot::encoding::LengthSnapshotSink>"
+            ]
+          },
+          {
+            "samples": 13,
+            "percent": 0.7566938300349243,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+            ]
+          },
+          {
+            "samples": 13,
+            "percent": 0.7566938300349243,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "JIT::mech_canonical_program_entry_v1"
+            ]
+          },
+          {
+            "samples": 12,
+            "percent": 0.6984866123399301,
+            "stack": [
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::state::ExecutionState>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueArena>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>",
+              "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>",
+              "<alloc::sync::Arc<mech_core::snapshot::validation::FrozenSnapshotStorage>>::drop_slow",
+              "core::ptr::drop_in_place::<mech_core::snapshot::validation::SnapshotBudgetOwnership>",
+              "<alloc::sync::Arc<mech_core::snapshot::validation::SnapshotBudgetRegistration>>::drop_slow",
+              "core::ptr::drop_in_place::<mech_core::snapshot::validation::SnapshotBudgetRegistration>"
+            ]
+          },
+          {
+            "samples": 12,
+            "percent": 0.6984866123399301,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "_platform_memmove"
+            ]
+          },
+          {
+            "samples": 11,
+            "percent": 0.640279394644936,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+              "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+              "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              "<deduplicated_symbol>"
+            ]
+          },
+          {
+            "samples": 11,
+            "percent": 0.640279394644936,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+              "<mech_gpu::native_artifact::values::NativeValueArena>::put"
+            ]
+          },
+          {
+            "samples": 10,
+            "percent": 0.5820721769499418,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+              "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>"
+            ]
+          },
+          {
+            "samples": 10,
+            "percent": 0.5820721769499418,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "JIT::mech_canonical_program_entry_v1",
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retire_tail_locals"
+            ]
+          },
+          {
+            "samples": 10,
+            "percent": 0.5820721769499418,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::state::ExecutionState>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueArena>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>",
+              "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>",
+              "<alloc::sync::Arc<mech_core::snapshot::validation::FrozenSnapshotStorage>>::drop_slow",
+              "<mech_core::snapshot::validation::FrozenSnapshotStorage>::unlink_budget_registration"
+            ]
+          },
+          {
+            "samples": 10,
+            "percent": 0.5820721769499418,
+            "stack": [
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::state::ExecutionState>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueArena>",
+              "core::ptr::drop_in_place::<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>",
+              "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>",
+              "_xzm_free"
+            ]
+          }
+        ],
+        "jit_self_samples": 625,
+        "jit_functions": [
+          {
+            "name": "mech_canonical_program_entry_v1_numeric_4",
+            "samples": 612,
+            "percent": 35.62281722933644
+          },
+          {
+            "name": "mech_canonical_program_entry_v1",
+            "samples": 13,
+            "percent": 0.7566938300349243
+          }
+        ],
+        "top_jit_sites": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 4892,
+            "samples": 92,
+            "percent": 5.355064027939465
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 5628,
+            "samples": 89,
+            "percent": 5.180442374854482
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 6572,
+            "samples": 77,
+            "percent": 4.481955762514552
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2660,
+            "samples": 40,
+            "percent": 2.3282887077997674
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 6604,
+            "samples": 16,
+            "percent": 0.9313154831199069
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 1596,
+            "samples": 15,
+            "percent": 0.8731082654249127
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 6628,
+            "samples": 12,
+            "percent": 0.6984866123399301
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 5636,
+            "samples": 8,
+            "percent": 0.46565774155995343
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 4488,
+            "samples": 7,
+            "percent": 0.4074505238649593
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2552,
+            "samples": 5,
+            "percent": 0.2910360884749709
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2672,
+            "samples": 5,
+            "percent": 0.2910360884749709
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 3780,
+            "samples": 5,
+            "percent": 0.2910360884749709
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 620,
+            "samples": 4,
+            "percent": 0.23282887077997672
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 1288,
+            "samples": 4,
+            "percent": 0.23282887077997672
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2228,
+            "samples": 4,
+            "percent": 0.23282887077997672
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2316,
+            "samples": 4,
+            "percent": 0.23282887077997672
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2348,
+            "samples": 4,
+            "percent": 0.23282887077997672
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 3576,
+            "samples": 4,
+            "percent": 0.23282887077997672
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 4400,
+            "samples": 4,
+            "percent": 0.23282887077997672
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 1308,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 1316,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 1404,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2012,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2132,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2340,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 2364,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 3520,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 3528,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 3916,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "offset": 3964,
+            "samples": 3,
+            "percent": 0.17462165308498254
+          }
+        ],
+        "sample_sha256": "2362be570626c27a15c3854997e8e064213ffca455f5bcadff803aeaa89599ca",
+        "jit_map_sha256": "eaee1f98f2c3abb6f3025511c8144a862f0a3af721bb7566f433b52c9a873a3c",
+        "jit_map_functions": 2
+      }
+    }
+  },
+  "machine_code_binding": {
+    "schema": "mech.polybench.same-pid-complete-code-binding.v1",
+    "scope": "Every executable byte matches its genuine Object except explicitly decoded BL relocations, whose actual destinations must equal captured named JIT functions in the same PID. No code is executed from an Object.",
+    "cases": {
+      "durbin": {
+        "pid": 48114,
+        "functions": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "bytes": 8764,
+            "byte_identical": true,
+            "differing_bytes": 0,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 15668,
+            "byte_identical": false,
+            "differing_bytes": 4,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1040,
+                "target_symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "resolved_jit_address": 35270950912,
+                "expected_captured_address": 35270950912,
+                "bound": true
+              }
+            ]
+          }
+        ],
+        "complete_instruction_binding": true
+      }
+    },
+    "complete": true
+  },
+  "verified_sampled_sites": {
+    "schema": "mech.polybench.same-pid-jit-object-verification.v1",
+    "scope": "Actual executable bytes from the same owned process sampled for CPU self time, captured only after sampling; original Object provenance exact. No timing scores or hardware retirement counts.",
+    "compiler_fingerprint": "9ca54c2f92adf55a326b3aa9ea0b591ea20cae5e91ddca7c4acf31f146d9e008",
+    "cases": {
+      "durbin": {
+        "pid": 48114,
+        "all_sampled_instructions_and_windows_bound": true,
+        "all_function_bytes_identical": false,
+        "functions": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "size": 8764,
+            "byte_identical": true,
+            "differing_bytes": 0,
+            "first_differences": [],
+            "jit_sha256": "125da76379ea6c999840ebc95402f822aa234cdd00cb9a213d534e56150b01b2",
+            "object_code_sha256": "125da76379ea6c999840ebc95402f822aa234cdd00cb9a213d534e56150b01b2",
+            "sampled_hot_sites": [
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 4892,
+                "samples": 92,
+                "percent": 5.355064027939465,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "cmp\tx2, x24",
+                "window": [
+                  {
+                    "offset": 4860,
+                    "instruction": "ldr\tx7, [sp, #1712]"
+                  },
+                  {
+                    "offset": 4864,
+                    "instruction": "fmov\td1, x7"
+                  },
+                  {
+                    "offset": 4868,
+                    "instruction": "fmul\td0, d0, d1"
+                  },
+                  {
+                    "offset": 4872,
+                    "instruction": "fdiv\td31, d31, d0"
+                  },
+                  {
+                    "offset": 4876,
+                    "instruction": "dup.2d\tv0, v31[0]"
+                  },
+                  {
+                    "offset": 4880,
+                    "instruction": "mov\tx7, #9218868437227405312"
+                  },
+                  {
+                    "offset": 4884,
+                    "instruction": "dup.2d\tv1, x7"
+                  },
+                  {
+                    "offset": 4888,
+                    "instruction": "mov\tx7, x2"
+                  },
+                  {
+                    "offset": 4892,
+                    "instruction": "cmp\tx2, x24"
+                  },
+                  {
+                    "offset": 4896,
+                    "instruction": "b.lo\t0x19ac <_mech_canonical_program_entry_v1_numeric_4+0x19ac>"
+                  },
+                  {
+                    "offset": 4900,
+                    "instruction": "mov\tx2, #-1"
+                  },
+                  {
+                    "offset": 4904,
+                    "instruction": "cmp\tx7, x2"
+                  },
+                  {
+                    "offset": 4908,
+                    "instruction": "b.eq\t0x19a0 <_mech_canonical_program_entry_v1_numeric_4+0x19a0>"
+                  },
+                  {
+                    "offset": 4912,
+                    "instruction": "sub\tx0, x10, x24"
+                  },
+                  {
+                    "offset": 4916,
+                    "instruction": "mov\tx2, #0"
+                  },
+                  {
+                    "offset": 4920,
+                    "instruction": "add\tx5, x20, x24"
+                  },
+                  {
+                    "offset": 4924,
+                    "instruction": "sub\tx1, x0, #1"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 5628,
+                "samples": 89,
+                "percent": 5.180442374854482,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "cmp\tx0, x10",
+                "window": [
+                  {
+                    "offset": 5596,
+                    "instruction": "b.ne\t0x2010 <_mech_canonical_program_entry_v1_numeric_4+0x2010>"
+                  },
+                  {
+                    "offset": 5600,
+                    "instruction": "ldr\tx0, [sp, #1640]"
+                  },
+                  {
+                    "offset": 5604,
+                    "instruction": "cmp\tx11, x0"
+                  },
+                  {
+                    "offset": 5608,
+                    "instruction": "b.eq\t0x15f8 <_mech_canonical_program_entry_v1_numeric_4+0x15f8>"
+                  },
+                  {
+                    "offset": 5612,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 5616,
+                    "instruction": "ldr\tx8, [sp, #1704]"
+                  },
+                  {
+                    "offset": 5620,
+                    "instruction": "b\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 5624,
+                    "instruction": "mov\tx0, #0"
+                  },
+                  {
+                    "offset": 5628,
+                    "instruction": "cmp\tx0, x10"
+                  },
+                  {
+                    "offset": 5632,
+                    "instruction": "b.lo\t0x168c <_mech_canonical_program_entry_v1_numeric_4+0x168c>"
+                  },
+                  {
+                    "offset": 5636,
+                    "instruction": "ldr\tx24, [sp, #1704]"
+                  },
+                  {
+                    "offset": 5640,
+                    "instruction": "add\tx8, x24, #1"
+                  },
+                  {
+                    "offset": 5644,
+                    "instruction": "cmp\tx8, x24"
+                  },
+                  {
+                    "offset": 5648,
+                    "instruction": "b.lo\t0x2018 <_mech_canonical_program_entry_v1_numeric_4+0x2018>"
+                  },
+                  {
+                    "offset": 5652,
+                    "instruction": "mov\tx0, #0"
+                  },
+                  {
+                    "offset": 5656,
+                    "instruction": "fmov\td0, x0"
+                  },
+                  {
+                    "offset": 5660,
+                    "instruction": "fmov\td1, x14"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 6572,
+                "samples": 77,
+                "percent": 4.481955762514552,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "sub\tx9, x24, x2",
+                "window": [
+                  {
+                    "offset": 6540,
+                    "instruction": "lsl\tx23, x23, #3"
+                  },
+                  {
+                    "offset": 6544,
+                    "instruction": "str\tq1, [x7, x23]"
+                  },
+                  {
+                    "offset": 6548,
+                    "instruction": "add\tx11, x11, #2"
+                  },
+                  {
+                    "offset": 6552,
+                    "instruction": "orr.16b\tv16, v16, v2"
+                  },
+                  {
+                    "offset": 6556,
+                    "instruction": "b\t0x13fc <_mech_canonical_program_entry_v1_numeric_4+0x13fc>"
+                  },
+                  {
+                    "offset": 6560,
+                    "instruction": "mov\tx2, #0"
+                  },
+                  {
+                    "offset": 6564,
+                    "instruction": "add\tx7, x7, #1"
+                  },
+                  {
+                    "offset": 6568,
+                    "instruction": "b\t0x131c <_mech_canonical_program_entry_v1_numeric_4+0x131c>"
+                  },
+                  {
+                    "offset": 6572,
+                    "instruction": "sub\tx9, x24, x2"
+                  },
+                  {
+                    "offset": 6576,
+                    "instruction": "cmp\tx9, #2"
+                  },
+                  {
+                    "offset": 6580,
+                    "instruction": "ccmp\tx12, x5, #0, hs"
+                  },
+                  {
+                    "offset": 6584,
+                    "instruction": "ccmp\tx0, x5, #0, eq"
+                  },
+                  {
+                    "offset": 6588,
+                    "instruction": "b.eq\t0x1a00 <_mech_canonical_program_entry_v1_numeric_4+0x1a00>"
+                  },
+                  {
+                    "offset": 6592,
+                    "instruction": "mul\tx9, x2, x12"
+                  },
+                  {
+                    "offset": 6596,
+                    "instruction": "ldr\td27, [x1, x9]"
+                  },
+                  {
+                    "offset": 6600,
+                    "instruction": "mul\tx9, x2, x0"
+                  },
+                  {
+                    "offset": 6604,
+                    "instruction": "ldr\td28, [x11, x9]"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2660,
+                "samples": 40,
+                "percent": 2.3282887077997674,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "sub\tx26, x13, x2",
+                "window": [
+                  {
+                    "offset": 2628,
+                    "instruction": "ccmp\tx1, x7, #0, hs"
+                  },
+                  {
+                    "offset": 2632,
+                    "instruction": "ccmp\tx11, x9, #0, eq"
+                  },
+                  {
+                    "offset": 2636,
+                    "instruction": "b.ne\t0xa70 <_mech_canonical_program_entry_v1_numeric_4+0xa70>"
+                  },
+                  {
+                    "offset": 2640,
+                    "instruction": "mov\tx2, #0"
+                  },
+                  {
+                    "offset": 2644,
+                    "instruction": "movi.2s\tv29, #0"
+                  },
+                  {
+                    "offset": 2648,
+                    "instruction": "add\tx7, x22, x12, lsl #3"
+                  },
+                  {
+                    "offset": 2652,
+                    "instruction": "add\tx9, x21, x0, lsl #3"
+                  },
+                  {
+                    "offset": 2656,
+                    "instruction": "sub\tx9, x9, #8"
+                  },
+                  {
+                    "offset": 2660,
+                    "instruction": "sub\tx26, x13, x2"
+                  },
+                  {
+                    "offset": 2664,
+                    "instruction": "cmp\tx26, #2"
+                  },
+                  {
+                    "offset": 2668,
+                    "instruction": "b.hs\t0xc1c <_mech_canonical_program_entry_v1_numeric_4+0xc1c>"
+                  },
+                  {
+                    "offset": 2672,
+                    "instruction": "cmp\tx2, x13"
+                  },
+                  {
+                    "offset": 2676,
+                    "instruction": "b.lo\t0xbf4 <_mech_canonical_program_entry_v1_numeric_4+0xbf4>"
+                  },
+                  {
+                    "offset": 2680,
+                    "instruction": "mov.d\tx0, v29[0]"
+                  },
+                  {
+                    "offset": 2684,
+                    "instruction": "and\tx1, x0, #0x7ff0000000000000"
+                  },
+                  {
+                    "offset": 2688,
+                    "instruction": "mov\tx2, #9218868437227405312"
+                  },
+                  {
+                    "offset": 2692,
+                    "instruction": "cmp\tx1, x2"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 6604,
+                "samples": 16,
+                "percent": 0.9313154831199069,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "ldr\td28, [x11, x9]",
+                "window": [
+                  {
+                    "offset": 6572,
+                    "instruction": "sub\tx9, x24, x2"
+                  },
+                  {
+                    "offset": 6576,
+                    "instruction": "cmp\tx9, #2"
+                  },
+                  {
+                    "offset": 6580,
+                    "instruction": "ccmp\tx12, x5, #0, hs"
+                  },
+                  {
+                    "offset": 6584,
+                    "instruction": "ccmp\tx0, x5, #0, eq"
+                  },
+                  {
+                    "offset": 6588,
+                    "instruction": "b.eq\t0x1a00 <_mech_canonical_program_entry_v1_numeric_4+0x1a00>"
+                  },
+                  {
+                    "offset": 6592,
+                    "instruction": "mul\tx9, x2, x12"
+                  },
+                  {
+                    "offset": 6596,
+                    "instruction": "ldr\td27, [x1, x9]"
+                  },
+                  {
+                    "offset": 6600,
+                    "instruction": "mul\tx9, x2, x0"
+                  },
+                  {
+                    "offset": 6604,
+                    "instruction": "ldr\td28, [x11, x9]"
+                  },
+                  {
+                    "offset": 6608,
+                    "instruction": "fmul\td28, d31, d28"
+                  },
+                  {
+                    "offset": 6612,
+                    "instruction": "fadd\td27, d27, d28"
+                  },
+                  {
+                    "offset": 6616,
+                    "instruction": "madd\tx9, x7, x21, x2"
+                  },
+                  {
+                    "offset": 6620,
+                    "instruction": "str\td27, [x26, x9, lsl #3]"
+                  },
+                  {
+                    "offset": 6624,
+                    "instruction": "add\tx2, x2, #1"
+                  },
+                  {
+                    "offset": 6628,
+                    "instruction": "mov.d\tx9, v27[0]"
+                  },
+                  {
+                    "offset": 6632,
+                    "instruction": "and\tx9, x9, #0x7ff0000000000000"
+                  },
+                  {
+                    "offset": 6636,
+                    "instruction": "mov\tx28, #9218868437227405312"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 1596,
+                "samples": 15,
+                "percent": 0.8731082654249127,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "uxtb\tw9, w9",
+                "window": [
+                  {
+                    "offset": 1564,
+                    "instruction": "ldur\tx13, [sp, #32]"
+                  },
+                  {
+                    "offset": 1568,
+                    "instruction": "ldur\tx24, [sp, #40]"
+                  },
+                  {
+                    "offset": 1572,
+                    "instruction": "mul\tx7, x24, x1"
+                  },
+                  {
+                    "offset": 1576,
+                    "instruction": "umulh\tx9, x24, x1"
+                  },
+                  {
+                    "offset": 1580,
+                    "instruction": "cmp\tx9, #0"
+                  },
+                  {
+                    "offset": 1584,
+                    "instruction": "cset\tx9, ne"
+                  },
+                  {
+                    "offset": 1588,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 1592,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 1596,
+                    "instruction": "uxtb\tw9, w9"
+                  },
+                  {
+                    "offset": 1600,
+                    "instruction": "cmp\tw9, #0"
+                  },
+                  {
+                    "offset": 1604,
+                    "instruction": "b.ne\t0x1cf8 <_mech_canonical_program_entry_v1_numeric_4+0x1cf8>"
+                  },
+                  {
+                    "offset": 1608,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 1612,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 1616,
+                    "instruction": "cmp\tx7, x13"
+                  },
+                  {
+                    "offset": 1620,
+                    "instruction": "b.ne\t0x1d08 <_mech_canonical_program_entry_v1_numeric_4+0x1d08>"
+                  },
+                  {
+                    "offset": 1624,
+                    "instruction": "ldur\tx1, [sp]"
+                  },
+                  {
+                    "offset": 1628,
+                    "instruction": "ldur\tx0, [sp, #16]"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 6628,
+                "samples": 12,
+                "percent": 0.6984866123399301,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "mov.d\tx9, v27[0]",
+                "window": [
+                  {
+                    "offset": 6596,
+                    "instruction": "ldr\td27, [x1, x9]"
+                  },
+                  {
+                    "offset": 6600,
+                    "instruction": "mul\tx9, x2, x0"
+                  },
+                  {
+                    "offset": 6604,
+                    "instruction": "ldr\td28, [x11, x9]"
+                  },
+                  {
+                    "offset": 6608,
+                    "instruction": "fmul\td28, d31, d28"
+                  },
+                  {
+                    "offset": 6612,
+                    "instruction": "fadd\td27, d27, d28"
+                  },
+                  {
+                    "offset": 6616,
+                    "instruction": "madd\tx9, x7, x21, x2"
+                  },
+                  {
+                    "offset": 6620,
+                    "instruction": "str\td27, [x26, x9, lsl #3]"
+                  },
+                  {
+                    "offset": 6624,
+                    "instruction": "add\tx2, x2, #1"
+                  },
+                  {
+                    "offset": 6628,
+                    "instruction": "mov.d\tx9, v27[0]"
+                  },
+                  {
+                    "offset": 6632,
+                    "instruction": "and\tx9, x9, #0x7ff0000000000000"
+                  },
+                  {
+                    "offset": 6636,
+                    "instruction": "mov\tx28, #9218868437227405312"
+                  },
+                  {
+                    "offset": 6640,
+                    "instruction": "cmp\tx9, x28"
+                  },
+                  {
+                    "offset": 6644,
+                    "instruction": "cset\tx9, eq"
+                  },
+                  {
+                    "offset": 6648,
+                    "instruction": "orr\tw25, w25, w9"
+                  },
+                  {
+                    "offset": 6652,
+                    "instruction": "b\t0x131c <_mech_canonical_program_entry_v1_numeric_4+0x131c>"
+                  },
+                  {
+                    "offset": 6656,
+                    "instruction": "mul\tx9, x2, x12"
+                  },
+                  {
+                    "offset": 6660,
+                    "instruction": "ldr\tq30, [x1, x9]"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 5636,
+                "samples": 8,
+                "percent": 0.46565774155995343,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "ldr\tx24, [sp, #1704]",
+                "window": [
+                  {
+                    "offset": 5604,
+                    "instruction": "cmp\tx11, x0"
+                  },
+                  {
+                    "offset": 5608,
+                    "instruction": "b.eq\t0x15f8 <_mech_canonical_program_entry_v1_numeric_4+0x15f8>"
+                  },
+                  {
+                    "offset": 5612,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 5616,
+                    "instruction": "ldr\tx8, [sp, #1704]"
+                  },
+                  {
+                    "offset": 5620,
+                    "instruction": "b\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 5624,
+                    "instruction": "mov\tx0, #0"
+                  },
+                  {
+                    "offset": 5628,
+                    "instruction": "cmp\tx0, x10"
+                  },
+                  {
+                    "offset": 5632,
+                    "instruction": "b.lo\t0x168c <_mech_canonical_program_entry_v1_numeric_4+0x168c>"
+                  },
+                  {
+                    "offset": 5636,
+                    "instruction": "ldr\tx24, [sp, #1704]"
+                  },
+                  {
+                    "offset": 5640,
+                    "instruction": "add\tx8, x24, #1"
+                  },
+                  {
+                    "offset": 5644,
+                    "instruction": "cmp\tx8, x24"
+                  },
+                  {
+                    "offset": 5648,
+                    "instruction": "b.lo\t0x2018 <_mech_canonical_program_entry_v1_numeric_4+0x2018>"
+                  },
+                  {
+                    "offset": 5652,
+                    "instruction": "mov\tx0, #0"
+                  },
+                  {
+                    "offset": 5656,
+                    "instruction": "fmov\td0, x0"
+                  },
+                  {
+                    "offset": 5660,
+                    "instruction": "fmov\td1, x14"
+                  },
+                  {
+                    "offset": 5664,
+                    "instruction": "fmov\td2, x13"
+                  },
+                  {
+                    "offset": 5668,
+                    "instruction": "fadd\td1, d1, d2"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 4488,
+                "samples": 7,
+                "percent": 0.4074505238649593,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "uxtb\tw0, w0",
+                "window": [
+                  {
+                    "offset": 4456,
+                    "instruction": "cbz\tx1, 0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 4460,
+                    "instruction": "add\tx0, x26, x0, lsl #3"
+                  },
+                  {
+                    "offset": 4464,
+                    "instruction": "cmp\tx0, x27"
+                  },
+                  {
+                    "offset": 4468,
+                    "instruction": "cset\tx0, ls"
+                  },
+                  {
+                    "offset": 4472,
+                    "instruction": "add\tx1, x27, #320"
+                  },
+                  {
+                    "offset": 4476,
+                    "instruction": "cmp\tx1, x26"
+                  },
+                  {
+                    "offset": 4480,
+                    "instruction": "cset\tx1, ls"
+                  },
+                  {
+                    "offset": 4484,
+                    "instruction": "orr\tw0, w0, w1"
+                  },
+                  {
+                    "offset": 4488,
+                    "instruction": "uxtb\tw0, w0"
+                  },
+                  {
+                    "offset": 4492,
+                    "instruction": "cbz\tx0, 0x15a0 <_mech_canonical_program_entry_v1_numeric_4+0x15a0>"
+                  },
+                  {
+                    "offset": 4496,
+                    "instruction": "mov\tx1, #0"
+                  },
+                  {
+                    "offset": 4500,
+                    "instruction": "sub\tx0, x10, #1"
+                  },
+                  {
+                    "offset": 4504,
+                    "instruction": "add\tx2, x20, x0"
+                  },
+                  {
+                    "offset": 4508,
+                    "instruction": "sub\tx0, x8, x20"
+                  },
+                  {
+                    "offset": 4512,
+                    "instruction": "cmp\tx8, x2"
+                  },
+                  {
+                    "offset": 4516,
+                    "instruction": "csel\tx2, x10, x0, hi"
+                  },
+                  {
+                    "offset": 4520,
+                    "instruction": "cmp\tx8, x20"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2552,
+                "samples": 5,
+                "percent": 0.2910360884749709,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "lsr\tx11, x11, #5",
+                "window": [
+                  {
+                    "offset": 2520,
+                    "instruction": "b.hs\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2524,
+                    "instruction": "mov\tx11, #52429"
+                  },
+                  {
+                    "offset": 2528,
+                    "instruction": "movk\tx11, #52428, lsl #16"
+                  },
+                  {
+                    "offset": 2532,
+                    "instruction": "movk\tx11, #52428, lsl #32"
+                  },
+                  {
+                    "offset": 2536,
+                    "instruction": "movk\tx11, #52428, lsl #48"
+                  },
+                  {
+                    "offset": 2540,
+                    "instruction": "umulh\tx2, x12, x11"
+                  },
+                  {
+                    "offset": 2544,
+                    "instruction": "lsr\tx2, x2, #5"
+                  },
+                  {
+                    "offset": 2548,
+                    "instruction": "umulh\tx11, x7, x11"
+                  },
+                  {
+                    "offset": 2552,
+                    "instruction": "lsr\tx11, x11, #5"
+                  },
+                  {
+                    "offset": 2556,
+                    "instruction": "cmp\tx2, x11"
+                  },
+                  {
+                    "offset": 2560,
+                    "instruction": "cset\tx11, eq"
+                  },
+                  {
+                    "offset": 2564,
+                    "instruction": "orr\tw11, w11, #0x1"
+                  },
+                  {
+                    "offset": 2568,
+                    "instruction": "uxtb\tw11, w11"
+                  },
+                  {
+                    "offset": 2572,
+                    "instruction": "cbz\tx11, 0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2576,
+                    "instruction": "mov\tx11, #0"
+                  },
+                  {
+                    "offset": 2580,
+                    "instruction": "cmp\tx13, #1"
+                  },
+                  {
+                    "offset": 2584,
+                    "instruction": "b.ls\t0xa30 <_mech_canonical_program_entry_v1_numeric_4+0xa30>"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2672,
+                "samples": 5,
+                "percent": 0.2910360884749709,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "cmp\tx2, x13",
+                "window": [
+                  {
+                    "offset": 2640,
+                    "instruction": "mov\tx2, #0"
+                  },
+                  {
+                    "offset": 2644,
+                    "instruction": "movi.2s\tv29, #0"
+                  },
+                  {
+                    "offset": 2648,
+                    "instruction": "add\tx7, x22, x12, lsl #3"
+                  },
+                  {
+                    "offset": 2652,
+                    "instruction": "add\tx9, x21, x0, lsl #3"
+                  },
+                  {
+                    "offset": 2656,
+                    "instruction": "sub\tx9, x9, #8"
+                  },
+                  {
+                    "offset": 2660,
+                    "instruction": "sub\tx26, x13, x2"
+                  },
+                  {
+                    "offset": 2664,
+                    "instruction": "cmp\tx26, #2"
+                  },
+                  {
+                    "offset": 2668,
+                    "instruction": "b.hs\t0xc1c <_mech_canonical_program_entry_v1_numeric_4+0xc1c>"
+                  },
+                  {
+                    "offset": 2672,
+                    "instruction": "cmp\tx2, x13"
+                  },
+                  {
+                    "offset": 2676,
+                    "instruction": "b.lo\t0xbf4 <_mech_canonical_program_entry_v1_numeric_4+0xbf4>"
+                  },
+                  {
+                    "offset": 2680,
+                    "instruction": "mov.d\tx0, v29[0]"
+                  },
+                  {
+                    "offset": 2684,
+                    "instruction": "and\tx1, x0, #0x7ff0000000000000"
+                  },
+                  {
+                    "offset": 2688,
+                    "instruction": "mov\tx2, #9218868437227405312"
+                  },
+                  {
+                    "offset": 2692,
+                    "instruction": "cmp\tx1, x2"
+                  },
+                  {
+                    "offset": 2696,
+                    "instruction": "b.eq\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2700,
+                    "instruction": "stur\tx0, [sp, #56]"
+                  },
+                  {
+                    "offset": 2704,
+                    "instruction": "mov\tx7, x8"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 3780,
+                "samples": 5,
+                "percent": 0.2910360884749709,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "ldr\tx2, [sp, #1640]",
+                "window": [
+                  {
+                    "offset": 3748,
+                    "instruction": "b.ne\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 3752,
+                    "instruction": "ldr\tx0, [sp, #1640]"
+                  },
+                  {
+                    "offset": 3756,
+                    "instruction": "add\tx0, x0, #320"
+                  },
+                  {
+                    "offset": 3760,
+                    "instruction": "add\tx9, sp, #640"
+                  },
+                  {
+                    "offset": 3764,
+                    "instruction": "cmp\tx0, x9"
+                  },
+                  {
+                    "offset": 3768,
+                    "instruction": "str\tx9, [sp, #1720]"
+                  },
+                  {
+                    "offset": 3772,
+                    "instruction": "cset\tx0, ls"
+                  },
+                  {
+                    "offset": 3776,
+                    "instruction": "add\tx1, x9, #320"
+                  },
+                  {
+                    "offset": 3780,
+                    "instruction": "ldr\tx2, [sp, #1640]"
+                  },
+                  {
+                    "offset": 3784,
+                    "instruction": "cmp\tx1, x2"
+                  },
+                  {
+                    "offset": 3788,
+                    "instruction": "cset\tx1, ls"
+                  },
+                  {
+                    "offset": 3792,
+                    "instruction": "orr\tw1, w0, w1"
+                  },
+                  {
+                    "offset": 3796,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 3800,
+                    "instruction": "uxtb\tw1, w1"
+                  },
+                  {
+                    "offset": 3804,
+                    "instruction": "cbz\tx1, 0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 3808,
+                    "instruction": "str\tx8, [sp, #1704]"
+                  },
+                  {
+                    "offset": 3812,
+                    "instruction": "mov\tx9, #0"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 620,
+                "samples": 4,
+                "percent": 0.23282887077997672,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "b.hs\t0x3b0 <_mech_canonical_program_entry_v1_numeric_4+0x3b0>",
+                "window": [
+                  {
+                    "offset": 588,
+                    "instruction": "str\tx2, [sp, #1656]"
+                  },
+                  {
+                    "offset": 592,
+                    "instruction": "mov\tw2, #27266"
+                  },
+                  {
+                    "offset": 596,
+                    "instruction": "movk\tw2, #8084, lsl #16"
+                  },
+                  {
+                    "offset": 600,
+                    "instruction": "mov\tx5, #56"
+                  },
+                  {
+                    "offset": 604,
+                    "instruction": "movk\tx5, #64461, lsl #16"
+                  },
+                  {
+                    "offset": 608,
+                    "instruction": "movk\tx5, #37, lsl #32"
+                  },
+                  {
+                    "offset": 612,
+                    "instruction": "cmp\tx3, x5"
+                  },
+                  {
+                    "offset": 616,
+                    "instruction": "ccmp\tx4, x2, #0, hs"
+                  },
+                  {
+                    "offset": 620,
+                    "instruction": "b.hs\t0x3b0 <_mech_canonical_program_entry_v1_numeric_4+0x3b0>"
+                  },
+                  {
+                    "offset": 624,
+                    "instruction": "ldr\tx15, [sp, #1800]"
+                  },
+                  {
+                    "offset": 628,
+                    "instruction": "str\tx15, [x19, #16]"
+                  },
+                  {
+                    "offset": 632,
+                    "instruction": "mov\tx2, #1"
+                  },
+                  {
+                    "offset": 636,
+                    "instruction": "str\tx2, [x19, #24]"
+                  },
+                  {
+                    "offset": 640,
+                    "instruction": "mov\tx22, #2"
+                  },
+                  {
+                    "offset": 644,
+                    "instruction": "str\tx22, [x19, #32]"
+                  },
+                  {
+                    "offset": 648,
+                    "instruction": "mov\tx5, #40"
+                  },
+                  {
+                    "offset": 652,
+                    "instruction": "str\tx5, [x19, #40]"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 1288,
+                "samples": 4,
+                "percent": 0.23282887077997672,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "orr\tw1, w1, w5",
+                "window": [
+                  {
+                    "offset": 1256,
+                    "instruction": "movk\tw2, #8084, lsl #16"
+                  },
+                  {
+                    "offset": 1260,
+                    "instruction": "mov\tw5, #45312"
+                  },
+                  {
+                    "offset": 1264,
+                    "instruction": "movk\tw5, #31, lsl #16"
+                  },
+                  {
+                    "offset": 1268,
+                    "instruction": "adds\tx2, x2, x5"
+                  },
+                  {
+                    "offset": 1272,
+                    "instruction": "cset\tx5, hs"
+                  },
+                  {
+                    "offset": 1276,
+                    "instruction": "mov\tx7, #46808"
+                  },
+                  {
+                    "offset": 1280,
+                    "instruction": "sub\tx23, x3, x7"
+                  },
+                  {
+                    "offset": 1284,
+                    "instruction": "sub\tx26, x4, #2"
+                  },
+                  {
+                    "offset": 1288,
+                    "instruction": "orr\tw1, w1, w5"
+                  },
+                  {
+                    "offset": 1292,
+                    "instruction": "mov\tw5, #0"
+                  },
+                  {
+                    "offset": 1296,
+                    "instruction": "uxtb\tw1, w1"
+                  },
+                  {
+                    "offset": 1300,
+                    "instruction": "uxtb\tw5, w5"
+                  },
+                  {
+                    "offset": 1304,
+                    "instruction": "cmp\tx23, x0"
+                  },
+                  {
+                    "offset": 1308,
+                    "instruction": "ccmp\tx26, x2, #0, hs"
+                  },
+                  {
+                    "offset": 1312,
+                    "instruction": "ccmp\tw1, w5, #0, hs"
+                  },
+                  {
+                    "offset": 1316,
+                    "instruction": "b.ne\t0x1cb8 <_mech_canonical_program_entry_v1_numeric_4+0x1cb8>"
+                  },
+                  {
+                    "offset": 1320,
+                    "instruction": "mov\tx0, #1"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2228,
+                "samples": 4,
+                "percent": 0.23282887077997672,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "cmp\tw0, #0",
+                "window": [
+                  {
+                    "offset": 2196,
+                    "instruction": "uxtb\tw0, w0"
+                  },
+                  {
+                    "offset": 2200,
+                    "instruction": "cbz\tx0, 0x1e78 <_mech_canonical_program_entry_v1_numeric_4+0x1e78>"
+                  },
+                  {
+                    "offset": 2204,
+                    "instruction": "lsl\tx0, x12, #3"
+                  },
+                  {
+                    "offset": 2208,
+                    "instruction": "adds\tx0, x22, x0"
+                  },
+                  {
+                    "offset": 2212,
+                    "instruction": "cset\tx0, hs"
+                  },
+                  {
+                    "offset": 2216,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2220,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2224,
+                    "instruction": "uxtb\tw0, w0"
+                  },
+                  {
+                    "offset": 2228,
+                    "instruction": "cmp\tw0, #0"
+                  },
+                  {
+                    "offset": 2232,
+                    "instruction": "b.ne\t0x1e88 <_mech_canonical_program_entry_v1_numeric_4+0x1e88>"
+                  },
+                  {
+                    "offset": 2236,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2240,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2244,
+                    "instruction": "cmp\tx11, #40"
+                  },
+                  {
+                    "offset": 2248,
+                    "instruction": "b.ne\t0x1e98 <_mech_canonical_program_entry_v1_numeric_4+0x1e98>"
+                  },
+                  {
+                    "offset": 2252,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2256,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2260,
+                    "instruction": "cmp\tx5, #1"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2316,
+                "samples": 4,
+                "percent": 0.23282887077997672,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "uxtb\tw0, w0",
+                "window": [
+                  {
+                    "offset": 2284,
+                    "instruction": "cmp\tx24, #0"
+                  },
+                  {
+                    "offset": 2288,
+                    "instruction": "cset\tx0, eq"
+                  },
+                  {
+                    "offset": 2292,
+                    "instruction": "uxtb\tw1, w1"
+                  },
+                  {
+                    "offset": 2296,
+                    "instruction": "cmp\tw1, #0"
+                  },
+                  {
+                    "offset": 2300,
+                    "instruction": "cset\tx1, eq"
+                  },
+                  {
+                    "offset": 2304,
+                    "instruction": "orr\tw0, w0, w1"
+                  },
+                  {
+                    "offset": 2308,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2312,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2316,
+                    "instruction": "uxtb\tw0, w0"
+                  },
+                  {
+                    "offset": 2320,
+                    "instruction": "cbz\tx0, 0x1eb8 <_mech_canonical_program_entry_v1_numeric_4+0x1eb8>"
+                  },
+                  {
+                    "offset": 2324,
+                    "instruction": "cmp\tx13, #0"
+                  },
+                  {
+                    "offset": 2328,
+                    "instruction": "b.ne\t0x924 <_mech_canonical_program_entry_v1_numeric_4+0x924>"
+                  },
+                  {
+                    "offset": 2332,
+                    "instruction": "mov\tx7, x8"
+                  },
+                  {
+                    "offset": 2336,
+                    "instruction": "b\t0xc48 <_mech_canonical_program_entry_v1_numeric_4+0xc48>"
+                  },
+                  {
+                    "offset": 2340,
+                    "instruction": "cmp\tx8, x25"
+                  },
+                  {
+                    "offset": 2344,
+                    "instruction": "b.lo\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2348,
+                    "instruction": "sub\tx0, x8, x25"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2348,
+                "samples": 4,
+                "percent": 0.23282887077997672,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "sub\tx0, x8, x25",
+                "window": [
+                  {
+                    "offset": 2316,
+                    "instruction": "uxtb\tw0, w0"
+                  },
+                  {
+                    "offset": 2320,
+                    "instruction": "cbz\tx0, 0x1eb8 <_mech_canonical_program_entry_v1_numeric_4+0x1eb8>"
+                  },
+                  {
+                    "offset": 2324,
+                    "instruction": "cmp\tx13, #0"
+                  },
+                  {
+                    "offset": 2328,
+                    "instruction": "b.ne\t0x924 <_mech_canonical_program_entry_v1_numeric_4+0x924>"
+                  },
+                  {
+                    "offset": 2332,
+                    "instruction": "mov\tx7, x8"
+                  },
+                  {
+                    "offset": 2336,
+                    "instruction": "b\t0xc48 <_mech_canonical_program_entry_v1_numeric_4+0xc48>"
+                  },
+                  {
+                    "offset": 2340,
+                    "instruction": "cmp\tx8, x25"
+                  },
+                  {
+                    "offset": 2344,
+                    "instruction": "b.lo\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2348,
+                    "instruction": "sub\tx0, x8, x25"
+                  },
+                  {
+                    "offset": 2352,
+                    "instruction": "sub\tx0, x0, #1"
+                  },
+                  {
+                    "offset": 2356,
+                    "instruction": "cmp\tx0, #40"
+                  },
+                  {
+                    "offset": 2360,
+                    "instruction": "b.hs\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2364,
+                    "instruction": "sub\tx1, x13, #1"
+                  },
+                  {
+                    "offset": 2368,
+                    "instruction": "add\tx2, x25, x1"
+                  },
+                  {
+                    "offset": 2372,
+                    "instruction": "cmp\tx8, x2"
+                  },
+                  {
+                    "offset": 2376,
+                    "instruction": "b.lo\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2380,
+                    "instruction": "sub\tx1, x8, x2"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 3576,
+                "samples": 4,
+                "percent": 0.23282887077997672,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "str\tx7, [sp, #1656]",
+                "window": [
+                  {
+                    "offset": 3544,
+                    "instruction": "movk\tx15, #5, lsl #32"
+                  },
+                  {
+                    "offset": 3548,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 3552,
+                    "instruction": "mov\tw0, #27266"
+                  },
+                  {
+                    "offset": 3556,
+                    "instruction": "movk\tw0, #8084, lsl #16"
+                  },
+                  {
+                    "offset": 3560,
+                    "instruction": "sub\tx4, x4, x0"
+                  },
+                  {
+                    "offset": 3564,
+                    "instruction": "ldr\tx7, [sp, #1656]"
+                  },
+                  {
+                    "offset": 3568,
+                    "instruction": "add\tx7, x7, #1"
+                  },
+                  {
+                    "offset": 3572,
+                    "instruction": "ldr\tx23, [sp, #1648]"
+                  },
+                  {
+                    "offset": 3576,
+                    "instruction": "str\tx7, [sp, #1656]"
+                  },
+                  {
+                    "offset": 3580,
+                    "instruction": "cmp\tx23, #0"
+                  },
+                  {
+                    "offset": 3584,
+                    "instruction": "b.eq\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 3588,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 3592,
+                    "instruction": "ldr\tx27, [sp, #1784]"
+                  },
+                  {
+                    "offset": 3596,
+                    "instruction": "cmp\tx27, #40"
+                  },
+                  {
+                    "offset": 3600,
+                    "instruction": "b.ne\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 3604,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 3608,
+                    "instruction": "ldr\tx20, [sp, #1776]"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 4400,
+                "samples": 4,
+                "percent": 0.23282887077997672,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "str\tx5, [sp, #1768]",
+                "window": [
+                  {
+                    "offset": 4368,
+                    "instruction": "uxtb\tw2, w2"
+                  },
+                  {
+                    "offset": 4372,
+                    "instruction": "cmp\tw2, #0"
+                  },
+                  {
+                    "offset": 4376,
+                    "instruction": "b.ne\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 4380,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 4384,
+                    "instruction": "cmp\tx1, #40"
+                  },
+                  {
+                    "offset": 4388,
+                    "instruction": "b.ne\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 4392,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 4396,
+                    "instruction": "cmp\tx5, #1"
+                  },
+                  {
+                    "offset": 4400,
+                    "instruction": "str\tx5, [sp, #1768]"
+                  },
+                  {
+                    "offset": 4404,
+                    "instruction": "b.ne\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 4408,
+                    "instruction": "ldr\tx20, [sp, #1064]"
+                  },
+                  {
+                    "offset": 4412,
+                    "instruction": "sub\tx1, x21, #1"
+                  },
+                  {
+                    "offset": 4416,
+                    "instruction": "adds\tx1, x20, x1"
+                  },
+                  {
+                    "offset": 4420,
+                    "instruction": "cset\tx2, hs"
+                  },
+                  {
+                    "offset": 4424,
+                    "instruction": "cmp\tx21, #0"
+                  },
+                  {
+                    "offset": 4428,
+                    "instruction": "cset\tx1, eq"
+                  },
+                  {
+                    "offset": 4432,
+                    "instruction": "uxtb\tw2, w2"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 1308,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "ccmp\tx26, x2, #0, hs",
+                "window": [
+                  {
+                    "offset": 1276,
+                    "instruction": "mov\tx7, #46808"
+                  },
+                  {
+                    "offset": 1280,
+                    "instruction": "sub\tx23, x3, x7"
+                  },
+                  {
+                    "offset": 1284,
+                    "instruction": "sub\tx26, x4, #2"
+                  },
+                  {
+                    "offset": 1288,
+                    "instruction": "orr\tw1, w1, w5"
+                  },
+                  {
+                    "offset": 1292,
+                    "instruction": "mov\tw5, #0"
+                  },
+                  {
+                    "offset": 1296,
+                    "instruction": "uxtb\tw1, w1"
+                  },
+                  {
+                    "offset": 1300,
+                    "instruction": "uxtb\tw5, w5"
+                  },
+                  {
+                    "offset": 1304,
+                    "instruction": "cmp\tx23, x0"
+                  },
+                  {
+                    "offset": 1308,
+                    "instruction": "ccmp\tx26, x2, #0, hs"
+                  },
+                  {
+                    "offset": 1312,
+                    "instruction": "ccmp\tw1, w5, #0, hs"
+                  },
+                  {
+                    "offset": 1316,
+                    "instruction": "b.ne\t0x1cb8 <_mech_canonical_program_entry_v1_numeric_4+0x1cb8>"
+                  },
+                  {
+                    "offset": 1320,
+                    "instruction": "mov\tx0, #1"
+                  },
+                  {
+                    "offset": 1324,
+                    "instruction": "subs\tx0, x8, x0"
+                  },
+                  {
+                    "offset": 1328,
+                    "instruction": "cset\tx1, lo"
+                  },
+                  {
+                    "offset": 1332,
+                    "instruction": "mov\tx10, #56808"
+                  },
+                  {
+                    "offset": 1336,
+                    "instruction": "movk\tx10, #58434, lsl #16"
+                  },
+                  {
+                    "offset": 1340,
+                    "instruction": "movk\tx10, #2, lsl #32"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 1316,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "b.ne\t0x1cb8 <_mech_canonical_program_entry_v1_numeric_4+0x1cb8>",
+                "window": [
+                  {
+                    "offset": 1284,
+                    "instruction": "sub\tx26, x4, #2"
+                  },
+                  {
+                    "offset": 1288,
+                    "instruction": "orr\tw1, w1, w5"
+                  },
+                  {
+                    "offset": 1292,
+                    "instruction": "mov\tw5, #0"
+                  },
+                  {
+                    "offset": 1296,
+                    "instruction": "uxtb\tw1, w1"
+                  },
+                  {
+                    "offset": 1300,
+                    "instruction": "uxtb\tw5, w5"
+                  },
+                  {
+                    "offset": 1304,
+                    "instruction": "cmp\tx23, x0"
+                  },
+                  {
+                    "offset": 1308,
+                    "instruction": "ccmp\tx26, x2, #0, hs"
+                  },
+                  {
+                    "offset": 1312,
+                    "instruction": "ccmp\tw1, w5, #0, hs"
+                  },
+                  {
+                    "offset": 1316,
+                    "instruction": "b.ne\t0x1cb8 <_mech_canonical_program_entry_v1_numeric_4+0x1cb8>"
+                  },
+                  {
+                    "offset": 1320,
+                    "instruction": "mov\tx0, #1"
+                  },
+                  {
+                    "offset": 1324,
+                    "instruction": "subs\tx0, x8, x0"
+                  },
+                  {
+                    "offset": 1328,
+                    "instruction": "cset\tx1, lo"
+                  },
+                  {
+                    "offset": 1332,
+                    "instruction": "mov\tx10, #56808"
+                  },
+                  {
+                    "offset": 1336,
+                    "instruction": "movk\tx10, #58434, lsl #16"
+                  },
+                  {
+                    "offset": 1340,
+                    "instruction": "movk\tx10, #2, lsl #32"
+                  },
+                  {
+                    "offset": 1344,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 1348,
+                    "instruction": "mov\tw20, #45314"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 1404,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "str\tx28, [sp, #1728]",
+                "window": [
+                  {
+                    "offset": 1372,
+                    "instruction": "uxtb\tw1, w1"
+                  },
+                  {
+                    "offset": 1376,
+                    "instruction": "cmp\tw1, #0"
+                  },
+                  {
+                    "offset": 1380,
+                    "instruction": "b.ne\t0x1cc8 <_mech_canonical_program_entry_v1_numeric_4+0x1cc8>"
+                  },
+                  {
+                    "offset": 1384,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 1388,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 1392,
+                    "instruction": "cmp\tx0, #0"
+                  },
+                  {
+                    "offset": 1396,
+                    "instruction": "b.eq\t0x1cd8 <_mech_canonical_program_entry_v1_numeric_4+0x1cd8>"
+                  },
+                  {
+                    "offset": 1400,
+                    "instruction": "mov\tx28, #40"
+                  },
+                  {
+                    "offset": 1404,
+                    "instruction": "str\tx28, [sp, #1728]"
+                  },
+                  {
+                    "offset": 1408,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 1412,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 1416,
+                    "instruction": "cmp\tx0, #40"
+                  },
+                  {
+                    "offset": 1420,
+                    "instruction": "b.hi\t0x1ce8 <_mech_canonical_program_entry_v1_numeric_4+0x1ce8>"
+                  },
+                  {
+                    "offset": 1424,
+                    "instruction": "mov\tx2, #0"
+                  },
+                  {
+                    "offset": 1428,
+                    "instruction": "str\tx2, [sp, #624]"
+                  },
+                  {
+                    "offset": 1432,
+                    "instruction": "mov\tx1, #1"
+                  },
+                  {
+                    "offset": 1436,
+                    "instruction": "str\tx1, [sp, #632]"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2012,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "uxtb\tw7, w7",
+                "window": [
+                  {
+                    "offset": 1980,
+                    "instruction": "b.hi\t0x1df8 <_mech_canonical_program_entry_v1_numeric_4+0x1df8>"
+                  },
+                  {
+                    "offset": 1984,
+                    "instruction": "cmp\tx2, #0"
+                  },
+                  {
+                    "offset": 1988,
+                    "instruction": "cset\tx7, eq"
+                  },
+                  {
+                    "offset": 1992,
+                    "instruction": "cmp\tx21, #0"
+                  },
+                  {
+                    "offset": 1996,
+                    "instruction": "cset\tx9, ne"
+                  },
+                  {
+                    "offset": 2000,
+                    "instruction": "orr\tw7, w7, w9"
+                  },
+                  {
+                    "offset": 2004,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2008,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2012,
+                    "instruction": "uxtb\tw7, w7"
+                  },
+                  {
+                    "offset": 2016,
+                    "instruction": "cbz\tx7, 0x1e08 <_mech_canonical_program_entry_v1_numeric_4+0x1e08>"
+                  },
+                  {
+                    "offset": 2020,
+                    "instruction": "lsl\tx2, x2, #3"
+                  },
+                  {
+                    "offset": 2024,
+                    "instruction": "adds\tx2, x21, x2"
+                  },
+                  {
+                    "offset": 2028,
+                    "instruction": "cset\tx7, hs"
+                  },
+                  {
+                    "offset": 2032,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2036,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2040,
+                    "instruction": "uxtb\tw2, w7"
+                  },
+                  {
+                    "offset": 2044,
+                    "instruction": "cmp\tw2, #0"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2132,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "sub\tx23, x3, x10",
+                "window": [
+                  {
+                    "offset": 2100,
+                    "instruction": "umulh\tx0, x11, x5"
+                  },
+                  {
+                    "offset": 2104,
+                    "instruction": "cmp\tx0, #0"
+                  },
+                  {
+                    "offset": 2108,
+                    "instruction": "cset\tx0, ne"
+                  },
+                  {
+                    "offset": 2112,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2116,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2120,
+                    "instruction": "uxtb\tw0, w0"
+                  },
+                  {
+                    "offset": 2124,
+                    "instruction": "cmp\tw0, #0"
+                  },
+                  {
+                    "offset": 2128,
+                    "instruction": "b.ne\t0x1e48 <_mech_canonical_program_entry_v1_numeric_4+0x1e48>"
+                  },
+                  {
+                    "offset": 2132,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2136,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2140,
+                    "instruction": "cmp\tx9, x12"
+                  },
+                  {
+                    "offset": 2144,
+                    "instruction": "b.ne\t0x1e58 <_mech_canonical_program_entry_v1_numeric_4+0x1e58>"
+                  },
+                  {
+                    "offset": 2148,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2152,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2156,
+                    "instruction": "mov\tx0, #1152921504606846975"
+                  },
+                  {
+                    "offset": 2160,
+                    "instruction": "cmp\tx12, x0"
+                  },
+                  {
+                    "offset": 2164,
+                    "instruction": "b.hi\t0x1e68 <_mech_canonical_program_entry_v1_numeric_4+0x1e68>"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2340,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "cmp\tx8, x25",
+                "window": [
+                  {
+                    "offset": 2308,
+                    "instruction": "sub\tx23, x3, x10"
+                  },
+                  {
+                    "offset": 2312,
+                    "instruction": "sub\tx26, x4, x20"
+                  },
+                  {
+                    "offset": 2316,
+                    "instruction": "uxtb\tw0, w0"
+                  },
+                  {
+                    "offset": 2320,
+                    "instruction": "cbz\tx0, 0x1eb8 <_mech_canonical_program_entry_v1_numeric_4+0x1eb8>"
+                  },
+                  {
+                    "offset": 2324,
+                    "instruction": "cmp\tx13, #0"
+                  },
+                  {
+                    "offset": 2328,
+                    "instruction": "b.ne\t0x924 <_mech_canonical_program_entry_v1_numeric_4+0x924>"
+                  },
+                  {
+                    "offset": 2332,
+                    "instruction": "mov\tx7, x8"
+                  },
+                  {
+                    "offset": 2336,
+                    "instruction": "b\t0xc48 <_mech_canonical_program_entry_v1_numeric_4+0xc48>"
+                  },
+                  {
+                    "offset": 2340,
+                    "instruction": "cmp\tx8, x25"
+                  },
+                  {
+                    "offset": 2344,
+                    "instruction": "b.lo\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2348,
+                    "instruction": "sub\tx0, x8, x25"
+                  },
+                  {
+                    "offset": 2352,
+                    "instruction": "sub\tx0, x0, #1"
+                  },
+                  {
+                    "offset": 2356,
+                    "instruction": "cmp\tx0, #40"
+                  },
+                  {
+                    "offset": 2360,
+                    "instruction": "b.hs\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2364,
+                    "instruction": "sub\tx1, x13, #1"
+                  },
+                  {
+                    "offset": 2368,
+                    "instruction": "add\tx2, x25, x1"
+                  },
+                  {
+                    "offset": 2372,
+                    "instruction": "cmp\tx8, x2"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 2364,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "sub\tx1, x13, #1",
+                "window": [
+                  {
+                    "offset": 2332,
+                    "instruction": "mov\tx7, x8"
+                  },
+                  {
+                    "offset": 2336,
+                    "instruction": "b\t0xc48 <_mech_canonical_program_entry_v1_numeric_4+0xc48>"
+                  },
+                  {
+                    "offset": 2340,
+                    "instruction": "cmp\tx8, x25"
+                  },
+                  {
+                    "offset": 2344,
+                    "instruction": "b.lo\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2348,
+                    "instruction": "sub\tx0, x8, x25"
+                  },
+                  {
+                    "offset": 2352,
+                    "instruction": "sub\tx0, x0, #1"
+                  },
+                  {
+                    "offset": 2356,
+                    "instruction": "cmp\tx0, #40"
+                  },
+                  {
+                    "offset": 2360,
+                    "instruction": "b.hs\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2364,
+                    "instruction": "sub\tx1, x13, #1"
+                  },
+                  {
+                    "offset": 2368,
+                    "instruction": "add\tx2, x25, x1"
+                  },
+                  {
+                    "offset": 2372,
+                    "instruction": "cmp\tx8, x2"
+                  },
+                  {
+                    "offset": 2376,
+                    "instruction": "b.lo\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2380,
+                    "instruction": "sub\tx1, x8, x2"
+                  },
+                  {
+                    "offset": 2384,
+                    "instruction": "sub\tx1, x1, #1"
+                  },
+                  {
+                    "offset": 2388,
+                    "instruction": "cmp\tx1, #40"
+                  },
+                  {
+                    "offset": 2392,
+                    "instruction": "b.hs\t0xa98 <_mech_canonical_program_entry_v1_numeric_4+0xa98>"
+                  },
+                  {
+                    "offset": 2396,
+                    "instruction": "mov\tx7, #52429"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 3520,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "cmp\tx24, x0",
+                "window": [
+                  {
+                    "offset": 3488,
+                    "instruction": "adds\tx7, x1, x7"
+                  },
+                  {
+                    "offset": 3492,
+                    "instruction": "cset\tx9, hs"
+                  },
+                  {
+                    "offset": 3496,
+                    "instruction": "sub\tx24, x3, x10"
+                  },
+                  {
+                    "offset": 3500,
+                    "instruction": "sub\tx1, x4, x20"
+                  },
+                  {
+                    "offset": 3504,
+                    "instruction": "orr\tw2, w2, w9"
+                  },
+                  {
+                    "offset": 3508,
+                    "instruction": "mov\tw9, #0"
+                  },
+                  {
+                    "offset": 3512,
+                    "instruction": "uxtb\tw2, w2"
+                  },
+                  {
+                    "offset": 3516,
+                    "instruction": "uxtb\tw9, w9"
+                  },
+                  {
+                    "offset": 3520,
+                    "instruction": "cmp\tx24, x0"
+                  },
+                  {
+                    "offset": 3524,
+                    "instruction": "ccmp\tx1, x7, #0, hs"
+                  },
+                  {
+                    "offset": 3528,
+                    "instruction": "ccmp\tw2, w9, #0, hs"
+                  },
+                  {
+                    "offset": 3532,
+                    "instruction": "b.ne\t0x2000 <_mech_canonical_program_entry_v1_numeric_4+0x2000>"
+                  },
+                  {
+                    "offset": 3536,
+                    "instruction": "mov\tx15, #59960"
+                  },
+                  {
+                    "offset": 3540,
+                    "instruction": "movk\tx15, #23024, lsl #16"
+                  },
+                  {
+                    "offset": 3544,
+                    "instruction": "movk\tx15, #5, lsl #32"
+                  },
+                  {
+                    "offset": 3548,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 3552,
+                    "instruction": "mov\tw0, #27266"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 3528,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "ccmp\tw2, w9, #0, hs",
+                "window": [
+                  {
+                    "offset": 3496,
+                    "instruction": "sub\tx24, x3, x10"
+                  },
+                  {
+                    "offset": 3500,
+                    "instruction": "sub\tx1, x4, x20"
+                  },
+                  {
+                    "offset": 3504,
+                    "instruction": "orr\tw2, w2, w9"
+                  },
+                  {
+                    "offset": 3508,
+                    "instruction": "mov\tw9, #0"
+                  },
+                  {
+                    "offset": 3512,
+                    "instruction": "uxtb\tw2, w2"
+                  },
+                  {
+                    "offset": 3516,
+                    "instruction": "uxtb\tw9, w9"
+                  },
+                  {
+                    "offset": 3520,
+                    "instruction": "cmp\tx24, x0"
+                  },
+                  {
+                    "offset": 3524,
+                    "instruction": "ccmp\tx1, x7, #0, hs"
+                  },
+                  {
+                    "offset": 3528,
+                    "instruction": "ccmp\tw2, w9, #0, hs"
+                  },
+                  {
+                    "offset": 3532,
+                    "instruction": "b.ne\t0x2000 <_mech_canonical_program_entry_v1_numeric_4+0x2000>"
+                  },
+                  {
+                    "offset": 3536,
+                    "instruction": "mov\tx15, #59960"
+                  },
+                  {
+                    "offset": 3540,
+                    "instruction": "movk\tx15, #23024, lsl #16"
+                  },
+                  {
+                    "offset": 3544,
+                    "instruction": "movk\tx15, #5, lsl #32"
+                  },
+                  {
+                    "offset": 3548,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 3552,
+                    "instruction": "mov\tw0, #27266"
+                  },
+                  {
+                    "offset": 3556,
+                    "instruction": "movk\tw0, #8084, lsl #16"
+                  },
+                  {
+                    "offset": 3560,
+                    "instruction": "sub\tx4, x4, x0"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 3916,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "str\tx11, [sp, #1072]",
+                "window": [
+                  {
+                    "offset": 3884,
+                    "instruction": "str\tx2, [sp, #1000]"
+                  },
+                  {
+                    "offset": 3888,
+                    "instruction": "str\tx7, [sp, #1040]"
+                  },
+                  {
+                    "offset": 3892,
+                    "instruction": "str\tx7, [sp, #1048]"
+                  },
+                  {
+                    "offset": 3896,
+                    "instruction": "str\tx7, [sp, #1064]"
+                  },
+                  {
+                    "offset": 3900,
+                    "instruction": "mov\tx0, #8"
+                  },
+                  {
+                    "offset": 3904,
+                    "instruction": "str\tx0, [sp, #1024]"
+                  },
+                  {
+                    "offset": 3908,
+                    "instruction": "str\tx0, [sp, #1032]"
+                  },
+                  {
+                    "offset": 3912,
+                    "instruction": "ldr\tx11, [sp, #1640]"
+                  },
+                  {
+                    "offset": 3916,
+                    "instruction": "str\tx11, [sp, #1072]"
+                  },
+                  {
+                    "offset": 3920,
+                    "instruction": "str\tx27, [sp, #1080]"
+                  },
+                  {
+                    "offset": 3924,
+                    "instruction": "str\tx20, [sp, #1088]"
+                  },
+                  {
+                    "offset": 3928,
+                    "instruction": "str\tx5, [sp, #1096]"
+                  },
+                  {
+                    "offset": 3932,
+                    "instruction": "ldr\tx0, [sp, #992]"
+                  },
+                  {
+                    "offset": 3936,
+                    "instruction": "ldr\tx21, [sp, #1000]"
+                  },
+                  {
+                    "offset": 3940,
+                    "instruction": "mul\tx1, x21, x7"
+                  },
+                  {
+                    "offset": 3944,
+                    "instruction": "umulh\tx2, x21, x7"
+                  },
+                  {
+                    "offset": 3948,
+                    "instruction": "cmp\tx2, #0"
+                  }
+                ]
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "offset": 3964,
+                "samples": 3,
+                "percent": 0.17462165308498254,
+                "instruction_identical": true,
+                "surrounding_68_bytes_identical": true,
+                "instruction": "cmp\tw2, #0",
+                "window": [
+                  {
+                    "offset": 3932,
+                    "instruction": "ldr\tx0, [sp, #992]"
+                  },
+                  {
+                    "offset": 3936,
+                    "instruction": "ldr\tx21, [sp, #1000]"
+                  },
+                  {
+                    "offset": 3940,
+                    "instruction": "mul\tx1, x21, x7"
+                  },
+                  {
+                    "offset": 3944,
+                    "instruction": "umulh\tx2, x21, x7"
+                  },
+                  {
+                    "offset": 3948,
+                    "instruction": "cmp\tx2, #0"
+                  },
+                  {
+                    "offset": 3952,
+                    "instruction": "cset\tx2, ne"
+                  },
+                  {
+                    "offset": 3956,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 3960,
+                    "instruction": "uxtb\tw2, w2"
+                  },
+                  {
+                    "offset": 3964,
+                    "instruction": "cmp\tw2, #0"
+                  },
+                  {
+                    "offset": 3968,
+                    "instruction": "b.ne\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 3972,
+                    "instruction": "sub\tx24, x3, x15"
+                  },
+                  {
+                    "offset": 3976,
+                    "instruction": "cmp\tx1, x0"
+                  },
+                  {
+                    "offset": 3980,
+                    "instruction": "b.ne\t0x2110 <_mech_canonical_program_entry_v1_numeric_4+0x2110>"
+                  },
+                  {
+                    "offset": 3984,
+                    "instruction": "ldr\tx2, [sp, #1728]"
+                  },
+                  {
+                    "offset": 3988,
+                    "instruction": "cmp\tx8, x2"
+                  },
+                  {
+                    "offset": 3992,
+                    "instruction": "csel\tx10, x8, x2, lo"
+                  },
+                  {
+                    "offset": 3996,
+                    "instruction": "sub\tx24, x3, x15"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "size": 15668,
+            "byte_identical": false,
+            "differing_bytes": 4,
+            "first_differences": [
+              1040,
+              1041,
+              1042,
+              1043
+            ],
+            "jit_sha256": "b8501c06e9f4ce32b938fcd9519e1816f2c5d60fb36325dc483d24f80920bd0c",
+            "object_code_sha256": "6f594e9400af194f5974db7ac0ad2f041c00aa2292245ff78a603687ecfdc5c0",
+            "sampled_hot_sites": []
+          }
+        ]
+      }
+    },
+    "complete": true,
+    "source_unchanged": true
+  },
+  "interpretation": {
+    "schema": "mech.polybench.profile-interpretation.v1",
+    "basis": "One owned30s frozen qualifiedR102 checked-call residence,one3s/1ms sample.1718 execution samples;all24432 samePID nativebytes bound:8764 numericbytes exact,and15668 callerbytes with one explicitly resolved4byte BL relocation. Warm/final40 finite C values exact;all source counters unchanged. RetainedR62 source/history unchanged;zero new latency/H observations.",
+    "self_time_mechanisms": [
+      {
+        "name": "Generated code, resolved function",
+        "samples": 625,
+        "percent": 36.37951105937136
+      },
+      {
+        "name": "Other runtime self time",
+        "samples": 490,
+        "percent": 28.52153667054715
+      },
+      {
+        "name": "Resource bookkeeping and locks",
+        "samples": 213,
+        "percent": 12.39813736903376
+      },
+      {
+        "name": "Memory planning, schema and snapshot validation",
+        "samples": 189,
+        "percent": 11.0011641443539
+      },
+      {
+        "name": "Allocation and deallocation",
+        "samples": 117,
+        "percent": 6.810244470314319
+      },
+      {
+        "name": "Byte copy and zeroing",
+        "samples": 84,
+        "percent": 4.889406286379511
+      }
+    ],
+    "inclusive_contexts": [
+      {
+        "name": "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "samples": 1718,
+        "percent": 100.0
+      },
+      {
+        "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "samples": 1177,
+        "percent": 68.50989522700814
+      },
+      {
+        "name": "JIT::mech_canonical_program_entry_v1",
+        "samples": 1124,
+        "percent": 65.42491268917345
+      },
+      {
+        "name": "JIT::mech_canonical_program_entry_v1_numeric_4",
+        "samples": 727,
+        "percent": 42.316647264260766
+      },
+      {
+        "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+        "samples": 438,
+        "percent": 25.49476135040745
+      },
+      {
+        "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+        "samples": 368,
+        "percent": 21.42025611175786
+      },
+      {
+        "name": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+        "samples": 148,
+        "percent": 8.614668218859139
+      },
+      {
+        "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+        "samples": 148,
+        "percent": 8.614668218859139
+      },
+      {
+        "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>",
+        "samples": 129,
+        "percent": 7.508731082654249
+      },
+      {
+        "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::state::ExecutionState>",
+        "samples": 125,
+        "percent": 7.275902211874272
+      },
+      {
+        "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+        "samples": 114,
+        "percent": 6.635622817229336
+      },
+      {
+        "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+        "samples": 113,
+        "percent": 6.577415599534342
+      },
+      {
+        "name": "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+        "samples": 103,
+        "percent": 5.9953434225844005
+      },
+      {
+        "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+        "samples": 102,
+        "percent": 5.9371362048894065
+      },
+      {
+        "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+        "samples": 98,
+        "percent": 5.70430733410943
+      },
+      {
+        "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueArena>",
+        "samples": 94,
+        "percent": 5.471478463329452
+      },
+      {
+        "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>",
+        "samples": 86,
+        "percent": 5.005820721769499
+      },
+      {
+        "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+        "samples": 84,
+        "percent": 4.889406286379511
+      }
+    ],
+    "generated_self_percent": 36.37951105937136,
+    "runtime_other_self_percent": 63.62048894062864,
+    "observed_hot_regions": [
+      {
+        "symbol": "numeric_4",
+        "offset": "0x131c",
+        "samples": 92,
+        "percent": 5.355064027939465,
+        "kind": "Independent-cell map header."
+      },
+      {
+        "symbol": "numeric_4",
+        "offset": "0x15fc",
+        "samples": 89,
+        "percent": 5.180442374854482,
+        "kind": "Selected-prefix publication loop header."
+      },
+      {
+        "symbol": "numeric_4",
+        "offset": "0x19ac",
+        "samples": 77,
+        "percent": 4.481955762514552,
+        "kind": "Map pair dispatch: remaining>=2 combined with BOTH actual inner steps==8. Reached once per original scalar output in unsupported reverse geometry."
+      },
+      {
+        "symbol": "numeric_4",
+        "offset": "0xa64",
+        "samples": 40,
+        "percent": 2.3282887077997674,
+        "kind": "New ordered-term pair loop header. Actual380 packed products/two ordered scalar adds each and20tails proved inR102 trace."
+      }
+    ],
+    "C_comparison": "training-experiments/c-versus-mech-durbin.json binds the actual C timed kernel. C performs vector/scalar choice and overlap guards before its update loop,then a simple pair loop and scalar tail. C also publishes the prefix using memcpy;23.28percent of C warm residence samples occurred in that prefix copy. These diagnostic sample percentages are not latency ratios.",
+    "next_general_mechanism_to_investigate": "Loop versioning for invariant SIMD geometry in shared numeric_map_dots::cells::window. Source already computes packed outside the loop,but combines it with remaining>=2 in the body;Cranelift folds the stride comparisons back into each reached iteration (0x19ac). Branch once before a row/window into packed-pair-plus-tail versus scalar loops,keeping the existing packed eligibility EXACTLY,all bounds/loans/FP DAG/nonfinite masks/replay/publication/fees unchanged. This removes repeated layout/control decisions without admitting new reverse SIMD,changing source bodies or reusing rejectedR102. Review priorR38 bounds/versioning history before choosing the next candidate;static/runtime proof and full O-only qualification still required.",
+    "host_costs": "Generated36.38percent self leaves63.62percent in runtime categories. Resource12.40percent,self planning/schema11.00percent,allocation6.81percent. Prepared setup21.42percent inclusive anddestructor7.51percent inclusive overlap other categories. Larger source-proved reductions of complete invocation construction/validation/owner work remain needed for parity;priorR96/R98 constant imports failed and must not simply be retried. Keep checked source accounting/caps/denial/cleanup and fixed timing boundary.",
+    "limits": "This is one noncontemporaneous remaining-cost diagnostic,not a causal decomposition of the0.922172 target probe speedup. R100 profiled different R99 independent-cell SIMD,so its percentages are not a controlled A/B forR102. Reached PCs can represent dependency/branch stalls;do not equate site percentages with full-region time. No speedup forecast,no hardware retired instructions/peak-memory claim,no H diagnosis. R102 remains rejected;accepted59 O7.852513248471486/H23.989161547848273 unchanged."
+  },
+  "official_performance_observations": 0,
+  "holdout_observations": 0,
+  "formal_history_entries_unchanged": 65,
+  "accepted_round_unchanged": 59,
+  "archives": {
+    "adapt.py": {
+      "path": "qualification/round-103-ordered-term-profile/adapt.py.gz",
+      "sha256": "8ac10cada9cfcd5d443b3b12a83d09ceb15960fbf19493f22e63476bb2848017",
+      "compressed_sha256": "73e92e43d994717760e07defbd94ad09f965a7113ae1c6952a098edf26fa65dc"
+    },
+    "bind-call-relocations.py": {
+      "path": "qualification/round-103-ordered-term-profile/bind-call-relocations.py.gz",
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61"
+    },
+    "build-host.py": {
+      "path": "qualification/round-103-ordered-term-profile/build-host.py.gz",
+      "sha256": "dabcbf28eeb32cc0ee93f4a54276884aca6439b38007cd6292a09c03b6770ae6",
+      "compressed_sha256": "6c9d352e3f9e65ceca7e986f53c6f96dbf143f558a85c7a04ad532f10bb441b9"
+    },
+    "collect.py": {
+      "path": "qualification/round-103-ordered-term-profile/collect.py.gz",
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9"
+    },
+    "collection-exit.json": {
+      "path": "qualification/round-103-ordered-term-profile/collection-exit.json.gz",
+      "sha256": "b57f3fd5014df1d3ec99882b0f934c45077952b524e23ac8c99879afa1c8250f",
+      "compressed_sha256": "67841330347f43340fe1f13d7ec27fe99ff6e5c62512d0a9822e2608e45db9ba"
+    },
+    "cpu-analysis.json": {
+      "path": "qualification/round-103-ordered-term-profile/cpu-analysis.json.gz",
+      "sha256": "4a0bfc3556692f4e118e323e07e8b7f24c3aa4977ce75851fe56316ef6d87556",
+      "compressed_sha256": "77814edb45577d00feb015e83c9b35299ba98aed0d2c739732f553ae1e7ee5d4"
+    },
+    "cpu-analyzer.log": {
+      "path": "qualification/round-103-ordered-term-profile/cpu-analyzer.log.gz",
+      "sha256": "da23b7e1caedc8a9eda7ce91957df05562d66ef39050408f92fffbade55579d3",
+      "compressed_sha256": "7b8e1820df418e70c5c49feb942581887f9e91515228fb93ebbff73737226e4b"
+    },
+    "cpu-processes.json": {
+      "path": "qualification/round-103-ordered-term-profile/cpu-processes.json.gz",
+      "sha256": "cc5a190782a0c620fbad266b81b37b850b2bbb88ef705c72bea75b64c5bd1ddf",
+      "compressed_sha256": "8e809b032aceefa9fdec7486cbbadd71f24041c4731bba4018c2dc3f7c917705"
+    },
+    "durbin-cpu.stderr": {
+      "path": "qualification/round-103-ordered-term-profile/durbin-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "durbin-cpu.stdout": {
+      "path": "qualification/round-103-ordered-term-profile/durbin-cpu.stdout.gz",
+      "sha256": "cfa2bb6ca9c61aa1c4c4736f09fd8ba183c85fbe0fd821264fa2449e09aaed2a",
+      "compressed_sha256": "ebcfbb7e3cf43a138467b78f953a6abc999acbe2438a6b23dc17fd84d427e112"
+    },
+    "durbin-inputs.json": {
+      "path": "qualification/round-103-ordered-term-profile/durbin-inputs.json.gz",
+      "sha256": "9417fe0f792480da60eb0e9741a032bdf4aea4667f370a3b6f6b8229d33da4c7",
+      "compressed_sha256": "1c4405da5f001d79de3e815ddaed455c7f88e79b19286305a46afec148406310"
+    },
+    "durbin-object-relocations.txt": {
+      "path": "qualification/round-103-ordered-term-profile/durbin-object-relocations.txt.gz",
+      "sha256": "e837ddc21134e347d9e5fd3b5b19748cb0e6fa141a9154e91e81dccfe2bbf29b",
+      "compressed_sha256": "b5247710c917de149a0a880844626fc5a588196ed77170c6887c33fd872af750"
+    },
+    "durbin-residence.disasm.txt": {
+      "path": "qualification/round-103-ordered-term-profile/durbin-residence.disasm.txt.gz",
+      "sha256": "a7b68da98a2f6f3d554bef6e7b03e626b16e09cfa523c0a6192136f1dbe32527",
+      "compressed_sha256": "03b22f83fd5347d1d40b1fc1899107d8214d92db7a620862a4a92d304419ca0e"
+    },
+    "durbin-residence.metadata.json": {
+      "path": "qualification/round-103-ordered-term-profile/durbin-residence.metadata.json.gz",
+      "sha256": "84f7db22f9b6c3027b05c7d9fec4e6cd96b12e01e94ef80849c109e39eb2a054",
+      "compressed_sha256": "a05678f2e652518372143f14fb1f01deaa12424c7e40e1ed760565f7c41247c2"
+    },
+    "durbin-residence.o": {
+      "path": "qualification/round-103-ordered-term-profile/durbin-residence.o.gz",
+      "sha256": "bf65a87e67f21a266c93dc41b9174d09efd9ef34969cc09a440a9f5d078354fb",
+      "compressed_sha256": "3e1f0de93634defe28d3d15f664294f1a0b546d79182bae70168ee33b53c6eed"
+    },
+    "durbin-sample.log": {
+      "path": "qualification/round-103-ordered-term-profile/durbin-sample.log.gz",
+      "sha256": "b7386eb6ec2dc2f9ef568944f18493cb857b916986f0682aaefebc835fa67475",
+      "compressed_sha256": "b185fed82999304d7b1769d47099cc96d2624fa12011ef1912e7e24d6e71c2a6"
+    },
+    "durbin.perf.map": {
+      "path": "qualification/round-103-ordered-term-profile/durbin.perf.map.gz",
+      "sha256": "eaee1f98f2c3abb6f3025511c8144a862f0a3af721bb7566f433b52c9a873a3c",
+      "compressed_sha256": "36f386879a72ee9a12a20b4eecdb01c608d3fb256b5fb5f316b50074e3781f72"
+    },
+    "durbin.sample.txt": {
+      "path": "qualification/round-103-ordered-term-profile/durbin.sample.txt.gz",
+      "sha256": "2362be570626c27a15c3854997e8e064213ffca455f5bcadff803aeaa89599ca",
+      "compressed_sha256": "1c45b9796f4f97f860aa13a2580e6c680c26eff0d904cd00568fe1775a6e4e86"
+    },
+    "frozen-object-verification.json": {
+      "path": "qualification/round-103-ordered-term-profile/frozen-object-verification.json.gz",
+      "sha256": "a0c59da2a1d499d640500a7bd2ce5b79abd8fb71aaff05e3af8b0d5c625dc3ac",
+      "compressed_sha256": "32d4a7fe38734c168cfd9fd46d26f15264f291bb0ce4d390b8dcac0b98508911"
+    },
+    "frozen-runtime-libraries.json": {
+      "path": "qualification/round-103-ordered-term-profile/frozen-runtime-libraries.json.gz",
+      "sha256": "9d7254acf2c71a053f6e8c60b0d6852292815882bc481d5261cdee357900323e",
+      "compressed_sha256": "7bb24cbd6d61fc4ab38828fc070f7acb4af1564222b86d1aec89a55551d37a19"
+    },
+    "instruction-binding.json": {
+      "path": "qualification/round-103-ordered-term-profile/instruction-binding.json.gz",
+      "sha256": "775cd4ae820554c0801a9e64f629c2e1dd4c03b28b966278d3c348ef0b95a72f",
+      "compressed_sha256": "286757d02001983aa1c435a5115985830a7b4495da3cf06f49dbbb0f1d40c1be"
+    },
+    "interpretation.json": {
+      "path": "qualification/round-103-ordered-term-profile/interpretation.json.gz",
+      "sha256": "615c55ed59ed084590b90cfac5c09aeda310a0d1d2258461a65b3a6e54f16a97",
+      "compressed_sha256": "15866fea23efc518364c17aea572edbecaa2db8fb0c1d1b84e20fbf9518d268d"
+    },
+    "jit-object-verification.json": {
+      "path": "qualification/round-103-ordered-term-profile/jit-object-verification.json.gz",
+      "sha256": "a63ce03dbdb4f6a876ff3f8c576bbefdd52141ed0f1e4878d3bb5a72daaaf955",
+      "compressed_sha256": "85993ab8af19093183bb7575b2d4ad9f406702fbc086d56368866c66edcc8d20"
+    },
+    "live-code/durbin/jit-code.json": {
+      "path": "qualification/round-103-ordered-term-profile/live-code/durbin/jit-code.json.gz",
+      "sha256": "5d554d441bcf6f79fc610a60707350253d9b15f18d46b8764b56b2257d39929f",
+      "compressed_sha256": "bc65bbbfa81b6811e53f5f57b773b0ddbeb3cd5e1838bf3004584b140ec015b5"
+    },
+    "live-code/durbin/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-103-ordered-term-profile/live-code/durbin/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "b8501c06e9f4ce32b938fcd9519e1816f2c5d60fb36325dc483d24f80920bd0c",
+      "compressed_sha256": "7f01fd7d74682a49c22365222019b5a55037d51d9e9c4cd9340b712a5e0f622e"
+    },
+    "live-code/durbin/mech_canonical_program_entry_v1_numeric_4.bin": {
+      "path": "qualification/round-103-ordered-term-profile/live-code/durbin/mech_canonical_program_entry_v1_numeric_4.bin.gz",
+      "sha256": "125da76379ea6c999840ebc95402f822aa234cdd00cb9a213d534e56150b01b2",
+      "compressed_sha256": "911a2a64ed269172b1167070d8f792c1cef01770fae60824a422da0106303ee0"
+    },
+    "lldb-collection.log": {
+      "path": "qualification/round-103-ordered-term-profile/lldb-collection.log.gz",
+      "sha256": "adb00c6aa984f7b22b02e3e742cdaae8f61c9787151c84a02e8ec423d25e7561",
+      "compressed_sha256": "e6d9d708c3ee59b801d023bad72f62a35763085db49c4e1973cb9a92121ff97c"
+    },
+    "object-export.stderr": {
+      "path": "qualification/round-103-ordered-term-profile/object-export.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "object-export.stdout": {
+      "path": "qualification/round-103-ordered-term-profile/object-export.stdout.gz",
+      "sha256": "71a07f464a2727dd9f2d6b1d8dd83b1a5a10d98bb375984f6f3c8f367b521feb",
+      "compressed_sha256": "54d636ad4a8a8ab3a3b27db473ded4a1852f8894272f91e88b40aaa50f358d6b"
+    },
+    "plan.json": {
+      "path": "qualification/round-103-ordered-term-profile/plan.json.gz",
+      "sha256": "c7ac465710a0d5fba044af96c0161d76b61a834505f51c499c2df1d33035a1c6",
+      "compressed_sha256": "4e90fcc9ad5eb8153cedafacfcc7c0d81d7903540f49d6ec089dead27a0092cf"
+    },
+    "prepare.py": {
+      "path": "qualification/round-103-ordered-term-profile/prepare.py.gz",
+      "sha256": "aa5729d61034de0c2b97f058432c6823a1c7ce9475cb961cd603a21a94000e85",
+      "compressed_sha256": "031c6f954846a296d1073cc32f38bbc32b19acf68c114abdb6c90775124d6848"
+    },
+    "preserve.py": {
+      "path": "qualification/round-103-ordered-term-profile/preserve.py.gz",
+      "sha256": "f4b334172b54261704541794a0b214b654c56bdc77a618b30baaaeb2f0a9ecab",
+      "compressed_sha256": "9d2f8ea0a4abd5bfd2e809d38a24a9ee1255778788cdb8510c1b70ffff5d0edb"
+    },
+    "profile-config.json": {
+      "path": "qualification/round-103-ordered-term-profile/profile-config.json.gz",
+      "sha256": "41648da4d94f50bff2eeddf1a00d9b33948a25a4e3dc30635085874f693eb748",
+      "compressed_sha256": "56c333437fedd4861b0926b321176e6a2ef882000b7a29a21677f11224b1b167"
+    },
+    "profile-result.json": {
+      "path": "qualification/round-103-ordered-term-profile/profile-result.json.gz",
+      "sha256": "9ce8131348049b12bae86329a53d744d9e60e06366131e601d8b1315366e58d0",
+      "compressed_sha256": "f55cedee3d9d429a5c59d88c4a4f9ae70486659f0bafc65dbe4026171206647b"
+    },
+    "profile_owned.py": {
+      "path": "qualification/round-103-ordered-term-profile/profile_owned.py.gz",
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88"
+    },
+    "residence-build.json": {
+      "path": "qualification/round-103-ordered-term-profile/residence-build.json.gz",
+      "sha256": "96e13a7dd067ac9fc6d2c1df3643061d44e1bfdfcb681de70d42789fb673584b",
+      "compressed_sha256": "ba67bf57d3660e675a21ec9b10b83c42237abe38a8f4ce5dd5927d0e966443ad"
+    },
+    "residence.rs": {
+      "path": "qualification/round-103-ordered-term-profile/residence.rs.gz",
+      "sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "compressed_sha256": "49a1bdb6a5d86947b132be290e5b7255bfdd355ab95aadf66cb8ecb9730f4daf"
+    },
+    "rustc-build-exit.json": {
+      "path": "qualification/round-103-ordered-term-profile/rustc-build-exit.json.gz",
+      "sha256": "4c944a2e72f0b4864765fc2ef7763434fe427f03f5289b1a312395c4af9fcf0e",
+      "compressed_sha256": "07b802a90446ca092fc5cdd38fcbd99d572b45fa54ef6562fb50cd5cbf8bdb79"
+    },
+    "rustc-build.log": {
+      "path": "qualification/round-103-ordered-term-profile/rustc-build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "verify-and-annotate.py": {
+      "path": "qualification/round-103-ordered-term-profile/verify-and-annotate.py.gz",
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294"
+    }
+  }
+}
