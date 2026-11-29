@@ -17,7 +17,7 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/fixed-invocation-workspace-probe.json",
+  "latest_experiment": "training-experiments/unreified-scalar-constants-probe.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-28T22:26:56.984026+00:00",
@@ -127,5 +127,5 @@
   "latest_training_diagnostic_at": "2026-11-29T08:09:49.200714+00:00",
   "latest_training_diagnostic_scope": "Unmeasured general runtime ownership prototype rejected by two existing Core qualification tests;107 passed,seven new focused passed. No O/H observation,selection or accepted-source change. Exact R62 source restored.",
   "latest_source_candidate": "training-experiments/unreified-scalar-constants-development.json",
-  "latest_source_candidate_status": "Qualified,unmeasured. Awaiting the single O15 probe;accepted59 and H report-only policy unchanged."
+  "latest_source_candidate_status": "Rejected by the single O probe aggregate gate;target improved. Exact accepted59 restored;R62 recovery follows."
 }

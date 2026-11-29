@@ -3159,3 +3159,9 @@ Matched Durbin host costs after allocation-only regression
 R107 sampled exactR62 and rejectedR106 with identical native code/source/inputs/host wrapper.1760/1730 execution samples;24252same-PIDbytes each bound,40finiteC values and source reports exact. Baseline setup20.2273percent/cleanup9.2045percent;workspace22.3699/6.7630. Canonical imports remain largest disjoint setup subgroup8.7500/8.4393percent. New workspace preparation6.3584percent inclusive;bank materialization baseline3.9205percent. Fractions locate work,not causal timing deltas. No score/throughput/H observation. Next source investigation must eliminate observable preparation/materializations,retain complete logical fees/claims and prove every cold use;do not repeat rejected grouping/copy/quotation changes.
 
 [Matched profiles](training-experiments/checked-setup-comparison.json)
+
+Unreified scalar constants: unselected probe
+
+All949 broad and160 focused checks,four feature configurations,all30 original/decoded/restored,17002 finite O C values and exact counters pass. Seven native scalar literals keep full original source claims in existing64B safe slots while fourteen canonical wrapper/registration allocations disappear;three Index tag owners remain. Actual one-call requests43->29,15896->14384B,all other allocation families unchanged. All15 native text bytes match R62. One210 O-only probe returned0.9949638667798617x aggregate raw speedup and Durbin1.0465255352230596x. Aggregate gate fails;no formal or H timing. Every sample/source/allocator event retained. Accepted59 restored before recovery of the user-requested exactR62 Seidel foundation.
+
+[Probe and restoration](training-experiments/unreified-scalar-constants-probe.json)

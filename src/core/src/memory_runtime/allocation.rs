@@ -432,13 +432,6 @@ impl PlannedArenaElement for Option<crate::Value> {
     }
 }
 
-impl planned_arena_element_sealed::Sealed for crate::snapshot::SnapshotSlot {}
-impl PlannedArenaElement for crate::snapshot::SnapshotSlot {
-    fn supports_planned_slot(slot: crate::PlannedSlotKind) -> bool {
-        slot == crate::PlannedSlotKind::CanonicalValueHandle
-    }
-}
-
 /// Typed owner of one complete realized host arena. Dropping the projection
 /// destroys every initialized Rust element and then releases its claim; the
 /// enclosing realization remains the sole owner of the raw block.

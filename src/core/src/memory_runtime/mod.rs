@@ -23,7 +23,7 @@ pub(crate) use self::budget::ManagedMemoryCharge;
 pub(crate) use self::budget::SnapshotNodeCharge;
 pub use self::budget::{
     ManagedMemoryBudget, ManagedMemoryReservation, ManagedNodeReservation,
-    NativeMemoryBudgetCounters, ScalarSnapshotClaim,
+    NativeMemoryBudgetCounters,
 };
 pub use self::domain::*;
 pub use self::error::*;
