@@ -82,8 +82,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     SelectiveScratchInitialization,
     /// Factor source-proved identity complements into intersected axis domains.
     CompoundMatrixMasks,
-    /// Reuse the existing owner and scratch across checked identity-map updates.
-    IdentityFrontierBanks,
     /// Omit capacity guards at a proved frontier with no append operation.
     ZeroAppendFrontiers,
     /// Refine a declined static capacity frontier using only a bounded pure

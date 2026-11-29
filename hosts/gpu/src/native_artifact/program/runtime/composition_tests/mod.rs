@@ -919,5 +919,3 @@ mod ordered_map_dots;
 mod affine_map_cells;
 
 mod cell_prefix;
-
-mod map_frontiers;

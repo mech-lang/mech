@@ -12,9 +12,9 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/consumed-input-validation-formal.json",
-  "latest_experiment_selected": true,
-  "latest_experiment_promoted": true,
+  "latest_experiment": "training-experiments/identity-frontier-banks-probe.json",
+  "latest_experiment_selected": false,
+  "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
     {
@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/identity-frontier-banks-development.json",
-  "latest_source_candidate_status": "Qualified;actual GS/Durbin copy reductions bound to same-process native code. Sole O15 probe pending;accepted67 unchanged,Hreport-only.",
-  "working_compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
+  "latest_source_candidate_status": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted67. No formal/H observation or retry.",
+  "working_compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,19 +147,17 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualified candidate awaiting sole O15 probe",
+    "status": "Probe unselected;exactaccepted67restored",
     "cases": [
       "gramschmidt",
       "durbin"
     ],
-    "mechanism": [
-      "Alternate the existing owner and scratch after complete checked maps,omitting the per-map completed publication pass.",
-      "Carry a compile-local SSA identity half-space on one source-proved axis. Before an update,copy only new_identity minus previously_agreed_identity from current bank to opposite bank. Bounds may move arbitrarily;no monotone/data-value assumption.",
-      "A fresh preallocated owner retains first full scratch initialization/publication. An already-private first-change owner starts with empty agreement and initializes its required identity region. Every helper/error/ordinary/return boundary flushes the complete current view to Core and resets agreement.",
-      "All read streams must be disjoint from the opposite destination before initialization or speculative writes. Current source read bank stays immutable through full-map result checks and word replay."
-    ],
-    "evidence": "training-experiments/identity-frontier-banks-development.json",
-    "performance_observations": 0,
+    "raw_speedups": {
+      "gramschmidt": 1.1270179028132992,
+      "durbin": 0.982346153846154
+    },
+    "optimization_raw_speedup": 0.9812271497702948,
+    "performance_observations": 210,
     "holdout_used": false
   }
 }

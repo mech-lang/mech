@@ -16,7 +16,6 @@ pub(super) fn source_failure(
     site: usize,
     hooks: &Hooks,
     error: Block,
-    frontiers: Option<&super::super::numeric_map_frontiers::Banks>,
 ) -> Result<usize, NativeCompileError> {
     set_origin(b, frame, site as u64);
     let Action::LibraryCall { operands, .. } = code.blocks()[site].action() else {
@@ -33,17 +32,6 @@ pub(super) fn source_failure(
     let shadow = region
         .shadow
         .ok_or_else(|| backend("numeric rejection lacks scratch home"))?;
-    if let Some(banks) = frontiers {
-        banks.flush(
-            b,
-            words,
-            shadow,
-            region
-                .numeric
-                .as_ref()
-                .ok_or_else(|| backend("forwarded rejection lost numeric proof"))?,
-        )?;
-    }
     let live = (region.words..region.words + 3)
         .chain(
             tail::numeric_exit_words(region, 2, None)?
@@ -92,18 +80,14 @@ pub(super) fn materialize(
     error: Block,
     fuel_debits: Option<&super::super::numeric_fuel_debits::Anchors>,
     retirement: Option<&super::super::numeric_retirement::ScalarHomes>,
-    frontiers: Option<&super::super::numeric_map_frontiers::Banks>,
 ) -> Result<(), NativeCompileError> {
     let options = controls.options();
-    let shadow = region
-        .shadow
-        .ok_or_else(|| backend("numeric materialization lacks scratch home"))?;
-    if let Some(banks) = frontiers {
-        banks.flush(b, words, shadow, proof)?;
-    }
     if let Some(anchors) = fuel_debits {
         anchors.publish(b, words);
     }
+    let shadow = region
+        .shadow
+        .ok_or_else(|| backend("numeric materialization lacks scratch home"))?;
     set_origin(b, frame, site as u64);
     let zero = b.ins().iconst(types::I64, 0);
     // No active generated loan survives a failed cold call.
