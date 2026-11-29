@@ -120,7 +120,7 @@
     "accepted_round_unchanged": 59
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/checked-setup-comparison.json",
+  "latest_diagnostic": "training-experiments/representation-comparison.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/unreified-scalar-constants-probe.json",
