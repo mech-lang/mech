@@ -56,7 +56,8 @@
     "hosts/gpu/src/native_artifact/program/codegen/numeric_boundary.rs",
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_forwarding.rs",
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_forwarding_tests.rs",
-    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/forwarded_maps.rs"
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/forwarded_maps.rs",
+    "src/engine/src/resident/numeric/mod.rs"
   ],
   "foundation_source_sha256": {
     "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
@@ -74,7 +75,8 @@
     "hosts/gpu/src/native_artifact/program/codegen/numeric_boundary.rs": "a28bb7532ede766a5d951d69424a2ff2952e594b955a0c9c77dcd4d51ed2b5cb",
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_forwarding.rs": null,
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_forwarding_tests.rs": null,
-    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/forwarded_maps.rs": null
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/forwarded_maps.rs": null,
+    "src/engine/src/resident/numeric/mod.rs": "cf665d7d1bcd628431ecc82046d805fda5e07810694c3b25326f48133233b43b"
   },
   "previous_goal_turn": {
     "classification": "progress",
@@ -125,6 +127,10 @@
     },
     {
       "reason": "Before prototype/timing,preserve existing cold classification for all new restoration/copy blocks and add a late data-dependent U64 overflow witness. A later failed map must replay using the prior complete representation,not stale real-owner data. This adds no source operation,fee or cap change.",
+      "performance_observations": 0
+    },
+    {
+      "reason": "Before four-feature qualification,retain the previously qualified R111/R112 feature-only cfg correction for native_binary_geometry: expose it only with a feature that supplies matrix broadcast geometry. No body/full-program code/ABI change. Re-run focused and all broad checks and bind final Objects/driver to the new complete source fingerprint.",
       "performance_observations": 0
     }
   ]
