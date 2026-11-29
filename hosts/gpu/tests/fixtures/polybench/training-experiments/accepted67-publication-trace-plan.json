@@ -1,0 +1,33 @@
+{
+  "schema": "mech.polybench.accepted67-publication-event-trace-plan.v1",
+  "created_at": "2026-11-29T17:59:13.870191+00:00",
+  "source_parent": "8a8a37cf52610ebe825ed95e2f1644be7ab52393",
+  "compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "case": "gramschmidt",
+  "partition": "optimization",
+  "driver": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-complete-driver",
+  "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+  "source": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/gramschmidt.mec",
+  "inputs": "/private/tmp/mech-polybench-optimization/round-126/gramschmidt-cost-profile/mech/gramschmidt-inputs.json",
+  "samples_argument": 0,
+  "expected_checked_invocations": 1,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "purpose": "Count actual A-update selected/full publication entries and copied cells, distinguishing the neighboring full-publication alternative from scratch initialization. No clocks, throughput, score or candidate selection. Debugger event counts are not timing or retired-instruction measurements.",
+  "method": {
+    "entry_symbol": "__RINvNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime7executeNCNvMNtB4_8compilerNtB1f_18JitProgramArtifact13evaluate_into0EB8_",
+    "jit_symbol": "mech_canonical_program_entry_v1_numeric_5",
+    "jit_bytes": 24196,
+    "jit_sha256": "d1d457c01e4d9334c6af733ad2dc062831f0f8b5e583a31eb06e2d002c429271",
+    "selected_entry_offset": 16572,
+    "selected_count_register": "x5",
+    "full_entry_offset": 16536,
+    "full_cells": 600,
+    "destination_pointer": "[sp+22056]",
+    "scratch_pointer_register": "x4",
+    "mask_pivot_register": "x28",
+    "trace": "Break once at checked runtime entry, bind all child JIT bytes to accepted Object before temporary software breakpoints, record every A selected/full entry and registers, remove breakpoints and reverify unchanged code after single checked invocation. Production compiler/source/driver unchanged.",
+    "live_outs": "Validate all2100 finite values against the fixed C expectations and exact accepted67 execution report; driver samples_seconds must be empty."
+  },
+  "prior_work": "R55/R112 publication-instruction rewrites and R114 two-extra-bank full-complement forwarding already failed. This trace does not remeasure them or select a proposed alternative."
+}
