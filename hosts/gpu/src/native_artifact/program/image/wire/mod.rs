@@ -907,11 +907,6 @@ fn decode_inner<
         w.scalar_bytes,
         w.observation_schema_bytes,
     );
-    let constant_imports =
-        crate::native_artifact::program::prepare::constant_owners::import_recipes(
-            &plan,
-            &w.constant_bytes,
-        )?;
     let mut descriptor = NativeProgramDescriptor {
         metadata: native::program::prepare::ProgramMetadata {
             plan,
@@ -928,7 +923,6 @@ fn decode_inner<
                     &w.constant_bytes,
                 )?,
             constant_bytes: w.constant_bytes,
-            constant_imports,
             scalar_bytes: w.scalar_bytes,
             observation_schema_bytes: w.observation_schema_bytes,
             max_library_inputs: w.max_library_inputs,

@@ -89,9 +89,6 @@ pub(in crate::native_artifact) struct ProgramMetadata {
     // Derived cache, recomputed from the exact bounds when an image is loaded.
     // It grants no independent authority and adds no serialized field.
     pub(in crate::native_artifact) constant_admission_bytes: u64,
-    // Bound to retained plan Values; rebuilt on image load, never wire authority.
-    pub(in crate::native_artifact) constant_imports:
-        Box<[Option<mech_core::snapshot::PreparedSnapshotImport>]>,
     pub(in crate::native_artifact) scalar_bytes: u64,
     pub(in crate::native_artifact) observation_schema_bytes: u64,
     pub(in crate::native_artifact) max_library_inputs: usize,
@@ -514,7 +511,6 @@ impl PreparedNativeProgram {
         validate_type_slots(&plan, artifact.schemas(), &types).map_err(str::to_owned)?;
         let constant_bytes = constant_owners::admission_bounds(&facts)?;
         let constant_admission_bytes = constant_admission_total(&constant_bytes)?;
-        let constant_imports = constant_owners::import_recipes(&plan, &constant_bytes)?;
         // Shared schema finalization avoids a schema clone, but ownership
         // admission still includes the complete schema context. Reserve a
         // conservative fixed scalar construction/import envelope BEFORE use.
@@ -575,7 +571,6 @@ impl PreparedNativeProgram {
             retirements,
             constant_bytes,
             constant_admission_bytes,
-            constant_imports,
             scalar_bytes,
             observation_schema_bytes,
             max_library_inputs,

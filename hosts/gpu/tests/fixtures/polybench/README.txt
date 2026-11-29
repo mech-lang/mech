@@ -3085,3 +3085,9 @@ Source-proved contiguous map coordinates: formal evaluation
 Worst optimization target Durbin,selected from bound profile. ExactR62 Seidel lowering,original shared dot core and host preflight retained. Existing non-split interval proof removes unreachable second-interval reconstruction from selected coordinates; Ne keeps both intervals. Source and memory-operation counts/order remain. 786 broad and27 focused checks,both features,all30 original/decoded/restored programs and17002 finite O C outputs passed. One210 O-only probe selected,then one frozen900-observation formal63 matched29482 finite C values. O7.9403534740372610x C,H23.9670636497654996x C,decision:not_promoted. H independently report-only. All source/code/stack/sample/control evidence retained without retries/exclusions. Accepted59 source restored because the strict O score failed.
 
 [Qualification](round-63-qualification.json) · [Audit](round-63-audit.json) · [Complete experiment](training-experiments/contiguous-map-coordinates-formal.json)
+
+Prepared immutable constant imports: unselected probe
+
+All905 broad and15 focused checks,both features,all30/restored,17002 finite O C values/exact counters pass. All15 generated optimization kernels equalR62;prepared quotes retain all current-budget/node/allocation/alias/source fees. One210-observation O-only probe returned1.0037152743705677x aggregate speedup and Durbin0.9566636771300449x. Not selected under preregistered aggregate/target gate;all code and samples preserved. Accepted59 restored;no new formal or H observation.
+
+[Probe and restoration](training-experiments/prepared-constant-imports-probe.json)

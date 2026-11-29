@@ -31,28 +31,3 @@ pub(in crate::native_artifact) fn admission_bounds(
         })
         .collect()
 }
-
-/// Pure compiler-owned quotations, bound to the exact immutable plan Values.
-/// Never serialized authority; independent image loading constructs them anew.
-pub(in crate::native_artifact) fn import_recipes(
-    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
-    bytes: &[u64],
-) -> Result<Box<[Option<mech_core::snapshot::PreparedSnapshotImport>]>, String> {
-    if bytes.len() != plan.constants().len() {
-        return Err("constant import recipe inventory differs".into());
-    }
-    plan.constants()
-        .iter()
-        .zip(bytes)
-        .map(|(constant, &bound)| {
-            if bound == 0 {
-                return Ok(None);
-            }
-            constant
-                .constant()
-                .prepare_memory_budget_import()
-                .map(Some)
-                .map_err(|error| format!("constant ownership quotation: {error:?}"))
-        })
-        .collect()
-}
