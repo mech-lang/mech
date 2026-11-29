@@ -22,6 +22,18 @@ fn f64(schema: &Schema) -> bool {
     }
 }
 impl NativeProgramLibraryTemplate {
+    /// The sealed maintained rank-two F64 unary factory. This descriptive
+    /// selection grants no current shape, owner, resource or execution loan.
+    pub fn f64_matrix_unary_op(&self) -> Option<NativeScalarOp> {
+        (self.primitive() == P::MatrixSqrt
+            && self.inputs().len() == 1
+            && self
+                .inputs()
+                .iter()
+                .chain([self.output()])
+                .all(|s| f64(s) && matches!(s.body(), SchemaBody::Matrix { .. })))
+        .then_some(NativeScalarOp::F64Sqrt)
+    }
     /// Exact ordered F64 sum axis, derived solely from the sealed factory.
     /// Axis0 reduces rows; axis1 reduces columns. Current geometry is separate.
     pub fn f64_matrix_sum_axis(&self) -> Option<usize> {
@@ -89,6 +101,21 @@ impl NativeProgramLibraryTemplate {
     }
 }
 impl NativePreparedLibraryCall {
+    pub fn f64_matrix_unary_geometry(&self, input: [usize; 2]) -> Option<[u64; 3]> {
+        self.template().f64_matrix_unary_op()?;
+        let count = input[0].checked_mul(input[1])?;
+        Some([input[0] as u64, input[1] as u64, count as u64])
+    }
+    /// The complete original planning, input, output and replay envelope;
+    /// private native cells remove physical work, never source obligations.
+    pub fn f64_matrix_unary_source_bound(
+        &self,
+        inputs: u64,
+        output: u64,
+    ) -> Option<(ResourceDemand, u64)> {
+        self.template().f64_matrix_unary_op()?;
+        self.f64_matrix_source_bound(inputs, output, 0)
+    }
     pub fn f64_matrix_sum_geometry(&self, input: [usize; 2]) -> Option<[u64; 4]> {
         let axis = self.template().f64_matrix_sum_axis()?;
         crate::resident::numeric::native_sum_geometry(input, axis)

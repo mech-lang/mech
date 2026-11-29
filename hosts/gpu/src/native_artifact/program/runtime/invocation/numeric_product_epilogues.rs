@@ -55,6 +55,7 @@ impl Invocation<'_, '_, '_> {
             .ok_or_else(|| invalid("product epilogue outside source proof"))?;
         let reduction_axis = recipe.reduction_axis();
         let product_index = recipe.product_index();
+        let pointwise = recipe.pointwise();
         if tag != GlobalHelper::NumericProductPrepare
             || args != [self.arguments as u64, recipe.scalars.len() as u64, 0]
             || self.arguments.is_null()
@@ -143,6 +144,19 @@ impl Invocation<'_, '_, '_> {
                         }
                         (r, c, 0)
                     }
+                    Kind::Unary(op) if call.template().f64_matrix_unary_op() == Some(op) => {
+                        let [r, c, count] = call.f64_matrix_unary_geometry(inputs[0])?;
+                        if r.checked_mul(c)? != count {
+                            return None;
+                        }
+                        if product_index.is_some() && [r, c] != [product_axes[0], product_axes[1]] {
+                            return None;
+                        }
+                        if pointwise {
+                            product_axes = [r, c, 0];
+                        }
+                        (r, c, 0)
+                    }
                     Kind::Product if Some(index) == product_index => {
                         let [r, c, k] = call.f64_matrix_product_geometry(inputs[0], inputs[1])?;
                         product_axes = [r, c, k];
@@ -150,19 +164,20 @@ impl Invocation<'_, '_, '_> {
                     }
                     Kind::Elementwise(op)
                         if (product_index.is_some_and(|p| index > p)
-                            || reduction_axis.is_some())
+                            || reduction_axis.is_some()
+                            || pointwise)
                             && call.template().f64_matrix_binary_op() == Some(op) =>
                     {
                         let [r, c, left, right] =
                             call.f64_matrix_binary_geometry(inputs[0], inputs[1])?;
-                        if reduction_axis.is_none()
+                        if product_index.is_some()
                             && ((r != 1 && r != product_axes[0])
                                 || (c != 1 && c != product_axes[1]))
                         {
                             return None;
                         }
                         for (input, source) in node.inputs.iter().enumerate() {
-                            if reduction_axis.is_none()
+                            if product_index.is_some()
                                 && let Source::External(at) = *source
                             {
                                 modes[at] = call.f64_matrix_binary_input_mode(
@@ -206,6 +221,7 @@ impl Invocation<'_, '_, '_> {
                     Kind::Elementwise(_) => {
                         call.f64_matrix_binary_source_bound(input_count, count)?
                     }
+                    Kind::Unary(_) => call.f64_matrix_unary_source_bound(input_count, count)?,
                     Kind::Sum { .. } => call.f64_matrix_sum_source_bound(input_count, count)?,
                     Kind::Transpose { .. } => call.f64_matrix_transpose_source_bound(count)?,
                 };
@@ -224,17 +240,40 @@ impl Invocation<'_, '_, '_> {
                 node_dims.push([usize::try_from(rows).ok()?, usize::try_from(columns).ok()?]);
                 demands.push(demand);
             }
-            if reduction_axis.is_some() {
-                // Every pointwise node is evaluated at coordinates in the
-                // original sum input. Only ordinary scalar/row/column/exact
-                // broadcasting can repeat a smaller producer at those cells.
+            if reduction_axis.is_some()
+                || pointwise
+                || recipe
+                    .nodes
+                    .iter()
+                    .any(|n| matches!(n.kind, Kind::Unary(_)))
+            {
+                let domain = if reduction_axis.is_some() {
+                    domain_axes
+                } else {
+                    [
+                        usize::try_from(product_axes[0]).ok()?,
+                        usize::try_from(product_axes[1]).ok()?,
+                    ]
+                };
+                // A plain cell expression never expands/repeats a produced
+                // bank. Unary nodes in any consumer likewise retain exactly
+                // their original cell domain; external binary operands may
+                // still use the source's ordinary scalar/row/column broadcast.
+                if pointwise && node_dims.iter().any(|&axes| axes != domain) {
+                    return None;
+                }
                 for (index, node) in recipe.nodes.iter().enumerate() {
-                    if !matches!(node.kind, Kind::Elementwise(_)) {
+                    let unary = matches!(node.kind, Kind::Unary(_));
+                    if !unary && !matches!(node.kind, Kind::Elementwise(_)) {
                         continue;
                     }
-                    if node_dims[index]
+                    if unary {
+                        if node_dims[index] != domain {
+                            return None;
+                        }
+                    } else if node_dims[index]
                         .iter()
-                        .zip(domain_axes)
+                        .zip(domain)
                         .any(|(&a, d)| a != 1 && a != d)
                     {
                         return None;
@@ -242,11 +281,14 @@ impl Invocation<'_, '_, '_> {
                     let call = m.calls[node.site as usize].as_ref()?;
                     for (input, source) in node.operands().iter().enumerate() {
                         if let Source::External(at) = *source {
-                            modes[at] = call.f64_matrix_binary_input_mode(
-                                input,
-                                external_dims[at],
-                                domain_axes,
-                            )?;
+                            modes[at] = if unary {
+                                if external_dims[at] != domain {
+                                    return None;
+                                }
+                                1
+                            } else {
+                                call.f64_matrix_binary_input_mode(input, external_dims[at], domain)?
+                            };
                         }
                     }
                 }

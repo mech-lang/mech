@@ -143,6 +143,19 @@ impl Invocation<'_, '_, '_> {
             .as_ref()
             .ok_or_else(|| invalid("matrix arithmetic selected call missing"))?;
         let (rows, columns, left_mode, right_mode, inner) = match op.kind {
+            Kind::Unary(kind) => {
+                if call.template().f64_matrix_unary_op() != Some(kind) {
+                    return Err(invalid("matrix unary selected factory differs"));
+                }
+                let Some([rows, columns, count]) = call.f64_matrix_unary_geometry(dimensions[0])
+                else {
+                    return Ok(Some(0));
+                };
+                if rows.checked_mul(columns) != Some(count) {
+                    return Ok(Some(0));
+                }
+                (rows, columns, 1, 1, 0)
+            }
             Kind::Elementwise(kind) => {
                 if call.template().f64_matrix_binary_op() != Some(kind) {
                     return Err(invalid("matrix arithmetic selected factory differs"));
@@ -203,6 +216,7 @@ impl Invocation<'_, '_, '_> {
         };
         let bound = match op.kind {
             Kind::Elementwise(_) => call.f64_matrix_binary_source_bound(input_count, count),
+            Kind::Unary(_) => call.f64_matrix_unary_source_bound(input_count, count),
             Kind::Transpose { .. } => call.f64_matrix_transpose_source_bound(count),
             Kind::Sum { .. } => call.f64_matrix_sum_source_bound(input_count, count),
             Kind::Product => call.f64_matrix_product_source_bound(input_count, count, inner),
@@ -303,7 +317,18 @@ impl Invocation<'_, '_, '_> {
                 // Retain exact ordinary NaN payload choice after host/native
                 // instruction selection. No output is changed on this miss.
                 if !matches!(op.kind, Kind::Transpose { .. })
-                    && cells(&value).is_none_or(|v| v.iter().any(|x| x.to_f64().is_nan()))
+                    && cells(&value).is_none_or(|v| {
+                        v.iter().any(|x| {
+                            let number = x.to_f64();
+                            number.is_nan()
+                                || (matches!(
+                                    op.kind,
+                                    Kind::Unary(
+                                        mech_engine::native_artifact::NativeScalarOp::F64Sqrt
+                                    )
+                                ) && number < 0.0)
+                        })
+                    })
                 {
                     return Ok(Some(0));
                 }

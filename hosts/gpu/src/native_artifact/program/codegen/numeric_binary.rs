@@ -234,6 +234,14 @@ pub(in crate::native_artifact) fn emit_entry(
     let sright = get(b, frame, offset_of!(Frame, right_scalar));
     let complete = b.create_block();
     match op.kind {
+        Kind::Unary(op) => {
+            unary_spans(b, left, output, count, count, error);
+            let terms = super::numeric_pointwise::Unary {
+                pointer: left,
+                operation: op,
+            };
+            super::numeric_pointwise::emit(b, output, count, columns, &terms, complete);
+        }
         Kind::Transpose { input } => {
             let source_columns = get(b, frame, offset_of!(Frame, inner));
             let (expected, overflow) = b.ins().umul_overflow(columns, source_columns);

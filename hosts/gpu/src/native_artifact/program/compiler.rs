@@ -319,6 +319,8 @@ impl NativeProgramObject {
         metadata["compiled_loop_constants"] = serde_json::json!(&self.codegen.loop_constants);
         metadata["compiled_steady_loops"] = serde_json::json!(&self.codegen.steady_loops);
         metadata["compiled_product_epilogues"] = serde_json::json!(&self.codegen.product_epilogues);
+        metadata["compiled_pointwise_expressions"] =
+            serde_json::json!(&self.codegen.pointwise_expressions);
         metadata["compiled_reduction_producers"] =
             serde_json::json!(&self.codegen.reduction_producers);
         metadata["compiled_numeric_map_regions"] =

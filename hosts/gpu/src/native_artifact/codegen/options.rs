@@ -74,6 +74,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     TransposeProductEpilogues,
     /// Fuse nonescaping pointwise producers into original ordered sum terms.
     ReductionProducers,
+    /// Same-domain nonescaping cell expressions ending in a selected unary op.
+    PointwiseExpressions,
     /// Evaluate nonidentity matrix regions through the original checked scratch DAG.
     MaskedMatrixMaps,
     /// Omit identity-complement scratch copies only for selected same-bank publication.

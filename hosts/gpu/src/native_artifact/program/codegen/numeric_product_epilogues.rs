@@ -13,7 +13,7 @@ use crate::native_artifact::program::{
 };
 use crate::native_artifact::{
     NativeCompileError,
-    compiler::{backend, f64_arithmetic, guard},
+    compiler::{backend, f64_arithmetic, f64_unary, guard},
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
@@ -140,14 +140,15 @@ impl Epilogue<'_> {
                     }
                 },
             });
-            let Kind::Elementwise(op) = node.kind else {
-                unreachable!("source-closed cell expression")
+            let value = match node.kind {
+                Kind::Elementwise(op) => f64_arithmetic(b, op, args[0], args[1]),
+                Kind::Unary(op) => f64_unary(b, op, args[0]),
+                _ => unreachable!("source-closed cell expression"),
             };
-            let value = f64_arithmetic(b, op, args[0], args[1]);
             // Every consumed intermediate must be finite; otherwise discard
             // private output and replay the unchanged original source, whose
             // input validation and NaN payload behavior remain authoritative.
-            if at + 1 < self.recipe.nodes.len() {
+            if at + 1 < self.recipe.nodes.len() || matches!(node.kind, Kind::Unary(_)) {
                 finite(b, value, vector, self.cancelled);
             }
             values.push(Some(value));
@@ -189,7 +190,7 @@ impl Epilogue<'_> {
         self.expression(
             b,
             Vec::new(),
-            self.recipe.nodes.len() - 1,
+            self.recipe.nodes.len() - usize::from(self.recipe.reduction_axis().is_some()),
             row,
             column,
             index,
@@ -214,7 +215,9 @@ pub(in crate::native_artifact) fn emit_entry(
     error: Block,
 ) -> Result<(), NativeCompileError> {
     if recipe.entry as usize != site
-        || (recipe.reduction_axis().is_none() && recipe.product_index().is_none())
+        || (recipe.reduction_axis().is_none()
+            && recipe.product_index().is_none()
+            && !recipe.pointwise())
         || recipe.nodes.len() < 2
     {
         return Err(backend("product epilogue lost source entry"));
@@ -265,6 +268,8 @@ pub(in crate::native_artifact) fn emit_entry(
         super::numeric_reduction_producers::emit(
             b, output, count, inner, axis, &epilogue, complete,
         );
+    } else if recipe.pointwise() {
+        super::numeric_pointwise::emit(b, output, count, columns, &epilogue, complete);
     } else {
         super::numeric_product::emit_epilogue(
             b,

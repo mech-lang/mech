@@ -27,7 +27,10 @@ pub(in crate::native_artifact) struct Node {
 }
 impl Node {
     pub fn operands(&self) -> &[Source] {
-        &self.inputs[..if matches!(self.kind, Kind::Sum { .. } | Kind::Transpose { .. }) {
+        &self.inputs[..if matches!(
+            self.kind,
+            Kind::Sum { .. } | Kind::Transpose { .. } | Kind::Unary(_)
+        ) {
             1
         } else {
             2
@@ -98,6 +101,21 @@ impl Candidate {
             };
             Some([left, right])
         }
+    }
+    /// A source-closed same-cell expression ending in a unary operation.
+    /// Current admission additionally requires equal produced-node domains,
+    /// so smaller producers are never recomputed across a larger broadcast.
+    pub fn pointwise(&self) -> bool {
+        self.product_index().is_none()
+            && self.reduction_axis().is_none()
+            && self
+                .nodes
+                .last()
+                .is_some_and(|n| matches!(n.kind, Kind::Unary(_)))
+            && self
+                .nodes
+                .iter()
+                .all(|n| matches!(n.kind, Kind::Elementwise(_) | Kind::Unary(_)))
     }
     pub fn reduction_axis(&self) -> Option<usize> {
         match self.nodes.last()?.kind {
@@ -194,7 +212,7 @@ fn discover(
     if if view {
         !matches!(first, Kind::Transpose { .. })
     } else {
-        !matches!(first, Kind::Product | Kind::Elementwise(_))
+        !matches!(first, Kind::Product | Kind::Elementwise(_) | Kind::Unary(_))
     } {
         return None;
     }
@@ -231,7 +249,7 @@ fn discover(
                     break;
                 };
                 let sum = matches!(op.kind, Kind::Sum { .. });
-                let unary = sum || matches!(op.kind, Kind::Transpose { .. });
+                let unary = sum || matches!(op.kind, Kind::Transpose { .. } | Kind::Unary(_));
                 if nodes.len() == MAX_NODES + usize::from(view)
                     || !typed(plan, *output)
                     || operands.len() != if unary { 1 } else { 2 }
@@ -244,9 +262,13 @@ fn discover(
                         && if view && nodes.len() == 1 {
                             op.kind != Kind::Product
                         } else {
-                            !matches!(op.kind, Kind::Elementwise(_))
+                            !matches!(op.kind, Kind::Elementwise(_) | Kind::Unary(_))
                         })
-                    || (!product && !matches!(op.kind, Kind::Elementwise(_) | Kind::Sum { .. }))
+                    || (!product
+                        && !matches!(
+                            op.kind,
+                            Kind::Elementwise(_) | Kind::Unary(_) | Kind::Sum { .. }
+                        ))
                 {
                     break;
                 }
@@ -324,7 +346,7 @@ fn discover(
         if (product
             || nodes
                 .last()
-                .is_some_and(|n| matches!(n.kind, Kind::Sum { .. })))
+                .is_some_and(|n| matches!(n.kind, Kind::Sum { .. } | Kind::Unary(_))))
             && let Some(output) = output(facts, &bindings, &sites, &nodes)
         {
             best = Some(Candidate {

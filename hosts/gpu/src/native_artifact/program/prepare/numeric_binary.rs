@@ -6,6 +6,7 @@ pub(in crate::native_artifact) const HEADER_WORK: u64 = 32768;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) enum Kind {
     Elementwise(NativeScalarOp),
+    Unary(NativeScalarOp),
     Product,
     Sum {
         axis: usize,
@@ -72,6 +73,7 @@ impl Layout {
                 let kind = template
                     .f64_matrix_binary_op()
                     .map(Kind::Elementwise)
+                    .or_else(|| template.f64_matrix_unary_op().map(Kind::Unary))
                     .or_else(|| template.f64_matrix_product().then_some(Kind::Product))
                     .or_else(|| {
                         template.f64_matrix_sum_axis().and_then(|axis| {

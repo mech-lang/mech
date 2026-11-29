@@ -523,8 +523,7 @@ pub(in crate::native_artifact) fn primitive(
         // interprets them as F64; no arithmetic cast or NaN canonicalization.
         let left = b.ins().bitcast(types::F64, MemFlags::new(), a);
         let value = match op {
-            F64Neg => b.ins().fneg(left),
-            F64Sqrt => b.ins().sqrt(left),
+            F64Neg | F64Sqrt => f64_unary(b, op, left),
             _ => {
                 let right = b.ins().bitcast(types::F64, MemFlags::new(), args[1]);
                 match op {
@@ -1053,5 +1052,18 @@ pub(in crate::native_artifact) fn f64_arithmetic(
         F64Mul => b.ins().fmul(left, right),
         F64Div => b.ins().fdiv(left, right),
         _ => unreachable!("source-selected F64 arithmetic"),
+    }
+}
+
+/// One vocabulary for strict scalar words and independent packed F64 lanes.
+pub(in crate::native_artifact) fn f64_unary(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    value: Value,
+) -> Value {
+    match op {
+        NativeScalarOp::F64Neg => b.ins().fneg(value),
+        NativeScalarOp::F64Sqrt => b.ins().sqrt(value),
+        _ => unreachable!("source-selected F64 unary operation"),
     }
 }

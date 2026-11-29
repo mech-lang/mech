@@ -118,13 +118,13 @@
   "latest_diagnostic": "training-experiments/correlation-cost-profile.json",
   "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/scalar-result-max-development.json",
-  "latest_training_diagnostic_at": "2026-11-29T13:09:53.541013+00:00",
+  "latest_training_diagnostic": "training-experiments/native-unary-expressions-development.json",
+  "latest_training_diagnostic_at": "2026-11-29T14:27:49.748938+00:00",
   "latest_training_diagnostic_scope": "R116 scalar-result F64 maximum candidate fully qualified and physically reduced scalar loop23to19instructions. Its sole210 O probe failed:O raw GM0.9716972474x,Durbin0.8683473389x;5regressions>5percent. Preserved/restored;no formal/H observations.",
-  "latest_source_candidate": "training-experiments/paired-inplace-maps-deferred.json",
-  "latest_source_candidate_status": "Unbuilt/unmeasured Durbin dependency prototype preserved and deferred on user instruction. ExactR62 restored. No exclusive target;O aggregate selects,H report-only.",
-  "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
-  "working_foundation_recovery_receipt": "training-experiments/scalar-result-max-round62-recovery.json",
+  "latest_source_candidate": "training-experiments/native-unary-expressions-development.json",
+  "latest_source_candidate_status": "Qualified,unmeasured;general MatrixSqrt call removed and division bank13 elided. Allocation requests578to182;single O15 probe pending. Accepted59 unchanged;H report-only.",
+  "working_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+  "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
     "mech_over_c": 20.321357519826964,
@@ -132,11 +132,10 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Actual large recurring path identified;next candidate not implemented",
+    "status": "Qualified candidate awaiting sole O15 probe",
     "case": "correlation",
-    "mechanism": "Source site8 MatrixSqrt is the sole observed general call:571/1683 samples(33.9275percent),from byte-bound returnPC0x122c.",
-    "next": "Lower selected dense F64 unary operations and fuse sole-consumer same-cell producers using shared numeric loans;retain full source obligations,exact arithmetic/errors/caps and cold fallback.",
-    "evidence": "training-experiments/correlation-cost-profile.json",
+    "mechanism": "Native matrix unary coverage and same-cell expression fusion;actual generic-call path removed.",
+    "evidence": "training-experiments/native-unary-expressions-development.json",
     "performance_observations": 0,
     "holdout_used": false
   }
