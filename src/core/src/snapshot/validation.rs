@@ -42,6 +42,10 @@ pub use private_unsigned_matrix::{
 mod unique_admission_tests;
 
 #[cfg(test)]
+#[path = "prepared_import_tests.rs"]
+mod prepared_import_tests;
+
+#[cfg(test)]
 #[path = "frozen_identity_tests.rs"]
 mod frozen_identity_tests;
 
@@ -435,6 +439,57 @@ impl core::fmt::Debug for FrozenSnapshotIdentity {
     }
 }
 
+/// A retained-allocation quotation for one exact immutable canonical Value.
+/// This owns no payload, memory account or access permission. Weak observers
+/// pin only the three fixed Arc shells; callers retaining this beyond the
+/// source Value must admit `retained_metadata_bytes()` separately.
+#[derive(Clone)]
+pub struct PreparedSnapshotImport {
+    root: Weak<FrozenSnapshotStorage>,
+    schemas: Weak<SchemaTable>,
+    shape: Weak<ShapeInstance>,
+    schema: SchemaId,
+    key: SchemaKey,
+    retained: (u64, u64),
+}
+impl PreparedSnapshotImport {
+    #[inline]
+    fn matches(&self, value: &Value) -> bool {
+        self.schema == value.schema
+            && self.key == value.schema_key
+            && self.root.as_ptr() == Arc::as_ptr(&value.root)
+            && self.shape.as_ptr() == Arc::as_ptr(&value.shape)
+            && value
+                .schemas
+                .as_ref()
+                .is_some_and(|schemas| self.schemas.as_ptr() == Arc::as_ptr(schemas))
+    }
+    /// Conservative fixed metadata bound, including shells pinned after all
+    /// strong source owners retire. No payload allocations remain in a shell.
+    pub fn retained_metadata_bytes(&self) -> u64 {
+        core::mem::size_of::<Self>() as u64
+            + Value::shared_owner_allocation_bytes(
+                core::mem::size_of::<FrozenSnapshotStorage>(),
+                core::mem::align_of::<FrozenSnapshotStorage>(),
+            )
+            + Value::shared_owner_allocation_bytes(
+                core::mem::size_of::<SchemaTable>(),
+                core::mem::align_of::<SchemaTable>(),
+            )
+            + Value::shared_owner_allocation_bytes(
+                core::mem::size_of::<ShapeInstance>(),
+                core::mem::align_of::<ShapeInstance>(),
+            )
+    }
+}
+impl core::fmt::Debug for PreparedSnapshotImport {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("PreparedSnapshotImport")
+            .finish_non_exhaustive()
+    }
+}
+
 /// Detached immutable canonical ownership. Cloning a [`Value`] retains this
 /// root instead of recursively cloning its payload tree. The root contains no
 /// mutable memory domain, cell, or executor authority.
@@ -764,6 +819,42 @@ impl Value {
         reservation: &mut crate::ManagedMemoryReservation,
     ) -> crate::MemoryRuntimeResult<Self> {
         self.into_memory_budget_inner(reservation, false, None)
+    }
+
+    /// Measure ownership once for repeated imports of this exact immutable
+    /// Value. No account admission or new canonical owner is created here.
+    pub fn prepare_memory_budget_import(
+        &self,
+    ) -> crate::MemoryRuntimeResult<PreparedSnapshotImport> {
+        let retained = self.memory_budget_ownership_witness()?;
+        let schemas = self.schemas.as_ref().ok_or_else(|| {
+            crate::MemoryRuntimeError::CandidateValidationFailed {
+                object: None,
+                reason: "immutable snapshot has no retained schema context".into(),
+            }
+        })?;
+        Ok(PreparedSnapshotImport {
+            root: Arc::downgrade(&self.root),
+            schemas: Arc::downgrade(schemas),
+            shape: Arc::downgrade(&self.shape),
+            schema: self.schema,
+            key: self.schema_key,
+            retained,
+        })
+    }
+
+    /// Reuse only the exact immutable allocation quotation. All current-account
+    /// reservation, nodes, independent-wrapper allocation and registry rules
+    /// remain in the original import. A foreign or rebound Value is measured
+    /// normally; equal bytes never substitute for exact source identity.
+    #[inline]
+    pub fn into_independent_memory_budget_prepared(
+        self,
+        reservation: &mut crate::ManagedMemoryReservation,
+        prepared: &PreparedSnapshotImport,
+    ) -> crate::MemoryRuntimeResult<Self> {
+        let witness = prepared.matches(&self).then_some(prepared.retained);
+        self.into_memory_budget_inner(reservation, false, witness)
     }
 
     fn into_memory_budget_inner(

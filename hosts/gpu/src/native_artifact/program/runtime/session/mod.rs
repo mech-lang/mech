@@ -41,6 +41,8 @@ mod prefix_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod prefix_window_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
+mod prepared_constant_import_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
 mod worker_constant_owners;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
@@ -744,10 +746,24 @@ impl<'a> Prepared<'a> {
                     .ok_or_else(|| invalid("constant admission work overflow"))?,
             )?;
             let mut reservation = memory.reserve_capacity(bound)?;
-            let value = constant
-                .constant()
-                .clone()
-                .into_independent_memory_budget(&mut reservation)?;
+            #[cfg(all(test, feature = "canonical-native-program"))]
+            let original_import = prepared_constant_import_tests::original_import();
+            #[cfg(not(all(test, feature = "canonical-native-program")))]
+            let original_import = false;
+            let value = if original_import {
+                constant
+                    .constant()
+                    .clone()
+                    .into_independent_memory_budget(&mut reservation)?
+            } else {
+                let prepared = descriptor.metadata().constant_imports[index]
+                    .as_ref()
+                    .ok_or_else(|| invalid("live constant lacks its exact import quotation"))?;
+                constant
+                    .constant()
+                    .clone()
+                    .into_independent_memory_budget_prepared(&mut reservation, prepared)?
+            };
             arena.put(constant.value().get(), &value, &mut work)?;
         }
         let collections = crate::native_artifact::program::runtime::collections::State::new(
