@@ -1,4 +1,6 @@
 use super::*;
+use cranelift_codegen::ir::{ConstantData, Endianness};
+use mech_engine::native_artifact::NativeScalarOp;
 /// Base and signed strides have no owner authority. The enclosing map has
 /// already checked the entire current bank, geometry, width and loan epoch.
 pub(super) struct Prepared {
@@ -7,6 +9,8 @@ pub(super) struct Prepared {
     outer_step: Value,
     outer_dependent: bool,
     inner_dependent: bool,
+    // Pure source-derived emission choice; never a runtime view or authority.
+    inner_reverse: bool,
 }
 impl Prepared {
     pub fn stream(&self, b: &mut FunctionBuilder<'_>, at: Option<Value>, vector: bool) -> Stream {
@@ -28,7 +32,11 @@ impl Prepared {
     }
     pub fn packed_inner(&self, b: &mut FunctionBuilder<'_>) -> Value {
         if self.inner_dependent {
-            b.ins().icmp_imm(IntCC::Equal, self.inner_step, 8)
+            b.ins().icmp_imm(
+                IntCC::Equal,
+                self.inner_step,
+                if self.inner_reverse { -8 } else { 8 },
+            )
         } else {
             b.ins().iconst(types::I8, 1)
         }
@@ -45,8 +53,30 @@ impl Prepared {
         let displacement = b.ins().iadd(dx, dy);
         let pointer = b.ins().iadd(self.pointer, displacement);
         if vector && self.inner_dependent {
-            b.ins()
-                .load(types::F64.by(2).unwrap(), MemFlags::new(), pointer, 0)
+            // The pair gate admits exactly two remaining cells and a signed
+            // step of -8 for a decreasing source. Its second logical cell is
+            // the lower address; both cells are inside the original span.
+            let pointer = if self.inner_reverse {
+                b.ins().iadd_imm(pointer, -8)
+            } else {
+                pointer
+            };
+            let value = b
+                .ins()
+                .load(types::F64.by(2).unwrap(), MemFlags::new(), pointer, 0);
+            if self.inner_reverse {
+                let flags = MemFlags::new().with_endianness(Endianness::Little);
+                let bytes = b.ins().bitcast(types::I8X16, flags, value);
+                // Select the upper half followed by the lower half of the
+                // identical second operand. A contiguous shuffle admits EXT.
+                let mask = b.func.dfg.immediates.push(ConstantData::from(vec![
+                    8u8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+                ]));
+                let bytes = b.ins().shuffle(bytes, bytes, mask);
+                b.ins().bitcast(types::F64.by(2).unwrap(), flags, bytes)
+            } else {
+                value
+            }
         } else {
             let value = b.ins().load(types::F64, MemFlags::new(), pointer, 0);
             if vector {
@@ -63,6 +93,54 @@ impl Prepared {
             b.ins().iconst(types::I8, 1)
         }
     }
+}
+// A signed coefficient is only a compile-time fact about the already closed
+// checked expression. Unknown runtime factors or arithmetic overflow retain
+// the old emission; every original endpoint/subexpression check still runs.
+fn literal(index: &Index) -> Option<u64> {
+    match &index.expr {
+        Expr::Constant(n) => Some(*n),
+        Expr::Binary { op, left, right } => {
+            let (a, c) = (literal(left)?, literal(right)?);
+            match op {
+                NativeScalarOp::U64Add => a.checked_add(c),
+                NativeScalarOp::U64Sub => a.checked_sub(c),
+                NativeScalarOp::U64Mul => a.checked_mul(c),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+fn coefficient(index: &Index, axis: usize) -> Option<i128> {
+    match &index.expr {
+        Expr::Coordinate(at) => Some(if usize::from(*at) == axis { 1 } else { 0 }),
+        Expr::Constant(_) | Expr::Capture(_) => Some(0),
+        Expr::Binary { op, left, right } => {
+            let (a, c) = (coefficient(left, axis)?, coefficient(right, axis)?);
+            match op {
+                NativeScalarOp::U64Add => a.checked_add(c),
+                NativeScalarOp::U64Sub => a.checked_sub(c),
+                NativeScalarOp::U64Mul if a == 0 && c == 0 => Some(0),
+                NativeScalarOp::U64Mul if a == 0 => c.checked_mul(i128::from(literal(left)?)),
+                NativeScalarOp::U64Mul if c == 0 => a.checked_mul(i128::from(literal(right)?)),
+                _ => None,
+            }
+        }
+    }
+}
+fn decreasing_inner(operand: &Operand) -> bool {
+    // Nonpositive selector coefficients with one negative coefficient imply
+    // decreasing physical positions in an admitted row-major affine segment.
+    // Mixed selector signs depend on geometry and keep their previous path.
+    operand
+        .indices
+        .iter()
+        .try_fold(false, |negative, index| {
+            let coefficient = coefficient(index, 0)?;
+            (coefficient <= 0).then_some(negative || coefficient < 0)
+        })
+        .unwrap_or(false)
 }
 fn expression(
     b: &mut FunctionBuilder<'_>,
@@ -212,5 +290,10 @@ pub(super) fn prepare(
         outer_step,
         outer_dependent: operand.indices.iter().any(|i| i.dependencies[1]),
         inner_dependent: operand.indices.iter().any(|i| i.dependencies[0]),
+        inner_reverse: decreasing_inner(operand),
     })
 }
+
+#[cfg(test)]
+#[path = "reverse_stream_tests.rs"]
+mod reverse_tests;
