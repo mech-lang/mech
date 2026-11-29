@@ -30,10 +30,6 @@ pub use owned_numeric_matrix::{NumericMatrixOwnershipTransfer, OwnedSnapshotNume
 mod owned_unsigned_matrix;
 pub use owned_unsigned_matrix::{OwnedSnapshotUnsignedMatrix, UnsignedMatrixOwnershipTransfer};
 
-#[path = "scalar_claims.rs"]
-mod scalar_claims;
-pub use scalar_claims::ScalarSnapshotImportWitness;
-
 #[path = "private_unsigned_matrix.rs"]
 mod private_unsigned_matrix;
 pub use private_unsigned_matrix::{

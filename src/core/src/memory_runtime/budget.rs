@@ -107,8 +107,6 @@ impl ManagedMemoryBudget {
     }
 
     /// Sum of canonical node witnesses held by live admitted snapshot owners.
-    /// Compiler-proved native scalar representations retain the same source
-    /// node obligation even when no canonical wrapper is materialized.
     /// Ordinary aliases reuse their owner's claim; independent imports may
     /// conservatively count shared data more than once. This reads no Values.
     /// Unadmitted snapshots, private builders and native frame metadata are
@@ -343,41 +341,6 @@ impl ManagedMemoryReservation {
         }
     }
 
-    /// Retain the original canonical node obligation before moving bytes.
-    /// This token supplies no canonical Value or permission to read one.
-    pub(crate) fn split_scalar_snapshot_capacity(
-        &mut self,
-        bytes: u64,
-        nodes: u64,
-        retained: u64,
-    ) -> MemoryRuntimeResult<ScalarSnapshotClaim> {
-        self.budget
-            .claim_nodes(nodes, "admitted snapshot node census")?;
-        self.budget
-            .account
-            .snapshot_nodes
-            .fetch_add(nodes, Ordering::AcqRel);
-        let Some(remaining) = self.bytes.checked_sub(bytes) else {
-            self.budget
-                .account
-                .snapshot_nodes
-                .fetch_sub(nodes, Ordering::AcqRel);
-            release_nodes(&self.budget, nodes);
-            return Err(MemoryRuntimeError::AccountingInvariantViolation {
-                dimension: "configured memory reservation split",
-                current: self.bytes,
-                change: bytes,
-            });
-        };
-        self.bytes = remaining;
-        Ok(ScalarSnapshotClaim {
-            budget: self.budget.clone(),
-            bytes,
-            nodes,
-            retained,
-        })
-    }
-
     pub fn split_capacity(&mut self, bytes: u64) -> MemoryRuntimeResult<Self> {
         self.bytes = self.bytes.checked_sub(bytes).ok_or(
             MemoryRuntimeError::AccountingInvariantViolation {
@@ -447,49 +410,6 @@ impl ManagedMemoryReservation {
 impl Drop for ManagedMemoryReservation {
     fn drop(&mut self) {
         self.release(self.bytes);
-    }
-}
-
-/// Resource obligation for a source scalar whose canonical representation is
-/// proved unnecessary by its compiler. This is neither a Value nor a read
-/// capability. It retains the full original byte/node claim in the same view.
-#[doc(hidden)]
-#[derive(Debug)]
-pub struct ScalarSnapshotClaim {
-    budget: ManagedMemoryBudget,
-    bytes: u64,
-    nodes: u64,
-    retained: u64,
-}
-impl ScalarSnapshotClaim {
-    pub fn memory_budget_retained_bytes(&self, budget: &ManagedMemoryBudget) -> Option<u64> {
-        (self.budget == *budget).then_some(self.retained)
-    }
-    pub fn memory_budget_retained_nodes(&self, budget: &ManagedMemoryBudget) -> Option<u64> {
-        (self.budget == *budget).then_some(self.nodes)
-    }
-    pub fn admitted_capacity_bytes(&self) -> u64 {
-        self.bytes
-    }
-}
-impl Drop for ScalarSnapshotClaim {
-    fn drop(&mut self) {
-        // Match the original ownership's byte-before-node release order.
-        let result =
-            self.budget
-                .account
-                .used
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                    current.checked_sub(self.bytes)
-                });
-        assert!(result.is_ok(), "configured memory charge underflow");
-        let previous = self
-            .budget
-            .account
-            .snapshot_nodes
-            .fetch_sub(self.nodes, Ordering::AcqRel);
-        debug_assert!(previous >= self.nodes, "snapshot node census underflow");
-        release_nodes(&self.budget, self.nodes);
     }
 }
 

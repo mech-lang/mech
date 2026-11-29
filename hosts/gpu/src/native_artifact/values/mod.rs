@@ -421,47 +421,6 @@ impl<'a> NativeValueArena<'a> {
         })
     }
 
-    /// Settle an immutable native constant's original setup/generation bill.
-    /// Its resource owner is held separately; no canonical handle is exposed.
-    #[cfg(feature = "canonical-native-program-runtime")]
-    pub(in crate::native_artifact) fn settle_scalar_constant(
-        &mut self,
-        slot: u32,
-        source: &Value,
-        claim: &mech_core::ScalarSnapshotClaim,
-        work: &mut NativeWorkMeter,
-    ) -> Result<(), NativeValueError> {
-        self.check_work(work)?;
-        work.charge(NativeExecutionPhase::Setup, 32)?;
-        let ty = self.logical_type(slot)?;
-        if source.schema() != ty.schema || source.schema_key() != ty.key {
-            return Err(NativeValueError::TypeMismatch);
-        }
-        let retained = claim
-            .memory_budget_retained_bytes(&self.budget)
-            .ok_or(NativeValueError::UnadmittedPayload)?;
-        let generation = self
-            .generation(slot)?
-            .checked_add(1)
-            .ok_or(NativeValueError::GenerationExhausted)?;
-        let retirement = retained
-            .checked_mul(4)
-            .and_then(|n| n.checked_add(32))
-            .ok_or(NativeExecutionError::Descriptor {
-                reason: "native value retirement work overflows",
-            })?;
-        work.charge(NativeExecutionPhase::Setup, retirement)?;
-        let index = self.writable_index(slot)?;
-        // The all-path immutable-word proof forbids every canonical reader,
-        // writer and lexical retirement for this constant. Its real resource
-        // owner stays in Prepared's scoped bank; never fabricate an arena Value.
-        if self.values.values()[index].is_some() || self.generations.values()[index] != 0 {
-            return Err(NativeValueError::StaleHandle);
-        }
-        self.generations.values_mut()[index] = generation;
-        Ok(())
-    }
-
     /// Consume a worker's already-owned immutable capture into its fresh
     /// constructor slot. Pure preflight proves every check between the two
     /// original put debits before a bounded shared-lock callback begins.
