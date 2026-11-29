@@ -16,6 +16,7 @@ pub(super) fn emit(
     ordinary: &[Option<Block>],
     error: Block,
     boundaries: &mut BTreeSet<Block>,
+    frontiers: Option<&super::super::numeric_map_frontiers::Banks>,
 ) -> Result<Option<usize>, NativeCompileError> {
     let Some(phase) = proof.phase.as_ref().filter(|phase| phase.checked_children) else {
         return Ok(None);
@@ -69,6 +70,9 @@ pub(super) fn emit(
     boundaries.insert(cold);
     b.ins().brif(enough, funded, &[], cold, &[]);
     b.switch_to_block(cold);
+    if let Some(banks) = frontiers {
+        banks.flush(b, words, shadow, proof)?;
+    }
     let exit = proof
         .exits
         .iter()

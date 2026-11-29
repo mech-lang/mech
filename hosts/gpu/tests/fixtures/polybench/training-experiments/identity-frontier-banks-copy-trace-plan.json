@@ -1,0 +1,4646 @@
+{
+  "schema": "mech.polybench.identity-frontier-copy-trace-plan.v1",
+  "compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
+  "driver": "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-complete-driver",
+  "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+  "worktree": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech",
+  "runtime_entry_file_address": "0x1058d5f10",
+  "cases": {
+    "gramschmidt": {
+      "source": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/gramschmidt.mec",
+      "inputs": "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/gramschmidt-inputs.json",
+      "symbol": "mech_canonical_program_entry_v1_numeric_5",
+      "object": "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/gramschmidt.o",
+      "object_sha256": "8aa3dd6c63b1cec041443e6c8d9f3c405d856869435f0c95ad241eee42795e58",
+      "copy_sites": [
+        {
+          "store_offset": 156,
+          "load_offset": 148,
+          "bytes": 8,
+          "load": "ldr\tx0, [x6]",
+          "store": "str\tx0, [x25, #960]",
+          "source_memory": "[x6]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 168,
+          "load_offset": 164,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0]",
+          "store": "str\tx1, [x25, #968]",
+          "source_memory": "[x0]",
+          "destination_memory": "[x25, #968]"
+        },
+        {
+          "store_offset": 176,
+          "load_offset": 172,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #8]",
+          "store": "str\tx1, [x25, #976]",
+          "source_memory": "[x0, #8]",
+          "destination_memory": "[x25, #976]"
+        },
+        {
+          "store_offset": 184,
+          "load_offset": 180,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #16]",
+          "store": "str\tx1, [x25, #992]",
+          "source_memory": "[x0, #16]",
+          "destination_memory": "[x25, #992]"
+        },
+        {
+          "store_offset": 192,
+          "load_offset": 188,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #56]",
+          "store": "str\tx1, [x25, #1032]",
+          "source_memory": "[x0, #56]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 200,
+          "load_offset": 196,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #64]",
+          "store": "str\tx1, [x25, #1040]",
+          "source_memory": "[x0, #64]",
+          "destination_memory": "[x25, #1040]"
+        },
+        {
+          "store_offset": 208,
+          "load_offset": 204,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #72]",
+          "store": "str\tx1, [x25, #1048]",
+          "source_memory": "[x0, #72]",
+          "destination_memory": "[x25, #1048]"
+        },
+        {
+          "store_offset": 216,
+          "load_offset": 212,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #80]",
+          "store": "str\tx1, [x25, #1056]",
+          "source_memory": "[x0, #80]",
+          "destination_memory": "[x25, #1056]"
+        },
+        {
+          "store_offset": 224,
+          "load_offset": 220,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #88]",
+          "store": "str\tx1, [x25, #1064]",
+          "source_memory": "[x0, #88]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 232,
+          "load_offset": 228,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #96]",
+          "store": "str\tx1, [x25, #1072]",
+          "source_memory": "[x0, #96]",
+          "destination_memory": "[x25, #1072]"
+        },
+        {
+          "store_offset": 240,
+          "load_offset": 236,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #104]",
+          "store": "str\tx1, [x25, #1080]",
+          "source_memory": "[x0, #104]",
+          "destination_memory": "[x25, #1080]"
+        },
+        {
+          "store_offset": 248,
+          "load_offset": 244,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #112]",
+          "store": "str\tx1, [x25, #1088]",
+          "source_memory": "[x0, #112]",
+          "destination_memory": "[x25, #1088]"
+        },
+        {
+          "store_offset": 256,
+          "load_offset": 252,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #120]",
+          "store": "str\tx1, [x25, #1096]",
+          "source_memory": "[x0, #120]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 264,
+          "load_offset": 260,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #128]",
+          "store": "str\tx1, [x25, #1104]",
+          "source_memory": "[x0, #128]",
+          "destination_memory": "[x25, #1104]"
+        },
+        {
+          "store_offset": 272,
+          "load_offset": 268,
+          "bytes": 8,
+          "load": "ldr\tx2, [x0, #136]",
+          "store": "str\tx2, [x25, #1112]",
+          "source_memory": "[x0, #136]",
+          "destination_memory": "[x25, #1112]"
+        },
+        {
+          "store_offset": 280,
+          "load_offset": 276,
+          "bytes": 8,
+          "load": "ldr\tx3, [x0, #144]",
+          "store": "str\tx3, [x25, #1120]",
+          "source_memory": "[x0, #144]",
+          "destination_memory": "[x25, #1120]"
+        },
+        {
+          "store_offset": 288,
+          "load_offset": 284,
+          "bytes": 8,
+          "load": "ldr\tx4, [x0, #152]",
+          "store": "str\tx4, [x25, #1128]",
+          "source_memory": "[x0, #152]",
+          "destination_memory": "[x25, #1128]"
+        },
+        {
+          "store_offset": 296,
+          "load_offset": 292,
+          "bytes": 8,
+          "load": "ldr\tx5, [x0, #160]",
+          "store": "str\tx5, [x25, #1136]",
+          "source_memory": "[x0, #160]",
+          "destination_memory": "[x25, #1136]"
+        },
+        {
+          "store_offset": 304,
+          "load_offset": 300,
+          "bytes": 8,
+          "load": "ldr\tx6, [x0, #168]",
+          "store": "str\tx6, [x25, #1144]",
+          "source_memory": "[x0, #168]",
+          "destination_memory": "[x25, #1144]"
+        },
+        {
+          "store_offset": 312,
+          "load_offset": 308,
+          "bytes": 8,
+          "load": "ldr\tx7, [x0, #176]",
+          "store": "str\tx7, [x25, #1152]",
+          "source_memory": "[x0, #176]",
+          "destination_memory": "[x25, #1152]"
+        },
+        {
+          "store_offset": 320,
+          "load_offset": 316,
+          "bytes": 8,
+          "load": "ldr\tx8, [x0, #184]",
+          "store": "str\tx8, [x25, #1160]",
+          "source_memory": "[x0, #184]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 328,
+          "load_offset": 324,
+          "bytes": 8,
+          "load": "ldr\tx9, [x0, #192]",
+          "store": "str\tx9, [x25, #1168]",
+          "source_memory": "[x0, #192]",
+          "destination_memory": "[x25, #1168]"
+        },
+        {
+          "store_offset": 336,
+          "load_offset": 332,
+          "bytes": 8,
+          "load": "ldr\tx10, [x0, #200]",
+          "store": "str\tx10, [x25, #1176]",
+          "source_memory": "[x0, #200]",
+          "destination_memory": "[x25, #1176]"
+        },
+        {
+          "store_offset": 344,
+          "load_offset": 340,
+          "bytes": 8,
+          "load": "ldr\tx11, [x0, #208]",
+          "store": "str\tx11, [x25, #1184]",
+          "source_memory": "[x0, #208]",
+          "destination_memory": "[x25, #1184]"
+        },
+        {
+          "store_offset": 352,
+          "load_offset": 348,
+          "bytes": 8,
+          "load": "ldr\tx12, [x0, #216]",
+          "store": "str\tx12, [x25, #1192]",
+          "source_memory": "[x0, #216]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 360,
+          "load_offset": 356,
+          "bytes": 8,
+          "load": "ldr\tx13, [x0, #224]",
+          "store": "str\tx13, [x25, #1200]",
+          "source_memory": "[x0, #224]",
+          "destination_memory": "[x25, #1200]"
+        },
+        {
+          "store_offset": 368,
+          "load_offset": 364,
+          "bytes": 8,
+          "load": "ldr\tx14, [x0, #232]",
+          "store": "str\tx14, [x25, #1208]",
+          "source_memory": "[x0, #232]",
+          "destination_memory": "[x25, #1208]"
+        },
+        {
+          "store_offset": 376,
+          "load_offset": 372,
+          "bytes": 8,
+          "load": "ldr\tx15, [x0, #240]",
+          "store": "str\tx15, [x25, #1216]",
+          "source_memory": "[x0, #240]",
+          "destination_memory": "[x25, #1216]"
+        },
+        {
+          "store_offset": 384,
+          "load_offset": 380,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #248]",
+          "store": "str\tx1, [x25, #1224]",
+          "source_memory": "[x0, #248]",
+          "destination_memory": "[x25, #1224]"
+        },
+        {
+          "store_offset": 392,
+          "load_offset": 388,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #256]",
+          "store": "str\tx1, [x25, #1232]",
+          "source_memory": "[x0, #256]",
+          "destination_memory": "[x25, #1232]"
+        },
+        {
+          "store_offset": 400,
+          "load_offset": 396,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #264]",
+          "store": "str\tx1, [x25, #1240]",
+          "source_memory": "[x0, #264]",
+          "destination_memory": "[x25, #1240]"
+        },
+        {
+          "store_offset": 408,
+          "load_offset": 404,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #272]",
+          "store": "str\tx1, [x25, #1248]",
+          "source_memory": "[x0, #272]",
+          "destination_memory": "[x25, #1248]"
+        },
+        {
+          "store_offset": 416,
+          "load_offset": 412,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #280]",
+          "store": "str\tx1, [x25, #1256]",
+          "source_memory": "[x0, #280]",
+          "destination_memory": "[x25, #1256]"
+        },
+        {
+          "store_offset": 424,
+          "load_offset": 420,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #288]",
+          "store": "str\tx1, [x25, #1264]",
+          "source_memory": "[x0, #288]",
+          "destination_memory": "[x25, #1264]"
+        },
+        {
+          "store_offset": 432,
+          "load_offset": 428,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #296]",
+          "store": "str\tx1, [x25, #1272]",
+          "source_memory": "[x0, #296]",
+          "destination_memory": "[x25, #1272]"
+        },
+        {
+          "store_offset": 440,
+          "load_offset": 436,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #304]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[x0, #304]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 448,
+          "load_offset": 444,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #312]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[x0, #312]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 456,
+          "load_offset": 452,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #320]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[x0, #320]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 464,
+          "load_offset": 460,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #328]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[x0, #328]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 472,
+          "load_offset": 468,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #336]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[x0, #336]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 480,
+          "load_offset": 476,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #344]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[x0, #344]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 488,
+          "load_offset": 484,
+          "bytes": 8,
+          "load": "ldr\tx1, [x0, #352]",
+          "store": "str\tx1, [x25, #1328]",
+          "source_memory": "[x0, #352]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 1032,
+          "load_offset": 1020,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #22232]",
+          "store": "str\tx12, [x25, #24]",
+          "source_memory": "[sp, #22232]",
+          "destination_memory": "[x25, #24]"
+        },
+        {
+          "store_offset": 1080,
+          "load_offset": 1076,
+          "bytes": 8,
+          "load": "ldr\tx5, [sp, #21760]",
+          "store": "str\tx5, [x25, #144]",
+          "source_memory": "[sp, #21760]",
+          "destination_memory": "[x25, #144]"
+        },
+        {
+          "store_offset": 1088,
+          "load_offset": 1084,
+          "bytes": 8,
+          "load": "ldr\tx5, [sp, #21768]",
+          "store": "str\tx5, [x25, #768]",
+          "source_memory": "[sp, #21768]",
+          "destination_memory": "[x25, #768]"
+        },
+        {
+          "store_offset": 1096,
+          "load_offset": 1092,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21712]",
+          "store": "str\tx1, [x25, #776]",
+          "source_memory": "[sp, #21712]",
+          "destination_memory": "[x25, #776]"
+        },
+        {
+          "store_offset": 1104,
+          "load_offset": 1100,
+          "bytes": 8,
+          "load": "ldr\tx5, [sp, #22224]",
+          "store": "str\tx5, [x25, #832]",
+          "source_memory": "[sp, #22224]",
+          "destination_memory": "[x25, #832]"
+        },
+        {
+          "store_offset": 1112,
+          "load_offset": 1108,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 1132,
+          "load_offset": 1128,
+          "bytes": 8,
+          "load": "ldr\tx4, [sp, #21800]",
+          "store": "str\tx4, [x25, #1032]",
+          "source_memory": "[sp, #21800]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 1140,
+          "load_offset": 1136,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #21808]",
+          "store": "str\tx12, [x25, #1064]",
+          "source_memory": "[sp, #21808]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 1148,
+          "load_offset": 1144,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21816]",
+          "store": "str\tx0, [x25, #1096]",
+          "source_memory": "[sp, #21816]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 1160,
+          "load_offset": 1156,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21824]",
+          "store": "str\tx1, [x25, #1160]",
+          "source_memory": "[sp, #21824]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 1168,
+          "load_offset": 1164,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21832]",
+          "store": "str\tx2, [x25, #1192]",
+          "source_memory": "[sp, #21832]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 1176,
+          "load_offset": 1172,
+          "bytes": 8,
+          "load": "ldr\tx7, [sp, #21840]",
+          "store": "str\tx7, [x25, #1200]",
+          "source_memory": "[sp, #21840]",
+          "destination_memory": "[x25, #1200]"
+        },
+        {
+          "store_offset": 1184,
+          "load_offset": 1180,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21848]",
+          "store": "str\tx0, [x25, #1208]",
+          "source_memory": "[sp, #21848]",
+          "destination_memory": "[x25, #1208]"
+        },
+        {
+          "store_offset": 1196,
+          "load_offset": 1192,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21856]",
+          "store": "str\tx1, [x25, #1224]",
+          "source_memory": "[sp, #21856]",
+          "destination_memory": "[x25, #1224]"
+        },
+        {
+          "store_offset": 1204,
+          "load_offset": 1200,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21776]",
+          "store": "str\tx1, [x25, #1272]",
+          "source_memory": "[sp, #21776]",
+          "destination_memory": "[x25, #1272]"
+        },
+        {
+          "store_offset": 1212,
+          "load_offset": 1208,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21864]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[sp, #21864]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 1220,
+          "load_offset": 1216,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21872]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[sp, #21872]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 1228,
+          "load_offset": 1224,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21880]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[sp, #21880]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 1236,
+          "load_offset": 1232,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21888]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[sp, #21888]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 1244,
+          "load_offset": 1240,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21896]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[sp, #21896]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 1252,
+          "load_offset": 1248,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21904]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[sp, #21904]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 1260,
+          "load_offset": 1256,
+          "bytes": 8,
+          "load": "ldr\tx20, [sp, #21912]",
+          "store": "str\tx20, [x25, #1328]",
+          "source_memory": "[sp, #21912]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 1316,
+          "load_offset": 1308,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #992]",
+          "store": "str\tx0, [x12, #16]",
+          "source_memory": "[x25, #992]",
+          "destination_memory": "[x12, #16]"
+        },
+        {
+          "store_offset": 1324,
+          "load_offset": 1320,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1328]",
+          "store": "str\tx0, [x12, #352]",
+          "source_memory": "[x25, #1328]",
+          "destination_memory": "[x12, #352]"
+        },
+        {
+          "store_offset": 1332,
+          "load_offset": 1328,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1272]",
+          "store": "str\tx0, [x12, #296]",
+          "source_memory": "[x25, #1272]",
+          "destination_memory": "[x12, #296]"
+        },
+        {
+          "store_offset": 1340,
+          "load_offset": 1336,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1280]",
+          "store": "str\tx0, [x12, #304]",
+          "source_memory": "[x25, #1280]",
+          "destination_memory": "[x12, #304]"
+        },
+        {
+          "store_offset": 1348,
+          "load_offset": 1344,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1288]",
+          "store": "str\tx0, [x12, #312]",
+          "source_memory": "[x25, #1288]",
+          "destination_memory": "[x12, #312]"
+        },
+        {
+          "store_offset": 1356,
+          "load_offset": 1352,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1296]",
+          "store": "str\tx0, [x12, #320]",
+          "source_memory": "[x25, #1296]",
+          "destination_memory": "[x12, #320]"
+        },
+        {
+          "store_offset": 1364,
+          "load_offset": 1360,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1304]",
+          "store": "str\tx0, [x12, #328]",
+          "source_memory": "[x25, #1304]",
+          "destination_memory": "[x12, #328]"
+        },
+        {
+          "store_offset": 1372,
+          "load_offset": 1368,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1312]",
+          "store": "str\tx0, [x12, #336]",
+          "source_memory": "[x25, #1312]",
+          "destination_memory": "[x12, #336]"
+        },
+        {
+          "store_offset": 1380,
+          "load_offset": 1376,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1320]",
+          "store": "str\tx0, [x12, #344]",
+          "source_memory": "[x25, #1320]",
+          "destination_memory": "[x12, #344]"
+        },
+        {
+          "store_offset": 1388,
+          "load_offset": 1384,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1032]",
+          "store": "str\tx0, [x12, #56]",
+          "source_memory": "[x25, #1032]",
+          "destination_memory": "[x12, #56]"
+        },
+        {
+          "store_offset": 1396,
+          "load_offset": 1392,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1192]",
+          "store": "str\tx0, [x12, #216]",
+          "source_memory": "[x25, #1192]",
+          "destination_memory": "[x12, #216]"
+        },
+        {
+          "store_offset": 1404,
+          "load_offset": 1400,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1064]",
+          "store": "str\tx0, [x12, #88]",
+          "source_memory": "[x25, #1064]",
+          "destination_memory": "[x12, #88]"
+        },
+        {
+          "store_offset": 1412,
+          "load_offset": 1408,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1200]",
+          "store": "str\tx0, [x12, #224]",
+          "source_memory": "[x25, #1200]",
+          "destination_memory": "[x12, #224]"
+        },
+        {
+          "store_offset": 1420,
+          "load_offset": 1416,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1096]",
+          "store": "str\tx0, [x12, #120]",
+          "source_memory": "[x25, #1096]",
+          "destination_memory": "[x12, #120]"
+        },
+        {
+          "store_offset": 1428,
+          "load_offset": 1424,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1208]",
+          "store": "str\tx0, [x12, #232]",
+          "source_memory": "[x25, #1208]",
+          "destination_memory": "[x12, #232]"
+        },
+        {
+          "store_offset": 1436,
+          "load_offset": 1432,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1128]",
+          "store": "str\tx0, [x12, #152]",
+          "source_memory": "[x25, #1128]",
+          "destination_memory": "[x12, #152]"
+        },
+        {
+          "store_offset": 1444,
+          "load_offset": 1440,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1216]",
+          "store": "str\tx0, [x12, #240]",
+          "source_memory": "[x25, #1216]",
+          "destination_memory": "[x12, #240]"
+        },
+        {
+          "store_offset": 1452,
+          "load_offset": 1448,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1160]",
+          "store": "str\tx0, [x12, #184]",
+          "source_memory": "[x25, #1160]",
+          "destination_memory": "[x12, #184]"
+        },
+        {
+          "store_offset": 1460,
+          "load_offset": 1456,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1224]",
+          "store": "str\tx0, [x12, #248]",
+          "source_memory": "[x25, #1224]",
+          "destination_memory": "[x12, #248]"
+        },
+        {
+          "store_offset": 1588,
+          "load_offset": 1584,
+          "bytes": 16,
+          "load": "ldr\tq0, [x1, x0]",
+          "store": "str\tq0, [x5, x0]",
+          "source_memory": "[x1, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 1688,
+          "load_offset": 1680,
+          "bytes": 8,
+          "load": "ldr\tx8, [x25, #992]",
+          "store": "str\tx8, [x12, #16]",
+          "source_memory": "[x25, #992]",
+          "destination_memory": "[x12, #16]"
+        },
+        {
+          "store_offset": 1696,
+          "load_offset": 1692,
+          "bytes": 8,
+          "load": "ldr\tx9, [x25, #1328]",
+          "store": "str\tx9, [x12, #352]",
+          "source_memory": "[x25, #1328]",
+          "destination_memory": "[x12, #352]"
+        },
+        {
+          "store_offset": 1704,
+          "load_offset": 1700,
+          "bytes": 8,
+          "load": "ldr\tx10, [x25, #1272]",
+          "store": "str\tx10, [x12, #296]",
+          "source_memory": "[x25, #1272]",
+          "destination_memory": "[x12, #296]"
+        },
+        {
+          "store_offset": 1712,
+          "load_offset": 1708,
+          "bytes": 8,
+          "load": "ldr\tx11, [x25, #1280]",
+          "store": "str\tx11, [x12, #304]",
+          "source_memory": "[x25, #1280]",
+          "destination_memory": "[x12, #304]"
+        },
+        {
+          "store_offset": 1724,
+          "load_offset": 1716,
+          "bytes": 8,
+          "load": "ldr\tx12, [x25, #1288]",
+          "store": "str\tx12, [x0, #312]",
+          "source_memory": "[x25, #1288]",
+          "destination_memory": "[x0, #312]"
+        },
+        {
+          "store_offset": 1736,
+          "load_offset": 1728,
+          "bytes": 8,
+          "load": "ldr\tx13, [x25, #1296]",
+          "store": "str\tx13, [x12, #320]",
+          "source_memory": "[x25, #1296]",
+          "destination_memory": "[x12, #320]"
+        },
+        {
+          "store_offset": 1744,
+          "load_offset": 1740,
+          "bytes": 8,
+          "load": "ldr\tx14, [x25, #1304]",
+          "store": "str\tx14, [x12, #328]",
+          "source_memory": "[x25, #1304]",
+          "destination_memory": "[x12, #328]"
+        },
+        {
+          "store_offset": 1752,
+          "load_offset": 1748,
+          "bytes": 8,
+          "load": "ldr\tx15, [x25, #1312]",
+          "store": "str\tx15, [x12, #336]",
+          "source_memory": "[x25, #1312]",
+          "destination_memory": "[x12, #336]"
+        },
+        {
+          "store_offset": 1760,
+          "load_offset": 1756,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1320]",
+          "store": "str\tx0, [x12, #344]",
+          "source_memory": "[x25, #1320]",
+          "destination_memory": "[x12, #344]"
+        },
+        {
+          "store_offset": 1768,
+          "load_offset": 1764,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1032]",
+          "store": "str\tx0, [x12, #56]",
+          "source_memory": "[x25, #1032]",
+          "destination_memory": "[x12, #56]"
+        },
+        {
+          "store_offset": 1776,
+          "load_offset": 1772,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1192]",
+          "store": "str\tx0, [x12, #216]",
+          "source_memory": "[x25, #1192]",
+          "destination_memory": "[x12, #216]"
+        },
+        {
+          "store_offset": 1784,
+          "load_offset": 1780,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1064]",
+          "store": "str\tx0, [x12, #88]",
+          "source_memory": "[x25, #1064]",
+          "destination_memory": "[x12, #88]"
+        },
+        {
+          "store_offset": 1792,
+          "load_offset": 1788,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1200]",
+          "store": "str\tx0, [x12, #224]",
+          "source_memory": "[x25, #1200]",
+          "destination_memory": "[x12, #224]"
+        },
+        {
+          "store_offset": 1800,
+          "load_offset": 1796,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1096]",
+          "store": "str\tx0, [x12, #120]",
+          "source_memory": "[x25, #1096]",
+          "destination_memory": "[x12, #120]"
+        },
+        {
+          "store_offset": 1808,
+          "load_offset": 1804,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1208]",
+          "store": "str\tx0, [x12, #232]",
+          "source_memory": "[x25, #1208]",
+          "destination_memory": "[x12, #232]"
+        },
+        {
+          "store_offset": 1816,
+          "load_offset": 1812,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1128]",
+          "store": "str\tx0, [x12, #152]",
+          "source_memory": "[x25, #1128]",
+          "destination_memory": "[x12, #152]"
+        },
+        {
+          "store_offset": 1824,
+          "load_offset": 1820,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1216]",
+          "store": "str\tx0, [x12, #240]",
+          "source_memory": "[x25, #1216]",
+          "destination_memory": "[x12, #240]"
+        },
+        {
+          "store_offset": 1832,
+          "load_offset": 1828,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1160]",
+          "store": "str\tx0, [x12, #184]",
+          "source_memory": "[x25, #1160]",
+          "destination_memory": "[x12, #184]"
+        },
+        {
+          "store_offset": 1840,
+          "load_offset": 1836,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1224]",
+          "store": "str\tx0, [x12, #248]",
+          "source_memory": "[x25, #1224]",
+          "destination_memory": "[x12, #248]"
+        },
+        {
+          "store_offset": 3492,
+          "load_offset": 3484,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #992]",
+          "store": "str\tx0, [x12, #16]",
+          "source_memory": "[x25, #992]",
+          "destination_memory": "[x12, #16]"
+        },
+        {
+          "store_offset": 3500,
+          "load_offset": 3496,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1328]",
+          "store": "str\tx0, [x12, #352]",
+          "source_memory": "[x25, #1328]",
+          "destination_memory": "[x12, #352]"
+        },
+        {
+          "store_offset": 3508,
+          "load_offset": 3504,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1272]",
+          "store": "str\tx0, [x12, #296]",
+          "source_memory": "[x25, #1272]",
+          "destination_memory": "[x12, #296]"
+        },
+        {
+          "store_offset": 3516,
+          "load_offset": 3512,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1280]",
+          "store": "str\tx0, [x12, #304]",
+          "source_memory": "[x25, #1280]",
+          "destination_memory": "[x12, #304]"
+        },
+        {
+          "store_offset": 3524,
+          "load_offset": 3520,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1288]",
+          "store": "str\tx0, [x12, #312]",
+          "source_memory": "[x25, #1288]",
+          "destination_memory": "[x12, #312]"
+        },
+        {
+          "store_offset": 3532,
+          "load_offset": 3528,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1296]",
+          "store": "str\tx0, [x12, #320]",
+          "source_memory": "[x25, #1296]",
+          "destination_memory": "[x12, #320]"
+        },
+        {
+          "store_offset": 3540,
+          "load_offset": 3536,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1304]",
+          "store": "str\tx0, [x12, #328]",
+          "source_memory": "[x25, #1304]",
+          "destination_memory": "[x12, #328]"
+        },
+        {
+          "store_offset": 3548,
+          "load_offset": 3544,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1312]",
+          "store": "str\tx0, [x12, #336]",
+          "source_memory": "[x25, #1312]",
+          "destination_memory": "[x12, #336]"
+        },
+        {
+          "store_offset": 3556,
+          "load_offset": 3552,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1320]",
+          "store": "str\tx0, [x12, #344]",
+          "source_memory": "[x25, #1320]",
+          "destination_memory": "[x12, #344]"
+        },
+        {
+          "store_offset": 3564,
+          "load_offset": 3560,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1032]",
+          "store": "str\tx0, [x12, #56]",
+          "source_memory": "[x25, #1032]",
+          "destination_memory": "[x12, #56]"
+        },
+        {
+          "store_offset": 3572,
+          "load_offset": 3568,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1192]",
+          "store": "str\tx0, [x12, #216]",
+          "source_memory": "[x25, #1192]",
+          "destination_memory": "[x12, #216]"
+        },
+        {
+          "store_offset": 3580,
+          "load_offset": 3576,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1064]",
+          "store": "str\tx0, [x12, #88]",
+          "source_memory": "[x25, #1064]",
+          "destination_memory": "[x12, #88]"
+        },
+        {
+          "store_offset": 3588,
+          "load_offset": 3584,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1200]",
+          "store": "str\tx0, [x12, #224]",
+          "source_memory": "[x25, #1200]",
+          "destination_memory": "[x12, #224]"
+        },
+        {
+          "store_offset": 3596,
+          "load_offset": 3592,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1096]",
+          "store": "str\tx0, [x12, #120]",
+          "source_memory": "[x25, #1096]",
+          "destination_memory": "[x12, #120]"
+        },
+        {
+          "store_offset": 3604,
+          "load_offset": 3600,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1208]",
+          "store": "str\tx0, [x12, #232]",
+          "source_memory": "[x25, #1208]",
+          "destination_memory": "[x12, #232]"
+        },
+        {
+          "store_offset": 3612,
+          "load_offset": 3608,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1128]",
+          "store": "str\tx0, [x12, #152]",
+          "source_memory": "[x25, #1128]",
+          "destination_memory": "[x12, #152]"
+        },
+        {
+          "store_offset": 3620,
+          "load_offset": 3616,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1216]",
+          "store": "str\tx0, [x12, #240]",
+          "source_memory": "[x25, #1216]",
+          "destination_memory": "[x12, #240]"
+        },
+        {
+          "store_offset": 3628,
+          "load_offset": 3624,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1160]",
+          "store": "str\tx0, [x12, #184]",
+          "source_memory": "[x25, #1160]",
+          "destination_memory": "[x12, #184]"
+        },
+        {
+          "store_offset": 3636,
+          "load_offset": 3632,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1224]",
+          "store": "str\tx0, [x12, #248]",
+          "source_memory": "[x25, #1224]",
+          "destination_memory": "[x12, #248]"
+        },
+        {
+          "store_offset": 5188,
+          "load_offset": 5184,
+          "bytes": 8,
+          "load": "ldr\tx5, [x4, x0]",
+          "store": "str\tx5, [x1, x0]",
+          "source_memory": "[x4, x0]",
+          "destination_memory": "[x1, x0]"
+        },
+        {
+          "store_offset": 8296,
+          "load_offset": 8288,
+          "bytes": 8,
+          "load": "ldr\tx11, [x25, #992]",
+          "store": "str\tx11, [x12, #16]",
+          "source_memory": "[x25, #992]",
+          "destination_memory": "[x12, #16]"
+        },
+        {
+          "store_offset": 8308,
+          "load_offset": 8300,
+          "bytes": 8,
+          "load": "ldr\tx12, [x25, #1328]",
+          "store": "str\tx12, [x0, #352]",
+          "source_memory": "[x25, #1328]",
+          "destination_memory": "[x0, #352]"
+        },
+        {
+          "store_offset": 8320,
+          "load_offset": 8312,
+          "bytes": 8,
+          "load": "ldr\tx13, [x25, #1272]",
+          "store": "str\tx13, [x12, #296]",
+          "source_memory": "[x25, #1272]",
+          "destination_memory": "[x12, #296]"
+        },
+        {
+          "store_offset": 8328,
+          "load_offset": 8324,
+          "bytes": 8,
+          "load": "ldr\tx14, [x25, #1280]",
+          "store": "str\tx14, [x12, #304]",
+          "source_memory": "[x25, #1280]",
+          "destination_memory": "[x12, #304]"
+        },
+        {
+          "store_offset": 8336,
+          "load_offset": 8332,
+          "bytes": 8,
+          "load": "ldr\tx15, [x25, #1288]",
+          "store": "str\tx15, [x12, #312]",
+          "source_memory": "[x25, #1288]",
+          "destination_memory": "[x12, #312]"
+        },
+        {
+          "store_offset": 8344,
+          "load_offset": 8340,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1296]",
+          "store": "str\tx0, [x12, #320]",
+          "source_memory": "[x25, #1296]",
+          "destination_memory": "[x12, #320]"
+        },
+        {
+          "store_offset": 8352,
+          "load_offset": 8348,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1304]",
+          "store": "str\tx0, [x12, #328]",
+          "source_memory": "[x25, #1304]",
+          "destination_memory": "[x12, #328]"
+        },
+        {
+          "store_offset": 8360,
+          "load_offset": 8356,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1312]",
+          "store": "str\tx0, [x12, #336]",
+          "source_memory": "[x25, #1312]",
+          "destination_memory": "[x12, #336]"
+        },
+        {
+          "store_offset": 8368,
+          "load_offset": 8364,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1320]",
+          "store": "str\tx0, [x12, #344]",
+          "source_memory": "[x25, #1320]",
+          "destination_memory": "[x12, #344]"
+        },
+        {
+          "store_offset": 8376,
+          "load_offset": 8372,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1032]",
+          "store": "str\tx0, [x12, #56]",
+          "source_memory": "[x25, #1032]",
+          "destination_memory": "[x12, #56]"
+        },
+        {
+          "store_offset": 8384,
+          "load_offset": 8380,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1192]",
+          "store": "str\tx0, [x12, #216]",
+          "source_memory": "[x25, #1192]",
+          "destination_memory": "[x12, #216]"
+        },
+        {
+          "store_offset": 8392,
+          "load_offset": 8388,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1064]",
+          "store": "str\tx0, [x12, #88]",
+          "source_memory": "[x25, #1064]",
+          "destination_memory": "[x12, #88]"
+        },
+        {
+          "store_offset": 8400,
+          "load_offset": 8396,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1200]",
+          "store": "str\tx0, [x12, #224]",
+          "source_memory": "[x25, #1200]",
+          "destination_memory": "[x12, #224]"
+        },
+        {
+          "store_offset": 8408,
+          "load_offset": 8404,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1096]",
+          "store": "str\tx0, [x12, #120]",
+          "source_memory": "[x25, #1096]",
+          "destination_memory": "[x12, #120]"
+        },
+        {
+          "store_offset": 8416,
+          "load_offset": 8412,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1208]",
+          "store": "str\tx0, [x12, #232]",
+          "source_memory": "[x25, #1208]",
+          "destination_memory": "[x12, #232]"
+        },
+        {
+          "store_offset": 8424,
+          "load_offset": 8420,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1128]",
+          "store": "str\tx0, [x12, #152]",
+          "source_memory": "[x25, #1128]",
+          "destination_memory": "[x12, #152]"
+        },
+        {
+          "store_offset": 8432,
+          "load_offset": 8428,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1216]",
+          "store": "str\tx0, [x12, #240]",
+          "source_memory": "[x25, #1216]",
+          "destination_memory": "[x12, #240]"
+        },
+        {
+          "store_offset": 8440,
+          "load_offset": 8436,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1160]",
+          "store": "str\tx0, [x12, #184]",
+          "source_memory": "[x25, #1160]",
+          "destination_memory": "[x12, #184]"
+        },
+        {
+          "store_offset": 8448,
+          "load_offset": 8444,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1224]",
+          "store": "str\tx0, [x12, #248]",
+          "source_memory": "[x25, #1224]",
+          "destination_memory": "[x12, #248]"
+        },
+        {
+          "store_offset": 8628,
+          "load_offset": 8624,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #7176]",
+          "store": "str\tx0, [x4, x5, lsl #3]",
+          "source_memory": "[sp, #7176]",
+          "destination_memory": "[x4, x5, lsl #3]"
+        },
+        {
+          "store_offset": 8676,
+          "load_offset": 8668,
+          "bytes": 8,
+          "load": "ldr\tx3, [x2, x0]",
+          "store": "str\tx3, [x11, x0]",
+          "source_memory": "[x2, x0]",
+          "destination_memory": "[x11, x0]"
+        },
+        {
+          "store_offset": 9144,
+          "load_offset": 9140,
+          "bytes": 16,
+          "load": "ldr\tq0, [x0, x9]",
+          "store": "str\tq0, [x2, x9]",
+          "source_memory": "[x0, x9]",
+          "destination_memory": "[x2, x9]"
+        },
+        {
+          "store_offset": 10756,
+          "load_offset": 10748,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #992]",
+          "store": "str\tx0, [x12, #16]",
+          "source_memory": "[x25, #992]",
+          "destination_memory": "[x12, #16]"
+        },
+        {
+          "store_offset": 10764,
+          "load_offset": 10760,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1328]",
+          "store": "str\tx0, [x12, #352]",
+          "source_memory": "[x25, #1328]",
+          "destination_memory": "[x12, #352]"
+        },
+        {
+          "store_offset": 10772,
+          "load_offset": 10768,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1272]",
+          "store": "str\tx0, [x12, #296]",
+          "source_memory": "[x25, #1272]",
+          "destination_memory": "[x12, #296]"
+        },
+        {
+          "store_offset": 10780,
+          "load_offset": 10776,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1280]",
+          "store": "str\tx0, [x12, #304]",
+          "source_memory": "[x25, #1280]",
+          "destination_memory": "[x12, #304]"
+        },
+        {
+          "store_offset": 10788,
+          "load_offset": 10784,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1288]",
+          "store": "str\tx0, [x12, #312]",
+          "source_memory": "[x25, #1288]",
+          "destination_memory": "[x12, #312]"
+        },
+        {
+          "store_offset": 10796,
+          "load_offset": 10792,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1296]",
+          "store": "str\tx0, [x12, #320]",
+          "source_memory": "[x25, #1296]",
+          "destination_memory": "[x12, #320]"
+        },
+        {
+          "store_offset": 10804,
+          "load_offset": 10800,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1304]",
+          "store": "str\tx0, [x12, #328]",
+          "source_memory": "[x25, #1304]",
+          "destination_memory": "[x12, #328]"
+        },
+        {
+          "store_offset": 10812,
+          "load_offset": 10808,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1312]",
+          "store": "str\tx0, [x12, #336]",
+          "source_memory": "[x25, #1312]",
+          "destination_memory": "[x12, #336]"
+        },
+        {
+          "store_offset": 10820,
+          "load_offset": 10816,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1320]",
+          "store": "str\tx0, [x12, #344]",
+          "source_memory": "[x25, #1320]",
+          "destination_memory": "[x12, #344]"
+        },
+        {
+          "store_offset": 10828,
+          "load_offset": 10824,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1032]",
+          "store": "str\tx0, [x12, #56]",
+          "source_memory": "[x25, #1032]",
+          "destination_memory": "[x12, #56]"
+        },
+        {
+          "store_offset": 10836,
+          "load_offset": 10832,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1192]",
+          "store": "str\tx0, [x12, #216]",
+          "source_memory": "[x25, #1192]",
+          "destination_memory": "[x12, #216]"
+        },
+        {
+          "store_offset": 10844,
+          "load_offset": 10840,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1064]",
+          "store": "str\tx0, [x12, #88]",
+          "source_memory": "[x25, #1064]",
+          "destination_memory": "[x12, #88]"
+        },
+        {
+          "store_offset": 10852,
+          "load_offset": 10848,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1200]",
+          "store": "str\tx0, [x12, #224]",
+          "source_memory": "[x25, #1200]",
+          "destination_memory": "[x12, #224]"
+        },
+        {
+          "store_offset": 10860,
+          "load_offset": 10856,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1096]",
+          "store": "str\tx0, [x12, #120]",
+          "source_memory": "[x25, #1096]",
+          "destination_memory": "[x12, #120]"
+        },
+        {
+          "store_offset": 10868,
+          "load_offset": 10864,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1208]",
+          "store": "str\tx0, [x12, #232]",
+          "source_memory": "[x25, #1208]",
+          "destination_memory": "[x12, #232]"
+        },
+        {
+          "store_offset": 10876,
+          "load_offset": 10872,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1128]",
+          "store": "str\tx0, [x12, #152]",
+          "source_memory": "[x25, #1128]",
+          "destination_memory": "[x12, #152]"
+        },
+        {
+          "store_offset": 10884,
+          "load_offset": 10880,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1216]",
+          "store": "str\tx0, [x12, #240]",
+          "source_memory": "[x25, #1216]",
+          "destination_memory": "[x12, #240]"
+        },
+        {
+          "store_offset": 10892,
+          "load_offset": 10888,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1160]",
+          "store": "str\tx0, [x12, #184]",
+          "source_memory": "[x25, #1160]",
+          "destination_memory": "[x12, #184]"
+        },
+        {
+          "store_offset": 10900,
+          "load_offset": 10896,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1224]",
+          "store": "str\tx0, [x12, #248]",
+          "source_memory": "[x25, #1224]",
+          "destination_memory": "[x12, #248]"
+        },
+        {
+          "store_offset": 11016,
+          "load_offset": 11008,
+          "bytes": 8,
+          "load": "ldr\tx10, [x2, x0]",
+          "store": "str\tx10, [x13, x0]",
+          "source_memory": "[x2, x0]",
+          "destination_memory": "[x13, x0]"
+        },
+        {
+          "store_offset": 11496,
+          "load_offset": 11492,
+          "bytes": 16,
+          "load": "ldr\tq1, [x12, x0]",
+          "store": "str\tq1, [x23, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x23, x0]"
+        },
+        {
+          "store_offset": 15584,
+          "load_offset": 15580,
+          "bytes": 8,
+          "load": "ldr\tx1, [x5, x10]",
+          "store": "str\tx1, [x3, x10]",
+          "source_memory": "[x5, x10]",
+          "destination_memory": "[x3, x10]"
+        },
+        {
+          "store_offset": 15604,
+          "load_offset": 15600,
+          "bytes": 16,
+          "load": "ldr\tq3, [x11, x10]",
+          "store": "str\tq3, [x3, x10]",
+          "source_memory": "[x11, x10]",
+          "destination_memory": "[x3, x10]"
+        },
+        {
+          "store_offset": 17400,
+          "load_offset": 17392,
+          "bytes": 8,
+          "load": "ldr\tx1, [x3, x0]",
+          "store": "str\tx1, [x5, x0]",
+          "source_memory": "[x3, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 17420,
+          "load_offset": 17412,
+          "bytes": 16,
+          "load": "ldr\tq0, [x3, x0]",
+          "store": "str\tq0, [x5, x0]",
+          "source_memory": "[x3, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 17672,
+          "load_offset": 17664,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #992]",
+          "store": "str\tx0, [x12, #16]",
+          "source_memory": "[x25, #992]",
+          "destination_memory": "[x12, #16]"
+        },
+        {
+          "store_offset": 17680,
+          "load_offset": 17676,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1328]",
+          "store": "str\tx0, [x12, #352]",
+          "source_memory": "[x25, #1328]",
+          "destination_memory": "[x12, #352]"
+        },
+        {
+          "store_offset": 17688,
+          "load_offset": 17684,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1272]",
+          "store": "str\tx0, [x12, #296]",
+          "source_memory": "[x25, #1272]",
+          "destination_memory": "[x12, #296]"
+        },
+        {
+          "store_offset": 17696,
+          "load_offset": 17692,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1280]",
+          "store": "str\tx0, [x12, #304]",
+          "source_memory": "[x25, #1280]",
+          "destination_memory": "[x12, #304]"
+        },
+        {
+          "store_offset": 17704,
+          "load_offset": 17700,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1288]",
+          "store": "str\tx0, [x12, #312]",
+          "source_memory": "[x25, #1288]",
+          "destination_memory": "[x12, #312]"
+        },
+        {
+          "store_offset": 17712,
+          "load_offset": 17708,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1296]",
+          "store": "str\tx0, [x12, #320]",
+          "source_memory": "[x25, #1296]",
+          "destination_memory": "[x12, #320]"
+        },
+        {
+          "store_offset": 17720,
+          "load_offset": 17716,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1304]",
+          "store": "str\tx0, [x12, #328]",
+          "source_memory": "[x25, #1304]",
+          "destination_memory": "[x12, #328]"
+        },
+        {
+          "store_offset": 17728,
+          "load_offset": 17724,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1312]",
+          "store": "str\tx0, [x12, #336]",
+          "source_memory": "[x25, #1312]",
+          "destination_memory": "[x12, #336]"
+        },
+        {
+          "store_offset": 17736,
+          "load_offset": 17732,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1320]",
+          "store": "str\tx0, [x12, #344]",
+          "source_memory": "[x25, #1320]",
+          "destination_memory": "[x12, #344]"
+        },
+        {
+          "store_offset": 17744,
+          "load_offset": 17740,
+          "bytes": 8,
+          "load": "ldr\tx1, [x25, #1032]",
+          "store": "str\tx1, [x12, #56]",
+          "source_memory": "[x25, #1032]",
+          "destination_memory": "[x12, #56]"
+        },
+        {
+          "store_offset": 17752,
+          "load_offset": 17748,
+          "bytes": 8,
+          "load": "ldr\tx2, [x25, #1192]",
+          "store": "str\tx2, [x12, #216]",
+          "source_memory": "[x25, #1192]",
+          "destination_memory": "[x12, #216]"
+        },
+        {
+          "store_offset": 17760,
+          "load_offset": 17756,
+          "bytes": 8,
+          "load": "ldr\tx5, [x25, #1064]",
+          "store": "str\tx5, [x12, #88]",
+          "source_memory": "[x25, #1064]",
+          "destination_memory": "[x12, #88]"
+        },
+        {
+          "store_offset": 17768,
+          "load_offset": 17764,
+          "bytes": 8,
+          "load": "ldr\tx5, [x25, #1200]",
+          "store": "str\tx5, [x12, #224]",
+          "source_memory": "[x25, #1200]",
+          "destination_memory": "[x12, #224]"
+        },
+        {
+          "store_offset": 17776,
+          "load_offset": 17772,
+          "bytes": 8,
+          "load": "ldr\tx5, [x25, #1096]",
+          "store": "str\tx5, [x12, #120]",
+          "source_memory": "[x25, #1096]",
+          "destination_memory": "[x12, #120]"
+        },
+        {
+          "store_offset": 17784,
+          "load_offset": 17780,
+          "bytes": 8,
+          "load": "ldr\tx6, [x25, #1208]",
+          "store": "str\tx6, [x12, #232]",
+          "source_memory": "[x25, #1208]",
+          "destination_memory": "[x12, #232]"
+        },
+        {
+          "store_offset": 17792,
+          "load_offset": 17788,
+          "bytes": 8,
+          "load": "ldr\tx7, [x25, #1128]",
+          "store": "str\tx7, [x12, #152]",
+          "source_memory": "[x25, #1128]",
+          "destination_memory": "[x12, #152]"
+        },
+        {
+          "store_offset": 17800,
+          "load_offset": 17796,
+          "bytes": 8,
+          "load": "ldr\tx8, [x25, #1216]",
+          "store": "str\tx8, [x12, #240]",
+          "source_memory": "[x25, #1216]",
+          "destination_memory": "[x12, #240]"
+        },
+        {
+          "store_offset": 17808,
+          "load_offset": 17804,
+          "bytes": 8,
+          "load": "ldr\tx9, [x25, #1160]",
+          "store": "str\tx9, [x12, #184]",
+          "source_memory": "[x25, #1160]",
+          "destination_memory": "[x12, #184]"
+        },
+        {
+          "store_offset": 17816,
+          "load_offset": 17812,
+          "bytes": 8,
+          "load": "ldr\tx10, [x25, #1224]",
+          "store": "str\tx10, [x12, #248]",
+          "source_memory": "[x25, #1224]",
+          "destination_memory": "[x12, #248]"
+        },
+        {
+          "store_offset": 18156,
+          "load_offset": 18148,
+          "bytes": 8,
+          "load": "ldr\tx9, [x7, x2]",
+          "store": "str\tx9, [x5, x2]",
+          "source_memory": "[x7, x2]",
+          "destination_memory": "[x5, x2]"
+        },
+        {
+          "store_offset": 18200,
+          "load_offset": 18192,
+          "bytes": 16,
+          "load": "ldr\tq0, [x7, x2]",
+          "store": "str\tq0, [x5, x2]",
+          "source_memory": "[x7, x2]",
+          "destination_memory": "[x5, x2]"
+        },
+        {
+          "store_offset": 18404,
+          "load_offset": 18396,
+          "bytes": 8,
+          "load": "ldr\tx3, [x22, x0, lsl #3]",
+          "store": "str\tx3, [x4, x0, lsl #3]",
+          "source_memory": "[x22, x0, lsl #3]",
+          "destination_memory": "[x4, x0, lsl #3]"
+        },
+        {
+          "store_offset": 18600,
+          "load_offset": 18592,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #992]",
+          "store": "str\tx0, [x12, #16]",
+          "source_memory": "[x25, #992]",
+          "destination_memory": "[x12, #16]"
+        },
+        {
+          "store_offset": 18608,
+          "load_offset": 18604,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1328]",
+          "store": "str\tx0, [x12, #352]",
+          "source_memory": "[x25, #1328]",
+          "destination_memory": "[x12, #352]"
+        },
+        {
+          "store_offset": 18616,
+          "load_offset": 18612,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1272]",
+          "store": "str\tx0, [x12, #296]",
+          "source_memory": "[x25, #1272]",
+          "destination_memory": "[x12, #296]"
+        },
+        {
+          "store_offset": 18624,
+          "load_offset": 18620,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1280]",
+          "store": "str\tx0, [x12, #304]",
+          "source_memory": "[x25, #1280]",
+          "destination_memory": "[x12, #304]"
+        },
+        {
+          "store_offset": 18632,
+          "load_offset": 18628,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1288]",
+          "store": "str\tx0, [x12, #312]",
+          "source_memory": "[x25, #1288]",
+          "destination_memory": "[x12, #312]"
+        },
+        {
+          "store_offset": 18640,
+          "load_offset": 18636,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1296]",
+          "store": "str\tx0, [x12, #320]",
+          "source_memory": "[x25, #1296]",
+          "destination_memory": "[x12, #320]"
+        },
+        {
+          "store_offset": 18648,
+          "load_offset": 18644,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1304]",
+          "store": "str\tx0, [x12, #328]",
+          "source_memory": "[x25, #1304]",
+          "destination_memory": "[x12, #328]"
+        },
+        {
+          "store_offset": 18656,
+          "load_offset": 18652,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1312]",
+          "store": "str\tx0, [x12, #336]",
+          "source_memory": "[x25, #1312]",
+          "destination_memory": "[x12, #336]"
+        },
+        {
+          "store_offset": 18664,
+          "load_offset": 18660,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1320]",
+          "store": "str\tx0, [x12, #344]",
+          "source_memory": "[x25, #1320]",
+          "destination_memory": "[x12, #344]"
+        },
+        {
+          "store_offset": 18672,
+          "load_offset": 18668,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1032]",
+          "store": "str\tx0, [x12, #56]",
+          "source_memory": "[x25, #1032]",
+          "destination_memory": "[x12, #56]"
+        },
+        {
+          "store_offset": 18680,
+          "load_offset": 18676,
+          "bytes": 8,
+          "load": "ldr\tx1, [x25, #1192]",
+          "store": "str\tx1, [x12, #216]",
+          "source_memory": "[x25, #1192]",
+          "destination_memory": "[x12, #216]"
+        },
+        {
+          "store_offset": 18688,
+          "load_offset": 18684,
+          "bytes": 8,
+          "load": "ldr\tx2, [x25, #1064]",
+          "store": "str\tx2, [x12, #88]",
+          "source_memory": "[x25, #1064]",
+          "destination_memory": "[x12, #88]"
+        },
+        {
+          "store_offset": 18696,
+          "load_offset": 18692,
+          "bytes": 8,
+          "load": "ldr\tx5, [x25, #1200]",
+          "store": "str\tx5, [x12, #224]",
+          "source_memory": "[x25, #1200]",
+          "destination_memory": "[x12, #224]"
+        },
+        {
+          "store_offset": 18704,
+          "load_offset": 18700,
+          "bytes": 8,
+          "load": "ldr\tx5, [x25, #1096]",
+          "store": "str\tx5, [x12, #120]",
+          "source_memory": "[x25, #1096]",
+          "destination_memory": "[x12, #120]"
+        },
+        {
+          "store_offset": 18712,
+          "load_offset": 18708,
+          "bytes": 8,
+          "load": "ldr\tx5, [x25, #1208]",
+          "store": "str\tx5, [x12, #232]",
+          "source_memory": "[x25, #1208]",
+          "destination_memory": "[x12, #232]"
+        },
+        {
+          "store_offset": 18720,
+          "load_offset": 18716,
+          "bytes": 8,
+          "load": "ldr\tx6, [x25, #1128]",
+          "store": "str\tx6, [x12, #152]",
+          "source_memory": "[x25, #1128]",
+          "destination_memory": "[x12, #152]"
+        },
+        {
+          "store_offset": 18728,
+          "load_offset": 18724,
+          "bytes": 8,
+          "load": "ldr\tx7, [x25, #1216]",
+          "store": "str\tx7, [x12, #240]",
+          "source_memory": "[x25, #1216]",
+          "destination_memory": "[x12, #240]"
+        },
+        {
+          "store_offset": 18736,
+          "load_offset": 18732,
+          "bytes": 8,
+          "load": "ldr\tx8, [x25, #1160]",
+          "store": "str\tx8, [x12, #184]",
+          "source_memory": "[x25, #1160]",
+          "destination_memory": "[x12, #184]"
+        },
+        {
+          "store_offset": 18744,
+          "load_offset": 18740,
+          "bytes": 8,
+          "load": "ldr\tx9, [x25, #1224]",
+          "store": "str\tx9, [x12, #248]",
+          "source_memory": "[x25, #1224]",
+          "destination_memory": "[x12, #248]"
+        },
+        {
+          "store_offset": 19664,
+          "load_offset": 19656,
+          "bytes": 8,
+          "load": "ldr\tx9, [x2, x5, lsl #3]",
+          "store": "str\tx9, [x13, x5, lsl #3]",
+          "source_memory": "[x2, x5, lsl #3]",
+          "destination_memory": "[x13, x5, lsl #3]"
+        },
+        {
+          "store_offset": 19956,
+          "load_offset": 19948,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #992]",
+          "store": "str\tx0, [x12, #16]",
+          "source_memory": "[x25, #992]",
+          "destination_memory": "[x12, #16]"
+        },
+        {
+          "store_offset": 19964,
+          "load_offset": 19960,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1328]",
+          "store": "str\tx0, [x12, #352]",
+          "source_memory": "[x25, #1328]",
+          "destination_memory": "[x12, #352]"
+        },
+        {
+          "store_offset": 19972,
+          "load_offset": 19968,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1272]",
+          "store": "str\tx0, [x12, #296]",
+          "source_memory": "[x25, #1272]",
+          "destination_memory": "[x12, #296]"
+        },
+        {
+          "store_offset": 19980,
+          "load_offset": 19976,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1280]",
+          "store": "str\tx0, [x12, #304]",
+          "source_memory": "[x25, #1280]",
+          "destination_memory": "[x12, #304]"
+        },
+        {
+          "store_offset": 19988,
+          "load_offset": 19984,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1288]",
+          "store": "str\tx0, [x12, #312]",
+          "source_memory": "[x25, #1288]",
+          "destination_memory": "[x12, #312]"
+        },
+        {
+          "store_offset": 19996,
+          "load_offset": 19992,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1296]",
+          "store": "str\tx0, [x12, #320]",
+          "source_memory": "[x25, #1296]",
+          "destination_memory": "[x12, #320]"
+        },
+        {
+          "store_offset": 20004,
+          "load_offset": 20000,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1304]",
+          "store": "str\tx0, [x12, #328]",
+          "source_memory": "[x25, #1304]",
+          "destination_memory": "[x12, #328]"
+        },
+        {
+          "store_offset": 20012,
+          "load_offset": 20008,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1312]",
+          "store": "str\tx0, [x12, #336]",
+          "source_memory": "[x25, #1312]",
+          "destination_memory": "[x12, #336]"
+        },
+        {
+          "store_offset": 20020,
+          "load_offset": 20016,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1320]",
+          "store": "str\tx0, [x12, #344]",
+          "source_memory": "[x25, #1320]",
+          "destination_memory": "[x12, #344]"
+        },
+        {
+          "store_offset": 20028,
+          "load_offset": 20024,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1032]",
+          "store": "str\tx0, [x12, #56]",
+          "source_memory": "[x25, #1032]",
+          "destination_memory": "[x12, #56]"
+        },
+        {
+          "store_offset": 20036,
+          "load_offset": 20032,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1192]",
+          "store": "str\tx0, [x12, #216]",
+          "source_memory": "[x25, #1192]",
+          "destination_memory": "[x12, #216]"
+        },
+        {
+          "store_offset": 20044,
+          "load_offset": 20040,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1064]",
+          "store": "str\tx0, [x12, #88]",
+          "source_memory": "[x25, #1064]",
+          "destination_memory": "[x12, #88]"
+        },
+        {
+          "store_offset": 20052,
+          "load_offset": 20048,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1200]",
+          "store": "str\tx0, [x12, #224]",
+          "source_memory": "[x25, #1200]",
+          "destination_memory": "[x12, #224]"
+        },
+        {
+          "store_offset": 20060,
+          "load_offset": 20056,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1096]",
+          "store": "str\tx0, [x12, #120]",
+          "source_memory": "[x25, #1096]",
+          "destination_memory": "[x12, #120]"
+        },
+        {
+          "store_offset": 20068,
+          "load_offset": 20064,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1208]",
+          "store": "str\tx0, [x12, #232]",
+          "source_memory": "[x25, #1208]",
+          "destination_memory": "[x12, #232]"
+        },
+        {
+          "store_offset": 20076,
+          "load_offset": 20072,
+          "bytes": 8,
+          "load": "ldr\tx0, [x25, #1128]",
+          "store": "str\tx0, [x12, #152]",
+          "source_memory": "[x25, #1128]",
+          "destination_memory": "[x12, #152]"
+        },
+        {
+          "store_offset": 20084,
+          "load_offset": 20080,
+          "bytes": 8,
+          "load": "ldr\tx1, [x25, #1216]",
+          "store": "str\tx1, [x12, #240]",
+          "source_memory": "[x25, #1216]",
+          "destination_memory": "[x12, #240]"
+        },
+        {
+          "store_offset": 20092,
+          "load_offset": 20088,
+          "bytes": 8,
+          "load": "ldr\tx2, [x25, #1160]",
+          "store": "str\tx2, [x12, #184]",
+          "source_memory": "[x25, #1160]",
+          "destination_memory": "[x12, #184]"
+        },
+        {
+          "store_offset": 20100,
+          "load_offset": 20096,
+          "bytes": 8,
+          "load": "ldr\tx5, [x25, #1224]",
+          "store": "str\tx5, [x12, #248]",
+          "source_memory": "[x25, #1224]",
+          "destination_memory": "[x12, #248]"
+        },
+        {
+          "store_offset": 20560,
+          "load_offset": 20556,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 20612,
+          "load_offset": 20608,
+          "bytes": 8,
+          "load": "ldr\tx1, [x6, x0]",
+          "store": "str\tx1, [x5, x0]",
+          "source_memory": "[x6, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 20632,
+          "load_offset": 20628,
+          "bytes": 16,
+          "load": "ldr\tq24, [x11, x0]",
+          "store": "str\tq24, [x5, x0]",
+          "source_memory": "[x11, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 20712,
+          "load_offset": 20708,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 20744,
+          "load_offset": 20740,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21800]",
+          "store": "str\tx0, [x25, #1032]",
+          "source_memory": "[sp, #21800]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 20752,
+          "load_offset": 20748,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #21808]",
+          "store": "str\tx12, [x25, #1064]",
+          "source_memory": "[sp, #21808]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 20760,
+          "load_offset": 20756,
+          "bytes": 8,
+          "load": "ldr\tx8, [sp, #21816]",
+          "store": "str\tx8, [x25, #1096]",
+          "source_memory": "[sp, #21816]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 20772,
+          "load_offset": 20768,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21824]",
+          "store": "str\tx1, [x25, #1160]",
+          "source_memory": "[sp, #21824]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 20780,
+          "load_offset": 20776,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21832]",
+          "store": "str\tx2, [x25, #1192]",
+          "source_memory": "[sp, #21832]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 20788,
+          "load_offset": 20784,
+          "bytes": 8,
+          "load": "ldr\tx7, [sp, #21840]",
+          "store": "str\tx7, [x25, #1200]",
+          "source_memory": "[sp, #21840]",
+          "destination_memory": "[x25, #1200]"
+        },
+        {
+          "store_offset": 20796,
+          "load_offset": 20792,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21848]",
+          "store": "str\tx0, [x25, #1208]",
+          "source_memory": "[sp, #21848]",
+          "destination_memory": "[x25, #1208]"
+        },
+        {
+          "store_offset": 20808,
+          "load_offset": 20804,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21856]",
+          "store": "str\tx1, [x25, #1224]",
+          "source_memory": "[sp, #21856]",
+          "destination_memory": "[x25, #1224]"
+        },
+        {
+          "store_offset": 20828,
+          "load_offset": 20824,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21864]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[sp, #21864]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 20836,
+          "load_offset": 20832,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21872]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[sp, #21872]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 20844,
+          "load_offset": 20840,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21880]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[sp, #21880]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 20852,
+          "load_offset": 20848,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21888]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[sp, #21888]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 20860,
+          "load_offset": 20856,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21896]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[sp, #21896]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 20868,
+          "load_offset": 20864,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21904]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[sp, #21904]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 20876,
+          "load_offset": 20872,
+          "bytes": 8,
+          "load": "ldr\tx3, [sp, #21912]",
+          "store": "str\tx3, [x25, #1328]",
+          "source_memory": "[sp, #21912]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 20916,
+          "load_offset": 20912,
+          "bytes": 8,
+          "load": "ldr\tx1, [x4, x0]",
+          "store": "str\tx1, [x5, x0]",
+          "source_memory": "[x4, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 20936,
+          "load_offset": 20932,
+          "bytes": 16,
+          "load": "ldr\tq0, [x10, x0]",
+          "store": "str\tq0, [x5, x0]",
+          "source_memory": "[x10, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 21268,
+          "load_offset": 21264,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 21284,
+          "load_offset": 21280,
+          "bytes": 8,
+          "load": "ldr\tx10, [sp, #21792]",
+          "store": "str\tx10, [x25, #992]",
+          "source_memory": "[sp, #21792]",
+          "destination_memory": "[x25, #992]"
+        },
+        {
+          "store_offset": 21292,
+          "load_offset": 21288,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21800]",
+          "store": "str\tx0, [x25, #1032]",
+          "source_memory": "[sp, #21800]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 21300,
+          "load_offset": 21296,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #21808]",
+          "store": "str\tx12, [x25, #1064]",
+          "source_memory": "[sp, #21808]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 21308,
+          "load_offset": 21304,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21816]",
+          "store": "str\tx0, [x25, #1096]",
+          "source_memory": "[sp, #21816]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 21320,
+          "load_offset": 21316,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21824]",
+          "store": "str\tx1, [x25, #1160]",
+          "source_memory": "[sp, #21824]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 21328,
+          "load_offset": 21324,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21832]",
+          "store": "str\tx2, [x25, #1192]",
+          "source_memory": "[sp, #21832]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 21336,
+          "load_offset": 21332,
+          "bytes": 8,
+          "load": "ldr\tx7, [sp, #21840]",
+          "store": "str\tx7, [x25, #1200]",
+          "source_memory": "[sp, #21840]",
+          "destination_memory": "[x25, #1200]"
+        },
+        {
+          "store_offset": 21344,
+          "load_offset": 21340,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21848]",
+          "store": "str\tx0, [x25, #1208]",
+          "source_memory": "[sp, #21848]",
+          "destination_memory": "[x25, #1208]"
+        },
+        {
+          "store_offset": 21356,
+          "load_offset": 21352,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21856]",
+          "store": "str\tx1, [x25, #1224]",
+          "source_memory": "[sp, #21856]",
+          "destination_memory": "[x25, #1224]"
+        },
+        {
+          "store_offset": 21376,
+          "load_offset": 21372,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21864]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[sp, #21864]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 21384,
+          "load_offset": 21380,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21872]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[sp, #21872]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 21392,
+          "load_offset": 21388,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21880]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[sp, #21880]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 21400,
+          "load_offset": 21396,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21888]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[sp, #21888]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 21408,
+          "load_offset": 21404,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21896]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[sp, #21896]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 21416,
+          "load_offset": 21412,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21904]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[sp, #21904]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 21424,
+          "load_offset": 21420,
+          "bytes": 8,
+          "load": "ldr\tx3, [sp, #21912]",
+          "store": "str\tx3, [x25, #1328]",
+          "source_memory": "[sp, #21912]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 21464,
+          "load_offset": 21460,
+          "bytes": 8,
+          "load": "ldr\tx2, [x1, x0]",
+          "store": "str\tx2, [x5, x0]",
+          "source_memory": "[x1, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 21484,
+          "load_offset": 21480,
+          "bytes": 16,
+          "load": "ldr\tq4, [x2, x0]",
+          "store": "str\tq4, [x5, x0]",
+          "source_memory": "[x2, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 21868,
+          "load_offset": 21864,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 21884,
+          "load_offset": 21880,
+          "bytes": 8,
+          "load": "ldr\tx9, [sp, #21792]",
+          "store": "str\tx9, [x25, #992]",
+          "source_memory": "[sp, #21792]",
+          "destination_memory": "[x25, #992]"
+        },
+        {
+          "store_offset": 21892,
+          "load_offset": 21888,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21800]",
+          "store": "str\tx1, [x25, #1032]",
+          "source_memory": "[sp, #21800]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 21900,
+          "load_offset": 21896,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #21808]",
+          "store": "str\tx12, [x25, #1064]",
+          "source_memory": "[sp, #21808]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 21908,
+          "load_offset": 21904,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21816]",
+          "store": "str\tx1, [x25, #1096]",
+          "source_memory": "[sp, #21816]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 21916,
+          "load_offset": 21912,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #22064]",
+          "store": "str\tx14, [x25, #1128]",
+          "source_memory": "[sp, #22064]",
+          "destination_memory": "[x25, #1128]"
+        },
+        {
+          "store_offset": 21924,
+          "load_offset": 21920,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21824]",
+          "store": "str\tx1, [x25, #1160]",
+          "source_memory": "[sp, #21824]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 21932,
+          "load_offset": 21928,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21832]",
+          "store": "str\tx2, [x25, #1192]",
+          "source_memory": "[sp, #21832]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 21940,
+          "load_offset": 21936,
+          "bytes": 8,
+          "load": "ldr\tx7, [sp, #21840]",
+          "store": "str\tx7, [x25, #1200]",
+          "source_memory": "[sp, #21840]",
+          "destination_memory": "[x25, #1200]"
+        },
+        {
+          "store_offset": 21948,
+          "load_offset": 21944,
+          "bytes": 8,
+          "load": "ldr\tx9, [sp, #21848]",
+          "store": "str\tx9, [x25, #1208]",
+          "source_memory": "[sp, #21848]",
+          "destination_memory": "[x25, #1208]"
+        },
+        {
+          "store_offset": 21960,
+          "load_offset": 21956,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21856]",
+          "store": "str\tx1, [x25, #1224]",
+          "source_memory": "[sp, #21856]",
+          "destination_memory": "[x25, #1224]"
+        },
+        {
+          "store_offset": 21980,
+          "load_offset": 21976,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21864]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[sp, #21864]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 21988,
+          "load_offset": 21984,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21872]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[sp, #21872]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 21996,
+          "load_offset": 21992,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21880]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[sp, #21880]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 22004,
+          "load_offset": 22000,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21888]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[sp, #21888]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 22012,
+          "load_offset": 22008,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21896]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[sp, #21896]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 22020,
+          "load_offset": 22016,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21904]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[sp, #21904]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 22028,
+          "load_offset": 22024,
+          "bytes": 8,
+          "load": "ldr\tx3, [sp, #21912]",
+          "store": "str\tx3, [x25, #1328]",
+          "source_memory": "[sp, #21912]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 22096,
+          "load_offset": 22088,
+          "bytes": 16,
+          "load": "ldr\tq0, [x6, x0]",
+          "store": "str\tq0, [x5, x0]",
+          "source_memory": "[x6, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 22632,
+          "load_offset": 22628,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 22648,
+          "load_offset": 22644,
+          "bytes": 8,
+          "load": "ldr\tx9, [sp, #21792]",
+          "store": "str\tx9, [x25, #992]",
+          "source_memory": "[sp, #21792]",
+          "destination_memory": "[x25, #992]"
+        },
+        {
+          "store_offset": 22656,
+          "load_offset": 22652,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21800]",
+          "store": "str\tx0, [x25, #1032]",
+          "source_memory": "[sp, #21800]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 22664,
+          "load_offset": 22660,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #21808]",
+          "store": "str\tx12, [x25, #1064]",
+          "source_memory": "[sp, #21808]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 22672,
+          "load_offset": 22668,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #21816]",
+          "store": "str\tx12, [x25, #1096]",
+          "source_memory": "[sp, #21816]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 22680,
+          "load_offset": 22676,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #22064]",
+          "store": "str\tx14, [x25, #1128]",
+          "source_memory": "[sp, #22064]",
+          "destination_memory": "[x25, #1128]"
+        },
+        {
+          "store_offset": 22688,
+          "load_offset": 22684,
+          "bytes": 8,
+          "load": "ldr\tx11, [sp, #22056]",
+          "store": "str\tx11, [x25, #1160]",
+          "source_memory": "[sp, #22056]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 22696,
+          "load_offset": 22692,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21832]",
+          "store": "str\tx2, [x25, #1192]",
+          "source_memory": "[sp, #21832]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 22704,
+          "load_offset": 22700,
+          "bytes": 8,
+          "load": "ldr\tx7, [sp, #21840]",
+          "store": "str\tx7, [x25, #1200]",
+          "source_memory": "[sp, #21840]",
+          "destination_memory": "[x25, #1200]"
+        },
+        {
+          "store_offset": 22712,
+          "load_offset": 22708,
+          "bytes": 8,
+          "load": "ldr\tx9, [sp, #21848]",
+          "store": "str\tx9, [x25, #1208]",
+          "source_memory": "[sp, #21848]",
+          "destination_memory": "[x25, #1208]"
+        },
+        {
+          "store_offset": 22740,
+          "load_offset": 22736,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21864]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[sp, #21864]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 22748,
+          "load_offset": 22744,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21872]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[sp, #21872]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 22756,
+          "load_offset": 22752,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21880]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[sp, #21880]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 22764,
+          "load_offset": 22760,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21888]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[sp, #21888]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 22772,
+          "load_offset": 22768,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21896]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[sp, #21896]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 22780,
+          "load_offset": 22776,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21904]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[sp, #21904]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 22788,
+          "load_offset": 22784,
+          "bytes": 8,
+          "load": "ldr\tx3, [sp, #21912]",
+          "store": "str\tx3, [x25, #1328]",
+          "source_memory": "[sp, #21912]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 22836,
+          "load_offset": 22828,
+          "bytes": 8,
+          "load": "ldr\tx5, [x9, x0]",
+          "store": "str\tx5, [x2, x0]",
+          "source_memory": "[x9, x0]",
+          "destination_memory": "[x2, x0]"
+        },
+        {
+          "store_offset": 22864,
+          "load_offset": 22856,
+          "bytes": 16,
+          "load": "ldr\tq7, [x14, x0]",
+          "store": "str\tq7, [x5, x0]",
+          "source_memory": "[x14, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 24276,
+          "load_offset": 24272,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #22048]",
+          "store": "str\tx14, [x25, #40]",
+          "source_memory": "[sp, #22048]",
+          "destination_memory": "[x25, #40]"
+        },
+        {
+          "store_offset": 24300,
+          "load_offset": 24296,
+          "bytes": 8,
+          "load": "ldr\tx4, [sp, #21752]",
+          "store": "str\tx4, [x25, #176]",
+          "source_memory": "[sp, #21752]",
+          "destination_memory": "[x25, #176]"
+        },
+        {
+          "store_offset": 24308,
+          "load_offset": 24304,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 24320,
+          "load_offset": 24316,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21784]",
+          "store": "str\tx2, [x25, #976]",
+          "source_memory": "[sp, #21784]",
+          "destination_memory": "[x25, #976]"
+        },
+        {
+          "store_offset": 24328,
+          "load_offset": 24324,
+          "bytes": 8,
+          "load": "ldr\tx9, [sp, #21792]",
+          "store": "str\tx9, [x25, #992]",
+          "source_memory": "[sp, #21792]",
+          "destination_memory": "[x25, #992]"
+        },
+        {
+          "store_offset": 24336,
+          "load_offset": 24332,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21800]",
+          "store": "str\tx1, [x25, #1032]",
+          "source_memory": "[sp, #21800]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 24344,
+          "load_offset": 24340,
+          "bytes": 8,
+          "load": "ldr\tx5, [sp, #22080]",
+          "store": "str\tx5, [x25, #1064]",
+          "source_memory": "[sp, #22080]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 24352,
+          "load_offset": 24348,
+          "bytes": 8,
+          "load": "ldr\tx13, [sp, #22072]",
+          "store": "str\tx13, [x25, #1096]",
+          "source_memory": "[sp, #22072]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 24360,
+          "load_offset": 24356,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #22064]",
+          "store": "str\tx14, [x25, #1128]",
+          "source_memory": "[sp, #22064]",
+          "destination_memory": "[x25, #1128]"
+        },
+        {
+          "store_offset": 24368,
+          "load_offset": 24364,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #22056]",
+          "store": "str\tx1, [x25, #1160]",
+          "source_memory": "[sp, #22056]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 24376,
+          "load_offset": 24372,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21832]",
+          "store": "str\tx2, [x25, #1192]",
+          "source_memory": "[sp, #21832]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 24412,
+          "load_offset": 24408,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21864]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[sp, #21864]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 24420,
+          "load_offset": 24416,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21872]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[sp, #21872]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 24428,
+          "load_offset": 24424,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21880]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[sp, #21880]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 24436,
+          "load_offset": 24432,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21888]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[sp, #21888]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 24444,
+          "load_offset": 24440,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21896]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[sp, #21896]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 24452,
+          "load_offset": 24448,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21904]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[sp, #21904]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 24460,
+          "load_offset": 24456,
+          "bytes": 8,
+          "load": "ldr\tx3, [sp, #21912]",
+          "store": "str\tx3, [x25, #1328]",
+          "source_memory": "[sp, #21912]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 24536,
+          "load_offset": 24528,
+          "bytes": 16,
+          "load": "ldr\tq20, [x0, x11]",
+          "store": "str\tq20, [x5, x11]",
+          "source_memory": "[x0, x11]",
+          "destination_memory": "[x5, x11]"
+        },
+        {
+          "store_offset": 24628,
+          "load_offset": 24624,
+          "bytes": 8,
+          "load": "ldr\tx21, [sp, #22232]",
+          "store": "str\tx21, [x25, #24]",
+          "source_memory": "[sp, #22232]",
+          "destination_memory": "[x25, #24]"
+        },
+        {
+          "store_offset": 24648,
+          "load_offset": 24644,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #22048]",
+          "store": "str\tx14, [x25, #40]",
+          "source_memory": "[sp, #22048]",
+          "destination_memory": "[x25, #40]"
+        },
+        {
+          "store_offset": 24680,
+          "load_offset": 24676,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21752]",
+          "store": "str\tx0, [x25, #176]",
+          "source_memory": "[sp, #21752]",
+          "destination_memory": "[x25, #176]"
+        },
+        {
+          "store_offset": 24688,
+          "load_offset": 24684,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 24704,
+          "load_offset": 24700,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21784]",
+          "store": "str\tx2, [x25, #976]",
+          "source_memory": "[sp, #21784]",
+          "destination_memory": "[x25, #976]"
+        },
+        {
+          "store_offset": 24760,
+          "load_offset": 24756,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 24772,
+          "load_offset": 24768,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21784]",
+          "store": "str\tx2, [x25, #976]",
+          "source_memory": "[sp, #21784]",
+          "destination_memory": "[x25, #976]"
+        },
+        {
+          "store_offset": 24780,
+          "load_offset": 24776,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21792]",
+          "store": "str\tx0, [x25, #992]",
+          "source_memory": "[sp, #21792]",
+          "destination_memory": "[x25, #992]"
+        },
+        {
+          "store_offset": 24788,
+          "load_offset": 24784,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21800]",
+          "store": "str\tx0, [x25, #1032]",
+          "source_memory": "[sp, #21800]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 24796,
+          "load_offset": 24792,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #21808]",
+          "store": "str\tx12, [x25, #1064]",
+          "source_memory": "[sp, #21808]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 24804,
+          "load_offset": 24800,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21816]",
+          "store": "str\tx0, [x25, #1096]",
+          "source_memory": "[sp, #21816]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 24816,
+          "load_offset": 24812,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21824]",
+          "store": "str\tx1, [x25, #1160]",
+          "source_memory": "[sp, #21824]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 24824,
+          "load_offset": 24820,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21832]",
+          "store": "str\tx2, [x25, #1192]",
+          "source_memory": "[sp, #21832]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 24832,
+          "load_offset": 24828,
+          "bytes": 8,
+          "load": "ldr\tx7, [sp, #21840]",
+          "store": "str\tx7, [x25, #1200]",
+          "source_memory": "[sp, #21840]",
+          "destination_memory": "[x25, #1200]"
+        },
+        {
+          "store_offset": 24840,
+          "load_offset": 24836,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21848]",
+          "store": "str\tx0, [x25, #1208]",
+          "source_memory": "[sp, #21848]",
+          "destination_memory": "[x25, #1208]"
+        },
+        {
+          "store_offset": 24852,
+          "load_offset": 24848,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21856]",
+          "store": "str\tx1, [x25, #1224]",
+          "source_memory": "[sp, #21856]",
+          "destination_memory": "[x25, #1224]"
+        },
+        {
+          "store_offset": 24872,
+          "load_offset": 24868,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21864]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[sp, #21864]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 24880,
+          "load_offset": 24876,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21872]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[sp, #21872]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 24888,
+          "load_offset": 24884,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21880]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[sp, #21880]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 24896,
+          "load_offset": 24892,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21888]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[sp, #21888]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 24904,
+          "load_offset": 24900,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21896]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[sp, #21896]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 24912,
+          "load_offset": 24908,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21904]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[sp, #21904]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 24920,
+          "load_offset": 24916,
+          "bytes": 8,
+          "load": "ldr\tx3, [sp, #21912]",
+          "store": "str\tx3, [x25, #1328]",
+          "source_memory": "[sp, #21912]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 24940,
+          "load_offset": 24932,
+          "bytes": 8,
+          "load": "ldr\tx0, [x12, x15]",
+          "store": "str\tx0, [x5, x15]",
+          "source_memory": "[x12, x15]",
+          "destination_memory": "[x5, x15]"
+        },
+        {
+          "store_offset": 24964,
+          "load_offset": 24956,
+          "bytes": 16,
+          "load": "ldr\tq31, [x0, x15]",
+          "store": "str\tq31, [x5, x15]",
+          "source_memory": "[x0, x15]",
+          "destination_memory": "[x5, x15]"
+        },
+        {
+          "store_offset": 25052,
+          "load_offset": 25048,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #22048]",
+          "store": "str\tx14, [x25, #40]",
+          "source_memory": "[sp, #22048]",
+          "destination_memory": "[x25, #40]"
+        },
+        {
+          "store_offset": 25100,
+          "load_offset": 25096,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 25116,
+          "load_offset": 25112,
+          "bytes": 8,
+          "load": "ldr\tx9, [sp, #21792]",
+          "store": "str\tx9, [x25, #992]",
+          "source_memory": "[sp, #21792]",
+          "destination_memory": "[x25, #992]"
+        },
+        {
+          "store_offset": 25124,
+          "load_offset": 25120,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21800]",
+          "store": "str\tx1, [x25, #1032]",
+          "source_memory": "[sp, #21800]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 25132,
+          "load_offset": 25128,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #21808]",
+          "store": "str\tx12, [x25, #1064]",
+          "source_memory": "[sp, #21808]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 25140,
+          "load_offset": 25136,
+          "bytes": 8,
+          "load": "ldr\tx13, [sp, #22072]",
+          "store": "str\tx13, [x25, #1096]",
+          "source_memory": "[sp, #22072]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 25148,
+          "load_offset": 25144,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #22064]",
+          "store": "str\tx14, [x25, #1128]",
+          "source_memory": "[sp, #22064]",
+          "destination_memory": "[x25, #1128]"
+        },
+        {
+          "store_offset": 25156,
+          "load_offset": 25152,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #22056]",
+          "store": "str\tx1, [x25, #1160]",
+          "source_memory": "[sp, #22056]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 25164,
+          "load_offset": 25160,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21832]",
+          "store": "str\tx2, [x25, #1192]",
+          "source_memory": "[sp, #21832]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 25172,
+          "load_offset": 25168,
+          "bytes": 8,
+          "load": "ldr\tx7, [sp, #21840]",
+          "store": "str\tx7, [x25, #1200]",
+          "source_memory": "[sp, #21840]",
+          "destination_memory": "[x25, #1200]"
+        },
+        {
+          "store_offset": 25204,
+          "load_offset": 25200,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21864]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[sp, #21864]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 25212,
+          "load_offset": 25208,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21872]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[sp, #21872]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 25220,
+          "load_offset": 25216,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21880]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[sp, #21880]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 25228,
+          "load_offset": 25224,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21888]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[sp, #21888]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 25236,
+          "load_offset": 25232,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21896]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[sp, #21896]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 25244,
+          "load_offset": 25240,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21904]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[sp, #21904]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 25252,
+          "load_offset": 25248,
+          "bytes": 8,
+          "load": "ldr\tx3, [sp, #21912]",
+          "store": "str\tx3, [x25, #1328]",
+          "source_memory": "[sp, #21912]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 25320,
+          "load_offset": 25312,
+          "bytes": 16,
+          "load": "ldr\tq19, [x2, x0]",
+          "store": "str\tq19, [x5, x0]",
+          "source_memory": "[x2, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 25400,
+          "load_offset": 25396,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #22048]",
+          "store": "str\tx14, [x25, #40]",
+          "source_memory": "[sp, #22048]",
+          "destination_memory": "[x25, #40]"
+        },
+        {
+          "store_offset": 25452,
+          "load_offset": 25448,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #22216]",
+          "store": "str\tx2, [x25, #960]",
+          "source_memory": "[sp, #22216]",
+          "destination_memory": "[x25, #960]"
+        },
+        {
+          "store_offset": 25468,
+          "load_offset": 25464,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21792]",
+          "store": "str\tx0, [x25, #992]",
+          "source_memory": "[sp, #21792]",
+          "destination_memory": "[x25, #992]"
+        },
+        {
+          "store_offset": 25476,
+          "load_offset": 25472,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21800]",
+          "store": "str\tx1, [x25, #1032]",
+          "source_memory": "[sp, #21800]",
+          "destination_memory": "[x25, #1032]"
+        },
+        {
+          "store_offset": 25484,
+          "load_offset": 25480,
+          "bytes": 8,
+          "load": "ldr\tx12, [sp, #21808]",
+          "store": "str\tx12, [x25, #1064]",
+          "source_memory": "[sp, #21808]",
+          "destination_memory": "[x25, #1064]"
+        },
+        {
+          "store_offset": 25492,
+          "load_offset": 25488,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21816]",
+          "store": "str\tx0, [x25, #1096]",
+          "source_memory": "[sp, #21816]",
+          "destination_memory": "[x25, #1096]"
+        },
+        {
+          "store_offset": 25504,
+          "load_offset": 25500,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21824]",
+          "store": "str\tx1, [x25, #1160]",
+          "source_memory": "[sp, #21824]",
+          "destination_memory": "[x25, #1160]"
+        },
+        {
+          "store_offset": 25512,
+          "load_offset": 25508,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #21832]",
+          "store": "str\tx2, [x25, #1192]",
+          "source_memory": "[sp, #21832]",
+          "destination_memory": "[x25, #1192]"
+        },
+        {
+          "store_offset": 25520,
+          "load_offset": 25516,
+          "bytes": 8,
+          "load": "ldr\tx7, [sp, #21840]",
+          "store": "str\tx7, [x25, #1200]",
+          "source_memory": "[sp, #21840]",
+          "destination_memory": "[x25, #1200]"
+        },
+        {
+          "store_offset": 25528,
+          "load_offset": 25524,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #21848]",
+          "store": "str\tx0, [x25, #1208]",
+          "source_memory": "[sp, #21848]",
+          "destination_memory": "[x25, #1208]"
+        },
+        {
+          "store_offset": 25540,
+          "load_offset": 25536,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21856]",
+          "store": "str\tx1, [x25, #1224]",
+          "source_memory": "[sp, #21856]",
+          "destination_memory": "[x25, #1224]"
+        },
+        {
+          "store_offset": 25560,
+          "load_offset": 25556,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21864]",
+          "store": "str\tx1, [x25, #1280]",
+          "source_memory": "[sp, #21864]",
+          "destination_memory": "[x25, #1280]"
+        },
+        {
+          "store_offset": 25568,
+          "load_offset": 25564,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21872]",
+          "store": "str\tx1, [x25, #1288]",
+          "source_memory": "[sp, #21872]",
+          "destination_memory": "[x25, #1288]"
+        },
+        {
+          "store_offset": 25576,
+          "load_offset": 25572,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21880]",
+          "store": "str\tx1, [x25, #1296]",
+          "source_memory": "[sp, #21880]",
+          "destination_memory": "[x25, #1296]"
+        },
+        {
+          "store_offset": 25584,
+          "load_offset": 25580,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21888]",
+          "store": "str\tx1, [x25, #1304]",
+          "source_memory": "[sp, #21888]",
+          "destination_memory": "[x25, #1304]"
+        },
+        {
+          "store_offset": 25592,
+          "load_offset": 25588,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21896]",
+          "store": "str\tx1, [x25, #1312]",
+          "source_memory": "[sp, #21896]",
+          "destination_memory": "[x25, #1312]"
+        },
+        {
+          "store_offset": 25600,
+          "load_offset": 25596,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #21904]",
+          "store": "str\tx1, [x25, #1320]",
+          "source_memory": "[sp, #21904]",
+          "destination_memory": "[x25, #1320]"
+        },
+        {
+          "store_offset": 25608,
+          "load_offset": 25604,
+          "bytes": 8,
+          "load": "ldr\tx3, [sp, #21912]",
+          "store": "str\tx3, [x25, #1328]",
+          "source_memory": "[sp, #21912]",
+          "destination_memory": "[x25, #1328]"
+        },
+        {
+          "store_offset": 25652,
+          "load_offset": 25644,
+          "bytes": 8,
+          "load": "ldr\tx11, [x1, x0]",
+          "store": "str\tx11, [x5, x0]",
+          "source_memory": "[x1, x0]",
+          "destination_memory": "[x5, x0]"
+        },
+        {
+          "store_offset": 25676,
+          "load_offset": 25668,
+          "bytes": 16,
+          "load": "ldr\tq16, [x1, x0]",
+          "store": "str\tq16, [x5, x0]",
+          "source_memory": "[x1, x0]",
+          "destination_memory": "[x5, x0]"
+        }
+      ],
+      "identity_bytes_hex": "00000000000024400000000000002440000000000000244000000000000024400000000000002440000000000000244000000000000024400000000000002440000000000000244000000000000024400000000000002440000000000000244000000000000024400000000000002440000000000000244000000000000024400000000000002440000000000000244000000000000024400000000000002440000000000000244000000000000024400000000000002440000000000000244000000000000024400000000000002440000000000000244000000000000024400000000000002440000000000000244000000000000024400000000000002e40000000000000344000000000000039400000000000003e4000000000008041400000000000004440000000000080464000000000000049400000000000804b400000000000004e40000000000040504000000000008051400000000000c052400000000000005440000000000040554000000000008056400000000000c0574000000000000059400000000000405a4000000000000024400000000000002e40000000000000344000000000000039400000000000003e4000000000008041400000000000004440000000000080464000000000000049400000000000804b40000000000000244000000000000034400000000000003e40000000000000444000000000000049400000000000004e400000000000805140000000000000544000000000008056400000000000005940000000000000244000000000000034400000000000003e40000000000000444000000000000049400000000000004e400000000000805140000000000000544000000000008056400000000000005940000000000000244000000000000034400000000000003e40000000000000444000000000000049400000000000004e4000000000008051400000000000005440000000000080564000000000000059400000000000002440000000000000394000000000000044400000000000804b400000000000805140000000000040554000000000000059400000000000002e400000000000003e4000000000008046400000000000004e400000000000c0524000000000008056400000000000405a40000000000000344000000000008041400000000000004940000000000040504000000000000054400000000000c057400000000000002440000000000000394000000000000044400000000000804b400000000000805140000000000040554000000000000059400000000000002e400000000000003e40000000000080464000000000000024400000000000003e4000000000000049400000000000805140000000000080564000000000000024400000000000003e4000000000000049400000000000805140000000000080564000000000000024400000000000003e4000000000000049400000000000805140000000000080564000000000000024400000000000003e4000000000000049400000000000805140000000000080564000000000000024400000000000003e4000000000000049400000000000805140000000000080564000000000000024400000000000003e40000000000000494000000000008051400000000000805640000000000000244000000000008041400000000000004e400000000000405540000000000000244000000000008041400000000000004e400000000000405540000000000000244000000000008041400000000000004e400000000000405540000000000000244000000000008041400000000000004e400000000000405540000000000000244000000000008041400000000000004e400000000000405540000000000000244000000000008041400000000000004e400000000000405540000000000000244000000000008041400000000000004e4000000000004055400000000000002440000000000080414000000000000024400000000000004440000000000080514000000000000059400000000000003e400000000000004e40000000000080564000000000000034400000000000004940000000000000544000000000000024400000000000004440000000000080514000000000000059400000000000003e400000000000004e40000000000080564000000000000034400000000000004940000000000000544000000000000024400000000000004440000000000080514000000000000059400000000000003e400000000000004e4000000000008056400000000000003440000000000000494000000000000054400000000000002440000000000080464000000000000054400000000000002e400000000000004940000000000040554000000000000034400000000000804b40000000000080564000000000000039400000000000004e400000000000c057400000000000003e4000000000004050400000000000005940000000000080414000000000008051400000000000405a4000000000000044400000000000c052400000000000002440000000000080464000000000000054400000000000002e400000000000004940000000000040554000000000000034400000000000804b40000000000080564000000000000039400000000000002440000000000000494000000000008056400000000000003e4000000000008051400000000000002440000000000000494000000000008056400000000000003e4000000000008051400000000000002440000000000000494000000000008056400000000000003e4000000000008051400000000000002440000000000000494000000000008056400000000000003e4000000000008051400000000000002440000000000000494000000000008056400000000000003e4000000000008051400000000000002440000000000000494000000000008056400000000000003e40000000000080514000000000000024400000000000804b4000000000000059400000000000804640000000000080564000000000008041400000000000005440000000000000394000000000008051400000000000002e400000000000004e400000000000405a4000000000000049400000000000c05740000000000000444000000000004055400000000000003e400000000000c052400000000000003440000000000040504000000000000024400000000000804b4000000000000059400000000000804640000000000080564000000000008041400000000000005440000000000000394000000000008051400000000000002e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e4000000000000024400000000000004e400000000000002440000000000040504000000000000034400000000000c052400000000000003e40000000000040554000000000000044400000000000c0574000000000000049400000000000405a400000000000004e400000000000002e4000000000008051400000000000003940000000000000544000000000008041400000000000805640000000000080464000000000000059400000000000804b400000000000002440000000000040504000000000000034400000000000c052400000000000003e40000000000040554000000000000044400000000000c0574000000000000049400000000000405a40000000000000244000000000008051400000000000003e4000000000008056400000000000004940000000000000244000000000008051400000000000003e4000000000008056400000000000004940000000000000244000000000008051400000000000003e4000000000008056400000000000004940000000000000244000000000008051400000000000003e4000000000008056400000000000004940000000000000244000000000008051400000000000003e4000000000008056400000000000004940000000000000244000000000008051400000000000003e400000000000805640000000000000494000000000000024400000000000c0524000000000000044400000000000405a4000000000008051400000000000804140000000000000594000000000004050400000000000003e400000000000c057400000000000004e40000000000000394000000000008056400000000000804b400000000000003440000000000040554000000000000049400000000000002e400000000000005440000000000080464000000000000024400000000000c0524000000000000044400000000000405a4000000000008051400000000000804140000000000000594000000000004050400000000000003e400000000000c05740000000000000244000000000000054400000000000004940000000000000344000000000008056400000000000004e400000000000003e40000000000000594000000000008051400000000000004440000000000000244000000000000054400000000000004940000000000000344000000000008056400000000000004e400000000000003e40000000000000594000000000008051400000000000004440000000000000244000000000000054400000000000004940000000000000344000000000008056400000000000004e400000000000003e40000000000000594000000000008051400000000000004440000000000000244000000000004055400000000000004e400000000000804140000000000000244000000000004055400000000000004e400000000000804140000000000000244000000000004055400000000000004e400000000000804140000000000000244000000000004055400000000000004e400000000000804140000000000000244000000000004055400000000000004e400000000000804140000000000000244000000000004055400000000000004e400000000000804140000000000000244000000000004055400000000000004e4000000000008041400000000000002440000000000040554000000000000024400000000000805640000000000080514000000000000049400000000000003e4000000000000024400000000000805640000000000080514000000000000049400000000000003e4000000000000024400000000000805640000000000080514000000000000049400000000000003e4000000000000024400000000000805640000000000080514000000000000049400000000000003e4000000000000024400000000000805640000000000080514000000000000049400000000000003e4000000000000024400000000000805640000000000080514000000000000049400000000000003e4000000000000024400000000000c05740000000000000544000000000004050400000000000004940000000000080414000000000000034400000000000405a4000000000008056400000000000c052400000000000004e4000000000008046400000000000003e400000000000002e400000000000005940000000000040554000000000008051400000000000804b400000000000004440000000000000394000000000000024400000000000c05740000000000000544000000000004050400000000000004940000000000080414000000000000034400000000000405a4000000000008056400000000000c05240000000000000244000000000000059400000000000805640000000000000544000000000008051400000000000004e40000000000000494000000000000044400000000000003e400000000000003440000000000000244000000000000059400000000000805640000000000000544000000000008051400000000000004e40000000000000494000000000000044400000000000003e400000000000003440000000000000244000000000000059400000000000805640000000000000544000000000008051400000000000004e40000000000000494000000000000044400000000000003e40000000000000344000000000000024400000000000405a4000000000000059400000000000c057400000000000805640000000000040554000000000000054400000000000c05240000000000080514000000000004050400000000000004e400000000000804b4000000000000049400000000000804640000000000000444000000000008041400000000000003e40000000000000394000000000000034400000000000002e4000000000000024400000000000405a4000000000000059400000000000c057400000000000805640000000000040554000000000000054400000000000c0524000000000008051400000000000405040",
+      "identity_bytes_sha256": "6fc9567d1c2b75947c0be2e77ddb6a6eccfe6c1abe91b7a55bfd58a374ea67e8",
+      "initial_copy_displacement": 0
+    },
+    "durbin": {
+      "source": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/durbin.mec",
+      "inputs": "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/durbin-inputs.json",
+      "symbol": "mech_canonical_program_entry_v1_numeric_4",
+      "object": "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/durbin.o",
+      "object_sha256": "e8148f6da4d846a22d533ae217c66f6ff9beffcd50d65c601c733bf3604e21d6",
+      "copy_sites": [
+        {
+          "store_offset": 152,
+          "load_offset": 144,
+          "bytes": 8,
+          "load": "ldr\tx0, [x6]",
+          "store": "str\tx0, [x19, #616]",
+          "source_memory": "[x6]",
+          "destination_memory": "[x19, #616]"
+        },
+        {
+          "store_offset": 164,
+          "load_offset": 160,
+          "bytes": 8,
+          "load": "ldr\tx0, [x8]",
+          "store": "str\tx0, [x19, #624]",
+          "source_memory": "[x8]",
+          "destination_memory": "[x19, #624]"
+        },
+        {
+          "store_offset": 172,
+          "load_offset": 168,
+          "bytes": 8,
+          "load": "ldr\tx0, [x8, #8]",
+          "store": "str\tx0, [x19, #632]",
+          "source_memory": "[x8, #8]",
+          "destination_memory": "[x19, #632]"
+        },
+        {
+          "store_offset": 180,
+          "load_offset": 176,
+          "bytes": 8,
+          "load": "ldr\tx1, [x8, #16]",
+          "store": "str\tx1, [x19, #648]",
+          "source_memory": "[x8, #16]",
+          "destination_memory": "[x19, #648]"
+        },
+        {
+          "store_offset": 188,
+          "load_offset": 184,
+          "bytes": 8,
+          "load": "ldr\tx2, [x8, #24]",
+          "store": "str\tx2, [x19, #656]",
+          "source_memory": "[x8, #24]",
+          "destination_memory": "[x19, #656]"
+        },
+        {
+          "store_offset": 196,
+          "load_offset": 192,
+          "bytes": 8,
+          "load": "ldr\tx3, [x8, #32]",
+          "store": "str\tx3, [x19, #664]",
+          "source_memory": "[x8, #32]",
+          "destination_memory": "[x19, #664]"
+        },
+        {
+          "store_offset": 204,
+          "load_offset": 200,
+          "bytes": 8,
+          "load": "ldr\tx4, [x8, #184]",
+          "store": "str\tx4, [x19, #816]",
+          "source_memory": "[x8, #184]",
+          "destination_memory": "[x19, #816]"
+        },
+        {
+          "store_offset": 212,
+          "load_offset": 208,
+          "bytes": 8,
+          "load": "ldr\tx5, [x8, #192]",
+          "store": "str\tx5, [x19, #824]",
+          "source_memory": "[x8, #192]",
+          "destination_memory": "[x19, #824]"
+        },
+        {
+          "store_offset": 220,
+          "load_offset": 216,
+          "bytes": 8,
+          "load": "ldr\tx6, [x8, #200]",
+          "store": "str\tx6, [x19, #832]",
+          "source_memory": "[x8, #200]",
+          "destination_memory": "[x19, #832]"
+        },
+        {
+          "store_offset": 228,
+          "load_offset": 224,
+          "bytes": 8,
+          "load": "ldr\tx7, [x8, #208]",
+          "store": "str\tx7, [x19, #840]",
+          "source_memory": "[x8, #208]",
+          "destination_memory": "[x19, #840]"
+        },
+        {
+          "store_offset": 236,
+          "load_offset": 232,
+          "bytes": 8,
+          "load": "ldr\tx9, [x8, #216]",
+          "store": "str\tx9, [x19, #848]",
+          "source_memory": "[x8, #216]",
+          "destination_memory": "[x19, #848]"
+        },
+        {
+          "store_offset": 244,
+          "load_offset": 240,
+          "bytes": 8,
+          "load": "ldr\tx9, [x8, #224]",
+          "store": "str\tx9, [x19, #856]",
+          "source_memory": "[x8, #224]",
+          "destination_memory": "[x19, #856]"
+        },
+        {
+          "store_offset": 252,
+          "load_offset": 248,
+          "bytes": 8,
+          "load": "ldr\tx10, [x8, #232]",
+          "store": "str\tx10, [x19, #864]",
+          "source_memory": "[x8, #232]",
+          "destination_memory": "[x19, #864]"
+        },
+        {
+          "store_offset": 260,
+          "load_offset": 256,
+          "bytes": 8,
+          "load": "ldr\tx11, [x8, #240]",
+          "store": "str\tx11, [x19, #872]",
+          "source_memory": "[x8, #240]",
+          "destination_memory": "[x19, #872]"
+        },
+        {
+          "store_offset": 268,
+          "load_offset": 264,
+          "bytes": 8,
+          "load": "ldr\tx12, [x8, #248]",
+          "store": "str\tx12, [x19, #880]",
+          "source_memory": "[x8, #248]",
+          "destination_memory": "[x19, #880]"
+        },
+        {
+          "store_offset": 276,
+          "load_offset": 272,
+          "bytes": 8,
+          "load": "ldr\tx13, [x8, #256]",
+          "store": "str\tx13, [x19, #888]",
+          "source_memory": "[x8, #256]",
+          "destination_memory": "[x19, #888]"
+        },
+        {
+          "store_offset": 284,
+          "load_offset": 280,
+          "bytes": 8,
+          "load": "ldr\tx14, [x8, #264]",
+          "store": "str\tx14, [x19, #896]",
+          "source_memory": "[x8, #264]",
+          "destination_memory": "[x19, #896]"
+        },
+        {
+          "store_offset": 292,
+          "load_offset": 288,
+          "bytes": 8,
+          "load": "ldr\tx15, [x8, #272]",
+          "store": "str\tx15, [x19, #904]",
+          "source_memory": "[x8, #272]",
+          "destination_memory": "[x19, #904]"
+        },
+        {
+          "store_offset": 300,
+          "load_offset": 296,
+          "bytes": 8,
+          "load": "ldr\tx0, [x8, #280]",
+          "store": "str\tx0, [x19, #912]",
+          "source_memory": "[x8, #280]",
+          "destination_memory": "[x19, #912]"
+        },
+        {
+          "store_offset": 308,
+          "load_offset": 304,
+          "bytes": 8,
+          "load": "ldr\tx0, [x8, #288]",
+          "store": "str\tx0, [x19, #920]",
+          "source_memory": "[x8, #288]",
+          "destination_memory": "[x19, #920]"
+        },
+        {
+          "store_offset": 692,
+          "load_offset": 688,
+          "bytes": 8,
+          "load": "ldr\tx20, [sp, #1832]",
+          "store": "str\tx20, [x19, #16]",
+          "source_memory": "[sp, #1832]",
+          "destination_memory": "[x19, #16]"
+        },
+        {
+          "store_offset": 760,
+          "load_offset": 756,
+          "bytes": 8,
+          "load": "ldr\tx21, [sp, #1616]",
+          "store": "str\tx21, [x19, #528]",
+          "source_memory": "[sp, #1616]",
+          "destination_memory": "[x19, #528]"
+        },
+        {
+          "store_offset": 768,
+          "load_offset": 764,
+          "bytes": 8,
+          "load": "ldr\tx21, [sp, #1824]",
+          "store": "str\tx21, [x19, #576]",
+          "source_memory": "[sp, #1824]",
+          "destination_memory": "[x19, #576]"
+        },
+        {
+          "store_offset": 776,
+          "load_offset": 772,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #1664]",
+          "store": "str\tx14, [x19, #616]",
+          "source_memory": "[sp, #1664]",
+          "destination_memory": "[x19, #616]"
+        },
+        {
+          "store_offset": 792,
+          "load_offset": 788,
+          "bytes": 8,
+          "load": "ldr\tx5, [sp, #1648]",
+          "store": "str\tx5, [x19, #648]",
+          "source_memory": "[sp, #1648]",
+          "destination_memory": "[x19, #648]"
+        },
+        {
+          "store_offset": 800,
+          "load_offset": 796,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1656]",
+          "store": "str\tx0, [x19, #656]",
+          "source_memory": "[sp, #1656]",
+          "destination_memory": "[x19, #656]"
+        },
+        {
+          "store_offset": 812,
+          "load_offset": 808,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1640]",
+          "store": "str\tx1, [x19, #896]",
+          "source_memory": "[sp, #1640]",
+          "destination_memory": "[x19, #896]"
+        },
+        {
+          "store_offset": 820,
+          "load_offset": 816,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1696]",
+          "store": "str\tx1, [x19, #904]",
+          "source_memory": "[sp, #1696]",
+          "destination_memory": "[x19, #904]"
+        },
+        {
+          "store_offset": 828,
+          "load_offset": 824,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1704]",
+          "store": "str\tx1, [x19, #912]",
+          "source_memory": "[sp, #1704]",
+          "destination_memory": "[x19, #912]"
+        },
+        {
+          "store_offset": 836,
+          "load_offset": 832,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1712]",
+          "store": "str\tx0, [x19, #920]",
+          "source_memory": "[sp, #1712]",
+          "destination_memory": "[x19, #920]"
+        },
+        {
+          "store_offset": 888,
+          "load_offset": 884,
+          "bytes": 8,
+          "load": "ldr\tx12, [x19, #648]",
+          "store": "str\tx12, [x8, #16]",
+          "source_memory": "[x19, #648]",
+          "destination_memory": "[x8, #16]"
+        },
+        {
+          "store_offset": 896,
+          "load_offset": 892,
+          "bytes": 8,
+          "load": "ldr\tx13, [x19, #656]",
+          "store": "str\tx13, [x8, #24]",
+          "source_memory": "[x19, #656]",
+          "destination_memory": "[x8, #24]"
+        },
+        {
+          "store_offset": 904,
+          "load_offset": 900,
+          "bytes": 8,
+          "load": "ldr\tx14, [x19, #664]",
+          "store": "str\tx14, [x8, #32]",
+          "source_memory": "[x19, #664]",
+          "destination_memory": "[x8, #32]"
+        },
+        {
+          "store_offset": 912,
+          "load_offset": 908,
+          "bytes": 8,
+          "load": "ldr\tx15, [x19, #920]",
+          "store": "str\tx15, [x8, #288]",
+          "source_memory": "[x19, #920]",
+          "destination_memory": "[x8, #288]"
+        },
+        {
+          "store_offset": 920,
+          "load_offset": 916,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #896]",
+          "store": "str\tx0, [x8, #264]",
+          "source_memory": "[x19, #896]",
+          "destination_memory": "[x8, #264]"
+        },
+        {
+          "store_offset": 928,
+          "load_offset": 924,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #904]",
+          "store": "str\tx0, [x8, #272]",
+          "source_memory": "[x19, #904]",
+          "destination_memory": "[x8, #272]"
+        },
+        {
+          "store_offset": 936,
+          "load_offset": 932,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #912]",
+          "store": "str\tx0, [x8, #280]",
+          "source_memory": "[x19, #912]",
+          "destination_memory": "[x8, #280]"
+        },
+        {
+          "store_offset": 1024,
+          "load_offset": 1020,
+          "bytes": 8,
+          "load": "ldr\tx5, [x12, x1]",
+          "store": "str\tx5, [x22, x1]",
+          "source_memory": "[x12, x1]",
+          "destination_memory": "[x22, x1]"
+        },
+        {
+          "store_offset": 1044,
+          "load_offset": 1040,
+          "bytes": 16,
+          "load": "ldr\tq27, [x12, x1]",
+          "store": "str\tq27, [x22, x1]",
+          "source_memory": "[x12, x1]",
+          "destination_memory": "[x22, x1]"
+        },
+        {
+          "store_offset": 1196,
+          "load_offset": 1192,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #1664]",
+          "store": "str\tx14, [x19, #616]",
+          "source_memory": "[sp, #1664]",
+          "destination_memory": "[x19, #616]"
+        },
+        {
+          "store_offset": 1224,
+          "load_offset": 1220,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1648]",
+          "store": "str\tx0, [x19, #648]",
+          "source_memory": "[sp, #1648]",
+          "destination_memory": "[x19, #648]"
+        },
+        {
+          "store_offset": 1232,
+          "load_offset": 1228,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1656]",
+          "store": "str\tx0, [x19, #656]",
+          "source_memory": "[sp, #1656]",
+          "destination_memory": "[x19, #656]"
+        },
+        {
+          "store_offset": 1256,
+          "load_offset": 1252,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1696]",
+          "store": "str\tx1, [x19, #904]",
+          "source_memory": "[sp, #1696]",
+          "destination_memory": "[x19, #904]"
+        },
+        {
+          "store_offset": 1264,
+          "load_offset": 1260,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1704]",
+          "store": "str\tx1, [x19, #912]",
+          "source_memory": "[sp, #1704]",
+          "destination_memory": "[x19, #912]"
+        },
+        {
+          "store_offset": 1272,
+          "load_offset": 1268,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #1712]",
+          "store": "str\tx2, [x19, #920]",
+          "source_memory": "[sp, #1712]",
+          "destination_memory": "[x19, #920]"
+        },
+        {
+          "store_offset": 1320,
+          "load_offset": 1316,
+          "bytes": 8,
+          "load": "ldr\tx1, [x12, x0]",
+          "store": "str\tx1, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        },
+        {
+          "store_offset": 1336,
+          "load_offset": 1332,
+          "bytes": 16,
+          "load": "ldr\tq0, [x12, x0]",
+          "store": "str\tq0, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        },
+        {
+          "store_offset": 3028,
+          "load_offset": 3024,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #648]",
+          "store": "str\tx0, [x8, #16]",
+          "source_memory": "[x19, #648]",
+          "destination_memory": "[x8, #16]"
+        },
+        {
+          "store_offset": 3036,
+          "load_offset": 3032,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #656]",
+          "store": "str\tx0, [x8, #24]",
+          "source_memory": "[x19, #656]",
+          "destination_memory": "[x8, #24]"
+        },
+        {
+          "store_offset": 3044,
+          "load_offset": 3040,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #664]",
+          "store": "str\tx0, [x8, #32]",
+          "source_memory": "[x19, #664]",
+          "destination_memory": "[x8, #32]"
+        },
+        {
+          "store_offset": 3052,
+          "load_offset": 3048,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #920]",
+          "store": "str\tx0, [x8, #288]",
+          "source_memory": "[x19, #920]",
+          "destination_memory": "[x8, #288]"
+        },
+        {
+          "store_offset": 3060,
+          "load_offset": 3056,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #896]",
+          "store": "str\tx0, [x8, #264]",
+          "source_memory": "[x19, #896]",
+          "destination_memory": "[x8, #264]"
+        },
+        {
+          "store_offset": 3068,
+          "load_offset": 3064,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #904]",
+          "store": "str\tx0, [x8, #272]",
+          "source_memory": "[x19, #904]",
+          "destination_memory": "[x8, #272]"
+        },
+        {
+          "store_offset": 3076,
+          "load_offset": 3072,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #912]",
+          "store": "str\tx0, [x8, #280]",
+          "source_memory": "[x19, #912]",
+          "destination_memory": "[x8, #280]"
+        },
+        {
+          "store_offset": 3336,
+          "load_offset": 3332,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #648]",
+          "store": "str\tx0, [x8, #16]",
+          "source_memory": "[x19, #648]",
+          "destination_memory": "[x8, #16]"
+        },
+        {
+          "store_offset": 3344,
+          "load_offset": 3340,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #656]",
+          "store": "str\tx0, [x8, #24]",
+          "source_memory": "[x19, #656]",
+          "destination_memory": "[x8, #24]"
+        },
+        {
+          "store_offset": 3352,
+          "load_offset": 3348,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #664]",
+          "store": "str\tx0, [x8, #32]",
+          "source_memory": "[x19, #664]",
+          "destination_memory": "[x8, #32]"
+        },
+        {
+          "store_offset": 3360,
+          "load_offset": 3356,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #920]",
+          "store": "str\tx0, [x8, #288]",
+          "source_memory": "[x19, #920]",
+          "destination_memory": "[x8, #288]"
+        },
+        {
+          "store_offset": 3368,
+          "load_offset": 3364,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #896]",
+          "store": "str\tx0, [x8, #264]",
+          "source_memory": "[x19, #896]",
+          "destination_memory": "[x8, #264]"
+        },
+        {
+          "store_offset": 3376,
+          "load_offset": 3372,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #904]",
+          "store": "str\tx0, [x8, #272]",
+          "source_memory": "[x19, #904]",
+          "destination_memory": "[x8, #272]"
+        },
+        {
+          "store_offset": 3384,
+          "load_offset": 3380,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #912]",
+          "store": "str\tx0, [x8, #280]",
+          "source_memory": "[x19, #912]",
+          "destination_memory": "[x8, #280]"
+        },
+        {
+          "store_offset": 3472,
+          "load_offset": 3468,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #248]",
+          "store": "str\tx0, [x3, #8]",
+          "source_memory": "[x19, #248]",
+          "destination_memory": "[x3, #8]"
+        },
+        {
+          "store_offset": 4344,
+          "load_offset": 4340,
+          "bytes": 8,
+          "load": "ldr\tx0, [x12, x1]",
+          "store": "str\tx0, [x22, x1]",
+          "source_memory": "[x12, x1]",
+          "destination_memory": "[x22, x1]"
+        },
+        {
+          "store_offset": 4360,
+          "load_offset": 4356,
+          "bytes": 16,
+          "load": "ldr\tq0, [x12, x1]",
+          "store": "str\tq0, [x22, x1]",
+          "source_memory": "[x12, x1]",
+          "destination_memory": "[x22, x1]"
+        },
+        {
+          "store_offset": 6316,
+          "load_offset": 6312,
+          "bytes": 8,
+          "load": "ldr\tx1, [x22, x0]",
+          "store": "str\tx1, [x21, x0]",
+          "source_memory": "[x22, x0]",
+          "destination_memory": "[x21, x0]"
+        },
+        {
+          "store_offset": 6332,
+          "load_offset": 6328,
+          "bytes": 16,
+          "load": "ldr\tq0, [x22, x0]",
+          "store": "str\tq0, [x21, x0]",
+          "source_memory": "[x22, x0]",
+          "destination_memory": "[x21, x0]"
+        },
+        {
+          "store_offset": 6612,
+          "load_offset": 6604,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #648]",
+          "store": "str\tx0, [x1, #16]",
+          "source_memory": "[x19, #648]",
+          "destination_memory": "[x1, #16]"
+        },
+        {
+          "store_offset": 6620,
+          "load_offset": 6616,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #656]",
+          "store": "str\tx0, [x1, #24]",
+          "source_memory": "[x19, #656]",
+          "destination_memory": "[x1, #24]"
+        },
+        {
+          "store_offset": 6628,
+          "load_offset": 6624,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #664]",
+          "store": "str\tx0, [x1, #32]",
+          "source_memory": "[x19, #664]",
+          "destination_memory": "[x1, #32]"
+        },
+        {
+          "store_offset": 6636,
+          "load_offset": 6632,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #920]",
+          "store": "str\tx0, [x1, #288]",
+          "source_memory": "[x19, #920]",
+          "destination_memory": "[x1, #288]"
+        },
+        {
+          "store_offset": 6644,
+          "load_offset": 6640,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #896]",
+          "store": "str\tx0, [x1, #264]",
+          "source_memory": "[x19, #896]",
+          "destination_memory": "[x1, #264]"
+        },
+        {
+          "store_offset": 6652,
+          "load_offset": 6648,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #904]",
+          "store": "str\tx0, [x1, #272]",
+          "source_memory": "[x19, #904]",
+          "destination_memory": "[x1, #272]"
+        },
+        {
+          "store_offset": 6660,
+          "load_offset": 6656,
+          "bytes": 8,
+          "load": "ldr\tx0, [x19, #912]",
+          "store": "str\tx0, [x1, #280]",
+          "source_memory": "[x19, #912]",
+          "destination_memory": "[x1, #280]"
+        },
+        {
+          "store_offset": 7380,
+          "load_offset": 7372,
+          "bytes": 16,
+          "load": "ldr\tq0, [x5, x0]",
+          "store": "str\tq0, [x2, x0]",
+          "source_memory": "[x5, x0]",
+          "destination_memory": "[x2, x0]"
+        },
+        {
+          "store_offset": 7688,
+          "load_offset": 7680,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1648]",
+          "store": "str\tx0, [x2, #16]",
+          "source_memory": "[sp, #1648]",
+          "destination_memory": "[x2, #16]"
+        },
+        {
+          "store_offset": 7696,
+          "load_offset": 7692,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1656]",
+          "store": "str\tx0, [x2, #24]",
+          "source_memory": "[sp, #1656]",
+          "destination_memory": "[x2, #24]"
+        },
+        {
+          "store_offset": 7712,
+          "load_offset": 7708,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #1712]",
+          "store": "str\tx2, [x0, #288]",
+          "source_memory": "[sp, #1712]",
+          "destination_memory": "[x0, #288]"
+        },
+        {
+          "store_offset": 7724,
+          "load_offset": 7716,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1640]",
+          "store": "str\tx0, [x2, #264]",
+          "source_memory": "[sp, #1640]",
+          "destination_memory": "[x2, #264]"
+        },
+        {
+          "store_offset": 7732,
+          "load_offset": 7728,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1696]",
+          "store": "str\tx0, [x2, #272]",
+          "source_memory": "[sp, #1696]",
+          "destination_memory": "[x2, #272]"
+        },
+        {
+          "store_offset": 7740,
+          "load_offset": 7736,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1704]",
+          "store": "str\tx0, [x2, #280]",
+          "source_memory": "[sp, #1704]",
+          "destination_memory": "[x2, #280]"
+        },
+        {
+          "store_offset": 8052,
+          "load_offset": 8048,
+          "bytes": 8,
+          "load": "ldr\tx2, [x12, x1]",
+          "store": "str\tx2, [x22, x1]",
+          "source_memory": "[x12, x1]",
+          "destination_memory": "[x22, x1]"
+        },
+        {
+          "store_offset": 8068,
+          "load_offset": 8064,
+          "bytes": 16,
+          "load": "ldr\tq0, [x12, x1]",
+          "store": "str\tq0, [x22, x1]",
+          "source_memory": "[x12, x1]",
+          "destination_memory": "[x22, x1]"
+        },
+        {
+          "store_offset": 8228,
+          "load_offset": 8224,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #1664]",
+          "store": "str\tx14, [x19, #616]",
+          "source_memory": "[sp, #1664]",
+          "destination_memory": "[x19, #616]"
+        },
+        {
+          "store_offset": 8288,
+          "load_offset": 8284,
+          "bytes": 8,
+          "load": "ldr\tx6, [x12, x0]",
+          "store": "str\tx6, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        },
+        {
+          "store_offset": 8304,
+          "load_offset": 8300,
+          "bytes": 16,
+          "load": "ldr\tq16, [x12, x0]",
+          "store": "str\tq16, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        },
+        {
+          "store_offset": 8964,
+          "load_offset": 8960,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #1664]",
+          "store": "str\tx14, [x19, #616]",
+          "source_memory": "[sp, #1664]",
+          "destination_memory": "[x19, #616]"
+        },
+        {
+          "store_offset": 9004,
+          "load_offset": 9000,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1696]",
+          "store": "str\tx1, [x19, #904]",
+          "source_memory": "[sp, #1696]",
+          "destination_memory": "[x19, #904]"
+        },
+        {
+          "store_offset": 9012,
+          "load_offset": 9008,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1704]",
+          "store": "str\tx1, [x19, #912]",
+          "source_memory": "[sp, #1704]",
+          "destination_memory": "[x19, #912]"
+        },
+        {
+          "store_offset": 9020,
+          "load_offset": 9016,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1712]",
+          "store": "str\tx0, [x19, #920]",
+          "source_memory": "[sp, #1712]",
+          "destination_memory": "[x19, #920]"
+        },
+        {
+          "store_offset": 9072,
+          "load_offset": 9068,
+          "bytes": 8,
+          "load": "ldr\tx4, [x12, x3]",
+          "store": "str\tx4, [x22, x3]",
+          "source_memory": "[x12, x3]",
+          "destination_memory": "[x22, x3]"
+        },
+        {
+          "store_offset": 9088,
+          "load_offset": 9084,
+          "bytes": 16,
+          "load": "ldr\tq0, [x12, x3]",
+          "store": "str\tq0, [x22, x3]",
+          "source_memory": "[x12, x3]",
+          "destination_memory": "[x22, x3]"
+        },
+        {
+          "store_offset": 9160,
+          "load_offset": 9156,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #1664]",
+          "store": "str\tx14, [x19, #616]",
+          "source_memory": "[sp, #1664]",
+          "destination_memory": "[x19, #616]"
+        },
+        {
+          "store_offset": 9184,
+          "load_offset": 9180,
+          "bytes": 8,
+          "load": "ldr\tx21, [sp, #1672]",
+          "store": "str\tx21, [x19, #648]",
+          "source_memory": "[sp, #1672]",
+          "destination_memory": "[x19, #648]"
+        },
+        {
+          "store_offset": 9192,
+          "load_offset": 9188,
+          "bytes": 8,
+          "load": "ldr\tx21, [sp, #1680]",
+          "store": "str\tx21, [x19, #656]",
+          "source_memory": "[sp, #1680]",
+          "destination_memory": "[x19, #656]"
+        },
+        {
+          "store_offset": 9200,
+          "load_offset": 9196,
+          "bytes": 8,
+          "load": "ldr\tx21, [sp, #1688]",
+          "store": "str\tx21, [x19, #664]",
+          "source_memory": "[sp, #1688]",
+          "destination_memory": "[x19, #664]"
+        },
+        {
+          "store_offset": 9220,
+          "load_offset": 9216,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1696]",
+          "store": "str\tx1, [x19, #904]",
+          "source_memory": "[sp, #1696]",
+          "destination_memory": "[x19, #904]"
+        },
+        {
+          "store_offset": 9228,
+          "load_offset": 9224,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1704]",
+          "store": "str\tx1, [x19, #912]",
+          "source_memory": "[sp, #1704]",
+          "destination_memory": "[x19, #912]"
+        },
+        {
+          "store_offset": 9236,
+          "load_offset": 9232,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1712]",
+          "store": "str\tx0, [x19, #920]",
+          "source_memory": "[sp, #1712]",
+          "destination_memory": "[x19, #920]"
+        },
+        {
+          "store_offset": 9284,
+          "load_offset": 9280,
+          "bytes": 8,
+          "load": "ldr\tx1, [x12, x0]",
+          "store": "str\tx1, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        },
+        {
+          "store_offset": 9308,
+          "load_offset": 9304,
+          "bytes": 16,
+          "load": "ldr\tq0, [x12, x0]",
+          "store": "str\tq0, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        },
+        {
+          "store_offset": 10164,
+          "load_offset": 10160,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #1664]",
+          "store": "str\tx14, [x19, #616]",
+          "source_memory": "[sp, #1664]",
+          "destination_memory": "[x19, #616]"
+        },
+        {
+          "store_offset": 10180,
+          "load_offset": 10176,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1672]",
+          "store": "str\tx0, [x19, #648]",
+          "source_memory": "[sp, #1672]",
+          "destination_memory": "[x19, #648]"
+        },
+        {
+          "store_offset": 10188,
+          "load_offset": 10184,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1680]",
+          "store": "str\tx0, [x19, #656]",
+          "source_memory": "[sp, #1680]",
+          "destination_memory": "[x19, #656]"
+        },
+        {
+          "store_offset": 10196,
+          "load_offset": 10192,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1688]",
+          "store": "str\tx0, [x19, #664]",
+          "source_memory": "[sp, #1688]",
+          "destination_memory": "[x19, #664]"
+        },
+        {
+          "store_offset": 10216,
+          "load_offset": 10212,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1696]",
+          "store": "str\tx1, [x19, #904]",
+          "source_memory": "[sp, #1696]",
+          "destination_memory": "[x19, #904]"
+        },
+        {
+          "store_offset": 10224,
+          "load_offset": 10220,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1704]",
+          "store": "str\tx1, [x19, #912]",
+          "source_memory": "[sp, #1704]",
+          "destination_memory": "[x19, #912]"
+        },
+        {
+          "store_offset": 10232,
+          "load_offset": 10228,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #1712]",
+          "store": "str\tx2, [x19, #920]",
+          "source_memory": "[sp, #1712]",
+          "destination_memory": "[x19, #920]"
+        },
+        {
+          "store_offset": 10268,
+          "load_offset": 10264,
+          "bytes": 8,
+          "load": "ldr\tx3, [x12, x0]",
+          "store": "str\tx3, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        },
+        {
+          "store_offset": 10284,
+          "load_offset": 10280,
+          "bytes": 16,
+          "load": "ldr\tq5, [x12, x0]",
+          "store": "str\tq5, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        },
+        {
+          "store_offset": 10356,
+          "load_offset": 10352,
+          "bytes": 8,
+          "load": "ldr\tx27, [sp, #1832]",
+          "store": "str\tx27, [x19, #16]",
+          "source_memory": "[sp, #1832]",
+          "destination_memory": "[x19, #16]"
+        },
+        {
+          "store_offset": 10496,
+          "load_offset": 10492,
+          "bytes": 8,
+          "load": "ldr\tx14, [sp, #1664]",
+          "store": "str\tx14, [x19, #616]",
+          "source_memory": "[sp, #1664]",
+          "destination_memory": "[x19, #616]"
+        },
+        {
+          "store_offset": 10528,
+          "load_offset": 10524,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1672]",
+          "store": "str\tx0, [x19, #648]",
+          "source_memory": "[sp, #1672]",
+          "destination_memory": "[x19, #648]"
+        },
+        {
+          "store_offset": 10536,
+          "load_offset": 10532,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1680]",
+          "store": "str\tx0, [x19, #656]",
+          "source_memory": "[sp, #1680]",
+          "destination_memory": "[x19, #656]"
+        },
+        {
+          "store_offset": 10544,
+          "load_offset": 10540,
+          "bytes": 8,
+          "load": "ldr\tx0, [sp, #1688]",
+          "store": "str\tx0, [x19, #664]",
+          "source_memory": "[sp, #1688]",
+          "destination_memory": "[x19, #664]"
+        },
+        {
+          "store_offset": 10564,
+          "load_offset": 10560,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1696]",
+          "store": "str\tx1, [x19, #904]",
+          "source_memory": "[sp, #1696]",
+          "destination_memory": "[x19, #904]"
+        },
+        {
+          "store_offset": 10572,
+          "load_offset": 10568,
+          "bytes": 8,
+          "load": "ldr\tx1, [sp, #1704]",
+          "store": "str\tx1, [x19, #912]",
+          "source_memory": "[sp, #1704]",
+          "destination_memory": "[x19, #912]"
+        },
+        {
+          "store_offset": 10580,
+          "load_offset": 10576,
+          "bytes": 8,
+          "load": "ldr\tx2, [sp, #1712]",
+          "store": "str\tx2, [x19, #920]",
+          "source_memory": "[sp, #1712]",
+          "destination_memory": "[x19, #920]"
+        },
+        {
+          "store_offset": 10592,
+          "load_offset": 10588,
+          "bytes": 8,
+          "load": "ldr\tx0, [x12, x14]",
+          "store": "str\tx0, [x21, x14]",
+          "source_memory": "[x12, x14]",
+          "destination_memory": "[x21, x14]"
+        },
+        {
+          "store_offset": 10608,
+          "load_offset": 10604,
+          "bytes": 16,
+          "load": "ldr\tq0, [x12, x14]",
+          "store": "str\tq0, [x21, x14]",
+          "source_memory": "[x12, x14]",
+          "destination_memory": "[x21, x14]"
+        },
+        {
+          "store_offset": 10704,
+          "load_offset": 10700,
+          "bytes": 8,
+          "load": "ldr\tx2, [x12, x0]",
+          "store": "str\tx2, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        },
+        {
+          "store_offset": 10720,
+          "load_offset": 10716,
+          "bytes": 16,
+          "load": "ldr\tq0, [x12, x0]",
+          "store": "str\tq0, [x22, x0]",
+          "source_memory": "[x12, x0]",
+          "destination_memory": "[x22, x0]"
+        }
+      ],
+      "identity_bytes_hex": "00000000008044c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "identity_bytes_sha256": "443a510126e237695bbdb6c4b3a705a8d6026d996ed84444344adc2212c948b3",
+      "initial_copy_displacement": 16
+    }
+  },
+  "method": "One owned fresh process/one checked invocation each,O-only,argument0 disables all benchmark samples. Bind complete child code to genuine Object before temporary software breakpoints at statically paired unmodified load/store sites;trace source/destination payload addresses,restore all code bytes,validate complete C outputs/exact counters. Identity data identifies debug buffer ranges only,never a compiler rule. No timing,CPU-share,throughput or PMU inference.",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "expected_work": "Source-derived counts to verify,not speedup forecasts:GS A native copy1740cells versus accepted native9320=600initial+8720publication;Durbin78native cells versus819selectedpublication. All observed mismatches retained."
+}

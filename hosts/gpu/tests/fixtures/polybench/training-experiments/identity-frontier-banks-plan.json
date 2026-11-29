@@ -29,7 +29,7 @@
     "All read streams must be disjoint from the opposite destination before initialization or speculative writes. Current source read bank stays immutable through full-map result checks and word replay."
   ],
   "bounded_source_scope": [
-    "Proved numeric phase,without numeric tree,appends,fallback operations or scalar/cell writes. One eligible replacement site per target with a real preallocated map bank. Other map arrays may coexist.",
+    "Proved numeric phase without numeric tree or appends. One eligible replacement site per target;use preallocated or scalar first-change Core owners. Every scalar/cell write flushes and invalidates agreement. Unsupported operations preserve their original cold ordinary transition after flushing;no opaque helper executes with a native pointer.",
     "Identity source is the replacement target;exact fixed positive geometry and <=65536byte existing map bound. Chosen source mask/domain has exactly one Lt/Le/Gt/Ge axis constraint. Eq/Ne/multiaxis domains retain baseline emission.",
     "No benchmark names,MINI sizes,input-value cases,new runtime data cache,new payload bank,source rewrite or alternative code generator."
   ],
@@ -63,13 +63,26 @@
   "source_paths": [
     "hosts/gpu/src/native_artifact/codegen/options.rs",
     "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
-    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
     "hosts/gpu/src/native_artifact/program/codegen/numeric_boundary.rs",
-    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_child_fuel.rs",
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_frontiers.rs",
     "hosts/gpu/src/native_artifact/program/codegen/numeric_map_frontiers_tests.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
     "hosts/gpu/src/native_artifact/program/runtime/composition_tests/map_frontiers.rs",
-    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
-    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs"
+  ],
+  "prospective_refinements": [
+    {
+      "reason": "First focused attempt passed8new runtime/copy/replay tests,but applicability assertion exposed that Durbin uses an existing scalar first-change owner rather than a preallocated map bank. Extend owner capture as source/current private SSA and flush/invalidate before any scalar/cell write. No source/runtime cache,payload bank,fee,gate,partition or observation change.",
+      "performance_observations": 0,
+      "holdout_observations": 0
+    },
+    {
+      "reason": "Second completed focused runtime suite passed25tests but GS applicability failed. GS has a cold opaque result boundary;the source recipe unnecessarily declined every phase containing any fallback despite explicit flush-and-exit integration. Admit those phases while preserving the exact cold transition and resetting representation on reentry. Added applicability diagnostics and exact native-copy redzone assertions. No performance observations,source semantics or gates changed.",
+      "performance_observations": 0,
+      "holdout_observations": 0
+    }
   ]
 }

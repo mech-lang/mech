@@ -19,6 +19,7 @@ pub(super) struct MapEmission {
     pub source_selector: u32,
     pub guarded_initialization_bytes: Option<u32>,
     pub compound: Option<(usize, Vec<(u8, u32, u8)>)>,
+    pub frontier_bytes: Option<u32>,
 }
 fn require(b: &mut FunctionBuilder<'_>, good: cranelift_codegen::ir::Value, miss: Block) {
     let next = b.create_block();
@@ -31,6 +32,7 @@ pub(super) fn emit(
     shadow: usize,
     proof: &Proof,
     replacement: &Replacement,
+    frontiers: Option<&super::numeric_map_frontiers::Banks>,
     plan: &Plan,
     masked_maps: bool,
     selective_initialization: bool,
@@ -40,6 +42,7 @@ pub(super) fn emit(
     affine_cells: bool,
     miss: Block,
 ) -> Result<MapEmission, NativeCompileError> {
+    let frontier = frontiers.and_then(|banks| banks.find(replacement));
     let source = &replacement.source;
     let target = replacement.target;
     let width = proof.arrays[target].width;
@@ -91,8 +94,16 @@ pub(super) fn emit(
         .and_then(|n| u32::try_from(n).ok())
         .filter(|&n| n > 0 && n <= 65536)
         .ok_or_else(|| backend("phase map lost finite scratch geometry"))?;
-    let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
-    let scratch = b.ins().stack_addr(types::I64, slot, 0);
+    let staged = frontier
+        .map(|bank| bank.stage(b, words, shadow, proof, miss))
+        .transpose()?;
+    let scratch = if let Some(stage) = &staged {
+        stage.destination
+    } else {
+        let slot =
+            b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
+        b.ins().stack_addr(types::I64, slot, 0)
+    };
     let capacity = b.ins().iconst(types::I64, i64::from(bytes));
     let matrices = replacement
         .arrays
@@ -157,7 +168,10 @@ pub(super) fn emit(
             .icmp(IntCC::UnsignedLessThanOrEqual, scratch_end, old);
         let disjoint = b.ins().bor(before, after);
         require(b, disjoint, miss);
-        if selective_initialization {
+        if frontier.is_some() {
+            // The representation initializes only the newly inactive frontier
+            // after constructing the exact source selection below.
+        } else if selective_initialization {
             // The body reads only the captured immutable source views. When
             // selected publication targets the identity source itself, no
             // scratch complement will be read. Keep the complete capacity and
@@ -191,6 +205,30 @@ pub(super) fn emit(
             .map(|mask| super::numeric_map::selection::Selection::new(b, mask, &captures))
             .transpose()?
     };
+    let frontier_done = if let (Some(bank), Some(stage), Some(selection)) =
+        (frontier, staged.as_ref(), selection.as_ref())
+    {
+        let unchanged = bank.unchanged(b, stage, selection.count());
+        let compute = b.create_block();
+        let done = b.create_block();
+        b.ins().brif(unchanged, done, &[], compute, &[]);
+        b.switch_to_block(compute);
+        Some(done)
+    } else {
+        None
+    };
+    let frontier_boundary = if let (Some(bank), Some(stage)) = (frontier, staged.as_ref()) {
+        let bound = *captures
+            .get(&bank.bound())
+            .ok_or_else(|| backend("frontier map lost captured bound"))?;
+        let boundary = bank.initialize(b, stage, bound)?;
+        // At successful completion the existing agreed identity, copied new
+        // frontier and selected body writes cover every physical output cell.
+        whole_output_initialized = Some(b.ins().iconst(types::I8, 1));
+        Some(boundary)
+    } else {
+        None
+    };
     super::numeric_phase_reductions::emit_region_with_selection(
         b,
         &source.region,
@@ -210,34 +248,44 @@ pub(super) fn emit(
     // The complete checked map succeeded. No fallible source operation or
     // helper occurs after the first destination store, so reverse/overlapping
     // source reads observe the entire old vector and failures publish nothing.
-    let base = words.read(b, owned.map_or(view, |bank| shadow + bank));
-    if let (Some(selection), Some(old)) = (&selection, old) {
-        span(b, base, bytes, miss);
-        let partial = b.create_block();
-        let full = b.create_block();
-        let published = b.create_block();
-        let current = b.ins().icmp(IntCC::Equal, base, old);
-        b.ins().brif(current, partial, &[], full, &[]);
-        b.switch_to_block(partial);
-        publish_selected(b, selection, scratch, base, width)?;
-        b.ins().jump(published, &[]);
-        b.switch_to_block(full);
-        if let Some(initialized) = whole_output_initialized {
-            // Recheck after checked evaluation and before any publication.
-            // A skipped initialization can never reach complete publication,
-            // even if a future body implementation changes its destination.
-            require(b, initialized, miss);
-        }
-        publish_complete(b, scratch, base, width, bytes)?;
-        b.ins().jump(published, &[]);
-        b.switch_to_block(published);
+    if let (Some(bank), Some(stage), Some(boundary)) =
+        (frontier, staged.as_ref(), frontier_boundary)
+    {
+        bank.commit(b, words, shadow, proof, stage, boundary)?;
     } else {
-        publish_complete(b, scratch, base, width, bytes)?;
+        let base = words.read(b, owned.map_or(view, |bank| shadow + bank));
+        if let (Some(selection), Some(old)) = (&selection, old) {
+            span(b, base, bytes, miss);
+            let partial = b.create_block();
+            let full = b.create_block();
+            let published = b.create_block();
+            let current = b.ins().icmp(IntCC::Equal, base, old);
+            b.ins().brif(current, partial, &[], full, &[]);
+            b.switch_to_block(partial);
+            publish_selected(b, selection, scratch, base, width)?;
+            b.ins().jump(published, &[]);
+            b.switch_to_block(full);
+            if let Some(initialized) = whole_output_initialized {
+                // Recheck after checked evaluation and before any publication.
+                // A skipped initialization can never reach complete publication,
+                // even if a future body implementation changes its destination.
+                require(b, initialized, miss);
+            }
+            publish_complete(b, scratch, base, width, bytes)?;
+            b.ins().jump(published, &[]);
+            b.switch_to_block(published);
+        } else {
+            publish_complete(b, scratch, base, width, bytes)?;
+        }
+        if owned.is_some() {
+            words.write(b, view, base);
+            let one = b.ins().iconst(types::I64, 1);
+            words.write(b, shadow + proof.private_flag(target), one);
+        }
     }
-    if owned.is_some() {
-        words.write(b, view, base);
-        let one = b.ins().iconst(types::I64, 1);
-        words.write(b, shadow + proof.private_flag(target), one);
+    if let Some(done) = frontier_done {
+        b.ins().jump(done, &[]);
+        b.switch_to_block(done);
     }
     Ok(MapEmission {
         source_selector: mask
@@ -252,6 +300,7 @@ pub(super) fn emit(
         guarded_initialization_bytes: (identity.is_some() && selective_initialization)
             .then_some(bytes),
         compound: domain.map(|domain| (domain.base(), domain.description())),
+        frontier_bytes: frontier.map(|_| bytes),
     })
 }
 
