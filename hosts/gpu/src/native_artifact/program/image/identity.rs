@@ -563,10 +563,7 @@ fn selected_template(
 // IR390 cancels lossless scalar bitcast round trips before allocation.
 // IR409 selects canonical numeric tuple/record construction from the same sealed factory.
 // IR412 evaluates source-proved nonidentity matrix regions in full private scratch.
-// IR458 forwards complete checked vector maps through private native banks.
-// Every cold/error/ordinary/terminal boundary restores the exact Core owner.
-// Source fees, scalar semantics and external helper/loan ABI are unchanged.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 458;
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 429;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses

@@ -227,61 +227,6 @@ impl Selection {
             edge,
         })
     }
-    /// Complete flat identity complement. These intervals initialize the next
-    /// private representation; selected cells are initialized by the unchanged
-    /// checked body before its completion certificate can become true.
-    pub(in crate::native_artifact::program::codegen) fn inactive_spans(
-        &self,
-        b: &mut FunctionBuilder<'_>,
-    ) -> Option<Vec<(Value, Value)>> {
-        if self.rectangular {
-            return None;
-        }
-        let Coordinates::Single { axis, range } = &self.coordinates else {
-            return None;
-        };
-        let extent = match axis {
-            Axis::Row => self.rows,
-            Axis::Column => self.columns,
-        };
-        let limit = b.ins().iconst(types::I64, extent as i64);
-        let zero = b.ins().iconst(types::I64, 0);
-        if range.split {
-            // Only != has two clipped active intervals. Outside the extent
-            // the first active interval is full and the second is empty.
-            let before = b
-                .ins()
-                .icmp(IntCC::UnsignedLessThan, range.first_count, range.second);
-            let end = b.ins().select(before, range.second, range.first_count);
-            let count = b.ins().isub(end, range.first_count);
-            Some(vec![(range.first_count, count)])
-        } else {
-            let end = b.ins().iadd(range.first, range.first_count);
-            let tail = b.ins().isub(limit, end);
-            Some(vec![(zero, range.first), (end, tail)])
-        }
-    }
-    #[cfg(test)]
-    pub(in crate::native_artifact::program::codegen) fn test_flat(
-        b: &mut FunctionBuilder<'_>,
-        comparison: Comparison,
-        bound: Value,
-        extent: u64,
-    ) -> Self {
-        let range = AxisSelection::new(b, comparison, bound, extent);
-        let count = range.selected;
-        Self {
-            coordinates: Coordinates::Single {
-                axis: Axis::Row,
-                range,
-            },
-            rectangular: false,
-            rows: extent,
-            columns: 1,
-            count,
-            edge: None,
-        }
-    }
     /// Exact disjoint zero-based source boxes for independent cell evaluation.
     /// Axis0 is the source element (column in a rectangle), axis1 the inner row.
     /// This does not change selected publication or its initialization certificate.

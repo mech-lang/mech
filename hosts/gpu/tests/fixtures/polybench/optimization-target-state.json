@@ -17,7 +17,7 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/numeric-cold-call-preservation-prototype.json",
+  "latest_experiment": "training-experiments/forwarded-map-results-probe.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-28T22:26:56.984026+00:00",
@@ -127,7 +127,7 @@
   "latest_training_diagnostic_at": "2026-11-29T11:52:53.892722+00:00",
   "latest_training_diagnostic_scope": "One fully preserved210-observation O-only probe with exact counters. Covariance/Doitgen regressions require actual O runtime diagnosis;no causal or noise explanation established. Existing C/profile evidence guided scalar representation;physical14-allocation reduction alone did not yield aggregate win.",
   "latest_source_candidate": "training-experiments/forwarded-map-results-development.json",
-  "latest_source_candidate_status": "Qualified,unmeasured;single O probe pending. Accepted59 unchanged,H report-only.",
+  "latest_source_candidate_status": "Unselected:O raw aggregate0.9904854260834924x,Durbin0.9760765550239234x. Exactaccepted59 restored;R62 recovery follows.",
   "working_compiler_fingerprint": "cd1510ab1db3c29e838a405d53f84066177e1d2c9386a68af2e049422cdd5b62",
   "working_foundation_recovery_receipt": null
 }

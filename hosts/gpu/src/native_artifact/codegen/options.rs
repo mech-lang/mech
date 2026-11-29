@@ -80,9 +80,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     SelectiveScratchInitialization,
     /// Factor source-proved identity complements into intersected axis domains.
     CompoundMatrixMasks,
-    /// Keep completed checked vector replacements in native private banks until
-    /// a source/host boundary materializes the same existing Core owner.
-    ForwardedMapResults,
     /// Omit capacity guards at a proved frontier with no append operation.
     ZeroAppendFrontiers,
     /// Refine a declined static capacity frontier using only a bounded pure
@@ -138,8 +135,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     NumericTreeOwnerHandoff,
     /// Test private ownership before loading/comparing an old write target.
     PrivateWritesFirst,
-    /// Admit a closed pure multi-cell read expression once within its current loan.
-    CellExpressionPrefixes,
     /// Stronger immutable-cell facts require the guarded-load optimization.
     MovableCaptureReads,
     DisjointState,

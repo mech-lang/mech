@@ -39,7 +39,6 @@ pub(in crate::native_artifact) struct Report {
     pub ordinary_capture_reads: Vec<(usize, usize)>,
     #[serde(skip)]
     pub(super) capture_read_candidates: Vec<super::numeric_captured_reads::Candidate>,
-    pub cell_expression_prefixes: Vec<(usize, usize, usize, usize)>,
     pub read_pack_sites: Vec<(usize, usize, u8)>,
     pub source_guarded_read_packs: Vec<usize>,
     pub fully_lowered_read_packs: Vec<usize>,
@@ -67,7 +66,6 @@ pub(in crate::native_artifact) struct Report {
     pub guarded_map_initializations: Vec<(usize, u32, u32)>,
     /// Additional proved Cartesian domains (site, base, axis/bound/relation bits).
     pub compound_matrix_maps: Vec<(usize, usize, Vec<(u8, u32, u8)>)>,
-    pub forwarded_map_results: Vec<(usize, usize, u32)>,
     pub static_array_extents: Vec<(usize, usize, u64)>,
     pub append_sites: Vec<(usize, u8)>,
     pub bulk_append_sites: Vec<usize>,
@@ -456,14 +454,6 @@ pub(in crate::native_artifact) fn emit_entry(
             }
         }
     }
-    let forwarding = if controls.enabled(OptimizationPass::ForwardedMapResults)
-        && !matches!(outline, super::numeric_outlined::Entry::PacketBody { .. })
-    {
-        super::numeric_map_forwarding::Recipe::derive(region)
-            .map(|recipe| super::numeric_map_forwarding::Banks::new(b, recipe))
-    } else {
-        None
-    };
     let fuel_debits = region
         .numeric_tree
         .as_ref()
@@ -588,12 +578,6 @@ pub(in crate::native_artifact) fn emit_entry(
         }
     };
     let read_packs = super::numeric_read_packs::derive(&program.metadata().plan.facts(), proof);
-    let cell_prefixes = if controls.enabled(OptimizationPass::CellExpressionPrefixes) {
-        super::numeric_cell_prefix::derive(&program.metadata().plan.facts(), proof)
-    } else {
-        Vec::new()
-    };
-
     let movable_captures = if outlined_body
         && controls.enabled(OptimizationPass::GuardedNumericLoads)
         && controls.enabled(OptimizationPass::MovableCaptureReads)
@@ -633,7 +617,6 @@ pub(in crate::native_artifact) fn emit_entry(
         movable_capture_reads: Vec::new(),
         ordinary_capture_reads: Vec::new(),
         capture_read_candidates: Vec::new(),
-        cell_expression_prefixes: Vec::new(),
         read_pack_sites: Vec::new(),
         source_guarded_read_packs: Vec::new(),
         fully_lowered_read_packs: Vec::new(),
@@ -664,7 +647,6 @@ pub(in crate::native_artifact) fn emit_entry(
         masked_matrix_maps: Vec::new(),
         guarded_map_initializations: Vec::new(),
         compound_matrix_maps: Vec::new(),
-        forwarded_map_results: Vec::new(),
         static_array_extents: Vec::new(),
         append_sites: Vec::new(),
         bulk_append_sites: Vec::new(),
@@ -787,9 +769,6 @@ pub(in crate::native_artifact) fn emit_entry(
             }
             b.set_cold_block(cold);
             boundaries.insert(cold);
-            if let Some(banks) = &forwarding {
-                banks.flush(b, &words, shadow, proof)?;
-            }
             let continuation = proof
                 .exits
                 .iter()
@@ -1057,40 +1036,6 @@ pub(in crate::native_artifact) fn emit_entry(
             let count = b.ins().iadd_imm(count, 1);
             words.write(b, shadow + debit.counter, count);
         }
-        if let Some(prefix) = cell_prefixes.iter().find(|prefix| {
-            prefix.first == site
-                && version.is_none_or(|v| {
-                    prefix
-                        .sites
-                        .iter()
-                        .all(|at| v.blocks.contains_key(&(*at as u32)))
-                })
-        }) {
-            let slow = b.create_block();
-            b.set_cold_block(slow);
-            for &at in &prefix.sites {
-                if at != site {
-                    b.set_cold_block(target(at as u32));
-                }
-            }
-            super::numeric_cell_prefix::emit(
-                b,
-                controls.options(),
-                &words,
-                shadow,
-                proof,
-                prefix,
-                slow,
-                target(prefix.next),
-            );
-            report.cell_expression_prefixes.push((
-                site,
-                *prefix.sites.last().unwrap(),
-                prefix.read_sites.len(),
-                prefix.exports.len(),
-            ));
-            b.switch_to_block(slow);
-        }
         if let Some(pack) = read_packs.iter().find(|pack| pack.first == site) {
             let address = version
                 .and_then(|v| v.addresses.iter().find(|address| address.site == site))
@@ -1167,7 +1112,6 @@ pub(in crate::native_artifact) fn emit_entry(
                     shadow,
                     proof,
                     replacement,
-                    forwarding.as_ref(),
                     &program.metadata().plan,
                     controls.enabled(OptimizationPass::MaskedMatrixMaps),
                     controls.enabled(OptimizationPass::SelectiveScratchInitialization),
@@ -1178,11 +1122,6 @@ pub(in crate::native_artifact) fn emit_entry(
                     reduction_miss
                         .ok_or_else(|| backend("phase map lost its original cold edge"))?,
                 )?;
-                if let Some(bytes) = mask.forwarded_bytes {
-                    report
-                        .forwarded_map_results
-                        .push((site, replacement.target, bytes));
-                }
                 if let Some((selector, axis)) = mask.mask {
                     report.masked_matrix_maps.push((site, selector, axis));
                 }
@@ -1277,7 +1216,6 @@ pub(in crate::native_artifact) fn emit_entry(
                     error,
                     fuel_debits.as_ref(),
                     retirement.as_ref(),
-                    forwarding.as_ref(),
                 )?;
                 b.ins().jump(done, &[]);
                 b.switch_to_block(store);
@@ -1331,18 +1269,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 b.ins().brif(valid, checked, &[], bad, &[]);
                 b.switch_to_block(bad);
                 let spilled = boundary::source_failure(
-                    b,
-                    controls,
-                    &words,
-                    frame,
-                    locals,
-                    code,
-                    closed,
-                    id,
-                    site,
-                    hooks,
-                    error,
-                    forwarding.as_ref(),
+                    b, controls, &words, frame, locals, code, closed, id, site, hooks, error,
                 )?;
                 report.bounds_error_spill_words.push((site, spilled));
                 b.switch_to_block(checked);
@@ -1371,7 +1298,6 @@ pub(in crate::native_artifact) fn emit_entry(
                     error,
                     fuel_debits.as_ref(),
                     retirement.as_ref(),
-                    forwarding.as_ref(),
                 )?;
                 b.ins().jump(done, &[]);
                 b.switch_to_block(store);
@@ -1477,7 +1403,6 @@ pub(in crate::native_artifact) fn emit_entry(
                             error,
                             fuel_debits.as_ref(),
                             retirement.as_ref(),
-                            forwarding.as_ref(),
                         )?;
                         b.ins().jump(done, &[]);
                         b.switch_to_block(store);
@@ -1500,9 +1425,6 @@ pub(in crate::native_artifact) fn emit_entry(
                 b.ins().jump(after, &[]);
                 b.switch_to_block(bad);
                 if region.numeric_tree.is_some() || proof.boundary_values.candidates.is_empty() {
-                    if let Some(banks) = &forwarding {
-                        banks.flush(b, &words, shadow, proof)?;
-                    }
                     set_origin(b, frame, site as u64);
                     super::numeric_fuel_debits::spill_live(
                         fuel_debits.as_ref(),
@@ -1534,18 +1456,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     b.ins().jump(error, &[status.into()]);
                 } else {
                     let spilled = boundary::source_failure(
-                        b,
-                        controls,
-                        &words,
-                        frame,
-                        locals,
-                        code,
-                        closed,
-                        id,
-                        site,
-                        hooks,
-                        error,
-                        forwarding.as_ref(),
+                        b, controls, &words, frame, locals, code, closed, id, site, hooks, error,
                     )?;
                     report.bounds_error_spill_words.push((site, spilled));
                 }
@@ -1620,9 +1531,6 @@ pub(in crate::native_artifact) fn emit_entry(
                     b.switch_to_block(bad);
                     if region.numeric_tree.is_some() || proof.boundary_values.candidates.is_empty()
                     {
-                        if let Some(banks) = &forwarding {
-                            banks.flush(b, &words, shadow, proof)?;
-                        }
                         set_origin(b, frame, site as u64);
                         super::numeric_fuel_debits::spill_live(
                             fuel_debits.as_ref(),
@@ -1662,18 +1570,8 @@ pub(in crate::native_artifact) fn emit_entry(
                         b.ins().jump(error, &[status.into()]);
                     } else {
                         let spilled = boundary::source_failure(
-                            b,
-                            controls,
-                            &words,
-                            frame,
-                            locals,
-                            code,
-                            closed,
-                            id,
-                            site,
-                            hooks,
+                            b, controls, &words, frame, locals, code, closed, id, site, hooks,
                             error,
-                            forwarding.as_ref(),
                         )?;
                         report.bounds_error_spill_words.push((site, spilled));
                     }
@@ -1825,7 +1723,6 @@ pub(in crate::native_artifact) fn emit_entry(
                             error,
                             fuel_debits.as_ref(),
                             retirement.as_ref(),
-                            forwarding.as_ref(),
                         )?;
                         b.ins().jump(done, &[]);
                         b.switch_to_block(store);
@@ -1942,9 +1839,6 @@ pub(in crate::native_artifact) fn emit_entry(
         }
         b.switch_to_block(fail);
         let status = b.block_params(fail)[0];
-        if let Some(banks) = &forwarding {
-            banks.flush(b, &words, shadow, proof)?;
-        }
         set_origin(b, frame, site as u64);
         let mut live = live_at(site);
         let live_before = live.len();
@@ -1977,9 +1871,6 @@ pub(in crate::native_artifact) fn emit_entry(
     let boundary = b.func.dfg.num_insts();
     for (&site, &bailout) in &bailouts {
         b.switch_to_block(bailout);
-        if let Some(banks) = &forwarding {
-            banks.flush(b, &words, shadow, proof)?;
-        }
         if region.numeric_tree.is_none() && !proof.boundary_values.candidates.is_empty() {
             let count = snapshots::spill(
                 b,
@@ -2024,9 +1915,6 @@ pub(in crate::native_artifact) fn emit_entry(
         }
     }
     b.switch_to_block(exit);
-    if let Some(banks) = &forwarding {
-        banks.flush(b, &words, shadow, proof)?;
-    }
     if let (Some(packet), super::numeric_outlined::Entry::PacketBody { output, .. }) =
         (&packet, outline)
     {
