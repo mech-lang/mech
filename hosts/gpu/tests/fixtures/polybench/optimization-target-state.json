@@ -136,8 +136,8 @@
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
-  "latest_source_candidate": "training-experiments/symmetric-gram-products-development.json",
-  "latest_source_candidate_status": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted68. No formal/H observation or retry.",
+  "latest_source_candidate": "training-experiments/native-literal-claims-plan.json",
+  "latest_source_candidate_status": "Prospective new Index-selector representation plus scoped word claims;zero observations",
   "working_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,12 +147,11 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Formal-eviction root profiles complete;inspect complete source-closed numeric caller representation",
+    "status": "Implement native literal claims including static enum selectors",
     "cases": [
-      "durbin",
-      "gramschmidt"
+      "durbin"
     ],
-    "evidence": "training-experiments/cache-controlled-execution-profile.json",
+    "mechanism": "Whole eligible literal owner/import/registry/destructor unit,including previously unsupported enum selector owners and their helper argument clones. The compiler fills a representation/admission gap rather than materializing a tag it already knows. No promise every source literal qualifies.",
     "performance_observations": 0,
     "holdout_used": false
   }
