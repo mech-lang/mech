@@ -39,7 +39,6 @@ pub(in crate::native_artifact) struct Report {
     pub ordinary_capture_reads: Vec<(usize, usize)>,
     #[serde(skip)]
     pub(super) capture_read_candidates: Vec<super::numeric_captured_reads::Candidate>,
-    pub cell_expression_prefixes: Vec<(usize, usize, usize, usize)>,
     pub read_pack_sites: Vec<(usize, usize, u8)>,
     pub source_guarded_read_packs: Vec<usize>,
     pub fully_lowered_read_packs: Vec<usize>,
@@ -65,8 +64,6 @@ pub(in crate::native_artifact) struct Report {
     pub masked_matrix_maps: Vec<(usize, u32, u8)>,
     /// Guarded full-scratch copies (site, source selector, bytes); not wire proof.
     pub guarded_map_initializations: Vec<(usize, u32, u32)>,
-    /// Source site and number of statically proved contiguous selected spans.
-    pub bulk_selected_publications: Vec<(usize, usize)>,
     /// Additional proved Cartesian domains (site, base, axis/bound/relation bits).
     pub compound_matrix_maps: Vec<(usize, usize, Vec<(u8, u32, u8)>)>,
     pub static_array_extents: Vec<(usize, usize, u64)>,
@@ -80,7 +77,6 @@ pub(in crate::native_artifact) struct Report {
     pub bounds_error_spill_words: Vec<(usize, usize)>,
     pub boundary_spill_words: Vec<(&'static str, usize, usize)>,
     pub successful_backedge_helpers: usize,
-    pub successful_bulk_copy_calls: Vec<u32>,
     pub maximum_source_instructions: usize,
     pub fixed_template_instructions: usize,
     pub scalar_input_loads: usize,
@@ -207,7 +203,6 @@ pub(super) fn fresh_words(
 
 pub(in crate::native_artifact) fn emit_entry(
     controls: &CompilationControls,
-    target_config: cranelift_codegen::isa::TargetFrontendConfig,
     b: &mut FunctionBuilder<'_>,
     frame: Value,
     locals: Value,
@@ -583,12 +578,6 @@ pub(in crate::native_artifact) fn emit_entry(
         }
     };
     let read_packs = super::numeric_read_packs::derive(&program.metadata().plan.facts(), proof);
-    let cell_prefixes = if controls.enabled(OptimizationPass::CellExpressionPrefixes) {
-        super::numeric_cell_prefix::derive(&program.metadata().plan.facts(), proof)
-    } else {
-        Vec::new()
-    };
-
     let movable_captures = if outlined_body
         && controls.enabled(OptimizationPass::GuardedNumericLoads)
         && controls.enabled(OptimizationPass::MovableCaptureReads)
@@ -618,7 +607,6 @@ pub(in crate::native_artifact) fn emit_entry(
         BTreeSet::new()
     };
     b.ins().jump(target(region.tail.header()), &[]);
-    let mut bulk_calls = Vec::new();
     let mut report = Report {
         header: site,
         parent: region.tail.parent(),
@@ -629,7 +617,6 @@ pub(in crate::native_artifact) fn emit_entry(
         movable_capture_reads: Vec::new(),
         ordinary_capture_reads: Vec::new(),
         capture_read_candidates: Vec::new(),
-        cell_expression_prefixes: Vec::new(),
         read_pack_sites: Vec::new(),
         source_guarded_read_packs: Vec::new(),
         fully_lowered_read_packs: Vec::new(),
@@ -659,7 +646,6 @@ pub(in crate::native_artifact) fn emit_entry(
         fused_matrix_maps: Vec::new(),
         masked_matrix_maps: Vec::new(),
         guarded_map_initializations: Vec::new(),
-        bulk_selected_publications: Vec::new(),
         compound_matrix_maps: Vec::new(),
         static_array_extents: Vec::new(),
         append_sites: Vec::new(),
@@ -672,7 +658,6 @@ pub(in crate::native_artifact) fn emit_entry(
         bounds_error_spill_words: Vec::new(),
         boundary_spill_words: Vec::new(),
         successful_backedge_helpers: 0,
-        successful_bulk_copy_calls: Vec::new(),
         maximum_source_instructions: 0,
         fixed_template_instructions: 0,
         scalar_input_loads: proof.scalar_inputs.len() + proof.scalar_captures.len(),
@@ -1051,40 +1036,6 @@ pub(in crate::native_artifact) fn emit_entry(
             let count = b.ins().iadd_imm(count, 1);
             words.write(b, shadow + debit.counter, count);
         }
-        if let Some(prefix) = cell_prefixes.iter().find(|prefix| {
-            prefix.first == site
-                && version.is_none_or(|v| {
-                    prefix
-                        .sites
-                        .iter()
-                        .all(|at| v.blocks.contains_key(&(*at as u32)))
-                })
-        }) {
-            let slow = b.create_block();
-            b.set_cold_block(slow);
-            for &at in &prefix.sites {
-                if at != site {
-                    b.set_cold_block(target(at as u32));
-                }
-            }
-            super::numeric_cell_prefix::emit(
-                b,
-                controls.options(),
-                &words,
-                shadow,
-                proof,
-                prefix,
-                slow,
-                target(prefix.next),
-            );
-            report.cell_expression_prefixes.push((
-                site,
-                *prefix.sites.last().unwrap(),
-                prefix.read_sites.len(),
-                prefix.exports.len(),
-            ));
-            b.switch_to_block(slow);
-        }
         if let Some(pack) = read_packs.iter().find(|pack| pack.first == site) {
             let address = version
                 .and_then(|v| v.addresses.iter().find(|address| address.site == site))
@@ -1157,7 +1108,6 @@ pub(in crate::native_artifact) fn emit_entry(
             Some(Operation::Map { replacement }) => {
                 let mask = super::numeric_phase_maps::emit(
                     b,
-                    target_config,
                     &words,
                     shadow,
                     proof,
@@ -1169,14 +1119,9 @@ pub(in crate::native_artifact) fn emit_entry(
                     controls.enabled(OptimizationPass::TypedMapFolds),
                     controls.enabled(OptimizationPass::OrderedMapDots),
                     controls.enabled(OptimizationPass::AffineMapCells),
-                    controls.enabled(OptimizationPass::BulkSelectedPublication),
                     reduction_miss
                         .ok_or_else(|| backend("phase map lost its original cold edge"))?,
                 )?;
-                bulk_calls.extend(mask.bulk_calls);
-                if let Some(spans) = mask.bulk_publication_spans {
-                    report.bulk_selected_publications.push((site, spans));
-                }
                 if let Some((selector, axis)) = mask.mask {
                     report.masked_matrix_maps.push((site, selector, axis));
                 }
@@ -2034,18 +1979,12 @@ pub(in crate::native_artifact) fn emit_entry(
         if boundaries.contains(&block) || !seen.insert(block) {
             continue;
         }
-        for inst in b
+        report.successful_backedge_helpers += b
             .func
             .layout
             .block_insts(block)
-            .filter(|&inst| b.func.dfg.insts[inst].opcode().is_call())
-        {
-            if let Some(copy) = bulk_calls.iter().find(|copy| copy.matches(b.func, inst)) {
-                report.successful_bulk_copy_calls.push(copy.maximum_bytes());
-            } else {
-                report.successful_backedge_helpers += 1;
-            }
-        }
+            .filter(|inst| b.func.dfg.insts[*inst].opcode().is_call())
+            .count();
         pending.extend(cfg.succ_iter(block));
     }
     if report.successful_backedge_helpers != 0 {

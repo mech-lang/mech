@@ -263,67 +263,6 @@ impl Selection {
             .flat_map(|(r, nr)| column.iter().map(move |&(c, nc)| ([c, r], [nc, nr])))
             .collect()
     }
-    /// Exact contiguous physical subsets, never a certificate for holes.
-    /// Other rectangles retain the existing per-cell publication emitter.
-    pub(in crate::native_artifact::program::codegen) fn contiguous_spans(
-        &self,
-        b: &mut FunctionBuilder<'_>,
-    ) -> Option<Vec<(Value, Value)>> {
-        if !self.rectangular {
-            let Coordinates::Single { range, .. } = &self.coordinates else {
-                unreachable!()
-            };
-            return Some(range.intervals(b));
-        }
-        match &self.coordinates {
-            Coordinates::Single {
-                axis: Axis::Row,
-                range,
-            } => Some(
-                range
-                    .intervals(b)
-                    .into_iter()
-                    .map(|(first, count)| {
-                        (
-                            b.ins().imul_imm(first, self.columns as i64),
-                            b.ins().imul_imm(count, self.columns as i64),
-                        )
-                    })
-                    .collect(),
-            ),
-            Coordinates::Single {
-                axis: Axis::Column,
-                range,
-            } if self.rows == 1 => Some(range.intervals(b)),
-            Coordinates::Rectangle { row, column } if column.full => Some(
-                row.intervals(b)
-                    .into_iter()
-                    .map(|(first, count)| {
-                        (
-                            b.ins().imul_imm(first, self.columns as i64),
-                            b.ins().imul_imm(count, self.columns as i64),
-                        )
-                    })
-                    .collect(),
-            ),
-            Coordinates::Rectangle { row, column } if row.singleton || self.rows == 1 => {
-                let start = b.ins().imul_imm(row.first, self.columns as i64);
-                Some(
-                    column
-                        .intervals(b)
-                        .into_iter()
-                        .map(|(first, count)| {
-                            (
-                                b.ins().iadd(start, first),
-                                b.ins().imul(count, row.selected),
-                            )
-                        })
-                        .collect(),
-                )
-            }
-            _ => None,
-        }
-    }
     pub(in crate::native_artifact::program::codegen) fn count(&self) -> Value {
         self.count
     }

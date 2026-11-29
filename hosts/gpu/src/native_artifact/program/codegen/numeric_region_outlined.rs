@@ -104,7 +104,6 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
             }
             super::emit_entry(
                 controls,
-                module.target_config(),
                 &mut b,
                 args[0],
                 args[1],

@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.training-selection.v3",
+  "created_at": "2026-11-29T10:09:16.890961+00:00",
+  "selected": false,
+  "compiler_fingerprint": "8593d676c71126b820c018711cb973bf3929449f408789c96623da85d7553b9d",
+  "driver_sha256": "b109d5481117c7e91094225bd1bd8cbd64e89d072e974b595dda55a510fb0d74",
+  "observations": 210,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted59": 1.0185850886164305,
+    "regressions_over_five_percent": 0,
+    "all_visits_match": true,
+    "all_visit_changes_proved": true,
+    "all_other_counters_match": true,
+    "all_work_not_reduced": true,
+    "active_target": "durbin",
+    "active_target_raw_speedup": 0.9919482832036541,
+    "selected": false
+  },
+  "gate_passed": true,
+  "optimization_aggregate_gate_passed": true,
+  "active_target_gate_passed": false,
+  "decision": "Not selected:optimization aggregate improved but the active Durbin raw-speedup gate failed. No H observation or decision.",
+  "restored_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_round": 59,
+  "history_entries": 65
+}
