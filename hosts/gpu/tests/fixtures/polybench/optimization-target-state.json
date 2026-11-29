@@ -130,8 +130,8 @@
     "accepted_round": 65
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/correlation-cost-profile.json",
-  "latest_diagnostic_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "latest_diagnostic": "training-experiments/matrix-operation-cost-profile-plan.json",
+  "latest_diagnostic_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/native-unary-expressions-development.json",
   "latest_training_diagnostic_at": "2026-11-29T14:46:42.713280+00:00",
@@ -147,11 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Accepted65 complete;choose next O-only profile-confirmed cost",
-    "case": null,
-    "mechanism": "Remove complete source-derived native operation/ownership boundaries;inspect current O raw regressions without H tuning.",
-    "evidence": "training-experiments/native-unary-expressions-formal.json",
-    "performance_observations": 1110,
-    "holdout_used_for_selection": false
+    "status": "Prospective unchanged-source O-only CPU comparison running next",
+    "cases": [
+      "mvt",
+      "doitgen"
+    ],
+    "evidence": "training-experiments/matrix-operation-cost-profile-plan.json",
+    "performance_observations": 0,
+    "holdout_used": false
   }
 }
