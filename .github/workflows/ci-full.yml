@@ -1273,6 +1273,15 @@ jobs:
           rustup toolchain install nightly-2026-03-03 --profile minimal
           rustup default nightly-2026-03-03
 
+      - name: Provision function-system source build swap
+        if: ${{ matrix.slice == 'source' }}
+        run: |
+          source_swap_file="${RUNNER_TEMP}/function-system-source-build.swap"
+          sudo fallocate -l 8G "$source_swap_file"
+          sudo chmod 600 "$source_swap_file"
+          sudo mkswap "$source_swap_file"
+          sudo swapon "$source_swap_file"
+          free -h
       - name: Check ${{ matrix.slice }} compatibility contracts
         run: bash scripts/check-function-system-contracts.sh "${{ matrix.slice }}"
 
@@ -1657,7 +1666,12 @@ jobs:
       - name: Install Rust nightly-2026-03-03
         run: rustup toolchain install nightly-2026-03-03 --profile minimal
       - name: Provision linkage build swap
-        if: ${{ matrix.surface == 'extended-math-shard-unsigned-small' || matrix.surface == 'extended-engine-shard-signed' }}
+        if: >-
+          ${{
+            matrix.surface == 'extended-math-shard-unsigned-small' ||
+            matrix.surface == 'extended-engine-shard-signed' ||
+            matrix.surface == 'extended-engine-shard-float'
+          }}
         # Keep swap headroom for the largest cold linkage builds.
         run: |
           linkage_swap_file="${RUNNER_TEMP}/native-linkage-build.swap"
