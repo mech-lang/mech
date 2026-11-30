@@ -1,0 +1,1128 @@
+diff --git a/hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs b/hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs
+index 7ac33e9d2c..0546312309 100644
+--- a/hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs
++++ b/hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs
+@@ -15,6 +15,8 @@ mod direct_homes;
+ #[derive(Clone, Copy)]
+ enum Home {
+     Variable(Variable),
++    /// Internal numeric SSA only; the maintained boundary remains raw I64 bits.
++    FloatVariable(Variable),
+     Literal(Value),
+     #[cfg(feature = "canonical-native-program")]
+     Tracked(u32),
+@@ -156,7 +158,47 @@ impl Words {
+         self.literal_write.get()
+     }
+ 
++    /// Keep schema-proved F64 lanes in floating SSA across copies and phis.
++    /// The facade and all boundary memory remain exact raw I64 words. The
++    /// caller supplies compiler layout coordinates, never runtime authority.
++    pub(in crate::native_artifact) fn new_with_f64_homes(
++        b: &mut FunctionBuilder<'_>,
++        locals: Value,
++        code: CodePlan<'_>,
++        slots: BTreeSet<usize>,
++        f64_slots: &BTreeSet<usize>,
++        initial: impl FnMut(
++            &mut FunctionBuilder<'_>,
++            usize,
++        ) -> Result<Option<Value>, NativeCompileError>,
++    ) -> Result<Self, NativeCompileError> {
++        assert!(f64_slots.is_subset(&slots));
++        Self::build_with_homes(
++            b,
++            locals,
++            code,
++            slots,
++            initial,
++            |_| MemFlags::new(),
++            None,
++            Some(f64_slots),
++        )
++    }
+     fn build(
++        b: &mut FunctionBuilder<'_>,
++        locals: Value,
++        code: CodePlan<'_>,
++        slots: BTreeSet<usize>,
++        initial: impl FnMut(
++            &mut FunctionBuilder<'_>,
++            usize,
++        ) -> Result<Option<Value>, NativeCompileError>,
++        flags: impl FnMut(usize) -> MemFlags,
++        literals: Option<&BTreeSet<usize>>,
++    ) -> Result<Self, NativeCompileError> {
++        Self::build_with_homes(b, locals, code, slots, initial, flags, literals, None)
++    }
++    fn build_with_homes(
+         b: &mut FunctionBuilder<'_>,
+         locals: Value,
+         code: CodePlan<'_>,
+@@ -167,6 +209,7 @@ impl Words {
+         ) -> Result<Option<Value>, NativeCompileError>,
+         mut flags: impl FnMut(usize) -> MemFlags,
+         literals: Option<&BTreeSet<usize>>,
++        f64_slots: Option<&BTreeSet<usize>>,
+     ) -> Result<Self, NativeCompileError> {
+         let constants = (0..code.constant_count())
+             .map(|index| code.constant(index))
+@@ -177,7 +220,9 @@ impl Words {
+         let mut variables = BTreeMap::new();
+         for slot in slots {
+             let is_literal = literals.is_some_and(|literals| literals.contains(&slot));
+-            let variable = (!is_literal).then(|| b.declare_var(types::I64));
++            let floating = f64_slots.is_some_and(|slots| slots.contains(&slot));
++            let variable = (!is_literal)
++                .then(|| b.declare_var(if floating { types::F64 } else { types::I64 }));
+             let flags = flags(slot);
+             let value = if let Some(value) = initial(b, slot)? {
+                 value
+@@ -187,8 +232,14 @@ impl Words {
+                 b.ins().load(types::I64, flags, locals, offset(slot)?)
+             };
+             let home = if let Some(variable) = variable {
+-                b.def_var(variable, value);
+-                Home::Variable(variable)
++                if floating {
++                    let value = b.ins().bitcast(types::F64, MemFlags::new(), value);
++                    b.def_var(variable, value);
++                    Home::FloatVariable(variable)
++                } else {
++                    b.def_var(variable, value);
++                    Home::Variable(variable)
++                }
+             } else {
+                 Home::Literal(value)
+             };
+@@ -212,6 +263,10 @@ impl Words {
+     ) -> Value {
+         let value = match self.variables[&slot].0 {
+             Home::Variable(variable) => b.use_var(variable),
++            Home::FloatVariable(variable) => {
++                let value = b.use_var(variable);
++                b.ins().bitcast(types::I64, MemFlags::new(), value)
++            }
+             Home::Literal(value) => value,
+             #[cfg(feature = "canonical-native-program")]
+             Home::Tracked(index) => {
+@@ -257,6 +312,10 @@ impl Words {
+     ) {
+         match self.variables[&slot].0 {
+             Home::Variable(variable) => b.def_var(variable, value),
++            Home::FloatVariable(variable) => {
++                let value = b.ins().bitcast(types::F64, MemFlags::new(), value);
++                b.def_var(variable, value);
++            }
+             Home::Literal(_) => self.literal_write.set(true),
+             #[cfg(feature = "canonical-native-program")]
+             Home::Tracked(index) => self.tracked.borrow_mut()[index as usize].write(b, value),
+diff --git a/hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs b/hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs
+index 22609c90d6..3b3870ffea 100644
+--- a/hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs
++++ b/hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs
+@@ -196,3 +196,139 @@ fn direct_homes_require_a_single_definition_before_every_reachable_read() {
+         }
+     }
+ }
++
++#[test]
++fn ssa_f64_homes_preserve_raw_phi_copy_spill_reload_bits_and_integral_lanes() {
++    use cranelift_jit::{JITBuilder, JITModule};
++    use cranelift_module::{Linkage, Module};
++    let mut module =
++        JITModule::new(JITBuilder::new(cranelift_module::default_libcall_names()).unwrap());
++    let mut ctx = module.make_context();
++    ctx.func
++        .signature
++        .params
++        .extend([AbiParam::new(types::I64); 5]);
++    ctx.func.signature.returns.push(AbiParam::new(types::I64));
++    let id = module
++        .declare_function("typed_word_phi_bits", Linkage::Local, &ctx.func.signature)
++        .unwrap();
++    let mut fb = FunctionBuilderContext::new();
++    {
++        let mut b = FunctionBuilder::new(&mut ctx.func, &mut fb);
++        let entry = b.create_block();
++        let yes = b.create_block();
++        let merge = b.create_block();
++        let loop_ = b.create_block();
++        let body = b.create_block();
++        let done = b.create_block();
++        b.append_block_params_for_function_params(entry);
++        b.switch_to_block(entry);
++        let args = b.block_params(entry).to_vec();
++        let locals = args[0];
++        let fp = b.declare_var(types::F64);
++        let integer = b.declare_var(types::I64);
++        let initial = b.ins().bitcast(types::F64, MemFlags::new(), args[1]);
++        b.def_var(fp, initial);
++        let zero = b.ins().iconst(types::I64, 0);
++        b.def_var(integer, zero);
++        let flags = MemFlags::new().with_notrap();
++        let words = Words {
++            variables: BTreeMap::from([
++                (0, (Home::FloatVariable(fp), flags)),
++                (1, (Home::Variable(integer), flags)),
++            ]),
++            literal_write: Cell::new(false),
++            tracked: RefCell::new(Vec::new()),
++            promote_tracked: false,
++            native_extent_slots: BTreeMap::new(),
++            native_extent_values: RefCell::new(BTreeMap::new()),
++        };
++        b.ins().brif(args[3], yes, &[], merge, &[]);
++        b.switch_to_block(yes);
++        words.write(&mut b, 0, args[2]);
++        b.ins().jump(merge, &[]);
++        b.switch_to_block(merge);
++        b.ins().jump(loop_, &[]);
++        b.switch_to_block(loop_);
++        let n = words.read(&mut b, 1);
++        let more = b.ins().icmp(
++            cranelift_codegen::ir::condcodes::IntCC::UnsignedLessThan,
++            n,
++            args[4],
++        );
++        b.ins().brif(more, body, &[], done, &[]);
++        b.switch_to_block(body);
++        let bits = words.read(&mut b, 0);
++        let mask = b.ins().iconst(types::I64, i64::MIN);
++        let flipped = b.ins().bxor(bits, mask);
++        words.write(&mut b, 0, flipped);
++        let next = b.ins().iadd_imm(n, 1);
++        words.write(&mut b, 1, next);
++        b.ins().jump(loop_, &[]);
++        b.switch_to_block(done);
++        words.spill_all(&mut b, locals).unwrap();
++        words
++            .reload_live(&mut b, locals, &BTreeSet::from([0, 1]))
++            .unwrap();
++        let result = words.read(&mut b, 0);
++        b.ins().return_(&[result]);
++        b.seal_all_blocks();
++        b.finalize();
++    }
++    let param_types = ctx
++        .func
++        .layout
++        .blocks()
++        .flat_map(|b| ctx.func.dfg.block_params(b).iter())
++        .map(|&v| ctx.func.dfg.value_type(v))
++        .collect::<Vec<_>>();
++    assert!(
++        param_types.contains(&types::F64) && param_types.contains(&types::I64),
++        "mixed phi types: {param_types:?}"
++    );
++    for block in ctx.func.layout.blocks() {
++        for inst in ctx.func.layout.block_insts(block) {
++            match ctx.func.dfg.insts[inst].opcode() {
++                Opcode::Load => assert_eq!(
++                    ctx.func.dfg.value_type(ctx.func.dfg.inst_results(inst)[0]),
++                    types::I64
++                ),
++                Opcode::Store => assert_eq!(
++                    ctx.func.dfg.value_type(ctx.func.dfg.inst_args(inst)[0]),
++                    types::I64
++                ),
++                _ => {}
++            }
++        }
++    }
++    module.define_function(id, &mut ctx).unwrap();
++    module.finalize_definitions().unwrap();
++    let function: unsafe extern "C" fn(*mut u64, u64, u64, u64, u64) -> u64 =
++        unsafe { std::mem::transmute(module.get_finalized_function(id)) };
++    let patterns = [
++        0,
++        0x8000000000000000,
++        1,
++        0x8000000000000001,
++        0x7fefffffffffffff,
++        0x7ff0000000000000,
++        0xfff0000000000000,
++        0x7ff8123456789abc,
++        0x7ff0123456789abc,
++        0xffffffffffffffff,
++    ];
++    for &a in &patterns {
++        for &c in &patterns {
++            for choose in [0, 1] {
++                for n in [0, 1, 2, 5] {
++                    let expected =
++                        (if choose == 0 { a } else { c }) ^ if n % 2 == 0 { 0 } else { 1 << 63 };
++                    let mut local = [0xabcd, 0, 0, 0xdcba];
++                    let actual = unsafe { function(local.as_mut_ptr().add(1), a, c, choose, n) };
++                    assert_eq!(actual, expected);
++                    assert_eq!(local, [0xabcd, expected, n, 0xdcba]);
++                }
++            }
++        }
++    }
++}
+diff --git a/hosts/gpu/src/native_artifact/codegen/control/mod.rs b/hosts/gpu/src/native_artifact/codegen/control/mod.rs
+index 63c6ffc7b4..7aaa3de188 100644
+--- a/hosts/gpu/src/native_artifact/codegen/control/mod.rs
++++ b/hosts/gpu/src/native_artifact/codegen/control/mod.rs
+@@ -1320,6 +1320,7 @@ impl<'plan> CfgDefinition<'plan> {
+             {
+                 crate::native_artifact::program::codegen::numeric_generator::emit_entry(
+                     b,
++                    *options,
+                     plan,
+                     selected,
+                     locals,
+diff --git a/hosts/gpu/src/native_artifact/codegen/options.rs b/hosts/gpu/src/native_artifact/codegen/options.rs
+index 04a198129c..abb93bf980 100644
+--- a/hosts/gpu/src/native_artifact/codegen/options.rs
++++ b/hosts/gpu/src/native_artifact/codegen/options.rs
+@@ -1,11 +1,42 @@
+ //! Explicit compile-time choices. Public entry points always use the fixed
+ //! default; no option grants source proof or changes runtime admission.
++//! The typed-F64 research choice is resolved once from captured compilation inputs.
+ #[cfg(feature = "canonical-native-program")]
+ use super::compilation_inputs::CompilationInputs;
+ #[derive(Clone, Copy, Default)]
+ pub(in crate::native_artifact) struct OptimizationOptions {
+     #[cfg(feature = "canonical-native-program")]
+     disabled: Option<OptimizationPass>,
++    #[cfg(feature = "canonical-native-program")]
++    generator_f64_homes: GeneratorF64Homes,
++}
++#[cfg(feature = "canonical-native-program")]
++#[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
++pub(in crate::native_artifact) enum GeneratorF64Homes {
++    Baseline,
++    #[default]
++    Typed,
++}
++#[cfg(feature = "canonical-native-program")]
++impl GeneratorF64Homes {
++    pub fn name(self) -> &'static str {
++        match self {
++            Self::Baseline => "baseline",
++            Self::Typed => "typed",
++        }
++    }
++    fn capture(
++        inputs: &CompilationInputs,
++    ) -> Result<Self, crate::native_artifact::NativeCompileError> {
++        match inputs.var_os("MECH_NATIVE_GENERATOR_F64_HOMES") {
++            None => Ok(Self::Typed),
++            Some(value) if value == "0" => Ok(Self::Baseline),
++            Some(value) if value == "1" => Ok(Self::Typed),
++            Some(_) => Err(crate::native_artifact::NativeCompileError::Backend(
++                "MECH_NATIVE_GENERATOR_F64_HOMES must be absent, 0, or 1".into(),
++            )),
++        }
++    }
+ }
+ #[cfg(feature = "canonical-native-program")]
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+@@ -62,6 +93,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
+     AffineMapCells,
+     /// Complete fixed matrix generators containing bounded numeric FSMs.
+     NumericGenerators,
++    /// Schema-derived F64 SSA homes inside admitted enclosing generators.
++    GeneratorF64Homes,
+     /// Native typed whole-matrix arithmetic; ordinary calls remain the fallback.
+     NumericMatrixArithmetic,
+     /// Traverse admitted row/column broadcasts with row-local SIMD kernels.
+@@ -155,11 +188,28 @@ pub(in crate::native_artifact) enum OptimizationPass {
+ impl OptimizationOptions {
+     pub fn enabled(self, pass: OptimizationPass) -> bool {
+         self.disabled != Some(pass)
++            && (pass != OptimizationPass::GeneratorF64Homes
++                || self.generator_f64_homes == GeneratorF64Homes::Typed)
++    }
++    pub fn with_inputs(
++        mut self,
++        inputs: &CompilationInputs,
++    ) -> Result<Self, crate::native_artifact::NativeCompileError> {
++        self.generator_f64_homes = GeneratorF64Homes::capture(inputs)?;
++        Ok(self)
++    }
++    pub fn generator_f64_homes(self) -> GeneratorF64Homes {
++        if self.enabled(OptimizationPass::GeneratorF64Homes) {
++            GeneratorF64Homes::Typed
++        } else {
++            GeneratorF64Homes::Baseline
++        }
+     }
+     #[cfg(test)]
+     pub fn without(pass: OptimizationPass) -> Self {
+         Self {
+             disabled: Some(pass),
++            ..Self::default()
+         }
+     }
+ }
+diff --git a/hosts/gpu/src/native_artifact/program/codegen/numeric_generator.rs b/hosts/gpu/src/native_artifact/program/codegen/numeric_generator.rs
+index cc37d3f1b4..e9c01daab2 100644
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_generator.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_generator.rs
+@@ -5,6 +5,7 @@ use crate::native_artifact::codegen::common::{
+     aggregates, ssa_words::Words, terminators, word_access::SsaWords,
+ };
+ use crate::native_artifact::codegen::control::plan::CodePlan;
++use crate::native_artifact::codegen::options::{OptimizationOptions, OptimizationPass};
+ use crate::native_artifact::program::{
+     compact::{
+         layout::{Layout as TypedLayout, LayoutKind},
+@@ -38,6 +39,7 @@ use arrays::{copy, describe, get, require, view, write_view};
+ 
+ pub(in crate::native_artifact) fn emit_entry(
+     b: &mut FunctionBuilder<'_>,
++    options: OptimizationOptions,
+     code: CodePlan<'_>,
+     selected: &super::super::prepare::numeric_generators::funding::Selected,
+     locals: Value,
+@@ -70,6 +72,7 @@ pub(in crate::native_artifact) fn emit_entry(
+     let before = b.func.dfg.num_insts();
+     emit(
+         b,
++        options,
+         code,
+         &selected.region,
+         &selected.banks,
+@@ -122,6 +125,7 @@ pub(in crate::native_artifact) fn emit_entry(
+ 
+ pub(in crate::native_artifact) fn emit(
+     b: &mut FunctionBuilder<'_>,
++    options: OptimizationOptions,
+     code: CodePlan<'_>,
+     region: &Region,
+     banks: &Banks,
+@@ -158,7 +162,12 @@ pub(in crate::native_artifact) fn emit(
+         .filter_map(|(v, w)| w.map(|w| (v.get() as usize, w)))
+         .collect::<BTreeMap<_, _>>();
+     let zero = b.ins().iconst(types::I64, 0);
+-    let words = Words::new_with(b, locals, code, (0..layout.words).collect(), |b, slot| {
++    let f64_slots = if options.enabled(OptimizationPass::GeneratorF64Homes) {
++        layout.f64_slots()
++    } else {
++        BTreeSet::new()
++    };
++    let initial = |b: &mut FunctionBuilder<'_>, slot: usize| {
+         let value = if scalar_captures.contains(&(slot as u32)) {
+             b.ins().load(
+                 types::I64,
+@@ -172,7 +181,19 @@ pub(in crate::native_artifact) fn emit(
+             zero
+         };
+         Ok(Some(value))
+-    })?;
++    };
++    let words = if f64_slots.is_empty() {
++        Words::new_with(b, locals, code, (0..layout.words).collect(), initial)?
++    } else {
++        Words::new_with_f64_homes(
++            b,
++            locals,
++            code,
++            (0..layout.words).collect(),
++            &f64_slots,
++            initial,
++        )?
++    };
+     for (field, expected) in [
+         (
+             offset_of!(Frame, output_elements),
+diff --git a/hosts/gpu/src/native_artifact/program/compact/layout.rs b/hosts/gpu/src/native_artifact/program/compact/layout.rs
+index aea2f201ca..b819e92997 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/layout.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/layout.rs
+@@ -356,6 +356,41 @@ impl Layout {
+         crate::native_artifact::compiler::offset(words)?;
+         Ok(Self { types, base, words })
+     }
++    /// F64 SSA lanes of this exact scoped layout. Array/map pointees are not
++    /// local words; their pointers, extents and owner lanes remain integral.
++    pub(in crate::native_artifact) fn f64_slots(&self) -> std::collections::BTreeSet<usize> {
++        fn visit(ty: &Type, base: usize, out: &mut std::collections::BTreeSet<usize>) {
++            match &ty.kind {
++                LayoutKind::Scalar {
++                    bytes: 8,
++                    float: true,
++                    ..
++                } => {
++                    out.insert(base);
++                }
++                LayoutKind::Product(fields) => {
++                    for field in fields {
++                        visit(&field.ty, base + field.offset, out);
++                    }
++                }
++                LayoutKind::Tagged(variants) => {
++                    for variant in variants {
++                        if let Some(payload) = &variant.ty {
++                            visit(payload, base + variant.offset, out);
++                        }
++                    }
++                }
++                _ => {}
++            }
++        }
++        let mut out = std::collections::BTreeSet::new();
++        for (&base, ty) in self.base.iter().zip(&self.types) {
++            if base != usize::MAX {
++                visit(ty, base, &mut out);
++            }
++        }
++        out
++    }
+     pub fn ty(&self, value: u32) -> &Arc<Type> {
+         &self.types[value as usize]
+     }
+diff --git a/hosts/gpu/src/native_artifact/program/compiler.rs b/hosts/gpu/src/native_artifact/program/compiler.rs
+index 0bd58835f8..7faed12755 100644
+--- a/hosts/gpu/src/native_artifact/program/compiler.rs
++++ b/hosts/gpu/src/native_artifact/program/compiler.rs
+@@ -88,18 +88,33 @@ impl JitProgramArtifact {
+         catalog: &FunctionCatalog,
+         limits: NativeCompileLimits,
+         options: &crate::native_artifact::codegen::options::OptimizationOptions,
++    ) -> Result<Self, NativeCompileError> {
++        Self::compile_with_inputs(
++            artifact,
++            catalog,
++            limits,
++            options,
++            &CompilationInputs::legacy(),
++        )
++    }
++    pub(in crate::native_artifact) fn compile_with_inputs(
++        artifact: &ProgramArtifact,
++        catalog: &FunctionCatalog,
++        limits: NativeCompileLimits,
++        options: &crate::native_artifact::codegen::options::OptimizationOptions,
++        inputs: &CompilationInputs,
+     ) -> Result<Self, NativeCompileError> {
+         host_supported()?;
+-        let inputs = CompilationInputs::legacy();
++        let options = options.with_inputs(inputs)?;
+         let plan = lower_native_program_artifact_with_definition_table_limit(
+             artifact,
+             catalog,
+             limits.max_definition_table_bytes,
+         )
+         .map_err(backend)?;
+-        let mut module = codegen_backend::jit_with_inputs(PROGRAM_CODEGEN_FLAGS, &inputs)?;
++        let mut module = codegen_backend::jit_with_inputs(PROGRAM_CODEGEN_FLAGS, inputs)?;
+         preflight(&plan, &module, limits)?;
+-        let prepared = PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, &inputs)
++        let prepared = PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, inputs)
+             .map_err(backend)?;
+         let (function, stack, code, _codegen) =
+             crate::native_artifact::codegen::control::define_cfg(
+@@ -108,8 +123,8 @@ impl JitProgramArtifact {
+                 VERSION,
+                 &mut module,
+                 limits,
+-                options,
+-                &inputs,
++                &options,
++                inputs,
+             )?;
+         let descriptor = NativeProgramDescriptor::from_prepared(
+             prepared,
+@@ -202,6 +217,7 @@ pub struct NativeProgramObject {
+     compiled_module_symbol: String,
+     native_metadata_binding: super::image::binding::NativeProgramImageBinding,
+     codegen: crate::native_artifact::codegen::control::CodegenReport,
++    compilation_configuration: serde_json::Value,
+ }
+ impl NativeProgramObject {
+     pub fn bytes(&self) -> &[u8] {
+@@ -272,6 +288,8 @@ impl NativeProgramObject {
+             "compiled_loop_invariants": &self.codegen.loop_invariants,
+             "linked": false, "executed": false, "timing_samples": 0,
+         });
++        // Diagnostic provenance only: deliberately outside descriptor and image bindings.
++        metadata["compilation_configuration"] = self.compilation_configuration.clone();
+         metadata["compiled_numeric_outlines"] = serde_json::json!(&self.codegen.numeric_outlines);
+         if let Some(histogram) = &self.codegen.utf8_histogram {
+             metadata["compiled_utf8_histogram"] = serde_json::json!(histogram);
+@@ -388,9 +406,24 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
+     catalog: &FunctionCatalog,
+     limits: NativeCompileLimits,
+     options: &crate::native_artifact::codegen::options::OptimizationOptions,
++) -> Result<NativeProgramObject, NativeCompileError> {
++    emit_program_object_with_inputs(
++        artifact,
++        catalog,
++        limits,
++        options,
++        &CompilationInputs::legacy(),
++    )
++}
++pub(in crate::native_artifact) fn emit_program_object_with_inputs(
++    artifact: &ProgramArtifact,
++    catalog: &FunctionCatalog,
++    limits: NativeCompileLimits,
++    options: &crate::native_artifact::codegen::options::OptimizationOptions,
++    inputs: &CompilationInputs,
+ ) -> Result<NativeProgramObject, NativeCompileError> {
+     host_supported()?;
+-    let inputs = CompilationInputs::legacy();
++    let options = options.with_inputs(inputs)?;
+     let plan = lower_native_program_artifact_with_definition_table_limit(
+         artifact,
+         catalog,
+@@ -398,9 +431,9 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
+     )
+     .map_err(backend)?;
+     let (mut module, _) =
+-        codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, &inputs)?;
++        codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, inputs)?;
+     preflight(&plan, &module, limits)?;
+-    let prepared = PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, &inputs)
++    let prepared = PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, inputs)
+         .map_err(backend)?;
+     let (entry, stack, code, codegen) = crate::native_artifact::codegen::control::define_cfg(
+         CodePlan::Program(&prepared),
+@@ -408,9 +441,17 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
+         VERSION,
+         &mut module,
+         limits,
+-        options,
+-        &inputs,
++        &options,
++        inputs,
+     )?;
++    let configuration = serde_json::json!({
++        "generator_f64_homes": options.generator_f64_homes().name(),
++        "captured_inputs": inputs.report_identity(),
++        "target": module.isa().triple().to_string(),
++        "backend": "cranelift",
++        "flags": PROGRAM_CODEGEN_FLAGS,
++        "scope": "compile-time diagnostics; not semantic descriptor or image authority",
++    });
+     finish_program_object(
+         module,
+         prepared,
+@@ -420,6 +461,7 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
+             code_bytes: code,
+         },
+         codegen,
++        configuration,
+     )
+ }
+ 
+@@ -429,6 +471,7 @@ fn finish_program_object(
+     entry: cranelift_module::FuncId,
+     footprint: NativeCodeFootprint,
+     codegen: crate::native_artifact::codegen::control::CodegenReport,
++    compilation_configuration: serde_json::Value,
+ ) -> Result<NativeProgramObject, NativeCompileError> {
+     let descriptor = NativeProgramDescriptor::from_prepared(prepared, footprint);
+     let identity = NativeProgramObjectIdentity::from_descriptor(&descriptor).map_err(backend)?;
+@@ -502,6 +545,7 @@ fn finish_program_object(
+         compiled_module_symbol,
+         native_metadata_binding,
+         codegen,
++        compilation_configuration,
+     })
+ }
+ 
+diff --git a/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs
+index 172ece7cf1..3813a1bf10 100644
+--- a/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs
++++ b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs
+@@ -59,6 +59,7 @@ mod numeric_cell_write_ownership;
+ mod numeric_composition_diagnostic;
+ mod numeric_fsm_trips;
+ mod numeric_generator_execution;
++mod numeric_generator_f64_homes;
+ mod numeric_generator_kernel;
+ mod numeric_generators;
+ mod numeric_induction;
+diff --git a/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs
+index a8d8a5a065..bb59630df6 100644
+--- a/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs
++++ b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs
+@@ -101,6 +101,7 @@ fn compile(
+         let malformed = b.create_block();
+         numeric_generator::emit(
+             &mut b,
++            crate::native_artifact::codegen::options::OptimizationOptions::default(),
+             CodePlan::Program(&prepared),
+             &region,
+             &banks,
+diff --git a/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_f64_homes.rs b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_f64_homes.rs
+new file mode 100644
+index 0000000000..ad483105f0
+--- /dev/null
++++ b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_f64_homes.rs
+@@ -0,0 +1,470 @@
++//! Generator F64 SSA homes retain source semantics and raw-word boundaries.
++use super::*;
++use crate::native_artifact::{
++    codegen::options::OptimizationPass,
++    program::compact::layout::{Layout, Type},
++};
++use mech_core::snapshot::F64Bits;
++fn source() -> String {
++    super::numeric_generators::source("4u64").replace("]'\n(answer,image)", "]\n(answer,image)")
++}
++fn reverse() -> String {
++    source()
++        .replace("]',1u64,0.0)", "]',3u64,0.0)")
++        .replace("at < end", "at > 0u64")
++        .replace("at + 1u64", "at - 1u64")
++}
++fn finishes(c: &observe::Counts) -> u64 {
++    c.helpers
++        .iter()
++        .filter(|((_, op), _)| *op == GlobalHelper::NumericGeneratorFinish.raw())
++        .map(|(_, n)| n)
++        .sum()
++}
++#[test]
++fn numeric_generator_f64_homes_layout_tracks_products_tags_and_excludes_descriptors_and_unselected_values()
++ {
++    use mech_core::{DimensionExpr, FloatWidth, IntegerWidth, SchemaBody as S};
++    use std::sync::Arc;
++    let fp = S::FloatingPoint(FloatWidth::W64);
++    let word = S::UnsignedInteger(IntegerWidth::W64);
++    let matrix = S::Matrix {
++        element: Box::new(fp.clone()),
++        dimensions: vec![DimensionExpr::Constant(2), DimensionExpr::Constant(3)].into(),
++    };
++    let nested = Type::derive(&S::Tuple(
++        vec![fp.clone(), S::Tuple(vec![word, fp.clone()].into()), matrix].into(),
++    ))
++    .unwrap();
++    let ignored = Type::derive(&fp).unwrap();
++    let layout = Layout {
++        types: vec![Arc::clone(&nested), ignored],
++        base: vec![5, usize::MAX],
++        words: 5 + nested.words,
++    };
++    assert_eq!(layout.f64_slots(), std::collections::BTreeSet::from([5, 7]));
++    for artifact in artifacts(&source()) {
++        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
++        let m = jit.descriptor().metadata();
++        let selected = &m.numeric_generators.regions[0];
++        let ids = selected
++            .region
++            .local_values
++            .iter()
++            .chain(&selected.region.captures)
++            .copied()
++            .chain(m.plan.constants().iter().map(|c| c.value().get()))
++            .chain(selected.banks.inputs.iter().map(|i| i.value))
++            .collect::<std::collections::BTreeSet<_>>();
++        let layout = Layout::derive_scoped(&m.plan, |id| ids.contains(&id)).unwrap();
++        let lanes = layout.f64_slots();
++        assert!(!lanes.is_empty());
++        let tail = &m.closed_tails.regions[selected.region.children[0].region].tail;
++        let base = layout.slot(tail.carrier().get());
++        let size = layout.ty(tail.carrier().get()).words;
++        assert_eq!(
++            lanes.range(base..base + size).copied().collect::<Vec<_>>(),
++            vec![base + 8],
++            "Walk(matrix6,at1,prior1) and disjoint Done(matrix6) payload"
++        );
++        for array in &selected.banks.inputs {
++            let base = layout.slot(array.value);
++            assert!(!(base..base + 6).any(|s| lanes.contains(&s)));
++        }
++    }
++}
++#[test]
++fn numeric_generator_f64_homes_cover_actual_carriers_without_changing_source_owners_or_scalar_kinds()
++ {
++    for artifact in artifacts(include_str!(
++        "../../../../../tests/fixtures/polybench/deriche.mec"
++    )) {
++        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
++        let m = jit.descriptor().metadata();
++        assert_eq!(m.numeric_generators.regions.len(), 2);
++        for r in &m.numeric_generators.regions {
++            let ids = r
++                .region
++                .local_values
++                .iter()
++                .chain(&r.region.captures)
++                .copied()
++                .chain(m.plan.constants().iter().map(|c| c.value().get()))
++                .chain(r.banks.inputs.iter().map(|i| i.value))
++                .collect::<std::collections::BTreeSet<_>>();
++            let layout = Layout::derive_scoped(&m.plan, |id| ids.contains(&id)).unwrap();
++            let lanes = layout.f64_slots();
++            for child in &r.region.children {
++                let tail = &m.closed_tails.regions[child.region].tail;
++                let base = layout.slot(tail.carrier().get());
++                let count = layout.ty(tail.carrier().get()).words;
++                let fields = lanes.range(base..base + count).copied().collect::<Vec<_>>();
++                assert!(fields.len() >= 3);
++                assert!(!lanes.contains(&base));
++                assert!(
++                    (base + 1..base + 8).all(|n| !lanes.contains(&n)),
++                    "array six words and induction word remain I64"
++                );
++            }
++        }
++    }
++}
++#[test]
++fn numeric_generator_f64_homes_preserve_bits_first_errors_caps_and_restored_retry() {
++    for (late, reverse_order, stride) in [
++        (false, false, 1),
++        (false, true, 1),
++        (false, false, 2),
++        (true, false, 1),
++    ] {
++        let base = if reverse_order { reverse() } else { source() };
++        let base = if stride == 2 {
++            base.replace("at + 1u64", "at + 2u64")
++        } else {
++            base
++        };
++        let text = if late {
++            base.replace("source[at]", "source[at + 1u64]")
++        } else {
++            base.replace(
++                ":Walk(next,at + 1u64,value)",
++                ":Walk(next,at + 1u64,source[at])",
++            )
++        };
++        for artifact in artifacts(&text) {
++            let catalog = mech_stdlib::source_catalog();
++            let fast = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
++            let old = JitProgramArtifact::compile_for_test(
++                &artifact,
++                &catalog,
++                OptimizationPass::GeneratorF64Homes,
++            )
++            .unwrap();
++            let m = fast.descriptor().metadata();
++            assert_eq!(m.numeric_generators.regions.len(), 1);
++            let mode = NativeProgramLimitMode::NoLimits;
++            let memory = mode.memory_budget();
++            for special in [
++                1.25f64.to_bits(),
++                1,
++                (-0.0f64).to_bits(),
++                f64::MAX.to_bits(),
++                f64::INFINITY.to_bits(),
++                0x7ff8_1234_5678_9abc,
++                0x7ff0_1234_5678_9abc,
++            ] {
++                let cells = [
++                    1.0f64.to_bits(),
++                    2.0f64.to_bits(),
++                    special,
++                    4.0f64.to_bits(),
++                    5.0f64.to_bits(),
++                    6.0f64.to_bits(),
++                ];
++                let args = numeric_maps::typed_arguments(
++                    &artifact,
++                    &memory,
++                    &[
++                        ("input", super::ordered_map_dots::matrix(&cells), &[2, 3]),
++                        ("a", Data::F64(F64Bits::from_f64(2.0)), &[]),
++                    ],
++                );
++                let retained = (memory.used_bytes(), memory.retained_snapshot_nodes());
++                for restored in [false, true] {
++                    let mut output = vec![None; artifact.outputs().len()];
++                    let mut previous = output.clone();
++                    for denial in [0, 1, 2, 3, 0] {
++                        let mut limits = mode.execution();
++                        match denial {
++                            1 => limits.library.max_compute_work = Some(1),
++                            2 => limits.library.max_cloned_bytes = Some(0),
++                            3 => limits.execution.max_native_stack_bytes = 1,
++                            _ => {}
++                        }
++                        if denial == 3 {
++                            for (jit, current) in [(&fast, &mut output), (&old, &mut previous)] {
++                                let retained = super::ordered_map_dots::output(current);
++                                let (result, counts) = if restored {
++                                    observe::run_restored(jit, &args, current, limits, &memory)
++                                } else {
++                                    observe::run(jit, &args, current, limits, &memory)
++                                };
++                                let Err(crate::native_artifact::NativeProgramExecutionError::Base(
++                                    crate::native_artifact::NativeExecutionError::StackLimit {
++                                        required,
++                                        limit,
++                                    },
++                                )) = result
++                                else {
++                                    panic!("exact physical stack refusal")
++                                };
++                                assert_eq!(required, jit.descriptor().stack_bytes());
++                                assert_eq!(limit, 1);
++                                assert!(counts.helpers.is_empty() && counts.admits.is_empty());
++                                assert_eq!(super::ordered_map_dots::output(current), retained);
++                            }
++                            continue;
++                        }
++                        let (ok, counts) = super::ordered_map_dots::compare(
++                            &fast,
++                            &old,
++                            &args,
++                            &memory,
++                            limits,
++                            restored,
++                            &mut output,
++                            &mut previous,
++                        );
++                        if !late && denial == 0 && special == 1.25f64.to_bits() {
++                            assert!(ok);
++                            assert_eq!(finishes(&counts), 1, "actual enclosing generator executed");
++                        }
++                    }
++                    output.fill(None);
++                    previous.fill(None);
++                    assert_eq!(
++                        (memory.used_bytes(), memory.retained_snapshot_nodes()),
++                        retained,
++                        "private banks, aliases and rejected/retried outputs fully retire"
++                    );
++                }
++                drop(args);
++                assert_eq!(
++                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
++                    (0, 0)
++                );
++            }
++        }
++    }
++}
++
++fn configuration(
++    value: Option<&str>,
++) -> crate::native_artifact::codegen::compilation_inputs::CompilationInputs {
++    use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
++    CompilationInputs::capture(
++        value.map(|value| ("MECH_NATIVE_GENERATOR_F64_HOMES".into(), value.into())),
++    )
++}
++
++#[test]
++fn numeric_generator_f64_homes_captured_choice_is_compile_only_and_rejects_invalid_settings() {
++    use crate::native_artifact::codegen::options::{GeneratorF64Homes, OptimizationOptions};
++    let options = OptimizationOptions::default();
++    for (setting, expected) in [
++        (None, GeneratorF64Homes::Typed),
++        (Some("0"), GeneratorF64Homes::Baseline),
++        (Some("1"), GeneratorF64Homes::Typed),
++    ] {
++        let captured = configuration(setting);
++        let resolved = options.with_inputs(&captured).unwrap();
++        assert_eq!(resolved.generator_f64_homes(), expected);
++        assert_eq!(
++            resolved.enabled(OptimizationPass::GeneratorF64Homes),
++            expected == GeneratorF64Homes::Typed
++        );
++    }
++    // Independent immutable snapshots: resolving another compilation changes neither.
++    let baseline = configuration(Some("0"));
++    let typed = configuration(None);
++    assert_eq!(
++        options
++            .with_inputs(&baseline)
++            .unwrap()
++            .generator_f64_homes(),
++        GeneratorF64Homes::Baseline
++    );
++    assert_eq!(
++        options.with_inputs(&typed).unwrap().generator_f64_homes(),
++        GeneratorF64Homes::Typed
++    );
++    assert_eq!(
++        options
++            .with_inputs(&baseline)
++            .unwrap()
++            .generator_f64_homes(),
++        GeneratorF64Homes::Baseline
++    );
++    let catalog = mech_stdlib::source_catalog();
++    let artifact = artifacts(&source()).into_iter().next().unwrap();
++    for bad in ["", "2", "typed", " 1", "0\n"] {
++        let inputs = configuration(Some(bad));
++        assert!(
++            JitProgramArtifact::compile_with_inputs(
++                &artifact,
++                &catalog,
++                Default::default(),
++                &options,
++                &inputs
++            )
++            .is_err()
++        );
++        assert!(
++            crate::native_artifact::program::compiler::emit_program_object_with_inputs(
++                &artifact,
++                &catalog,
++                Default::default(),
++                &options,
++                &inputs,
++            )
++            .is_err()
++        );
++    }
++    #[cfg(unix)]
++    {
++        use std::os::unix::ffi::OsStringExt;
++        let inputs =
++            crate::native_artifact::codegen::compilation_inputs::CompilationInputs::capture([(
++                "MECH_NATIVE_GENERATOR_F64_HOMES".into(),
++                std::ffi::OsString::from_vec(vec![255]),
++            )]);
++        assert!(options.with_inputs(&inputs).is_err());
++    }
++    let ablated = OptimizationOptions::without(OptimizationPass::GeneratorF64Homes)
++        .with_inputs(&typed)
++        .unwrap();
++    assert_eq!(ablated.generator_f64_homes(), GeneratorF64Homes::Baseline);
++}
++
++#[test]
++fn numeric_generator_f64_homes_default_and_explicit_typed_objects_have_identical_authority() {
++    use crate::native_artifact::{
++        codegen::options::OptimizationOptions, program::compiler::emit_program_object_with_inputs,
++    };
++    let catalog = mech_stdlib::source_catalog();
++    let options = OptimizationOptions::default();
++    for artifact in artifacts(&source()) {
++        let objects: Vec<_> = [None, Some("1"), Some("0")]
++            .into_iter()
++            .map(|setting| {
++                emit_program_object_with_inputs(
++                    &artifact,
++                    &catalog,
++                    Default::default(),
++                    &options,
++                    &configuration(setting),
++                )
++                .unwrap()
++            })
++            .collect();
++        let [default, explicit, baseline] = objects.as_slice() else {
++            unreachable!()
++        };
++        assert_eq!(
++            default.bytes(),
++            explicit.bytes(),
++            "diagnostic setting does not alter Object code or bindings"
++        );
++        assert_eq!(default.identity().bytes(), explicit.identity().bytes());
++        assert_eq!(
++            default.image_binding().bytes(),
++            explicit.image_binding().bytes()
++        );
++        assert_eq!(default.native_metadata(), explicit.native_metadata());
++        assert_eq!(
++            default.native_metadata_binding().bytes(),
++            explicit.native_metadata_binding().bytes()
++        );
++        let metadata: Vec<_> = objects.iter().map(|o| o.metadata()).collect();
++        for (at, name) in [(0, "typed"), (1, "typed"), (2, "baseline")] {
++            assert_eq!(
++                metadata[at]["compilation_configuration"]["generator_f64_homes"],
++                name
++            );
++        }
++        assert_ne!(
++            metadata[0]["compilation_configuration"]["captured_inputs"]["sha256"],
++            metadata[1]["compilation_configuration"]["captured_inputs"]["sha256"]
++        );
++        // Each artifact must bind its actual physical footprint. The compile-only
++        // choice itself must not enter the semantic source/obligation payload.
++        let semantic_image =
++            |object: &crate::native_artifact::program::compiler::NativeProgramObject| {
++                let mut image: serde_json::Value = serde_json::from_slice(
++                    &object.descriptor().encode_build_owned_image().unwrap(),
++                )
++                .unwrap();
++                let fields = image["descriptor"].as_object_mut().unwrap();
++                for key in ["stack", "code", "identity"] {
++                    fields.remove(key);
++                }
++                image
++            };
++        assert_eq!(semantic_image(default), semantic_image(baseline));
++        assert_eq!(
++            metadata[0]["numeric_generator_candidates"],
++            metadata[2]["numeric_generator_candidates"]
++        );
++    }
++}
++
++#[test]
++fn numeric_generator_f64_homes_captured_jit_modes_preserve_reports_and_clean_retries() {
++    use crate::native_artifact::codegen::options::OptimizationOptions;
++    for artifact in artifacts(&source()) {
++        let catalog = mech_stdlib::source_catalog();
++        let options = OptimizationOptions::default();
++        let jit = |setting| {
++            JitProgramArtifact::compile_with_inputs(
++                &artifact,
++                &catalog,
++                Default::default(),
++                &options,
++                &configuration(setting),
++            )
++            .unwrap()
++        };
++        let typed = jit(None);
++        let explicit = jit(Some("1"));
++        let baseline = jit(Some("0"));
++        let mode = NativeProgramLimitMode::NoLimits;
++        let memory = mode.memory_budget();
++        let cells: Vec<_> = (1..=6).map(|n| (n as f64).to_bits()).collect();
++        let args = numeric_maps::typed_arguments(
++            &artifact,
++            &memory,
++            &[
++                ("input", super::ordered_map_dots::matrix(&cells), &[2, 3]),
++                ("a", Data::F64(F64Bits::from_f64(2.0)), &[]),
++            ],
++        );
++        let retained = (memory.used_bytes(), memory.retained_snapshot_nodes());
++        for other in [&baseline, &explicit] {
++            for restored in [false, true] {
++                let mut output = vec![None; artifact.outputs().len()];
++                let mut previous = output.clone();
++                for denied in [false, true, false] {
++                    let mut limits = mode.execution();
++                    if denied {
++                        limits.library.max_compute_work = Some(1);
++                    }
++                    let (ok, counts) = super::ordered_map_dots::compare(
++                        &typed,
++                        other,
++                        &args,
++                        &memory,
++                        limits,
++                        restored,
++                        &mut output,
++                        &mut previous,
++                    );
++                    assert_eq!(ok, !denied);
++                    if ok {
++                        assert_eq!(finishes(&counts), 1);
++                    }
++                }
++                drop(output);
++                drop(previous);
++                assert_eq!(
++                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
++                    retained
++                );
++            }
++        }
++        drop(args);
++        assert_eq!(
++            (memory.used_bytes(), memory.retained_snapshot_nodes()),
++            (0, 0)
++        );
++    }
++}

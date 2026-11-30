@@ -142,7 +142,9 @@ def run(args):
                "complete": False, "observations": [], "holdout_observations": 0}
     write_new(args.output, receipt)
     for scheduled in plan["schedule"]:
-        if scheduled["actor"] == "A":
+        # Integrity work runs between complete balanced blocks, never only
+        # before one actor. Keep host/cache preparation independent of actor.
+        if scheduled["sequence"] and scheduled["sequence"] % 45 == 0:
             identities(plan)
         actor = plan["actors"][scheduled["actor"]]
         env = os.environ.copy()

@@ -168,11 +168,12 @@
   "new_performance_observations_scope": "Current R156 O15probe only; no new formal/H timings",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
-    "status": "Qualifying isolated common host on accepted70; no component performance observations yet.",
+    "status": "Source04 all-target,27focused,Object/sample0census and fresh same-host B/C raw recurrence witness passed. Maintained broad/feature qualification is running; no timings yet.",
     "qualification_plan": "training-experiments/typed-f64-residence-component-qualification-plan.json",
     "working_transaction_preserved": true,
     "source_checkpoint": "training-experiments/typed-f64-residence-component-source-checkpoint.json",
-    "compiler_fingerprint": "10db3b01e81e1b78a507a34afa313071614c9d72740fd750287dacd1d2304cad",
-    "transaction_foundation_evidence": "training-experiments/transactional-numeric-phases-established.json"
+    "compiler_fingerprint": "f3433ee867a6eaf22f76c74423dcf83fef247f24b5db8069bfbeab7dda144603",
+    "transaction_foundation_evidence": "training-experiments/transactional-numeric-phases-established.json",
+    "source_component": "compiler-components/typed-f64-residence"
   }
 }
