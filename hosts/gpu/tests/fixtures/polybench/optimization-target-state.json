@@ -147,12 +147,12 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Short-reduction candidate failed no-hot-spill physical gate before timing",
+    "status": "Prospective short ordered-product reduction ladder; source edits and timing pending",
     "cases": [
       "2mm",
       "3mm"
     ],
-    "evidence": "training-experiments/ordered-product-short-reductions-physical-failure.json",
+    "evidence": "training-experiments/bounded-product-short-reductions-plan.json",
     "performance_observations": 0,
     "holdout_used": false
   },

@@ -1,0 +1,104 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-30T08:54:27.752338+00:00",
+  "plan": {
+    "schema": "mech.polybench.bounded-product-short-reductions-prospective-plan.v1",
+    "status": "Prospective before compiler edits, new builds or performance observations; root preregisters and pushes before implementation.",
+    "name": "bounded-product-short-reductions",
+    "source_parent": "5ccf6ed027ae1c43ffecaa8543424af6cf507c3f",
+    "accepted_history_index": 70,
+    "formal_history_entries": 72,
+    "next_formal_history_index": 72,
+    "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+    "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+    "target_policy": "optimization-target-policy-v9.json",
+    "selection_policy": "performance-selection-policy-v5.json",
+    "confirmation_protocol": "optimization-confirmation-v1.json",
+    "hypothesis": "For the existing admitted four-row/two-column ordered product tile, K<32 selects at most seven guarded four-term arms and the original two/one-term tail. Each failed four-term guard exits to the shared small tail carrying the current four sums, ordinal and remainder; after the seventh arm, execution reaches that same tail. The genuine multi-predecessor tail requires prior sums at each branch, limiting how far Cranelift can delay their arithmetic beyond later loads. There are exactly31 static term bodies, at most nine real chunk tests and no K-loop backedge on the short route. K>=32 retains the original core; row/column tails stay unchanged. The candidate tests whether bounded live operands remove R148 hot spills while still removing short reduction-loop backedges; actual code/stack/guard costs, not a forecast, decide qualification.",
+    "evidence": {
+      "scope": "R148 O-only genuine Objects, complete15-case native census and untimed sample0 finite-C/exact-counter checks; local installed Cranelift0.131.3 source. No timing or H diagnosis.",
+      "receipt": "training-experiments/ordered-product-short-reductions-physical-failure.json",
+      "finding": "The reached16-term arm delayed arithmetic after many loads: first2mm arm had110 stack accesses and first3mm arm107; no timing occurred. Cranelift egraph elaborates pure FP at skeleton uses; current trapping loads remain skeleton instructions. Single-source block parameters are removed before egraph, so artificial straight-line block splits do not establish a barrier. Shared tail branches carrying different current sums create genuine uses.",
+      "limits": "Four terms have20 loaded FP operands plus4 accumulators, but temporaries, outer live-ins and allocator choices remain; this is not a spill-free upper bound. All32 FP registers are allocatable, only24 preferred. Code/stack growth and all reached paths require actual Object proof."
+    },
+    "source_paths": [
+      "hosts/gpu/src/native_artifact/codegen/options.rs",
+      "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_short_reductions.rs",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs"
+    ],
+    "source_scope": "The 13 paths are the agreed prospective maximum, including one new runtime composition test. Record the actual touched subset and exact final source hashes; any additional necessary file is reported before touching it.",
+    "versions": {
+      "typed_ir": 477,
+      "work_policy": 157,
+      "abi": 48
+    },
+    "invariants": [
+      "The K<32 predicate and ladder apply generally to runtime geometry; no benchmark names, MINI dimensions, data-value cases or new runtime data cache. Preserve all 30 programs and inputs, C binaries and flags, limits, tolerances, split, weights, cache and timer boundaries.",
+      "Preserve original +0 and exact per-output K order with separate multiply/add. Stream::load remains base + ordinal*signed-step; no reassociation, FMA, horizontal/split reductions, pointer induction, preloading claim, artificial fences or stronger memory flags. Every reached load remains behind genuine geometry/control guards; K0 makes no product loads. Keep current readonly/notrap/can_move flags unchanged.",
+      "Preserve original 4x2 path for K>=32, 2/1-row and single-column tails, odd and empty dimensions; pass disabled retains the ordinary code route. Do not infer compile-time single-column identity from parameterized vector inputs.",
+      "Retain source work and comparison fees, visits, owner and shape checks, aliases, resource admission/caps, errors, cancellation and original replay, publication atomicity and cleanup. Cranelift remains the sole native generator and direct scalar/compression paths remain.",
+      "No Rust edits while owned builds, tests, profiles or timings are active. Retain every attempt and observation; no exclusions, retries, per-case veto or history reclassification."
+    ],
+    "qualification_before_probe": [
+      "Focused shared dot/product structural and native tests for every K=0..33, signed/zero/nonunit strides, independent packed/splat lanes, exact IEEE bits, K0 null pointers and canaries; verify seven four-term arms plus2/1 tail, real shared-tail incoming sums and original fallback. Original/decoded/restored/pass-disabled production geometry, aliases, epilogues, caps, cancellation/retry remain required.",
+      "Original, decoded and restored paths; IEEE signed zero, subnormal, infinity, NaN and payload behavior as applicable, aliasing, bounds/caps, failure ordering, cancellation/replay, atomic publication and cleanup; maintained scalar/numeric/compression/image/source coverage.",
+      "All 30 original/decoded/restored finite-C correctness cases and four native feature configurations; exact accepted70 O15 sample0 execution reports and counters."
+    ],
+    "physical_gate_before_probe": "Census every O Object and every changed native function, including unused routes in parameterized vectors; report full code/stack/callee-save/guard effects and preserve exact Seidel16392bytes/288stack and unaffected function spans. Before timing, inspect all real four-term arms, the shared-tail edges/joins,2/1-tail and original K>=32 fallback. Require exact four ordered accumulators, no FMA, no hot short-arm/guard/join spills and actual bounded scheduling; source register estimates are insufficient. Bind complete same-PID code/BR26 destinations to genuine Objects and count fixed untimed2mm/3mm/ATAX chunk/tail sites against geometry. K0 no-load and K32/33 fallback also require focused native execution. Stop before a probe if correctness, resources or physical claims fail.",
+    "measurement": {
+      "training_probe": "At most one qualified O15 fresh-process interleaved probe, seven observations per actor per case, 210 total. Select only raw equal-weight geometric mean of accepted70/candidate per-case medians >1. Retain every observation and regression; no per-case veto, retry or exclusion.",
+      "formal": "Only after selection, commit and push exact qualified source/driver and freeze before one independent 975-observation confirmation: 525 O including 75 incumbent kernel controls, 450 H, five blocks. Promote only when the O15 matched paired-block lower 95% interval is >1 under performance-selection-policy-v5 and optimization-confirmation-v1; next formal history index72.",
+      "holdout": "H is report-only: never profile, diagnose, select, veto, tune, roll back or retry from H. Mech/C reports distance to C, not the promotion criterion. Preserve all existing history."
+    },
+    "prior_work": "R61 paired terms in a recurrent K loop; R93 carried pointers; R146 widened independent output columns and had inconclusive formal71. R148 emitted16/8/4/2/1 short arms and stopped at its untimed physical gate because actual16-term blocks spilled many live inputs. Its exact source and all15Object/counter evidence are retained; accepted70 restored. R149 keeps the complete short-loop removal hypothesis, bounds each real arm to4terms and uses genuine shared-tail incoming sums to force arithmetic before subsequent arm loads. No observed compiler fingerprint is retimed and no earlier result is reclassified.",
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "candidate_selected": false,
+    "prospective_geometry_counts": {
+      "2mm": {
+        "four_term_arm_entries": 372,
+        "two_term_arm_entries": 84,
+        "one_term_arm_entries": 0,
+        "weighted_quartet_K_terms": 1656,
+        "unchanged_tail_loop_terms": 0
+      },
+      "3mm": {
+        "four_term_arm_entries": 620,
+        "two_term_arm_entries": 44,
+        "one_term_arm_entries": 0,
+        "weighted_quartet_K_terms": 2568,
+        "unchanged_tail_loop_terms": 264
+      },
+      "atax": {
+        "four_term_arm_entries": 0,
+        "two_term_arm_entries": 0,
+        "one_term_arm_entries": 0,
+        "unchanged_scalar_column_K_terms": 838
+      },
+      "scope": "Source-geometry expectations only, not observations, retired instructions or latency. Freeze actual Object sites before any trace."
+    }
+  },
+  "private_plan_sha256": "4eab8749e786655d768110ed4609bec2a9931cc9a765ce7526cb654f7b9b9910",
+  "registration_script_sha256": "ad0aea73e16f92698426f2ee4f0004704f8d1e1621d224969347303a88859a28",
+  "policy_sha256": {
+    "optimization-target-policy-v9.json": "416a42e135346e9ab294fcd3429fde13ecd0786253b1994c30fdce9bb25c89f8",
+    "performance-selection-policy-v5.json": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf",
+    "optimization-confirmation-v1.json": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "optimization-protocol.json": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  },
+  "evidence_sha256": "7aac5a154cc41e1e7bf32db0125d79a0af89bfcda91620147ef839162f6b727c",
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
