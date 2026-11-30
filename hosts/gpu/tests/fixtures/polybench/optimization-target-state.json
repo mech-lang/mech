@@ -11,8 +11,8 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 210,
-  "latest_experiment": "training-experiments/scalar-power-words-probe.json",
+  "new_performance_observations": 975,
+  "latest_experiment": "training-experiments/scalar-power-words-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -137,7 +137,7 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/scalar-power-words-development.json",
-  "latest_source_candidate_status": "Qualified scalar power on typed words and completed the optimization-set screen. Selected for the independent formal benchmark.",
+  "latest_source_candidate_status": "Independent formal comparison completed. Retain the tested compiler and investigate its optimization-set effects.",
   "working_compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,25 +147,25 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualified scalar power on typed words and completed the optimization-set screen. Selected for the independent formal benchmark.",
-    "source_plan": "training-experiments/transaction-first-use-facts-plan.json",
+    "status": "Keep both measured numeric improvements and scalar power. Investigate the matrix-operation costs in 3mm and covariance, which regressed in both the optimization screen and independent formal comparison.",
+    "source_plan": "training-experiments/scalar-power-words-plan.json",
     "cases": [
-      "gramschmidt",
-      "deriche"
+      "3mm",
+      "covariance"
     ],
     "holdout_used": false,
     "working_gain_retained": true,
-    "performance_observations": 210,
-    "raw_O15_speedup": 1.013627063255548,
+    "performance_observations": 525,
+    "raw_O15_speedup": 0.9928128884552192,
     "total_runtime_ratios": {
-      "previous_mech_over_c": 3.5799800850308467,
-      "new_mech_over_c": 3.1598042350809257,
-      "speedup_percent": 13.29752790647678
+      "previous_mech_over_c": 4.268337167504177,
+      "new_mech_over_c": 3.7982419049209923,
+      "speedup_percent": 12.376654103419016
     }
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Optimization15 only, paired contemporary Mech with the existing C reference for ratios.",
+  "new_performance_observations_scope": "Independent formal round 72 completed with 525 optimization observations and 450 holdout observations. The preceding 210-observation optimization screen has its own record.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -254,5 +254,6 @@
     }
   },
   "latest_diagnostic_findings": "Current3mm/covariance spend44.68/54.81percentwarmcheckedcalloutsidegeneratedcode. Derichegenericlibraryboundary29.58percentwarmselfsamples;fiveactualF64Powercallsaccountfor881alloc+80reallocrequests. BothR160gainsretained;noCPUprofileexplainscoldintegrationlossbyitself.",
-  "next_source_question": "Remove source-selected scalarF64Powercallbinding/ownership/planning as a unit inside maintained numeric execution, sharing resident power semantics and keeping full original source obligations. Derive and qualify exact source envelope first. No implementation or performance claim yet."
+  "next_source_question": "Remove source-selected scalarF64Powercallbinding/ownership/planning as a unit inside maintained numeric execution, sharing resident power semantics and keeping full original source obligations. Derive and qualify exact source envelope first. No implementation or performance claim yet.",
+  "latest_formal_audit": "round-72-audit.json"
 }
