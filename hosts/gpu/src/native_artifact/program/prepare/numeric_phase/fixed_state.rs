@@ -180,6 +180,7 @@ impl<'a, 'p> Source<'a, 'p> {
     }
 
     /// Original framed payload coordinates, not a normalized prefix's tag slot.
+    #[cfg(feature = "canonical-native-program")]
     pub(in crate::native_artifact) fn carrier_field(
         &self,
         aggregates: &NativeScalarAggregates,
@@ -197,6 +198,7 @@ impl<'a, 'p> Source<'a, 'p> {
         .framed_carrier(value.get(), tag)
     }
 
+    #[cfg(feature = "canonical-native-program")]
     pub(in crate::native_artifact) fn reaches(
         &self,
         forest: &Forest,
@@ -218,6 +220,7 @@ impl<'a, 'p> Source<'a, 'p> {
         .reaches(target, None, tag.map(u64::from))
     }
 
+    #[cfg(feature = "canonical-native-program")]
     pub(in crate::native_artifact) fn guard_dominates(
         &self,
         forest: &Forest,
