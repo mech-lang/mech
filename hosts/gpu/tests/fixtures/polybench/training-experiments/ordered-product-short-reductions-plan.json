@@ -1,0 +1,81 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-30T08:35:46.618163+00:00",
+  "plan": {
+    "schema": "mech.polybench.ordered-product-short-reductions-prospective-plan.v1",
+    "status": "Prospective before compiler edits, new builds or performance observations; root preregisters and pushes before implementation.",
+    "name": "ordered-product-short-reductions",
+    "source_parent": "de5bb28dcbfd9032523261ae85d11800d6099319",
+    "accepted_history_index": 70,
+    "formal_history_entries": 72,
+    "next_formal_history_index": 72,
+    "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+    "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+    "target_policy": "optimization-target-policy-v9.json",
+    "selection_policy": "performance-selection-policy-v5.json",
+    "confirmation_protocol": "optimization-confirmation-v1.json",
+    "hypothesis": "For a source-admitted four-row by two-column ordered product tile, a runtime reduction length K<32 selects a bounded 16/8/4/2/1 ladder that executes exactly K ordered terms without a K-loop backedge. Each output accumulator starts at the original +0; K=0 executes no product loads. K>=32 retains the original loop; 2/1-row and single-column tails remain unchanged. The ladder emits 31 static term bodies, so code growth is a first-class cost, not an assumed speedup.",
+    "evidence": {
+      "scope": "R147 existing O-only 2mm/3mm complete checked-call CPU samples and bound native instructions; case names are evidence, never compiler predicates.",
+      "receipt": "training-experiments/composable-host-costs.json",
+      "finding": "Generated product K-header and operand-load paths are sampled hot. The C comparison motivates inspection of loop structure; it does not prove benefit from this ladder or assert C-style operand preloading.",
+      "limits": "Sample shares are not latency changes, retired-instruction counts, promotion evidence or a forecast."
+    },
+    "source_paths": [
+      "hosts/gpu/src/native_artifact/codegen/options.rs",
+      "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_short_reductions.rs",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs"
+    ],
+    "source_scope": "The 13 paths are the agreed prospective maximum, including one new runtime composition test. Record the actual touched subset and exact final source hashes; any additional necessary file is reported before touching it.",
+    "versions": {
+      "typed_ir": 476,
+      "work_policy": 157,
+      "abi": 48
+    },
+    "invariants": [
+      "The K<32 predicate and ladder apply generally to runtime geometry; no benchmark names, MINI dimensions, data-value cases or new runtime data cache. Preserve all 30 programs and inputs, C binaries and flags, limits, tolerances, split, weights, cache and timer boundaries.",
+      "Preserve the original +0 accumulator and exact per-output K order with separate multiply and add. No reassociation, FMA, horizontal reduction, split reduction, pointer induction, two-K-term packing or operand preloading claim. Guard every branch and load: K=0 performs no product loads; no read or write escapes the admitted geometry.",
+      "Preserve original 4x2 path for K>=32, 2/1-row and single-column tails, odd and empty dimensions; pass disabled retains the ordinary code route. Do not infer compile-time single-column identity from parameterized vector inputs.",
+      "Retain source work and comparison fees, visits, owner and shape checks, aliases, resource admission/caps, errors, cancellation and original replay, publication atomicity and cleanup. Cranelift remains the sole native generator and direct scalar/compression paths remain.",
+      "No Rust edits while owned builds, tests, profiles or timings are active. Retain every attempt and observation; no exclusions, retries, per-case veto or history reclassification."
+    ],
+    "qualification_before_probe": [
+      "Focused shared dot/product and structural tests for all K=0..31, K=32 and larger fallback, 4/2/1-row and column tails, all guards and disabled-pass equivalence.",
+      "Original, decoded and restored paths; IEEE signed zero, subnormal, infinity, NaN and payload behavior as applicable, aliasing, bounds/caps, failure ordering, cancellation/replay, atomic publication and cleanup; maintained scalar/numeric/compression/image/source coverage.",
+      "All 30 original/decoded/restored finite-C correctness cases and four native feature configurations; exact accepted70 O15 sample0 execution reports and counters."
+    ],
+    "physical_gate_before_probe": "Census every O Object and actual changed native function, including code emitted for parameterized vector cases whose short route is unused; report code/stack growth and guard/collateral costs. Bind genuine candidate and accepted70 Objects to complete same-PID executable code and BR26 destinations. Statically and dynamically prove actual selected short routes and exact source-derived K term counts; K0 makes no product loads, K>=32 takes the original K loop, four independent row accumulators retain source order, and hot short routes have no spills or FMA. Establish byte identity of genuinely unaffected functions and exact Seidel 16392-byte code/288-byte stack. Stop before any probe if physical or correctness/resource claims fail.",
+    "measurement": {
+      "training_probe": "At most one qualified O15 fresh-process interleaved probe, seven observations per actor per case, 210 total. Select only raw equal-weight geometric mean of accepted70/candidate per-case medians >1. Retain every observation and regression; no per-case veto, retry or exclusion.",
+      "formal": "Only after selection, commit and push exact qualified source/driver and freeze before one independent 975-observation confirmation: 525 O including 75 incumbent kernel controls, 450 H, five blocks. Promote only when the O15 matched paired-block lower 95% interval is >1 under performance-selection-policy-v5 and optimization-confirmation-v1; next formal history index72.",
+      "holdout": "H is report-only: never profile, diagnose, select, veto, tune, roll back or retry from H. Mech/C reports distance to C, not the promotion criterion. Preserve all existing history."
+    },
+    "prior_work": "R61 paired K terms and R93 pointer-induction still used K loops and were unselected; neither is repeated. R146's independent four-column tile sought shared LHS across RHS bands, reached independent formal71 and was unpromoted; no R146 code or exact fingerprint is retimed. R148 instead tests a bounded sequential short-K ladder in the accepted four-row/two-column schedule.",
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "candidate_selected": false
+  },
+  "private_plan_sha256": "2f8858841164cca681f4419cf065b663cdbbf59ebb18b2bd1fd9a4d5fcc8f6b6",
+  "registration_script_sha256": "876be175c15ffa59ffe44fd789007d2b46ad89f929bdc0df27408ec38dcd833f",
+  "policy_sha256": {
+    "optimization-target-policy-v9.json": "416a42e135346e9ab294fcd3429fde13ecd0786253b1994c30fdce9bb25c89f8",
+    "performance-selection-policy-v5.json": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf",
+    "optimization-confirmation-v1.json": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "optimization-protocol.json": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  },
+  "evidence_sha256": "cbf37ad32ffaada924de6dba0e86e63104de9eaa69ce37748780982a635659eb",
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

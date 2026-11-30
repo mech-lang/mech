@@ -147,13 +147,12 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Complete O-only accepted70/R143 sampled cost attribution; no new compiler candidate selected",
+    "status": "Prospective short ordered-product reduction ladder; source edits and timing pending",
     "cases": [
       "2mm",
       "3mm"
     ],
-    "evidence": "training-experiments/composable-host-costs.json",
-    "next": "Review a materially different ordered K-loop schedule against earlier experiments before editing",
+    "evidence": "training-experiments/ordered-product-short-reductions-plan.json",
     "performance_observations": 0,
     "holdout_used": false
   },
