@@ -251,7 +251,8 @@ fn transactional_certificate_rejects_an_opaque_helper_call() {
     use cranelift_codegen::cursor::{Cursor, FuncCursor};
     use cranelift_codegen::ir::{ExtFuncData, ExternalName};
     let mut f = fixture(false);
-    let signature = f.function.import_signature(f.function.signature.clone());
+    let signature = f.function.signature.clone();
+    let signature = f.function.import_signature(signature);
     let helper = f.function.import_function(ExtFuncData {
         name: ExternalName::testcase("opaque_helper"),
         signature,
