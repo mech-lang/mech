@@ -290,7 +290,10 @@ def aggregate(names, runs, baseline):
     speedups = [baseline["runs"][f"{name}-mini"]["comparisons"]["kernel"]["mech"]["median_seconds"]
                 / runs[name]["comparisons"]["kernel"]["mech"]["median_seconds"] for name in names]
     ratios = [row["comparisons"]["kernel"]["median_mech_over_c"] for row in rows]
-    result = {"count": len(names), "geomean_speedup_from_recorded_baseline": geomean(speedups),
+    total_mech = sum(row["comparisons"]["kernel"]["mech"]["median_seconds"] for row in rows)
+    total_c = sum(row["comparisons"]["kernel"]["c"]["median_seconds"] for row in rows)
+    result = {"count": len(names), "total_mech_over_c_kernel": total_mech / total_c,
+              "geomean_speedup_from_recorded_baseline": geomean(speedups),
               "median_speedup": statistics.median(speedups), "minimum_speedup": min(speedups),
               "maximum_speedup": max(speedups),
               "regressions_over_five_percent": sum(speed < 1 / 1.05 for speed in speedups),
@@ -299,8 +302,7 @@ def aggregate(names, runs, baseline):
                   row["comparisons"]["fresh"]["median_mech_over_c"] for row in rows]),
               "faster_than_c_kernel": sum(ratio < 1 for ratio in ratios),
               "worst_mech_over_c_kernel": max(ratios),
-              "sum_mech_median_seconds": sum(row["comparisons"]["kernel"]["mech"]["median_seconds"]
-                                             for row in rows)}
+              "sum_mech_median_seconds": total_mech}
     if all("reference" in row["comparisons"]["kernel"] for row in rows):
         paired = [
             row["comparisons"]["kernel"]["reference"]["median_seconds"]
