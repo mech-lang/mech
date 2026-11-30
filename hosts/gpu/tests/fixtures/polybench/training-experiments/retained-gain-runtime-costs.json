@@ -547,7 +547,7 @@
       "Both sampled production actors execute byte-identical native code for these two cases. Complete-call allocation counts and requested bytes match exactly. These facts do not explain or dismiss the R156 cold-probe collateral.",
       "ATAX retains a full 1596-cell physical transpose with two scalar divides per copied element. C performs row-local dot products and immediately updates its contiguous output vector, avoiding a transpose.",
       "Doitgen already executes four independent output rows with two SIMD columns. C actual inlined kernel uses unrolled scalar dot products, so wider SIMD is not the identified difference.",
-      "Architectural transpose-plus-two-products removal was previously implemented in R134 and gained 1.1125x on ATAX but was automatically restored after aggregate loss. Recovering that component would be integration work, not a new concept."
+      "Architectural transpose-plus-two-products removal was previously implemented in R135 and gained 1.1125x on ATAX but was automatically restored after aggregate loss. Recovering that component would be integration work, not a new concept."
     ],
     "causal_limit": "Warm residency and sample0 allocator witnesses do not establish the cause of cold fresh-process timing regressions. No extra timing observations collected.",
     "analysis_correction": "Version1 used a single-address parser on collapsed C sample rows. That zero subtotal was unavailable attribution, not zero kernel samples. Version2 preserves collapsed rows and declines an exact fraction; no profiles or timings rerun."
@@ -1838,9 +1838,15 @@
       "bytes": 2055,
       "sha256": "e0b6cf008e39168020b4fac410b9784603e8f39eb97ca0df0cd01ce21da8cd05",
       "compressed_sha256": "e8c8865ae57e42ffbf18235a37242dda5b98fe9c54e231548deb6f78529af905"
+    },
+    "round-number-correction.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/round-number-correction.json.gz",
+      "sha256": "6593fa35fb24834d2f0ff10b06a4a71e36f6d833b85a18905638b224e0f27d7d",
+      "compressed_sha256": "2e3be69d2330d4db5d0fa8a062557a4a8036de1bfd448d3a23bd9840a592caae",
+      "bytes": 813
     }
   },
-  "archives_verified": 195,
+  "archives_verified": 196,
   "excluded_executables": [
     "c-atax/atax-c-residence",
     "c-doitgen/doitgen-c-residence",
@@ -1849,5 +1855,13 @@
   "official_performance_observations": 0,
   "holdout_observations": 0,
   "accepted70_unchanged": true,
-  "R156_working_gain_retained": true
+  "R156_working_gain_retained": true,
+  "analysis_correction": {
+    "schema": "mech.polybench.diagnostic-correction.v1",
+    "field": "analysis.findings[3]",
+    "before": "Architectural transpose-plus-two-products removal was previously implemented in R134 and gained 1.1125x on ATAX but was automatically restored after aggregate loss. Recovering that component would be integration work, not a new concept.",
+    "after": "Architectural transpose-plus-two-products removal was previously implemented in R135 and gained 1.1125x on ATAX but was automatically restored after aggregate loss. Recovering that component would be integration work, not a new concept.",
+    "proof": "Archived two-product-regions-probe.json uses qualification/round-135-two-product-regions and fingerprint35fa50ebf453922a720e2145d4ae3b687474679203d59b83d80ffa9fc67585ed.",
+    "observations_changed": false
+  }
 }

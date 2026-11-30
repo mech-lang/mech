@@ -170,6 +170,8 @@
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Qualifying isolated common host on accepted70; no component performance observations yet.",
     "qualification_plan": "training-experiments/typed-f64-residence-component-qualification-plan.json",
-    "working_transaction_preserved": true
+    "working_transaction_preserved": true,
+    "source_checkpoint": "training-experiments/typed-f64-residence-component-source-checkpoint.json",
+    "compiler_fingerprint": "10db3b01e81e1b78a507a34afa313071614c9d72740fd750287dacd1d2304cad"
   }
 }
