@@ -15,6 +15,7 @@ fn tile(
     epilogue: Option<&Epilogue<'_>>,
     transposed_left: bool,
     rows: Value,
+    nan_cancelled: Option<Block>,
 ) {
     debug_assert!([1, 2, 4].contains(&row_width));
     let left0 = if transposed_left {
@@ -64,6 +65,9 @@ fn tile(
         vector,
     );
     for ((r, _, index), result) in states.iter().zip(sums) {
+        if let Some(cancelled) = nan_cancelled {
+            super::super::numeric_product_epilogues::not_nan(b, result, vector, cancelled);
+        }
         let result = if let Some(e) = epilogue {
             e.apply(b, result, *r, column, *index, vector)
         } else {
@@ -84,6 +88,7 @@ pub(super) fn emit(
     epilogue: Option<&Epilogue<'_>>,
     quartets: bool,
     transposed_left: bool,
+    nan_cancelled: Option<Block>,
     done: Block,
 ) {
     let nonempty = b.create_block();
@@ -158,6 +163,7 @@ pub(super) fn emit(
                 epilogue,
                 transposed_left,
                 rows,
+                nan_cancelled,
             );
             let next = b.ins().iadd_imm(at_column, width);
             b.def_var(column, next);

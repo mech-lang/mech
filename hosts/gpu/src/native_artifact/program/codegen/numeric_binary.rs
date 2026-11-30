@@ -234,6 +234,7 @@ pub(in crate::native_artifact) fn emit_entry(
     let sleft = get(b, frame, offset_of!(Frame, left_scalar));
     let sright = get(b, frame, offset_of!(Frame, right_scalar));
     let complete = b.create_block();
+    let cancelled = matches!(op.kind, Kind::Product).then(|| b.create_block());
     match op.kind {
         Kind::Unary(op) => {
             unary_spans(b, left, output, count, count, error);
@@ -331,7 +332,7 @@ pub(in crate::native_artifact) fn emit_entry(
         }
         Kind::Product => {
             let inner = get(b, frame, offset_of!(Frame, inner));
-            super::numeric_product::emit(
+            super::numeric_product::emit_nan_checked(
                 b,
                 left,
                 right,
@@ -341,6 +342,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 inner,
                 product_row_pairs,
                 product_row_quartets,
+                cancelled.expect("ordinary product has a checked cancel edge"),
                 complete,
             );
         }
@@ -397,6 +399,26 @@ pub(in crate::native_artifact) fn emit_entry(
                 b.ins().jump(header, &[]);
             }
         }
+    }
+    if let Some(cancelled) = cancelled {
+        b.switch_to_block(cancelled);
+        let one = b.ins().iconst(types::I64, 1);
+        hooks.call(
+            b,
+            site,
+            GlobalHelper::NumericBinaryFinish,
+            [frame, count, one],
+            error,
+        );
+        let ready = b.ins().load(types::I64, MemFlags::new(), hooks.result, 0);
+        let valid = b.ins().icmp_imm(IntCC::Equal, ready, 0);
+        guard(
+            b,
+            valid,
+            error,
+            crate::native_artifact::abi::STATUS_INTEGRITY,
+        );
+        b.ins().jump(ordinary, &[]);
     }
     b.switch_to_block(complete);
     let zero = b.ins().iconst(types::I64, 0);

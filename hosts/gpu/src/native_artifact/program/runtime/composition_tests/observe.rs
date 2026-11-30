@@ -17,6 +17,8 @@ type TailBoundary = (
 );
 #[derive(Default, Debug)]
 pub(in crate::native_artifact::program::runtime) struct Counts {
+    pub binary_input_validation: Vec<(usize, u64, bool)>,
+    pub binary_product_cancellations: Vec<usize>,
     pub product_epilogues: Vec<(usize, usize, usize, bool)>,
     pub product_input_validation: Vec<(usize, usize, bool)>,
     pub product_cancellations: Vec<usize>,
@@ -87,6 +89,21 @@ pub(in crate::native_artifact::program::runtime) fn virtual_retirement(site: u32
             .entry(site)
             .or_default() += 1
     });
+}
+pub(in crate::native_artifact::program::runtime) fn binary_input_validation(
+    site: usize,
+    cells: u64,
+    covered: bool,
+) {
+    COUNTS.with(|counts| {
+        counts
+            .borrow_mut()
+            .binary_input_validation
+            .push((site, cells, covered))
+    });
+}
+pub(in crate::native_artifact::program::runtime) fn binary_product_cancelled(site: usize) {
+    COUNTS.with(|counts| counts.borrow_mut().binary_product_cancellations.push(site));
 }
 thread_local! {
     static COUNTS: RefCell<Counts> = RefCell::new(Counts::default());

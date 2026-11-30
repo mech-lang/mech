@@ -60,7 +60,7 @@ pub(super) fn finite(b: &mut FunctionBuilder<'_>, value: Value, vector: bool, ca
     b.switch_to_block(good);
 }
 
-fn not_nan(b: &mut FunctionBuilder<'_>, value: Value, vector: bool, cancelled: Block) {
+pub(super) fn not_nan(b: &mut FunctionBuilder<'_>, value: Value, vector: bool, cancelled: Block) {
     let nan = b.ins().fcmp(FloatCC::Unordered, value, value);
     let nan = if vector { b.ins().vany_true(nan) } else { nan };
     let good = b.create_block();

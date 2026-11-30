@@ -9,6 +9,9 @@ use mech_core::{
     snapshot::{F64Bits, SequenceView},
 };
 
+// Product-unused broadcast mode, sealed with every other issued frame word.
+// IR471 requires the corresponding NaN-checked native product emitter.
+const PRODUCT_INPUT_COVERED: u64 = 2;
 pub(in crate::native_artifact::program::runtime) struct Pending {
     pub frame: NumericBinaryFrame,
     issued: NumericBinaryFrame,
@@ -303,6 +306,19 @@ impl Invocation<'_, '_, '_> {
                 origin: m.plan.blocks()[site].origin(),
                 error,
             })?;
+        // Positive M,N,K makes every input cell participate in at least one
+        // original ordered dot. A NaN therefore reaches a checked output and
+        // cancels before publication. Empty/uncovered domains retain the full
+        // old scan, including nonempty inputs of an empty-result product.
+        let covered = matches!(op.kind, Kind::Product) && rows > 0 && columns > 0 && inner > 0;
+        #[cfg(all(test, feature = "canonical-native-program"))]
+        if matches!(op.kind, Kind::Product) {
+            super::super::composition_tests::observe::binary_input_validation(
+                site,
+                input_count,
+                covered,
+            );
+        }
         for at in 0..arity {
             let id = op.operands[at];
             let ty = &m.plan.values()[id as usize];
@@ -316,7 +332,8 @@ impl Invocation<'_, '_, '_> {
                 }
                 // Retain exact ordinary NaN payload choice after host/native
                 // instruction selection. No output is changed on this miss.
-                if !matches!(op.kind, Kind::Transpose { .. })
+                if !covered
+                    && !matches!(op.kind, Kind::Transpose { .. })
                     && cells(&value).is_none_or(|v| {
                         v.iter().any(|x| {
                             let number = x.to_f64();
@@ -361,7 +378,11 @@ impl Invocation<'_, '_, '_> {
                 count: count as u64,
                 columns,
                 inner,
-                left_mode,
+                left_mode: if covered {
+                    PRODUCT_INPUT_COVERED
+                } else {
+                    left_mode
+                },
                 right_mode,
                 left_scalar: words[0],
                 right_scalar: words[1],
@@ -408,7 +429,19 @@ impl Invocation<'_, '_, '_> {
         if site != pending.site
             || self.state.control.previous != Some(site as u32)
             || self.state.consumed
-            || args != [pointer, pending.cells.len() as u64, 0]
+            || args[..2] != [pointer, pending.cells.len() as u64]
+            || args[2] > 1
+            || (args[2] == 1
+                && (pending.issued.left_mode != PRODUCT_INPUT_COVERED
+                    || pending.issued.count == 0
+                    || pending.issued.columns == 0
+                    || pending.issued.inner == 0
+                    || !self
+                        .descriptor
+                        .metadata()
+                        .numeric_binary
+                        .at(site)
+                        .is_some_and(|op| matches!(op.kind, Kind::Product))))
             || pending.reservation.budget() != self.state.library.memory_budget()
             || pending.frame.output != pending.cells.as_mut_ptr() as u64
             || pending.frame.count != pending.cells.len() as u64
@@ -417,6 +450,14 @@ impl Invocation<'_, '_, '_> {
             return Err(invalid(
                 "matrix arithmetic finish differs from current loan",
             ));
+        }
+        if args[2] == 1 {
+            // The issued private bank and all pins drop here. The original
+            // action remains unconsumed and its fully funded source replay is
+            // the authority for NaN payloads, errors and exceptional results.
+            #[cfg(all(test, feature = "canonical-native-program"))]
+            super::super::composition_tests::observe::binary_product_cancelled(site);
+            return Ok(Some(0));
         }
         let metadata = self.descriptor.metadata();
         let ty = &metadata.types[pending.output as usize];

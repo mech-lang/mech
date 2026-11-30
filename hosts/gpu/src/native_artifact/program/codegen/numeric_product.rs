@@ -20,6 +20,7 @@ fn cell(
     vector: bool,
     epilogue: Option<&Epilogue<'_>>,
     transposed_left: bool,
+    nan_cancelled: Option<Block>,
 ) {
     let row = b.ins().udiv(index, columns);
     let column = b.ins().urem(index, columns);
@@ -53,6 +54,9 @@ fn cell(
         inner,
         vector,
     )[0];
+    if let Some(cancelled) = nan_cancelled {
+        super::numeric_product_epilogues::not_nan(b, result, vector, cancelled);
+    }
     let result = if let Some(epilogue) = epilogue {
         epilogue.apply(b, result, row, column, index, vector)
     } else {
@@ -62,6 +66,7 @@ fn cell(
     b.ins().store(MemFlags::new(), result, destination, 0);
 }
 
+#[cfg(test)]
 pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,
     left: Value,
@@ -86,6 +91,39 @@ pub(super) fn emit(
         row_pairs,
         row_quartets,
         false,
+        None,
+        done,
+    );
+}
+/// Ordinary products use consumed-input coverage only with this checked
+/// emission. Each original output recurrence rejects NaN before private store;
+/// infinity remains ordinary data and no completed bank publishes on cancel.
+pub(super) fn emit_nan_checked(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    count: Value,
+    columns: Value,
+    inner: Value,
+    row_pairs: bool,
+    row_quartets: bool,
+    cancelled: Block,
+    done: Block,
+) {
+    emit_body(
+        b,
+        left,
+        right,
+        output,
+        count,
+        columns,
+        inner,
+        None,
+        row_pairs,
+        row_quartets,
+        false,
+        Some(cancelled),
         done,
     );
 }
@@ -114,6 +152,7 @@ pub(super) fn emit_epilogue(
         row_pairs,
         row_quartets,
         epilogue.transposed_left(),
+        None,
         done,
     );
 }
@@ -129,6 +168,7 @@ fn emit_body(
     row_pairs: bool,
     row_quartets: bool,
     transposed_left: bool,
+    nan_cancelled: Option<Block>,
     done: Block,
 ) {
     if row_pairs {
@@ -143,6 +183,7 @@ fn emit_body(
             epilogue,
             row_quartets,
             transposed_left,
+            nan_cancelled,
             done,
         );
         return;
@@ -182,6 +223,7 @@ fn emit_body(
             vector,
             epilogue,
             transposed_left,
+            nan_cancelled,
         );
         let advanced = b.ins().iadd_imm(at, width);
         b.def_var(index, advanced);
@@ -192,3 +234,7 @@ fn emit_body(
 #[cfg(test)]
 #[path = "numeric_product_view_tests.rs"]
 mod view_tests;
+
+#[cfg(test)]
+#[path = "numeric_product_checked_tests.rs"]
+mod checked_tests;
