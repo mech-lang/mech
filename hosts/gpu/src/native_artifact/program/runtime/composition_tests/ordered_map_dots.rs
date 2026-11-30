@@ -316,20 +316,12 @@ fn literal_ordered_dot_batch_original_decoded_restored_and_ablation() {
 
 fn literal_ordered_dot_phase_batch_ablation() {
     use crate::native_artifact::program::prepare::numeric_plan::Operation;
-    let source = r#"+> stats
-#Phase(initial<[f64]:1,6>, data<[f64]:3,6>, coefficients<[f64]:3,1>, bound<u64>, rounds<u64>) => <[f64]:1,6>
-  | :Step(data<[f64]:3,6>, coefficients<[f64]:3,1>, output<[f64]:1,6>, pass<u64>)
-  | :Done(output<[f64]:1,6>).
-#Phase(initial, data, coefficients, bound, rounds) -> :Step(data, coefficients, initial, 0u64)
-  :Step(data, coefficients, output, pass)
-    | pass < rounds -> {
-        next := [((j > bound)? | true => stats/sum/column([coefficients[i] * data[i,j] | i <- 1u64..=3u64])[1u64] | false => 0.0) | j <- 1u64..=6u64]
-      } -> :Step(data, coefficients, next, pass + 1u64)
-    | * -> :Done(output)
-  :Done(output) => output.
-#Phase(initial<[f64]:1,6>, data<[f64]:3,6>, coefficients<[f64]:3,1>, bound<u64>, rounds<u64>)
-"#;
-    for artifact in artifacts(source) {
+    let source = include_str!("../../../../../tests/fixtures/polybench/gramschmidt.mec")
+        .replace("20,30", "3,6")
+        .replace("30,30", "6,6")
+        .replace("20u64", "3u64")
+        .replace("30u64", "6u64");
+    for artifact in artifacts(&source) {
         let catalog = mech_stdlib::source_catalog();
         let fast = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
         let looped = JitProgramArtifact::compile_for_test(&artifact, &catalog, OptimizationPass::LiteralOrderedDots).unwrap();
@@ -346,14 +338,13 @@ fn literal_ordered_dot_phase_batch_ablation() {
         let memory = mode.memory_budget();
         for restored in [false, true] {
             for special in [0u64, 0x7ff8_0000_0000_0037, 0xfff0_0000_0000_0041] {
-                let mut bits = (0..18).map(|i| ((i as f64) - 5.0).to_bits()).collect::<Vec<_>>();
+                let mut bits = (0..18).map(|i| (((i * 7) % 17 + 1) as f64).to_bits()).collect::<Vec<_>>();
                 bits[5] = special;
                 let args = numeric_maps::typed_arguments(&artifact, &memory, &[
-                    ("initial", matrix(&[0; 6]), &[1, 6]),
-                    ("data", matrix(&bits), &[3, 6]),
-                    ("coefficients", matrix(&[1f64.to_bits(), (-2f64).to_bits(), 3f64.to_bits()]), &[3, 1]),
-                    ("bound", Data::U64(2), &[]),
-                    ("rounds", Data::U64(2), &[]),
+                    ("A", matrix(&bits), &[3, 6]),
+                    ("R", matrix(&[0; 36]), &[6, 6]),
+                    ("Q", matrix(&[0; 18]), &[3, 6]),
+                    ("n", Data::U64(2), &[]),
                 ]);
                 for other in [&looped, &unanchored] {
                     let mut out = vec![None; artifact.outputs().len()];
