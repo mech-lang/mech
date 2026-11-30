@@ -31,6 +31,7 @@ struct Context<'a> {
     captures: &'a BTreeMap<u32, Value>,
     slow: Block,
     arithmetic: Block,
+    literal_dots: (bool, bool),
 }
 impl Context<'_> {
     fn word(&self, b: &mut FunctionBuilder<'_>, id: u32) -> Result<Value, NativeCompileError> {
@@ -66,6 +67,7 @@ pub(super) fn emit(
     start: Value,
     count: Value,
     output: Value,
+    literal_dots: (bool, bool),
     complete: Block,
 ) -> Result<(), NativeCompileError> {
     let dot = Dot::derive(plan, region, None);
@@ -85,6 +87,7 @@ pub(super) fn emit(
         captures,
         slow,
         arithmetic,
+        literal_dots,
     };
     let empty = b.ins().icmp_imm(IntCC::Equal, count, 0);
     let work = b.create_block();

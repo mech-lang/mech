@@ -94,7 +94,7 @@ fn cell(
 ) {
     let left = streams[0].stream(b, Some(at), vector);
     let right = streams[1].stream(b, Some(at), vector);
-    let result = numeric_dot_core::emit(b, &[left], right, inner_count, vector)[0];
+    let result = numeric_dot_core::emit_literal_or_loop(b, &[left], right, inner_count, vector, context.literal_dots)[0];
     super::super::numeric_product_epilogues::finite(b, result, vector, context.slow);
     let ordinal = b.ins().iadd(offset, at);
     let bytes = b.ins().imul_imm(ordinal, 8);

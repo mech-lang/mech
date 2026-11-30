@@ -68,6 +68,7 @@ pub(in crate::native_artifact) fn emit_entry(
     counter_slot: usize,
     typed_folds: bool,
     ordered_dots: bool,
+    literal_dots: (bool, bool),
     affine_cells: bool,
     exit: Block,
     error: Block,
@@ -140,6 +141,7 @@ pub(in crate::native_artifact) fn emit_entry(
         &captures,
         typed_folds,
         ordered_dots,
+        literal_dots,
         affine_cells,
         complete,
         miss,
@@ -200,6 +202,7 @@ pub(super) fn emit(
     captures: &BTreeMap<u32, Value>,
     typed_folds: bool,
     ordered_dots: bool,
+    literal_dots: (bool, bool),
     affine_cells: bool,
     complete: Block,
     miss: Block,
@@ -213,6 +216,7 @@ pub(super) fn emit(
         captures,
         typed_folds,
         ordered_dots,
+        literal_dots,
         affine_cells,
         None,
         None,
@@ -229,6 +233,7 @@ pub(super) fn emit_with_selection(
     captures: &BTreeMap<u32, Value>,
     typed_folds: bool,
     ordered_dots: bool,
+    literal_dots: (bool, bool),
     affine_cells: bool,
     selection: Option<&selection::Selection>,
     whole_output_initialized: Option<Value>,
@@ -399,7 +404,7 @@ pub(super) fn emit_with_selection(
     }
     if ordered_dots && selection.is_none() {
         super::numeric_map_dots::emit(
-            b, frame, region, plan, captures, &matrices, start, count, output, complete,
+            b, frame, region, plan, captures, &matrices, start, count, output, literal_dots, complete,
         )?;
     }
     if affine_cells {
@@ -545,6 +550,7 @@ pub(super) fn emit_with_selection(
                 &captures,
                 typed_folds,
                 ordered_dots,
+                literal_dots,
                 affine_cells,
                 index_miss,
             )?;

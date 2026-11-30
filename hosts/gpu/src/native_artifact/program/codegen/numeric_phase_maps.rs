@@ -37,6 +37,7 @@ pub(super) fn emit(
     compound_domains: bool,
     typed_folds: bool,
     ordered_dots: bool,
+    literal_dots: (bool, bool),
     affine_cells: bool,
     miss: Block,
 ) -> Result<MapEmission, NativeCompileError> {
@@ -201,6 +202,7 @@ pub(super) fn emit(
         &captures,
         typed_folds,
         ordered_dots,
+        literal_dots,
         affine_cells,
         Some((scratch, capacity)),
         selection.as_ref(),

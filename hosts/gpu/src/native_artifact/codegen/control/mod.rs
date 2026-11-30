@@ -1360,6 +1360,10 @@ impl<'plan> CfgDefinition<'plan> {
                     controls.enabled(
                         crate::native_artifact::codegen::options::OptimizationPass::OrderedMapDots,
                     ),
+                    (
+                        controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::LiteralOrderedDots),
+                        controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::LiteralDotFpPlacement),
+                    ),
                     controls.enabled(
                         crate::native_artifact::codegen::options::OptimizationPass::AffineMapCells,
                     ),

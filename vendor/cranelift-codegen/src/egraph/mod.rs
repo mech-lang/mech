@@ -748,6 +748,7 @@ impl<'a> EgraphPass<'a> {
     /// only refer to its subset that exists at this stage, to
     /// maintain acyclicity.)
     fn remove_pure_and_optimize(&mut self) {
+        let eager_f64_insts: FxHashSet<Inst> = self.func.eager_f64_insts.iter().copied().collect();
         let mut cursor = FuncCursor::new(self.func);
         let mut value_to_opt_value: SecondaryMap<Value, Value> =
             SecondaryMap::with_default(Value::reserved_value());
@@ -872,7 +873,27 @@ impl<'a> EgraphPass<'a> {
                             optimized_insts: Default::default(),
                         };
 
-                        if is_pure_for_egraph(ctx.func, inst) {
+                        // These optional placement hints retain only a live,
+                        // precisely typed pure FP op at its current position.
+                        // Arguments have already been rewritten above. Stale or
+                        // transformed hints are harmless and are ignored.
+                        let results = ctx.func.dfg.inst_results(inst);
+                        let eager = eager_f64_insts.contains(&inst)
+                            && results.len() == 1
+                            && matches!(
+                                ctx.func.dfg.insts[inst].opcode(),
+                                crate::ir::Opcode::Fmul | crate::ir::Opcode::Fadd
+                            )
+                            && {
+                                let ty = ctx.func.dfg.value_type(results[0]);
+                                ty == crate::ir::types::F64
+                                    || Some(ty) == crate::ir::types::F64.by(2)
+                            };
+                        if eager {
+                            let result = results[0];
+                            ctx.value_to_opt_value[result] = result;
+                            ctx.available_block[result] = block;
+                        } else if is_pure_for_egraph(ctx.func, inst) {
                             // Insert into GVN map and optimize any new nodes
                             // inserted (recursively performing this work for
                             // any nodes the optimization rules produce).

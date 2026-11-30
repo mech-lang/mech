@@ -272,3 +272,102 @@ fn ordered_map_dots_phase_current_views_order_finite_limits_atomicity_and_restor
         assert_eq!(memory.used_bytes(), 0);
     }
 }
+
+#[test]
+fn literal_ordered_dot_batch_original_decoded_restored_and_ablation() {
+    let source = "+> stats\na := data<[f64]:3,6>\nb := coefficients<[f64]:3,1>\n[((j > bound<u64>)? | true => stats/sum/column([b[i] * a[i,j] | i <- 1u64..=3u64])[1u64] | false => 0.0) | j <- 1u64..=6u64]\n";
+    for artifact in artifacts(source) {
+        let catalog = mech_stdlib::source_catalog();
+        let fast = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let looped = JitProgramArtifact::compile_for_test(&artifact, &catalog, OptimizationPass::LiteralOrderedDots).unwrap();
+        let unanchored = JitProgramArtifact::compile_for_test(&artifact, &catalog, OptimizationPass::LiteralDotFpPlacement).unwrap();
+        assert!(fast.descriptor().metadata().numeric_maps.regions.iter().any(|r| {
+            crate::native_artifact::program::prepare::numeric_maps::dots::Batch::derive(&fast.descriptor().metadata().plan, r)
+                .is_some_and(|batch| batch.constant_count && batch.maximum == 3)
+        }));
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        for restored in [false, true] {
+            for exceptional in [0u64, 0x7ff8_0000_0000_0037, 0xfff0_0000_0000_0041, 0x7ff0_0000_0000_0000] {
+                let mut bits = (0..18).map(|i| ((i as f64) - 5.0).to_bits()).collect::<Vec<_>>();
+                bits[5] = exceptional;
+                let args = numeric_maps::typed_arguments(&artifact, &memory, &[
+                    ("data", matrix(&bits), &[3, 6]),
+                    ("coefficients", matrix(&[1f64.to_bits(), (-2f64).to_bits(), 3f64.to_bits()]), &[3, 1]),
+                    ("bound", Data::U64(2), &[]),
+                ]);
+                for other in [&looped, &unanchored] {
+                    let mut out = vec![None; artifact.outputs().len()];
+                    let mut old = out.clone();
+                    compare(&fast, other, &args, &memory, mode.execution(), restored, &mut out, &mut old);
+                    for cap in [0, 1, 65536, 1 << 36] {
+                        let mut limits = mode.execution();
+                        limits.library.max_compute_work = Some(cap);
+                        compare(&fast, other, &args, &memory, limits, restored, &mut out, &mut old);
+                    }
+                    compare(&fast, other, &args, &memory, mode.execution(), restored, &mut out, &mut old);
+                }
+            }
+        }
+        assert_eq!(memory.used_bytes(), 0);
+    }
+    literal_ordered_dot_phase_batch_ablation();
+}
+
+fn literal_ordered_dot_phase_batch_ablation() {
+    use crate::native_artifact::program::prepare::numeric_plan::Operation;
+    let source = r#"+> stats
+#Phase(initial<[f64]:1,6>, data<[f64]:3,6>, coefficients<[f64]:3,1>, bound<u64>, rounds<u64>) => <[f64]:1,6>
+  | :Step(data<[f64]:3,6>, coefficients<[f64]:3,1>, output<[f64]:1,6>, pass<u64>)
+  | :Done(output<[f64]:1,6>).
+#Phase(initial, data, coefficients, bound, rounds) -> :Step(data, coefficients, initial, 0u64)
+  :Step(data, coefficients, output, pass)
+    | pass < rounds -> {
+        next := [((j > bound)? | true => stats/sum/column([coefficients[i] * data[i,j] | i <- 1u64..=3u64])[1u64] | false => 0.0) | j <- 1u64..=6u64]
+      } -> :Step(data, coefficients, next, pass + 1u64)
+    | * -> :Done(output)
+  :Done(output) => output.
+#Phase(initial<[f64]:1,6>, data<[f64]:3,6>, coefficients<[f64]:3,1>, bound<u64>, rounds<u64>)
+"#;
+    for artifact in artifacts(source) {
+        let catalog = mech_stdlib::source_catalog();
+        let fast = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let looped = JitProgramArtifact::compile_for_test(&artifact, &catalog, OptimizationPass::LiteralOrderedDots).unwrap();
+        let unanchored = JitProgramArtifact::compile_for_test(&artifact, &catalog, OptimizationPass::LiteralDotFpPlacement).unwrap();
+        let metadata = fast.descriptor().metadata();
+        assert!(metadata.closed_tails.regions.iter().any(|r| r.numeric.iter().any(|phase| {
+            phase.phase.is_some() && phase.actions.iter().any(|(_, action)| match action {
+                Operation::Map { replacement } => crate::native_artifact::program::prepare::numeric_maps::dots::Batch::derive(&metadata.plan, &replacement.source.region)
+                    .is_some_and(|batch| batch.constant_count && batch.maximum == 3),
+                _ => false,
+            })
+        })), "fixed-count Batch must be inside an admitted numeric phase");
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        for restored in [false, true] {
+            for special in [0u64, 0x7ff8_0000_0000_0037, 0xfff0_0000_0000_0041] {
+                let mut bits = (0..18).map(|i| ((i as f64) - 5.0).to_bits()).collect::<Vec<_>>();
+                bits[5] = special;
+                let args = numeric_maps::typed_arguments(&artifact, &memory, &[
+                    ("initial", matrix(&[0; 6]), &[1, 6]),
+                    ("data", matrix(&bits), &[3, 6]),
+                    ("coefficients", matrix(&[1f64.to_bits(), (-2f64).to_bits(), 3f64.to_bits()]), &[3, 1]),
+                    ("bound", Data::U64(2), &[]),
+                    ("rounds", Data::U64(2), &[]),
+                ]);
+                for other in [&looped, &unanchored] {
+                    let mut out = vec![None; artifact.outputs().len()];
+                    let mut old = out.clone();
+                    compare(&fast, other, &args, &memory, mode.execution(), restored, &mut out, &mut old);
+                    for cap in [0, 1, 65536, 1 << 36] {
+                        let mut limits = mode.execution();
+                        limits.library.max_compute_work = Some(cap);
+                        compare(&fast, other, &args, &memory, limits, restored, &mut out, &mut old);
+                    }
+                    compare(&fast, other, &args, &memory, mode.execution(), restored, &mut out, &mut old);
+                }
+            }
+        }
+        assert_eq!(memory.used_bytes(), 0);
+    }
+}

@@ -242,6 +242,10 @@ pub struct FunctionStencil {
     #[cfg_attr(feature = "enable-serde", serde(skip))]
     pub aarch64_block_layout_thread_jumps: bool,
 
+    /// Pure F64 instructions to retain at their existing egraph position.
+    #[cfg_attr(feature = "enable-serde", serde(default))]
+    pub eager_f64_insts: Vec<Inst>,
+
     /// Source locations.
     ///
     /// Track the original source location for each instruction. The source locations are not
@@ -299,6 +303,7 @@ impl FunctionStencil {
         self.aarch64_block_layout.clear();
         self.aarch64_block_layout_literal_start = None;
         self.aarch64_block_layout_thread_jumps = false;
+        self.eager_f64_insts.clear();
         self.srclocs.clear();
         self.debug_tags.clear();
         self.stack_limit = None;
@@ -510,6 +515,7 @@ impl Function {
                 aarch64_block_layout: Vec::new(),
                 aarch64_block_layout_literal_start: None,
                 aarch64_block_layout_thread_jumps: false,
+                eager_f64_insts: Vec::new(),
                 srclocs: SecondaryMap::new(),
                 stack_limit: None,
                 debug_tags: DebugTags::default(),
