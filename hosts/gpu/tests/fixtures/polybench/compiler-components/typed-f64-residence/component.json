@@ -3,7 +3,7 @@
   "name": "typed-f64-residence",
   "source_base_commit": "ba2cd69f96b8e3be3dabd07cda5cf133ee399fd2",
   "source_patch": "source.patch",
-  "source_patch_sha256": "705ab15e52d995ce105596194d46aa9f6c70de862678ec773856ad98b0ef64d5",
+  "source_patch_sha256": "dcbd345c15f6dc6920aef9484bd8c5644c633f29a4145f4f640221569e7cd58e",
   "compiler_fingerprint": "f3433ee867a6eaf22f76c74423dcf83fef247f24b5db8069bfbeab7dda144603",
   "scope": "Independent unpromoted research worktree on accepted70; main transaction source stays intact. Apply this patch to a separate clean checkout of source_base_commit to reproduce and test the capability.",
   "normal_default": "Typed; set MECH_NATIVE_GENERATOR_F64_HOMES=0 only for the explicit Baseline comparison.",
@@ -52,5 +52,12 @@
   "historical_A_is_not_rebuilt": "Only exact frozen accepted70 executable hash990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379 is actorA. Any rebuilt executable is a reconstruction.",
   "research_retained": false,
   "qualification_complete": false,
-  "performance_observations": 0
+  "performance_observations": 0,
+  "apply_command": [
+    "git",
+    "apply",
+    "--unidiff-zero",
+    "source.patch"
+  ],
+  "patch_format": "Zero-context unified diff; avoids trailing-space context lines while preserving the exact Rust changes."
 }

@@ -17,7 +17,7 @@
     "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs": "691355efaa48afa35ed4f1c85ed9d6060ad23f51a47e228ea399d616e3565b79"
   },
   "source_patch_path": "compiler-components/typed-f64-residence/source.patch",
-  "source_patch_sha256": "705ab15e52d995ce105596194d46aa9f6c70de862678ec773856ad98b0ef64d5",
+  "source_patch_sha256": "dcbd345c15f6dc6920aef9484bd8c5644c633f29a4145f4f640221569e7cd58e",
   "archives": {
     "build-attempt-02/cargo.log": {
       "path": "qualification/round-158-typed-f64-component/source-attempt-04/build-attempt-02/cargo.log.gz",
@@ -838,5 +838,6 @@
   "qualified": false,
   "status": "Source04 all-target,27focused,Object/sample0census and fresh same-host B/C raw recurrence witness passed. Maintained broad/feature qualification is running; no timings yet.",
   "performance_observations": 0,
-  "holdout_observations": 0
+  "holdout_observations": 0,
+  "source_patch_format": "Zero-context; apply with git apply --unidiff-zero. Compiler source and fingerprint unchanged."
 }

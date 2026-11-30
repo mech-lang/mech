@@ -1,6 +1,9 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import subprocess
+import tempfile
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "benchmark-polybench.py"
@@ -37,6 +40,22 @@ class BenchmarkPolybenchTests(unittest.TestCase):
         self.assertAlmostEqual(result["sum_mech_median_seconds"], 1.002)
         with self.assertRaises(KeyError):
             BENCHMARK.aggregate(["small", "large", "missing"], runs, baseline)
+
+    def test_component_source_fingerprint_uses_its_separate_worktree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            roots = [Path(directory) / name for name in ("active", "component")]
+            for index, root in enumerate(roots):
+                root.mkdir()
+                subprocess.run(["git", "init", "-q", str(root)], check=True)
+                (root / "Cargo.toml").write_text(f'[package]\nname="source{index}"\n')
+            with patch.object(BENCHMARK, "ROOT", roots[0]):
+                active = BENCHMARK.compiler_fingerprint()
+                component = BENCHMARK.compiler_fingerprint(roots[1])
+                self.assertNotEqual(active, component)
+                self.assertEqual(active, BENCHMARK.compiler_fingerprint(roots[0]))
+                (roots[1] / "Cargo.toml").write_text("changed source")
+                self.assertNotEqual(component, BENCHMARK.compiler_fingerprint(roots[1]))
+                self.assertEqual(active, BENCHMARK.compiler_fingerprint())
 
     def test_validation_rejects_nonfinite_wrong_length_and_wrong_values(self):
         for actual, expected in [

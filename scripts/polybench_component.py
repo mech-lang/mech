@@ -183,7 +183,11 @@ def verify_selection(receipt_path, compiler_fingerprint, driver_sha256, incumben
     if any(entry["candidate"].get("component_selection", {}).get("campaign_id") == CAMPAIGN_ID
            for entry in history["entries"]):
         raise ValueError("component campaign already supplied a formal confirmation")
-    return {"campaign_id": CAMPAIGN_ID, "receipt_sha256": digest(path),
+    return {"campaign_id": CAMPAIGN_ID,
+            "qualified_source_evidence": {key: qualification[key] for key in (
+                "source_base_commit", "source_patch_repository_path", "source_patch_sha256", "source_manifest")
+                if key in qualification},
+            "receipt_sha256": digest(path),
             "receipt_path": str(path.resolve()), "statistics": result,
             "statistics_module_sha256": digest(__file__),
             "component_policy_sha256": digest(Path(fixture, "component-retention-policy-v1.json")),

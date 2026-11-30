@@ -69,10 +69,16 @@ def command(args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
 
-def compiler_fingerprint():
-    paths = command(["git", "ls-files", "-co", "--exclude-standard"]).splitlines()
+def compiler_fingerprint(root=None):
+    if root is None:
+        root = ROOT
+        paths = command(["git", "ls-files", "-co", "--exclude-standard"]).splitlines()
+    else:
+        root = Path(root)
+        paths = subprocess.check_output(
+            ["git", "ls-files", "-co", "--exclude-standard"], cwd=root, text=True).splitlines()
     files = {
-        name: digest(ROOT / name)
+        name: digest(root / name)
         for name in sorted(set(paths))
         if Path(name).suffix in (".rs", ".toml") or Path(name).name == "Cargo.lock"
     }
@@ -102,6 +108,12 @@ def freeze(args):
     control_fields = control_freeze_fields(incumbent_driver)
     component_fields = {}
     component_receipt = getattr(args, "component_selection_receipt", None)
+    compiler_worktree = getattr(args, "compiler_worktree", None)
+    if compiler_worktree is not None and component_receipt is None:
+        raise ValueError("a separate compiler worktree requires its verified component-selection receipt")
+    fingerprint = compiler_fingerprint(compiler_worktree) if compiler_worktree is not None else compiler_fingerprint()
+    if compiler_worktree is not None:
+        component_fields["compiler_worktree"] = str(compiler_worktree.resolve())
     if component_receipt is not None:
         if "MECH_NATIVE_GENERATOR_F64_HOMES" in os.environ:
             raise ValueError("component formal candidate uses the normal absent-setting Typed default")
@@ -110,15 +122,16 @@ def freeze(args):
         component = importlib.util.module_from_spec(component_spec)
         component_spec.loader.exec_module(component)
         component_fields["component_selection"] = component.verify_selection(
-            component_receipt, compiler_fingerprint(), digest(args.driver),
+            component_receipt, fingerprint, digest(args.driver),
             control_fields["incumbent"]["driver_sha256"], FIXTURE)
     write(args.output, {
         "schema": "mech.polybench.frozen-candidate.v2",
         **control_fields,
         **component_fields,
         "created_at": utc(), "label": args.label,
-        "source_commit": command(["git", "rev-parse", "HEAD"]),
-        "compiler_fingerprint": compiler_fingerprint(),
+        "source_commit": (command(["git", "rev-parse", "HEAD"]) if compiler_worktree is None else
+                          subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=compiler_worktree, text=True).strip()),
+        "compiler_fingerprint": fingerprint,
         "driver_sha256": digest(args.driver),
         "reference_driver_sha256": digest(args.reference_driver) if args.reference_driver else None,
         "protocol_sha256": digest(FIXTURE / "optimization-protocol.json"),
@@ -176,7 +189,8 @@ def run(args):
         controls = control_freeze_fields(incumbent_driver)
     for key, value in {
         **controls,
-        "compiler_fingerprint": compiler_fingerprint(),
+        "compiler_fingerprint": (compiler_fingerprint(frozen["compiler_worktree"])
+                                 if "compiler_worktree" in frozen else compiler_fingerprint()),
         "driver_sha256": digest(args.driver),
         "reference_driver_sha256": digest(args.reference_driver) if args.reference_driver else None,
         "protocol_sha256": digest(FIXTURE / "optimization-protocol.json"),
@@ -376,6 +390,7 @@ def main():
     frozen.add_argument("--reference-driver", type=Path)
     frozen.add_argument("--incumbent-driver", type=Path, required=True)
     frozen.add_argument("--component-selection-receipt", type=Path)
+    frozen.add_argument("--compiler-worktree", type=Path)
     frozen.add_argument("--output", type=Path, required=True)
     frozen.set_defaults(action=freeze)
     runner = modes.add_parser("run")
