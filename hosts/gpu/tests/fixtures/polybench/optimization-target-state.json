@@ -130,7 +130,7 @@
     "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/ordinary-matrix-boundaries.json",
+  "latest_diagnostic": "training-experiments/cold-matrix-call-counters.json",
   "latest_diagnostic_compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
@@ -147,7 +147,7 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Identical allocation requests and JIT code on accepted70 and the retained compiler for 3mm and covariance. Investigate instruction and cache costs of the cold checked call and the common native matrix output construction.",
+    "status": "Cold process counters confirm excess instruction work on both 3mm and covariance. Separate generated numeric instructions from the checked host boundary on the same optimization inputs.",
     "source_plan": "training-experiments/scalar-power-words-plan.json",
     "cases": [
       "3mm",
