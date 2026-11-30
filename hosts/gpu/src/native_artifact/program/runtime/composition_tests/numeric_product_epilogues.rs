@@ -59,7 +59,7 @@ fn numeric_product_epilogues_optimization_source_graphs() {
         }
     }
 }
-fn bits_matrix(words: &[u64], shape: [u64; 2]) -> Data {
+pub(super) fn bits_matrix(words: &[u64], shape: [u64; 2]) -> Data {
     Data::Matrix(
         (0..shape[0] * shape[1])
             .map(|at| {
@@ -70,7 +70,7 @@ fn bits_matrix(words: &[u64], shape: [u64; 2]) -> Data {
             .collect(),
     )
 }
-fn output_data(values: &[Option<Value>]) -> Vec<Data> {
+pub(super) fn output_data(values: &[Option<Value>]) -> Vec<Data> {
     values
         .iter()
         .map(|v| v.as_ref().unwrap().canonical_data_draft().unwrap())
@@ -82,7 +82,6 @@ fn numeric_product_epilogues_decline_escaping_products_extra_products_and_unavai
     for source in [
         "p := a<[f64]> ** b<[f64]>\n(p, p * scale<f64>)\n",
         "p := a<[f64]> ** b<[f64]>\n(p * scale<f64>, p * other<f64>)\n",
-        "(a<[f64]> ** b<[f64]>) ** c<[f64]>\n",
         "+> stats\np := a<[f64]> ** b<[f64]>\np + stats/sum/row(c<[f64]>)\n",
     ] {
         for artifact in artifacts(source) {

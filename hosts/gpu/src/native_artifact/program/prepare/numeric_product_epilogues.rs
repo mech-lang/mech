@@ -68,6 +68,21 @@ pub(in crate::native_artifact) enum InputValidation {
     ConsumedWithFinalNanGuard,
 }
 
+/// A source-only consumer contract. Its output domain and roots still require
+/// current geometry/owner admission; this is never execution authority.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact) struct ProductStage {
+    pub product: usize,
+    pub end: usize,
+    pub inputs: [Source; 2],
+    pub transposed_left: bool,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact) struct Composition {
+    pub stages: [ProductStage; 2],
+    pub intermediate: usize,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) struct Candidate {
     pub entry: u32,
@@ -84,8 +99,81 @@ pub(in crate::native_artifact) struct Candidate {
     /// arithmetic to a checked product or epilogue result. Runtime additionally
     /// requires positive product axes before omitting any input traversal.
     pub input_validation: InputValidation,
+    composition: Option<Composition>,
 }
 impl Candidate {
+    /// Two adjacent ordered products share one private producer bank. Only
+    /// the final stage escapes; prior scalar cells are not re-evaluated in the
+    /// consumer. An optional initial transpose remains an immutable root view.
+    pub fn composition(&self) -> Option<Composition> {
+        self.composition
+    }
+    fn derive_composition(&self) -> Option<Composition> {
+        let mut products = self
+            .nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(at, node)| (node.kind == Kind::Product).then_some(at));
+        let (first, second) = (products.next()?, products.next()?);
+        if products.next().is_some() {
+            return None;
+        }
+        let view = matches!(self.nodes.first()?.kind, Kind::Transpose { .. });
+        if first != usize::from(view)
+            || second <= first
+            || self.nodes.iter().enumerate().any(|(at, n)| {
+                !(n.kind == Kind::Product
+                    || matches!(n.kind, Kind::Elementwise(_) | Kind::Unary(_))
+                    || (view && at == 0 && matches!(n.kind, Kind::Transpose { .. })))
+            })
+        {
+            return None;
+        }
+        let root = |source: Source, left: bool| match source {
+            Source::External(_) => true,
+            Source::Node(0) => view && left,
+            _ => false,
+        };
+        let initial = &self.nodes[first];
+        if !root(initial.inputs[0], true) || !root(initial.inputs[1], false) {
+            return None;
+        }
+        let intermediate = second - 1;
+        let consumer = &self.nodes[second];
+        let bank = Source::Node(intermediate);
+        if !((consumer.inputs[0] == bank && root(consumer.inputs[1], false))
+            || (consumer.inputs[1] == bank && root(consumer.inputs[0], true)))
+        {
+            return None;
+        }
+        for (start, end) in [(first, second), (second, self.nodes.len())] {
+            for (at, node) in self.nodes.iter().enumerate().take(end).skip(start + 1) {
+                if node.operands().iter().any(|source| match *source {
+                    Source::External(_) => false,
+                    Source::Node(n) => n < start || n >= at,
+                }) {
+                    return None;
+                }
+            }
+        }
+        Some(Composition {
+            intermediate,
+            stages: [
+                ProductStage {
+                    product: first,
+                    end: second,
+                    inputs: initial.inputs,
+                    transposed_left: view && initial.inputs[0] == Source::Node(0),
+                },
+                ProductStage {
+                    product: second,
+                    end: self.nodes.len(),
+                    inputs: consumer.inputs,
+                    transposed_left: view && consumer.inputs[0] == Source::Node(0),
+                },
+            ],
+        })
+    }
     pub fn product_index(&self) -> Option<usize> {
         match self.nodes.first()?.kind {
             Kind::Product => Some(0),
@@ -279,6 +367,7 @@ fn discover(
     operators: &Layout,
     entry: u32,
     view: bool,
+    compose: bool,
 ) -> Option<Candidate> {
     let first = operators.at(entry as usize)?.kind;
     if if view {
@@ -331,7 +420,13 @@ fn discover(
                     || (nodes.is_empty() && op.kind != first)
                     || (!nodes.is_empty()
                         && product
-                        && if view && nodes.len() == 1 {
+                        && if compose {
+                            !matches!(
+                                op.kind,
+                                Kind::Product | Kind::Elementwise(_) | Kind::Unary(_)
+                            ) || (op.kind == Kind::Product
+                                && nodes.iter().filter(|n| n.kind == Kind::Product).count() == 2)
+                        } else if view && nodes.len() == 1 {
                             op.kind != Kind::Product
                         } else {
                             !matches!(op.kind, Kind::Elementwise(_) | Kind::Unary(_))
@@ -367,6 +462,7 @@ fn discover(
                     break;
                 };
                 if view
+                    && !compose
                     && ((nodes.len() == 1
                         && (left != Source::Node(0) || !matches!(right, Source::External(_))))
                         || (nodes.len() > 1 && [left, right].contains(&Source::Node(0))))
@@ -421,12 +517,13 @@ fn discover(
                 .is_some_and(|n| matches!(n.kind, Kind::Sum { .. } | Kind::Unary(_))))
             && let Some(output) = output(facts, &bindings, &sites, &nodes)
         {
-            best = Some(Candidate {
+            let mut candidate = Candidate {
                 entry,
                 end: steps.last()?.site(),
                 resume: next,
                 parent,
                 input_validation: input_validation(plan, product, &nodes, &external),
+                composition: None,
                 external: external.clone(),
                 scalars: external
                     .iter()
@@ -444,7 +541,13 @@ fn discover(
                     .copied()
                     .filter(|&v| v != output.get())
                     .collect(),
-            });
+            };
+            if compose {
+                candidate.composition = candidate.derive_composition();
+            }
+            if !compose || candidate.composition().is_some() {
+                best = Some(candidate);
+            }
         }
         previous = Some(at);
         at = next;
@@ -484,6 +587,7 @@ fn derive_kind(plan: &Plan, operators: &Layout, view: bool) -> Vec<Candidate> {
                 operators,
                 u32::try_from(at).ok()?,
                 view,
+                false,
             )
         })
         .filter(|recipe| {
@@ -499,6 +603,33 @@ fn derive_kind(plan: &Plan, operators: &Layout, view: bool) -> Vec<Candidate> {
             }
             covered.extend(recipe.steps.iter().map(Step::site));
             true
+        })
+        .collect()
+}
+
+/// Extend the same closed-source walk, liveness and continuation proof across
+/// a second ordered product. No arbitrary intervening action is skipped.
+pub(in crate::native_artifact) fn derive_compositions(
+    plan: &Plan,
+    operators: &Layout,
+) -> Vec<Candidate> {
+    (0..plan.blocks().len())
+        .filter_map(|at| {
+            let view = match operators.at(at)?.kind {
+                Kind::Product => false,
+                Kind::Transpose { .. } => true,
+                _ => return None,
+            };
+            let candidate = discover(
+                plan,
+                &plan.facts(),
+                operators,
+                u32::try_from(at).ok()?,
+                view,
+                true,
+            )?;
+            candidate.composition()?;
+            Some(candidate)
         })
         .collect()
 }

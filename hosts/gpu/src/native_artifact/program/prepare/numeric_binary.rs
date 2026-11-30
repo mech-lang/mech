@@ -27,6 +27,7 @@ pub(in crate::native_artifact) struct Layout {
     sites: Box<[Option<Operation>]>,
     epilogues: Box<[Option<super::numeric_product_epilogues::Candidate>]>,
     // Prefix views are rare; do not reserve a full candidate at every block.
+    compositions: std::collections::BTreeMap<usize, super::numeric_product_epilogues::Candidate>,
     transpose_epilogues:
         std::collections::BTreeMap<usize, super::numeric_product_epilogues::Candidate>,
 }
@@ -99,6 +100,7 @@ impl Layout {
         let mut result = Self {
             epilogues: vec![None; sites.len()].into_boxed_slice(),
             transpose_epilogues: std::collections::BTreeMap::new(),
+            compositions: std::collections::BTreeMap::new(),
             sites,
         };
         for recipe in super::numeric_product_epilogues::derive(plan, &result) {
@@ -109,6 +111,9 @@ impl Layout {
             let entry = recipe.entry as usize;
             result.transpose_epilogues.insert(entry, recipe);
         }
+        for recipe in super::numeric_product_epilogues::derive_compositions(plan, &result) {
+            result.compositions.insert(recipe.entry as usize, recipe);
+        }
         Ok(result)
     }
     pub fn transpose_epilogue(
@@ -118,7 +123,9 @@ impl Layout {
         self.transpose_epilogues.get(&site)
     }
     pub fn epilogue(&self, site: usize) -> Option<&super::numeric_product_epilogues::Candidate> {
-        self.transpose_epilogue(site)
+        self.compositions
+            .get(&site)
+            .or_else(|| self.transpose_epilogue(site))
             .or_else(|| self.epilogues.get(site)?.as_ref())
     }
     pub fn epilogue_arguments(&self) -> usize {
@@ -126,6 +133,7 @@ impl Layout {
             .iter()
             .flatten()
             .chain(self.transpose_epilogues.values())
+            .chain(self.compositions.values())
             .map(|r| r.scalars.len())
             .max()
             .unwrap_or(0)
