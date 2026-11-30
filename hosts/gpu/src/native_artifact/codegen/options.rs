@@ -70,8 +70,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     ProductRowPairs,
     /// Share the same RHS and k control across four independent ordered rows.
     ProductRowQuartets,
-    /// Emit bounded ordered short reductions without a k-loop backedge.
-    ProductShortReductions,
     /// Fuse source-closed cell expressions into ordered product accumulators.
     ProductEpilogues,
     /// Consume a closed left transpose inside the existing product/epilogue loan.
