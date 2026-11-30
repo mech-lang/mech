@@ -227,6 +227,7 @@ pub(in crate::native_artifact) fn emit_entry(
     is_scalar: impl Fn(NativeMatchValue) -> bool,
     row_pairs: bool,
     row_quartets: bool,
+    short_reductions: bool,
     target: Block,
     error: Block,
 ) -> Result<(), NativeCompileError> {
@@ -298,6 +299,7 @@ pub(in crate::native_artifact) fn emit_entry(
             &epilogue,
             row_pairs,
             row_quartets,
+            short_reductions,
             complete,
         );
     }
