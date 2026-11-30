@@ -147,16 +147,20 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Formal 71unpromoted;exact accepted70 restored",
+    "status": "Fixed O-only complete product host-cost attribution; no compiler candidate selected",
     "cases": [
       "2mm",
       "3mm"
     ],
-    "evidence": "training-experiments/ordered-product-four-columns-formal.json",
-    "performance_observations": 1185,
-    "holdout_used_for_selection": false
+    "actors": [
+      "accepted70",
+      "r143"
+    ],
+    "performance_observations": 0,
+    "holdout_used": false
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Current compiler experiment:training probe plus formal observations;not a lifetime total"
+  "new_performance_observations_scope": "Current compiler experiment:training probe plus formal observations;not a lifetime total",
+  "active_diagnostic": "training-experiments/composable-host-costs-plan.json"
 }
