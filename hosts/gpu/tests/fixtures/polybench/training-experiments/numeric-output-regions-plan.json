@@ -24,7 +24,10 @@
     "hosts/gpu/src/native_artifact/program/image/wire/mod.rs",
     "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
     "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_packs.rs",
-    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs"
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs",
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/report/mod.rs",
+    "hosts/gpu/src/native_artifact/program/compiler.rs"
   ],
   "accepted_source_sha256": {
     "src/core/src/snapshot/numeric_matrix.rs": "f3ab86624f679ecb1f27cdbba2b853edcfa8c8f34e52184aaa7032425e8a9aa7",
@@ -47,7 +50,10 @@
     "hosts/gpu/src/native_artifact/program/image/wire/mod.rs": "255380522b23d280bb3f221c49db96277f407e038449dc6e230ff403df95a0f3",
     "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
     "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_packs.rs": null,
-    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": "e5b422d5fc5f8c3327591d97bc46f330ccf4bb40f82072e8770c8e16f3a18c4f"
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": "e5b422d5fc5f8c3327591d97bc46f330ccf4bb40f82072e8770c8e16f3a18c4f",
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "edc722771bad31f81f60d2f9be2abbdc960e84bfede1d15e7e455e3e0af48b18",
+    "hosts/gpu/src/native_artifact/codegen/control/report/mod.rs": "cf69d46b0ba705d0d0500e6c818ab276ca23a2d824ff433a5a9d4e0ac8832ca4",
+    "hosts/gpu/src/native_artifact/program/compiler.rs": "53d6698d10b6763e692082c998cd3a7ebb7cccea6cf00b254f60190363859fa5"
   },
   "accepted_history_index": 70,
   "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
@@ -109,5 +115,23 @@
     "criterion": "Freeze/push exact qualified selected source/driver before sole formal71. Strict O15 kernel Mech/C<6.111697492022005. H report-only,never choose/profile/diagnose/tune/select/veto/rollback/retry. Exact accepted70 restoration if unselected/unpromoted."
   },
   "performance_observations": 0,
-  "holdout_observations": 0
+  "holdout_observations": 0,
+  "prospective_interface_refinement": {
+    "scope": "Necessary compiler integration interfaces;no performance observations or compiler source edits during current build.",
+    "additional_paths": [
+      "hosts/gpu/src/native_artifact/codegen/options.rs",
+      "hosts/gpu/src/native_artifact/codegen/control/report/mod.rs",
+      "hosts/gpu/src/native_artifact/program/compiler.rs"
+    ],
+    "reason": "Add a dedicated emission-only ablation switch,source-region compilation report,and genuine Object metadata for the larger unit. Existing standalone field emission remains shared and should remain byte-identical.",
+    "frame": "Contiguous source-sized array of existing272B NumericProductFrame prefixes;no fixed new frame struct or worker/scalar ABI change. Existing one-pointer pending lane accepts alternative boxed region state.",
+    "finish_protocol": "NewPack argumentstatus0success/1cancel only. Return1success,0cancel acknowledgement,2checked late construction/resource decline. Success continuation accepts1or2;cancel continuation requires0. Flipped cancellation acknowledgement cannot masquerade as success.",
+    "source_maps": "Pure per-field external-to-union index maps are prepared from source IDs,notruntime data. Existing scalar-argument inventory rederives required union capacity in every image path.",
+    "versions": {
+      "ir": 472,
+      "work": 157,
+      "abi": 48
+    },
+    "performance_observations": 0
+  }
 }

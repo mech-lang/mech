@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/numeric-output-regions-plan.json",
-  "latest_source_candidate_status": "Core direct field constructor implemented/29releasechecks passed;whole-region compiler integration pending,no performance observations",
-  "working_compiler_fingerprint": "cac33400e2d8ac460601f1f066633e1d0810847116c1dbe1c20c4e724424dd70",
+  "latest_source_candidate_status": "Source-closed output facts passed3releasechecks;Core29passed;native runtime/emission integration pending,no performance observations",
+  "working_compiler_fingerprint": "314861735b7e4de8c3e87ef81b370cabcc751bf25f840690cb5b3602466000c4",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,13 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Integrate source-closed numeric output region with tested Core constructor",
+    "status": "Integrate tested source-closed output facts and Core constructor into one native loan",
     "cases": [
       "mvt",
       "bicg"
     ],
     "basis": "training-experiments/tuple-output-cost-profile.json",
-    "core_checkpoint": "training-experiments/numeric-output-regions-core.json",
+    "source_proof_checkpoint": "training-experiments/numeric-output-regions-source-proof.json",
     "performance_observations": 0,
     "holdout_used": false
   }
