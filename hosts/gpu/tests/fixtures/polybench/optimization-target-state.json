@@ -130,14 +130,14 @@
     "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/matrix-block-instructions.json",
-  "latest_diagnostic_compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+  "latest_diagnostic": "training-experiments/relative-tile-rows-instructions.json",
+  "latest_diagnostic_compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
-  "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
-  "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
-  "latest_source_candidate": "training-experiments/scalar-power-words-development.json",
-  "latest_source_candidate_status": "Independent formal comparison completed. Retain the tested compiler and investigate its optimization-set effects.",
+  "latest_training_diagnostic": "training-experiments/relative-tile-rows-screen.json",
+  "latest_training_diagnostic_at": "2026-11-30T22:57:46.782686+00:00",
+  "latest_training_diagnostic_scope": "315 contemporaneous working, candidate and C kernel observations on fixed optimization15",
+  "latest_source_candidate": "training-experiments/relative-tile-rows-qualification.json",
+  "latest_source_candidate_status": "Selected on the complete fresh optimization set for independent formal comparison against the current accepted binary.",
   "working_compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,7 +147,7 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "A general relative row-address repair is in qualification on the retained working compiler. Its selection was frozen from optimization evidence before the paired holdout supplement.",
+    "status": "Fresh optimization screen improved total runtime and equal-weight ratio against retained round72. Independent confirmation against freshly rerun accepted is next.",
     "source_plan": "training-experiments/relative-tile-rows-plan.json",
     "cases": [
       "3mm",
@@ -161,6 +161,22 @@
       "previous_mech_over_c": 4.268337167504177,
       "new_mech_over_c": 3.7982419049209923,
       "speedup_percent": 12.376654103419016
+    },
+    "training_comparison": {
+      "total_runtime": {
+        "previous_mech_over_c": 3.579213875479723,
+        "new_mech_over_c": 3.534625011444633,
+        "speedup_percent": 1.2614878209348257
+      },
+      "equal_weight_geometric_mean": {
+        "previous_mech_over_c": 6.645617034390629,
+        "new_mech_over_c": 6.43172235288033,
+        "speedup_percent": 3.3256205690301632
+      },
+      "parity": {
+        "working_at_or_below_C": [],
+        "candidate_at_or_below_C": []
+      }
     }
   },
   "measurement_controls": "optimization-confirmation-v1.json",
@@ -253,7 +269,7 @@
       }
     }
   },
-  "latest_diagnostic_findings": "3mm executed 100143 generated Mech instructions and 40412 C instructions, including 50206 versus 2329 integer arithmetic and shifts. Covariance executed 115904 versus 73768. Both compiled Mech versions took identical native block paths on each case.",
+  "latest_diagnostic_findings": "Shared row-relative addressing removes 23904 executed integer arithmetic or shift instructions on 3mm and 18816 on covariance. Both retain their exact floating instruction totals.",
   "next_source_question": "Can the compiler share the first-row element address across adjacent row accumulators while retaining ordered floating arithmetic and prior optimization-set gains?",
   "latest_formal_audit": "round-72-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
