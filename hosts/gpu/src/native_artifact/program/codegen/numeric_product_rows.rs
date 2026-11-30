@@ -25,17 +25,12 @@ fn tile(
     };
     let index0 = b.ins().imul(row, columns);
     let index0 = b.ins().iadd(index0, column);
-    let mut states = vec![(row, left0, index0)];
+    let mut states = vec![(row, index0)];
     let mut prior_index = index0;
     for offset in 1..row_width {
         let r = b.ins().iadd_imm(row, offset as i64);
-        let base = if transposed_left {
-            r
-        } else {
-            b.ins().imul(r, inner)
-        };
         let index = b.ins().iadd(prior_index, columns);
-        states.push((r, base, index));
+        states.push((r, index));
         prior_index = index;
     }
     let left_step = if transposed_left {
@@ -45,17 +40,23 @@ fn tile(
     };
     let right_step = b.ins().imul_imm(columns, 8);
     let right_pointer = address(b, right, column);
-    let streams = states
-        .iter()
-        .map(|(_, base, _)| Stream {
-            pointer: address(b, left, *base),
-            step: left_step,
-            vector: false,
-        })
-        .collect::<Vec<_>>();
-    let sums = numeric_dot_core::emit(
+    // The input loan admits the whole rectangle. At fixed k, stepping to the
+    // next logical row advances one row pitch, or one cell in a transpose.
+    let row_pitch = if transposed_left {
+        b.ins().iconst(types::I64, 8)
+    } else {
+        b.ins().imul_imm(inner, 8)
+    };
+    let first = Stream {
+        pointer: address(b, left, left0),
+        step: left_step,
+        vector: false,
+    };
+    let sums = numeric_dot_core::emit_rows(
         b,
-        &streams,
+        first,
+        row_pitch,
+        row_width,
         Stream {
             pointer: right_pointer,
             step: right_step,
@@ -64,7 +65,7 @@ fn tile(
         inner,
         vector,
     );
-    for ((r, _, index), result) in states.iter().zip(sums) {
+    for ((r, index), result) in states.iter().zip(sums) {
         if let Some(cancelled) = nan_cancelled {
             super::super::numeric_product_epilogues::not_nan(b, result, vector, cancelled);
         }
@@ -317,7 +318,28 @@ mod tests {
                         .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Fmul)
                         .map(|i| f.dfg.inst_args(i)[1])
                         .collect::<Vec<_>>();
-                    args.len() == 4 && args.iter().all(|&v| v == args[0])
+                    if args.len() != 4 {
+                        return false;
+                    }
+                    assert!(args.iter().all(|&v| v == args[0]));
+                    // The first load is the shared RHS. Each successive LHS
+                    // address derives from the preceding LHS by the same pitch.
+                    let addresses = f
+                        .layout
+                        .block_insts(block)
+                        .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Load)
+                        .map(|i| f.dfg.inst_args(i)[0])
+                        .collect::<Vec<_>>();
+                    assert_eq!(addresses.len(), 5);
+                    let mut pitch = None;
+                    for pair in addresses[1..].windows(2) {
+                        let add = f.dfg.value_def(pair[1]).unwrap_inst();
+                        assert_eq!(f.dfg.insts[add].opcode(), Opcode::Iadd);
+                        let inputs = f.dfg.inst_args(add);
+                        assert_eq!(inputs[0], pair[0]);
+                        assert_eq!(*pitch.get_or_insert(inputs[1]), inputs[1]);
+                    }
+                    true
                 })
                 .count();
             assert_eq!(shared, if paired { 2 } else { 0 }, "{}", f.display());
