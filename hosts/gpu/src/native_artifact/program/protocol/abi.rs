@@ -125,3 +125,45 @@ pub(in crate::native_artifact) struct NumericProductFrame {
     pub leaves: [NumericProductLeaf;
         crate::native_artifact::program::prepare::numeric_product_epilogues::MAX_INPUTS],
 }
+
+// IR470: only a complete source-proved two-product recipe interprets these
+// otherwise unused leaf words as a first-stage frame. Explicit word packing
+// preserves the ABI48 product prefix, total size and ordinary leaf layout.
+impl NumericProductFrame {
+    pub fn set_chain_stage(&mut self, stage: NumericBinaryFrame) {
+        self.leaves[0] = NumericProductLeaf {
+            pointer: stage.left,
+            scalar: stage.right,
+            mode: stage.output,
+        };
+        self.leaves[1] = NumericProductLeaf {
+            pointer: stage.count,
+            scalar: stage.columns,
+            mode: stage.inner,
+        };
+        self.leaves[2] = NumericProductLeaf {
+            pointer: stage.left_mode,
+            scalar: stage.right_mode,
+            mode: stage.left_scalar,
+        };
+        self.leaves[3] = NumericProductLeaf {
+            pointer: stage.right_scalar,
+            scalar: 0,
+            mode: 0,
+        };
+    }
+    pub fn chain_stage(&self) -> NumericBinaryFrame {
+        NumericBinaryFrame {
+            left: self.leaves[0].pointer,
+            right: self.leaves[0].scalar,
+            output: self.leaves[0].mode,
+            count: self.leaves[1].pointer,
+            columns: self.leaves[1].scalar,
+            inner: self.leaves[1].mode,
+            left_mode: self.leaves[2].pointer,
+            right_mode: self.leaves[2].scalar,
+            left_scalar: self.leaves[2].mode,
+            right_scalar: self.leaves[3].pointer,
+        }
+    }
+}

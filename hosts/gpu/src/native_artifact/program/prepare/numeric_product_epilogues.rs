@@ -86,7 +86,32 @@ pub(in crate::native_artifact) struct Candidate {
     pub input_validation: InputValidation,
 }
 impl Candidate {
+    /// Complete source expression X' ** (Y ** Z), with only the final result
+    /// escaping. Roots are immutable matrices admitted at the common entry.
+    pub fn chain_roots(&self) -> Option<[usize; 3]> {
+        let [view, first, last] = self.nodes.as_slice() else {
+            return None;
+        };
+        if !matches!(view.kind, Kind::Transpose { .. })
+            || first.kind != Kind::Product
+            || last.kind != Kind::Product
+            || last.inputs != [Source::Node(0), Source::Node(1)]
+            || !self.scalars.is_empty()
+        {
+            return None;
+        }
+        let Source::External(view) = view.inputs[0] else {
+            return None;
+        };
+        let [Source::External(left), Source::External(right)] = first.inputs else {
+            return None;
+        };
+        Some([view, left, right])
+    }
     pub fn product_index(&self) -> Option<usize> {
+        if self.chain_roots().is_some() {
+            return Some(2);
+        }
         match self.nodes.first()?.kind {
             Kind::Product => Some(0),
             Kind::Transpose { .. } if self.nodes.get(1)?.kind == Kind::Product => Some(1),
@@ -94,7 +119,7 @@ impl Candidate {
         }
     }
     pub fn transposed_left(&self) -> bool {
-        self.product_index() == Some(1)
+        self.chain_roots().is_some() || self.product_index() == Some(1)
     }
     /// Original physical roots. A virtual transpose is only the product's left
     /// operand; it has no scalar cell value or separately materialized bank.
@@ -279,6 +304,7 @@ fn discover(
     operators: &Layout,
     entry: u32,
     view: bool,
+    chain: bool,
 ) -> Option<Candidate> {
     let first = operators.at(entry as usize)?.kind;
     if if view {
@@ -331,7 +357,9 @@ fn discover(
                     || (nodes.is_empty() && op.kind != first)
                     || (!nodes.is_empty()
                         && product
-                        && if view && nodes.len() == 1 {
+                        && if chain {
+                            nodes.len() > 2 || op.kind != Kind::Product
+                        } else if view && nodes.len() == 1 {
                             op.kind != Kind::Product
                         } else {
                             !matches!(op.kind, Kind::Elementwise(_) | Kind::Unary(_))
@@ -366,7 +394,17 @@ fn discover(
                 ) else {
                     break;
                 };
+                if chain
+                    && ((nodes.len() == 1
+                        && (!matches!(left, Source::External(_))
+                            || !matches!(right, Source::External(_))))
+                        || (nodes.len() == 2
+                            && [left, right] != [Source::Node(0), Source::Node(1)]))
+                {
+                    break;
+                }
                 if view
+                    && !chain
                     && ((nodes.len() == 1
                         && (left != Source::Node(0) || !matches!(right, Source::External(_))))
                         || (nodes.len() > 1 && [left, right].contains(&Source::Node(0))))
@@ -426,7 +464,11 @@ fn discover(
                 end: steps.last()?.site(),
                 resume: next,
                 parent,
-                input_validation: input_validation(plan, product, &nodes, &external),
+                input_validation: if chain {
+                    InputValidation::Scan
+                } else {
+                    input_validation(plan, product, &nodes, &external)
+                },
                 external: external.clone(),
                 scalars: external
                     .iter()
@@ -484,6 +526,7 @@ fn derive_kind(plan: &Plan, operators: &Layout, view: bool) -> Vec<Candidate> {
                 operators,
                 u32::try_from(at).ok()?,
                 view,
+                false,
             )
         })
         .filter(|recipe| {
@@ -499,6 +542,26 @@ fn derive_kind(plan: &Plan, operators: &Layout, view: bool) -> Vec<Candidate> {
             }
             covered.extend(recipe.steps.iter().map(Step::site));
             true
+        })
+        .collect()
+}
+
+/// A complete bounded region, never a skipped arbitrary intervening callback.
+/// All original calls, aliases, predecessor/activation boundaries and escape
+/// roles are checked by the same source walk used for ordinary expressions.
+pub(in crate::native_artifact) fn derive_chains(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
+    (0..plan.blocks().len())
+        .filter_map(|at| {
+            let candidate = discover(
+                plan,
+                &plan.facts(),
+                operators,
+                u32::try_from(at).ok()?,
+                true,
+                true,
+            )?;
+            candidate.chain_roots()?;
+            Some(candidate)
         })
         .collect()
 }

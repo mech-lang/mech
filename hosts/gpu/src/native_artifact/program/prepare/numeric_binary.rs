@@ -109,6 +109,11 @@ impl Layout {
             let entry = recipe.entry as usize;
             result.transpose_epilogues.insert(entry, recipe);
         }
+        for recipe in super::numeric_product_epilogues::derive_chains(plan, &result) {
+            result
+                .transpose_epilogues
+                .insert(recipe.entry as usize, recipe);
+        }
         Ok(result)
     }
     pub fn transpose_epilogue(

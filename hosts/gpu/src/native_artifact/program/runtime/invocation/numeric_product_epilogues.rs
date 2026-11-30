@@ -27,6 +27,9 @@ pub(in crate::native_artifact::program::runtime) struct Loan {
     epoch: u64,
     _inputs: Vec<Option<Value>>,
     cells: Vec<F64Bits>,
+    // Only a complete chain owns this private producer bank. Ordinary loans
+    // retain an empty Vec; no canonical intermediate or global arena tag.
+    scratch: Vec<F64Bits>,
     shape: ShapeInstance,
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
@@ -55,6 +58,7 @@ impl Invocation<'_, '_, '_> {
             .ok_or_else(|| invalid("product epilogue outside source proof"))?;
         let reduction_axis = recipe.reduction_axis();
         let product_index = recipe.product_index();
+        let chain = recipe.chain_roots();
         let pointwise = recipe.pointwise();
         if tag != GlobalHelper::NumericProductPrepare
             || args != [self.arguments as u64, recipe.scalars.len() as u64, 0]
@@ -126,6 +130,7 @@ impl Invocation<'_, '_, '_> {
             let mut demands: Vec<ResourceDemand> = Vec::with_capacity(recipe.nodes.len());
             let mut modes = [1u64; MAX_INPUTS];
             let mut product_axes = [0u64; 3];
+            let mut first_axes = [0u64; 3];
             let mut domain_axes = [0usize; 2];
             // Pure source bounds are computed once for this exact geometry.
             // Reuse their replay credit; no metadata or loan survives the call.
@@ -157,9 +162,14 @@ impl Invocation<'_, '_, '_> {
                         }
                         (r, c, 0)
                     }
-                    Kind::Product if Some(index) == product_index => {
+                    Kind::Product
+                        if Some(index) == product_index || (chain.is_some() && index == 1) =>
+                    {
                         let [r, c, k] = call.f64_matrix_product_geometry(inputs[0], inputs[1])?;
                         product_axes = [r, c, k];
+                        if chain.is_some() && index == 1 {
+                            first_axes = product_axes;
+                        }
                         (r, c, k)
                     }
                     Kind::Elementwise(op)
@@ -389,11 +399,23 @@ impl Invocation<'_, '_, '_> {
                 compute.checked_add(physical_cells.checked_mul(native_steps.checked_mul(128)?)?)?;
             comparison = comparison
                 .checked_add(physical_cells.checked_mul(native_steps.checked_mul(4)?)?)?;
+            let scratch_count = first_axes[0].checked_mul(first_axes[1])?;
+            // The complete source coexistence envelope must fund both real
+            // initialized private banks and the scoped metadata simultaneously.
+            let physical_bytes = count
+                .checked_add(scratch_count)?
+                .checked_mul(8)?
+                .checked_add(metadata)?;
+            if physical_bytes > temporary || (if chain.is_some() { 6 } else { 5 }) > nodes {
+                return None;
+            }
             let credit = compute
                 .checked_mul(3)?
                 .checked_add(replay.checked_mul(2)?)?;
             Some((
                 [rows, columns, inner],
+                first_axes,
+                scratch_count,
                 count,
                 shape,
                 modes,
@@ -409,6 +431,8 @@ impl Invocation<'_, '_, '_> {
         })();
         let Some((
             [rows, columns, inner],
+            first_axes,
+            scratch_count,
             count,
             shape,
             modes,
@@ -476,11 +500,16 @@ impl Invocation<'_, '_, '_> {
             Err(e) => return Err(e.into()),
         };
         drop(node_probe);
-        let nodes = memory.reserve_nodes(5)?;
+        let nodes = memory.reserve_nodes(if chain.is_some() { 6 } else { 5 })?;
         let Ok(length) = usize::try_from(count) else {
             return Ok(Some(0));
         };
-        if core::alloc::Layout::array::<F64Bits>(length).is_err() {
+        let Ok(scratch_length) = usize::try_from(scratch_count) else {
+            return Ok(Some(0));
+        };
+        if core::alloc::Layout::array::<F64Bits>(length).is_err()
+            || core::alloc::Layout::array::<F64Bits>(scratch_length).is_err()
+        {
             return Ok(Some(0));
         }
         self.state.control.work.charge(
@@ -541,9 +570,25 @@ impl Invocation<'_, '_, '_> {
                 inputs.push(Some(value));
             }
         }
-        let Some([left, right]) = recipe.physical_roots() else {
-            return Err(invalid("product epilogue lost original product sources"));
+        let [left, right] = if let Some([view, _, _]) = chain {
+            [view, view]
+        } else {
+            recipe
+                .physical_roots()
+                .ok_or_else(|| invalid("product epilogue lost original product sources"))?
         };
+        let first_stage = chain.map(|[_, left, right]| NumericBinaryFrame {
+            left: frame.leaves[left].pointer,
+            right: frame.leaves[right].pointer,
+            output: 0,
+            count: scratch_count,
+            columns: first_axes[1],
+            inner: first_axes[2],
+            left_mode: 1,
+            right_mode: 1,
+            left_scalar: 0,
+            right_scalar: 0,
+        });
         frame.product = NumericBinaryFrame {
             left: frame.leaves[left].pointer,
             right: frame.leaves[right].pointer,
@@ -564,11 +609,17 @@ impl Invocation<'_, '_, '_> {
             epoch: self.state.control.visits,
             _inputs: inputs,
             cells: vec![F64Bits::from_bits(0); length],
+            scratch: vec![F64Bits::from_bits(0); scratch_length],
             shape,
             reservation,
             _nodes: nodes,
         });
         loan.frame.product.output = loan.cells.as_mut_ptr() as u64;
+        if let Some(mut stage) = first_stage {
+            stage.output = loan.scratch.as_mut_ptr() as u64;
+            loan.frame.product.right = stage.output;
+            loan.frame.set_chain_stage(stage);
+        }
         loan.issued = loan.frame;
         let pointer = &loan.frame as *const NumericProductFrame as u64;
         #[cfg(all(test, feature = "canonical-native-program"))]
@@ -619,6 +670,14 @@ impl Invocation<'_, '_, '_> {
             || loan.frame != loan.issued
             || loan.frame.product.output != loan.cells.as_mut_ptr() as u64
             || loan.reservation.budget() != self.state.library.memory_budget()
+            || if recipe.chain_roots().is_some() {
+                let first = loan.frame.chain_stage();
+                first.output != loan.scratch.as_mut_ptr() as u64
+                    || first.count != loan.scratch.len() as u64
+                    || loan.frame.product.right != first.output
+            } else {
+                !loan.scratch.is_empty()
+            }
         {
             return Err(invalid(
                 "product epilogue finish differs from current sealed loan",
