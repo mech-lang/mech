@@ -286,7 +286,7 @@ fn execute_prepared<F: FnMut(*mut Frame) -> u64>(
 ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
     let mut prepared = session::Prepared::new(descriptor, limits, memory)?;
     prepared.activate(&mut entry)?;
-    prepared.finish(&mut entry, inputs, observations, outputs)
+    prepared.finish_in_place(&mut entry, inputs, observations, outputs)
 }
 
 #[cfg(all(test, feature = "canonical-native-program"))]

@@ -47,6 +47,8 @@ mod worker_constant_owners;
 mod immutable_retirement_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod output_retirement_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
+mod phase_state_tests;
 
 /// Validate and fund retirement of the caller's existing output roots before
 /// native publication. The shared account remains available even if a failed
@@ -392,6 +394,21 @@ pub(in crate::native_artifact::program::runtime) struct Prepared<'a> {
     // Invocation/frame roots outlive every synchronous Invocation and worker.
     // Payload Values and private owners hold their separate shared claims.
     _fixed_nodes: mech_core::ManagedNodeReservation,
+}
+
+/// A failed or unwinding phase retires its live owners before the session
+/// can be resumed. Successful phases keep them in their original storage.
+struct PhaseStateGuard<'slot, 'plan> {
+    slot: &'slot mut Option<ExecutionState<'plan>>,
+    completed: bool,
+}
+
+impl Drop for PhaseStateGuard<'_, '_> {
+    fn drop(&mut self) {
+        if !self.completed {
+            *self.slot = None;
+        }
+    }
 }
 
 struct SetupGeometry {
@@ -1021,6 +1038,10 @@ impl<'a> Prepared<'a> {
         Ok(())
     }
 
+    #[cfg(any(
+        feature = "canonical-native-program-host-runtime",
+        all(test, feature = "canonical-native-program")
+    ))]
     pub(in crate::native_artifact::program::runtime) fn finish<F: FnMut(*mut Frame) -> u64>(
         mut self,
         entry: &mut F,
@@ -1028,14 +1049,35 @@ impl<'a> Prepared<'a> {
         observations: &[Value],
         outputs: &mut [Option<Value>],
     ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
-        let imported = self.import_turn(inputs, observations, outputs);
-        imported?;
-        self.run(entry, PHASE_TURN)?;
-        self.publish(outputs)
+        self.finish_in_place(entry, inputs, observations, outputs)
     }
 
+    // The one-shot caller owns this session locally and drops it on return.
+    pub(super) fn finish_in_place<F: FnMut(*mut Frame) -> u64>(
+        &mut self,
+        entry: &mut F,
+        inputs: &[Value],
+        observations: &[Value],
+        outputs: &mut [Option<Value>],
+    ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
+        self.import_turn(inputs, observations, outputs)?;
+        self.run(entry, PHASE_TURN)?;
+        self.publish_into(outputs)
+    }
+
+    #[cfg(any(
+        feature = "canonical-native-program-host-runtime",
+        all(test, feature = "canonical-native-program")
+    ))]
     fn publish(
         mut self,
+        outputs: &mut [Option<Value>],
+    ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
+        self.publish_into(outputs)
+    }
+
+    fn publish_into(
+        &mut self,
         outputs: &mut [Option<Value>],
     ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
         if self.paused.is_some()
@@ -1246,9 +1288,13 @@ impl<'a> Prepared<'a> {
             }
             None
         };
-        let mut state = self
-            .state
-            .take()
+        let mut phase_state = PhaseStateGuard {
+            slot: &mut self.state,
+            completed: false,
+        };
+        let state = phase_state
+            .slot
+            .as_mut()
             .ok_or_else(|| invalid("consumed native state"))?;
         if let Some(window) = line_window {
             crate::native_artifact::program::runtime::invocation::prefix::validate_window(
@@ -1326,7 +1372,7 @@ impl<'a> Prepared<'a> {
             retirements: descriptor.metadata().retirements.words(),
             descriptor,
             progress: progress_words,
-            state: &mut state,
+            state,
 
             limits: self.limits.library,
             result: result_pointer,
@@ -1542,7 +1588,7 @@ impl<'a> Prepared<'a> {
         }
         self.worker = context.worker.take();
         drop(context);
-        self.state = Some(state);
+        phase_state.completed = true;
         Ok(())
     }
 }
