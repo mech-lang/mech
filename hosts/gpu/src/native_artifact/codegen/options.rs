@@ -62,6 +62,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     AffineMapCells,
     /// Complete fixed matrix generators containing bounded numeric FSMs.
     NumericGenerators,
+    /// Schema-derived F64 SSA homes inside admitted enclosing generators.
+    GeneratorF64Homes,
     /// Native typed whole-matrix arithmetic; ordinary calls remain the fallback.
     NumericMatrixArithmetic,
     /// Traverse admitted row/column broadcasts with row-local SIMD kernels.
