@@ -26,7 +26,6 @@ use smallvec::SmallVec;
 
 mod cost;
 mod elaborate;
-mod integer_operand_remat;
 
 /// Pass over a Function that does the whole aegraph thing.
 ///

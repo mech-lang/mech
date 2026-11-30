@@ -12,7 +12,7 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/bounded-product-short-reductions-physical-failure.json",
+  "latest_experiment": "training-experiments/recursive-product-operand-remat-physical-failure.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/composable-product-regions-source-checkpoint.json",
-  "latest_source_candidate_status": "Untimed short-product and recursive operand rematerialization source; qualification pending",
-  "working_compiler_fingerprint": "1b2bc11fd4746829e0bbf9ac3e9c0109bfaa9288ea585f2efe0a8653b1ec7ebd",
+  "latest_source_candidate_status": "Candidate stopped at untimed physical gate; exact accepted70 restored",
+  "working_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,12 +147,12 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Current source awaiting typecheck, Object census and physical qualification",
+    "status": "Recursive product operand rematerialization candidate failed the physical gate before timing",
     "cases": [
       "2mm",
       "3mm"
     ],
-    "evidence": "training-experiments/recursive-product-operand-remat-source-checkpoint.json",
+    "evidence": "training-experiments/recursive-product-operand-remat-physical-failure.json",
     "performance_observations": 0,
     "holdout_used": false
   },
