@@ -28,6 +28,7 @@ pub(in crate::native_artifact) struct Candidate {
     pub parent: Option<u32>,
     /// Original computation order, independent of constructor field order.
     pub fields: Vec<Field>,
+    pub field_inputs: Vec<Vec<usize>>,
     pub field_order: Vec<usize>,
     pub external: Vec<Value>,
     pub scalars: Vec<(usize, Value)>,
@@ -262,12 +263,23 @@ fn discover(plan: &Plan, operators: &Layout, entry: u32) -> Option<Candidate> {
                         plan.values()[v.get() as usize].scalar_kind() == Some(NativeScalarKind::F64)
                     })
                     .collect();
+                let field_inputs = fields
+                    .iter()
+                    .map(|field| {
+                        field
+                            .external
+                            .iter()
+                            .map(|value| external.iter().position(|candidate| candidate == value))
+                            .collect::<Option<Vec<_>>>()
+                    })
+                    .collect::<Option<Vec<_>>>()?;
                 return Some(Candidate {
                     entry,
                     end: at,
                     resume: next,
                     parent,
                     fields,
+                    field_inputs,
                     field_order: order,
                     external,
                     scalars,

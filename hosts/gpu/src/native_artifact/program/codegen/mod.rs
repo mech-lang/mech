@@ -154,6 +154,8 @@ mod numeric_pointwise;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_product_epilogues;
 #[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_product_packs;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_reduction_producers;
 
 #[cfg(feature = "canonical-native-program")]

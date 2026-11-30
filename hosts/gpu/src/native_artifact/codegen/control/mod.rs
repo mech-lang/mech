@@ -1622,6 +1622,14 @@ impl<'plan> CfgDefinition<'plan> {
                         if let plan::CodePlan::Program(program) = plan
                             && let Some(proof) = program.metadata().numeric_binary.at(index)
                         {
+                            if controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::NumericOutputRegions)
+                                && let Some(region)=program.metadata().numeric_binary.pack(index)
+                                && region.fields.iter().all(|field|field.nodes.len()==1 || controls.enabled(if field.transposed_left(){crate::native_artifact::codegen::options::OptimizationPass::TransposeProductEpilogues}else{crate::native_artifact::codegen::options::OptimizationPass::ProductEpilogues}))
+                                && let Some(target)=blocks.get(region.resume as usize).copied().flatten()
+                                && controls.reserve_packed_region() {
+                                crate::native_artifact::program::codegen::numeric_product_packs::emit_entry(b,hooks,index,region,locals,|operand|plan.kind(operand).is_some(),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowPairs),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowQuartets),target,error)?;
+                                report.numeric_output_regions.push(codegen_report::NumericOutputRegion {entry:region.entry,end:region.end,resume:region.resume,parent:region.parent,fields:region.fields.iter().map(|field|field.output.get()).collect(),field_order:region.field_order.clone(),operators:region.fields.iter().flat_map(|field|field.nodes.iter().map(|node|node.site)).collect(),sites:region.sites.clone(),external:region.external.iter().map(|value|value.get()).collect(),elided_values:region.elided_values.clone()});
+                            }
                             if let Some(recipe)=program.metadata().numeric_binary.epilogue(index)
                                 && controls.enabled(if recipe.transposed_left() {crate::native_artifact::codegen::options::OptimizationPass::TransposeProductEpilogues} else if recipe.reduction_axis().is_some() {crate::native_artifact::codegen::options::OptimizationPass::ReductionProducers} else if recipe.pointwise() {crate::native_artifact::codegen::options::OptimizationPass::PointwiseExpressions} else {crate::native_artifact::codegen::options::OptimizationPass::ProductEpilogues})
                                 && let Some(target)=blocks.get(recipe.resume as usize).copied().flatten() {

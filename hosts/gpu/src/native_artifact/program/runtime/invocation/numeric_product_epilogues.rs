@@ -19,7 +19,7 @@ use mech_core::{
 };
 use mech_engine::native_artifact::NativeScalarKind;
 
-pub(in crate::native_artifact::program::runtime) struct Loan {
+pub(in crate::native_artifact::program::runtime) struct SingleLoan {
     pub frame: NumericProductFrame,
     issued: NumericProductFrame,
     site: usize,
@@ -31,6 +31,35 @@ pub(in crate::native_artifact::program::runtime) struct Loan {
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
 }
+pub(super) type ProductGeometry = (
+    [u64; 3],
+    u64,
+    ShapeInstance,
+    [u64; MAX_INPUTS],
+    u64,
+    u64,
+    u64,
+    u64,
+    u64,
+    u64,
+    u64,
+    u64,
+);
+// The invocation retains its original one-pointer pending lane. The large
+// multi-output state is boxed only when that strategy is actually selected.
+pub(in crate::native_artifact::program::runtime) enum Loan {
+    Single(SingleLoan),
+    Pack(Box<super::numeric_product_packs::Loan>),
+}
+impl Loan {
+    pub(super) fn finish_tag(&self) -> GlobalHelper {
+        match self {
+            Self::Single(_) => GlobalHelper::NumericProductFinish,
+            Self::Pack(_) => GlobalHelper::NumericProductPackFinish,
+        }
+    }
+}
+
 fn source_dims(source: Source, external: &[[usize; 2]], nodes: &[[usize; 2]]) -> [usize; 2] {
     match source {
         Source::External(at) => external[at],
@@ -38,6 +67,296 @@ fn source_dims(source: Source, external: &[[usize; 2]], nodes: &[[usize; 2]]) ->
     }
 }
 impl Invocation<'_, '_, '_> {
+    pub(super) fn numeric_product_geometry(
+        &self,
+        recipe: &crate::native_artifact::program::prepare::numeric_product_epilogues::Candidate,
+        external_dims: [[usize; 2]; MAX_INPUTS],
+        external_bytes: [u64; MAX_INPUTS],
+    ) -> Option<ProductGeometry> {
+        let m = self.descriptor.metadata();
+        let reduction_axis = recipe.reduction_axis();
+        let product_index = recipe.product_index();
+        let pointwise = recipe.pointwise();
+        let mut node_dims = Vec::with_capacity(recipe.nodes.len());
+        let mut demands: Vec<ResourceDemand> = Vec::with_capacity(recipe.nodes.len());
+        let mut modes = [1u64; MAX_INPUTS];
+        let mut product_axes = [0u64; 3];
+        let mut domain_axes = [0usize; 2];
+        // Pure source bounds are computed once for this exact geometry.
+        // Reuse their replay credit; no metadata or loan survives the call.
+        let mut replay = 0u64;
+        let mut output_shape = None;
+        for (index, node) in recipe.nodes.iter().enumerate() {
+            let call = m.calls[node.site as usize].as_ref()?;
+            let inputs = node
+                .inputs
+                .map(|s| source_dims(s, &external_dims, &node_dims));
+            let (rows, columns, inner) = match node.kind {
+                Kind::Transpose { .. } if recipe.transposed_left() && index == 0 => {
+                    let [r, c, count] = call.f64_matrix_transpose_geometry(inputs[0])?;
+                    if r.checked_mul(c)? != count {
+                        return None;
+                    }
+                    (r, c, 0)
+                }
+                Kind::Unary(op) if call.template().f64_matrix_unary_op() == Some(op) => {
+                    let [r, c, count] = call.f64_matrix_unary_geometry(inputs[0])?;
+                    if r.checked_mul(c)? != count {
+                        return None;
+                    }
+                    if product_index.is_some() && [r, c] != [product_axes[0], product_axes[1]] {
+                        return None;
+                    }
+                    if pointwise {
+                        product_axes = [r, c, 0];
+                    }
+                    (r, c, 0)
+                }
+                Kind::Product if Some(index) == product_index => {
+                    let [r, c, k] = call.f64_matrix_product_geometry(inputs[0], inputs[1])?;
+                    product_axes = [r, c, k];
+                    (r, c, k)
+                }
+                Kind::Elementwise(op)
+                    if (product_index.is_some_and(|p| index > p)
+                        || reduction_axis.is_some()
+                        || pointwise)
+                        && call.template().f64_matrix_binary_op() == Some(op) =>
+                {
+                    let [r, c, left, right] =
+                        call.f64_matrix_binary_geometry(inputs[0], inputs[1])?;
+                    if product_index.is_some()
+                        && ((r != 1 && r != product_axes[0]) || (c != 1 && c != product_axes[1]))
+                    {
+                        return None;
+                    }
+                    for (input, source) in node.inputs.iter().enumerate() {
+                        if product_index.is_some()
+                            && let Source::External(at) = *source
+                        {
+                            modes[at] = call.f64_matrix_binary_input_mode(
+                                input,
+                                external_dims[at],
+                                [
+                                    usize::try_from(product_axes[0]).ok()?,
+                                    usize::try_from(product_axes[1]).ok()?,
+                                ],
+                            )?;
+                        }
+                    }
+                    let _ = (left, right);
+                    (r, c, 0)
+                }
+                Kind::Sum { axis, .. }
+                    if reduction_axis == Some(axis)
+                        && index + 1 == recipe.nodes.len()
+                        && call.template().f64_matrix_sum_axis() == Some(axis) =>
+                {
+                    let [r, c, input_count, k] = call.f64_matrix_sum_geometry(inputs[0])?;
+                    if r.checked_mul(c)?.checked_mul(k)? != input_count {
+                        return None;
+                    }
+                    domain_axes = inputs[0];
+                    product_axes = [r, c, k];
+                    (r, c, k)
+                }
+                _ => return None,
+            };
+            let count = rows.checked_mul(columns)?;
+            let input_count = inputs[..node.operands().len()]
+                .iter()
+                .try_fold(0u64, |sum, axes| {
+                    sum.checked_add((axes[0] as u64).checked_mul(axes[1] as u64)?)
+                })?;
+            let (demand, node_replay) = match node.kind {
+                Kind::Product => call.f64_matrix_product_source_bound(input_count, count, inner)?,
+                Kind::Elementwise(_) => call.f64_matrix_binary_source_bound(input_count, count)?,
+                Kind::Unary(_) => call.f64_matrix_unary_source_bound(input_count, count)?,
+                Kind::Sum { .. } => call.f64_matrix_sum_source_bound(input_count, count)?,
+                Kind::Transpose { .. } => call.f64_matrix_transpose_source_bound(count)?,
+            };
+            replay = replay.checked_add(node_replay)?;
+            // Every omitted logical factory still has its original shape.
+            mech_core::shape_for_resolved_extents(call.template().output(), &[rows, columns])
+                .ok()?;
+            let source_shape = mech_core::shape_for_resolved_extents(
+                m.plan.values()[node.output.get() as usize].definition(),
+                &[rows, columns],
+            )
+            .ok()?;
+            if index + 1 == recipe.nodes.len() && node.output == recipe.output {
+                output_shape = Some(source_shape);
+            }
+            node_dims.push([usize::try_from(rows).ok()?, usize::try_from(columns).ok()?]);
+            demands.push(demand);
+        }
+        if reduction_axis.is_some()
+            || pointwise
+            || recipe
+                .nodes
+                .iter()
+                .any(|n| matches!(n.kind, Kind::Unary(_)))
+        {
+            let domain = if reduction_axis.is_some() {
+                domain_axes
+            } else {
+                [
+                    usize::try_from(product_axes[0]).ok()?,
+                    usize::try_from(product_axes[1]).ok()?,
+                ]
+            };
+            // A plain cell expression never expands/repeats a produced
+            // bank. Unary nodes in any consumer likewise retain exactly
+            // their original cell domain; external binary operands may
+            // still use the source's ordinary scalar/row/column broadcast.
+            if pointwise && node_dims.iter().any(|&axes| axes != domain) {
+                return None;
+            }
+            for (index, node) in recipe.nodes.iter().enumerate() {
+                let unary = matches!(node.kind, Kind::Unary(_));
+                if !unary && !matches!(node.kind, Kind::Elementwise(_)) {
+                    continue;
+                }
+                if unary {
+                    if node_dims[index] != domain {
+                        return None;
+                    }
+                } else if node_dims[index]
+                    .iter()
+                    .zip(domain)
+                    .any(|(&a, d)| a != 1 && a != d)
+                {
+                    return None;
+                }
+                let call = m.calls[node.site as usize].as_ref()?;
+                for (input, source) in node.operands().iter().enumerate() {
+                    if let Source::External(at) = *source {
+                        modes[at] = if unary {
+                            if external_dims[at] != domain {
+                                return None;
+                            }
+                            1
+                        } else {
+                            call.f64_matrix_binary_input_mode(input, external_dims[at], domain)?
+                        };
+                    }
+                }
+            }
+        }
+        let [rows, columns, inner] = product_axes;
+        if node_dims.last().copied()
+            != Some([usize::try_from(rows).ok()?, usize::try_from(columns).ok()?])
+        {
+            return None;
+        }
+        let count = rows.checked_mul(columns)?;
+        // The last-node axis equality above proves these are the same
+        // extents. Only the exact same source output may reuse its shape;
+        // a differently named alias retains its original validation.
+        let shape = match output_shape {
+            Some(shape) => shape,
+            None => mech_core::shape_for_resolved_extents(
+                m.plan.values()[recipe.output.get() as usize].definition(),
+                &[rows, columns],
+            )
+            .ok()?,
+        };
+        let metadata = (core::mem::size_of::<Loan>() as u64)
+            .checked_add(
+                (recipe.external.len() as u64)
+                    .checked_mul(core::mem::size_of::<Option<Value>>() as u64)?,
+            )?
+            .checked_add(1024)?;
+        let mut compute = 0u64;
+        let mut comparison = 0u64;
+        let mut temporary = metadata;
+        let mut nodes = 5u64;
+        let mut cloned = 0u64;
+        let mut max_output = 0u64;
+        let mut max_elements = count;
+        for (index, (node, demand)) in recipe.nodes.iter().zip(&demands).enumerate() {
+            compute = compute.checked_add(demand.work.compute)?;
+            comparison = comparison.checked_add(demand.work.comparison)?;
+            temporary = temporary
+                .checked_add(demand.turn_peak_bytes)?
+                .checked_add(demand.persistent_bytes)?;
+            nodes = nodes.checked_add(demand.retained_nodes)?;
+            cloned = cloned.checked_add(demand.cloned_bytes)?;
+            max_output = max_output.max(demand.persistent_bytes);
+            max_elements = max_elements.max(demand.output_elements);
+            // Ordinary input copies and canonical puts/retirements remain
+            // source obligations even when their physical owners disappear.
+            let managed = node
+                .operands()
+                .iter()
+                .filter(|source| match **source {
+                    Source::Node(_) => true,
+                    Source::External(at) => m.plan.values()[recipe.external[at].get() as usize]
+                        .scalar_kind()
+                        .is_none(),
+                })
+                .count() as u64;
+            compute = compute.checked_add(managed.checked_mul(32)?)?;
+            if index + 1 < recipe.nodes.len() {
+                compute = compute
+                    .checked_add(demand.persistent_bytes.checked_mul(4)?.checked_add(128)?)?;
+            }
+        }
+        for step in &recipe.steps {
+            if step.site() != recipe.entry {
+                compute = compute.checked_add(m.visits[step.site() as usize].work)?;
+            }
+            if let Step::Alias { source, output, .. } = *step {
+                let retained = match source {
+                    Source::External(at) => external_bytes[at],
+                    Source::Node(at) => demands[at].persistent_bytes,
+                };
+                compute = compute.checked_add(retained.checked_mul(4)?.checked_add(128)?)?;
+                if m.plan.values()[output.get() as usize]
+                    .scalar_kind()
+                    .is_none()
+                {
+                    let ds = source_dims(source, &external_dims, &node_dims);
+                    mech_core::shape_for_resolved_extents(
+                        m.plan.values()[output.get() as usize].definition(),
+                        &ds.map(|v| v as u64),
+                    )
+                    .ok()?;
+                }
+            }
+        }
+        // Each cheap pointwise node may be repeated across broadcast
+        // consumers. Admit that bounded physical work explicitly; the
+        // ordered product itself is never repeated across output cells.
+        let native_steps = (recipe.nodes.len() as u64).checked_add(recipe.external.len() as u64)?;
+        let physical_cells = if reduction_axis.is_some() {
+            count.checked_mul(inner)?
+        } else {
+            count
+        };
+        compute =
+            compute.checked_add(physical_cells.checked_mul(native_steps.checked_mul(128)?)?)?;
+        comparison =
+            comparison.checked_add(physical_cells.checked_mul(native_steps.checked_mul(4)?)?)?;
+        let credit = compute
+            .checked_mul(3)?
+            .checked_add(replay.checked_mul(2)?)?;
+        Some((
+            [rows, columns, inner],
+            count,
+            shape,
+            modes,
+            compute,
+            comparison,
+            temporary,
+            nodes,
+            cloned,
+            max_output,
+            max_elements,
+            credit,
+        ))
+    }
+
     pub(super) fn numeric_product_helper(
         &mut self,
         site: usize,
@@ -53,9 +372,6 @@ impl Invocation<'_, '_, '_> {
             .numeric_binary
             .epilogue(site)
             .ok_or_else(|| invalid("product epilogue outside source proof"))?;
-        let reduction_axis = recipe.reduction_axis();
-        let product_index = recipe.product_index();
-        let pointwise = recipe.pointwise();
         if tag != GlobalHelper::NumericProductPrepare
             || args != [self.arguments as u64, recipe.scalars.len() as u64, 0]
             || self.arguments.is_null()
@@ -121,292 +437,7 @@ impl Invocation<'_, '_, '_> {
             };
             external_dims[at] = dimensions;
         }
-        let admitted = (|| {
-            let mut node_dims = Vec::with_capacity(recipe.nodes.len());
-            let mut demands: Vec<ResourceDemand> = Vec::with_capacity(recipe.nodes.len());
-            let mut modes = [1u64; MAX_INPUTS];
-            let mut product_axes = [0u64; 3];
-            let mut domain_axes = [0usize; 2];
-            // Pure source bounds are computed once for this exact geometry.
-            // Reuse their replay credit; no metadata or loan survives the call.
-            let mut replay = 0u64;
-            let mut output_shape = None;
-            for (index, node) in recipe.nodes.iter().enumerate() {
-                let call = m.calls[node.site as usize].as_ref()?;
-                let inputs = node
-                    .inputs
-                    .map(|s| source_dims(s, &external_dims, &node_dims));
-                let (rows, columns, inner) = match node.kind {
-                    Kind::Transpose { .. } if recipe.transposed_left() && index == 0 => {
-                        let [r, c, count] = call.f64_matrix_transpose_geometry(inputs[0])?;
-                        if r.checked_mul(c)? != count {
-                            return None;
-                        }
-                        (r, c, 0)
-                    }
-                    Kind::Unary(op) if call.template().f64_matrix_unary_op() == Some(op) => {
-                        let [r, c, count] = call.f64_matrix_unary_geometry(inputs[0])?;
-                        if r.checked_mul(c)? != count {
-                            return None;
-                        }
-                        if product_index.is_some() && [r, c] != [product_axes[0], product_axes[1]] {
-                            return None;
-                        }
-                        if pointwise {
-                            product_axes = [r, c, 0];
-                        }
-                        (r, c, 0)
-                    }
-                    Kind::Product if Some(index) == product_index => {
-                        let [r, c, k] = call.f64_matrix_product_geometry(inputs[0], inputs[1])?;
-                        product_axes = [r, c, k];
-                        (r, c, k)
-                    }
-                    Kind::Elementwise(op)
-                        if (product_index.is_some_and(|p| index > p)
-                            || reduction_axis.is_some()
-                            || pointwise)
-                            && call.template().f64_matrix_binary_op() == Some(op) =>
-                    {
-                        let [r, c, left, right] =
-                            call.f64_matrix_binary_geometry(inputs[0], inputs[1])?;
-                        if product_index.is_some()
-                            && ((r != 1 && r != product_axes[0])
-                                || (c != 1 && c != product_axes[1]))
-                        {
-                            return None;
-                        }
-                        for (input, source) in node.inputs.iter().enumerate() {
-                            if product_index.is_some()
-                                && let Source::External(at) = *source
-                            {
-                                modes[at] = call.f64_matrix_binary_input_mode(
-                                    input,
-                                    external_dims[at],
-                                    [
-                                        usize::try_from(product_axes[0]).ok()?,
-                                        usize::try_from(product_axes[1]).ok()?,
-                                    ],
-                                )?;
-                            }
-                        }
-                        let _ = (left, right);
-                        (r, c, 0)
-                    }
-                    Kind::Sum { axis, .. }
-                        if reduction_axis == Some(axis)
-                            && index + 1 == recipe.nodes.len()
-                            && call.template().f64_matrix_sum_axis() == Some(axis) =>
-                    {
-                        let [r, c, input_count, k] = call.f64_matrix_sum_geometry(inputs[0])?;
-                        if r.checked_mul(c)?.checked_mul(k)? != input_count {
-                            return None;
-                        }
-                        domain_axes = inputs[0];
-                        product_axes = [r, c, k];
-                        (r, c, k)
-                    }
-                    _ => return None,
-                };
-                let count = rows.checked_mul(columns)?;
-                let input_count = inputs[..node.operands().len()]
-                    .iter()
-                    .try_fold(0u64, |sum, axes| {
-                        sum.checked_add((axes[0] as u64).checked_mul(axes[1] as u64)?)
-                    })?;
-                let (demand, node_replay) = match node.kind {
-                    Kind::Product => {
-                        call.f64_matrix_product_source_bound(input_count, count, inner)?
-                    }
-                    Kind::Elementwise(_) => {
-                        call.f64_matrix_binary_source_bound(input_count, count)?
-                    }
-                    Kind::Unary(_) => call.f64_matrix_unary_source_bound(input_count, count)?,
-                    Kind::Sum { .. } => call.f64_matrix_sum_source_bound(input_count, count)?,
-                    Kind::Transpose { .. } => call.f64_matrix_transpose_source_bound(count)?,
-                };
-                replay = replay.checked_add(node_replay)?;
-                // Every omitted logical factory still has its original shape.
-                mech_core::shape_for_resolved_extents(call.template().output(), &[rows, columns])
-                    .ok()?;
-                let source_shape = mech_core::shape_for_resolved_extents(
-                    m.plan.values()[node.output.get() as usize].definition(),
-                    &[rows, columns],
-                )
-                .ok()?;
-                if index + 1 == recipe.nodes.len() && node.output == recipe.output {
-                    output_shape = Some(source_shape);
-                }
-                node_dims.push([usize::try_from(rows).ok()?, usize::try_from(columns).ok()?]);
-                demands.push(demand);
-            }
-            if reduction_axis.is_some()
-                || pointwise
-                || recipe
-                    .nodes
-                    .iter()
-                    .any(|n| matches!(n.kind, Kind::Unary(_)))
-            {
-                let domain = if reduction_axis.is_some() {
-                    domain_axes
-                } else {
-                    [
-                        usize::try_from(product_axes[0]).ok()?,
-                        usize::try_from(product_axes[1]).ok()?,
-                    ]
-                };
-                // A plain cell expression never expands/repeats a produced
-                // bank. Unary nodes in any consumer likewise retain exactly
-                // their original cell domain; external binary operands may
-                // still use the source's ordinary scalar/row/column broadcast.
-                if pointwise && node_dims.iter().any(|&axes| axes != domain) {
-                    return None;
-                }
-                for (index, node) in recipe.nodes.iter().enumerate() {
-                    let unary = matches!(node.kind, Kind::Unary(_));
-                    if !unary && !matches!(node.kind, Kind::Elementwise(_)) {
-                        continue;
-                    }
-                    if unary {
-                        if node_dims[index] != domain {
-                            return None;
-                        }
-                    } else if node_dims[index]
-                        .iter()
-                        .zip(domain)
-                        .any(|(&a, d)| a != 1 && a != d)
-                    {
-                        return None;
-                    }
-                    let call = m.calls[node.site as usize].as_ref()?;
-                    for (input, source) in node.operands().iter().enumerate() {
-                        if let Source::External(at) = *source {
-                            modes[at] = if unary {
-                                if external_dims[at] != domain {
-                                    return None;
-                                }
-                                1
-                            } else {
-                                call.f64_matrix_binary_input_mode(input, external_dims[at], domain)?
-                            };
-                        }
-                    }
-                }
-            }
-            let [rows, columns, inner] = product_axes;
-            if node_dims.last().copied()
-                != Some([usize::try_from(rows).ok()?, usize::try_from(columns).ok()?])
-            {
-                return None;
-            }
-            let count = rows.checked_mul(columns)?;
-            // The last-node axis equality above proves these are the same
-            // extents. Only the exact same source output may reuse its shape;
-            // a differently named alias retains its original validation.
-            let shape = match output_shape {
-                Some(shape) => shape,
-                None => mech_core::shape_for_resolved_extents(
-                    m.plan.values()[recipe.output.get() as usize].definition(),
-                    &[rows, columns],
-                )
-                .ok()?,
-            };
-            let metadata = (core::mem::size_of::<Loan>() as u64)
-                .checked_add(
-                    (recipe.external.len() as u64)
-                        .checked_mul(core::mem::size_of::<Option<Value>>() as u64)?,
-                )?
-                .checked_add(1024)?;
-            let mut compute = 0u64;
-            let mut comparison = 0u64;
-            let mut temporary = metadata;
-            let mut nodes = 5u64;
-            let mut cloned = 0u64;
-            let mut max_output = 0u64;
-            let mut max_elements = count;
-            for (index, (node, demand)) in recipe.nodes.iter().zip(&demands).enumerate() {
-                compute = compute.checked_add(demand.work.compute)?;
-                comparison = comparison.checked_add(demand.work.comparison)?;
-                temporary = temporary
-                    .checked_add(demand.turn_peak_bytes)?
-                    .checked_add(demand.persistent_bytes)?;
-                nodes = nodes.checked_add(demand.retained_nodes)?;
-                cloned = cloned.checked_add(demand.cloned_bytes)?;
-                max_output = max_output.max(demand.persistent_bytes);
-                max_elements = max_elements.max(demand.output_elements);
-                // Ordinary input copies and canonical puts/retirements remain
-                // source obligations even when their physical owners disappear.
-                let managed = node
-                    .operands()
-                    .iter()
-                    .filter(|source| match **source {
-                        Source::Node(_) => true,
-                        Source::External(at) => m.plan.values()[recipe.external[at].get() as usize]
-                            .scalar_kind()
-                            .is_none(),
-                    })
-                    .count() as u64;
-                compute = compute.checked_add(managed.checked_mul(32)?)?;
-                if index + 1 < recipe.nodes.len() {
-                    compute = compute
-                        .checked_add(demand.persistent_bytes.checked_mul(4)?.checked_add(128)?)?;
-                }
-            }
-            for step in &recipe.steps {
-                if step.site() != recipe.entry {
-                    compute = compute.checked_add(m.visits[step.site() as usize].work)?;
-                }
-                if let Step::Alias { source, output, .. } = *step {
-                    let retained = match source {
-                        Source::External(at) => external_bytes[at],
-                        Source::Node(at) => demands[at].persistent_bytes,
-                    };
-                    compute = compute.checked_add(retained.checked_mul(4)?.checked_add(128)?)?;
-                    if m.plan.values()[output.get() as usize]
-                        .scalar_kind()
-                        .is_none()
-                    {
-                        let ds = source_dims(source, &external_dims, &node_dims);
-                        mech_core::shape_for_resolved_extents(
-                            m.plan.values()[output.get() as usize].definition(),
-                            &ds.map(|v| v as u64),
-                        )
-                        .ok()?;
-                    }
-                }
-            }
-            // Each cheap pointwise node may be repeated across broadcast
-            // consumers. Admit that bounded physical work explicitly; the
-            // ordered product itself is never repeated across output cells.
-            let native_steps =
-                (recipe.nodes.len() as u64).checked_add(recipe.external.len() as u64)?;
-            let physical_cells = if reduction_axis.is_some() {
-                count.checked_mul(inner)?
-            } else {
-                count
-            };
-            compute =
-                compute.checked_add(physical_cells.checked_mul(native_steps.checked_mul(128)?)?)?;
-            comparison = comparison
-                .checked_add(physical_cells.checked_mul(native_steps.checked_mul(4)?)?)?;
-            let credit = compute
-                .checked_mul(3)?
-                .checked_add(replay.checked_mul(2)?)?;
-            Some((
-                [rows, columns, inner],
-                count,
-                shape,
-                modes,
-                compute,
-                comparison,
-                temporary,
-                nodes,
-                cloned,
-                max_output,
-                max_elements,
-                credit,
-            ))
-        })();
+        let admitted = self.numeric_product_geometry(recipe, external_dims, external_bytes);
         let Some((
             [rows, columns, inner],
             count,
@@ -556,7 +587,7 @@ impl Invocation<'_, '_, '_> {
             left_scalar: 0,
             right_scalar: 0,
         };
-        let mut loan = Box::new(Loan {
+        let mut pending = Box::new(Loan::Single(SingleLoan {
             frame,
             issued: NumericProductFrame::default(),
             site,
@@ -567,7 +598,10 @@ impl Invocation<'_, '_, '_> {
             shape,
             reservation,
             _nodes: nodes,
-        });
+        }));
+        let Loan::Single(loan) = pending.as_mut() else {
+            unreachable!("single product initialized");
+        };
         loan.frame.product.output = loan.cells.as_mut_ptr() as u64;
         loan.issued = loan.frame;
         let pointer = &loan.frame as *const NumericProductFrame as u64;
@@ -589,7 +623,7 @@ impl Invocation<'_, '_, '_> {
             );
         }
         let _ = rows;
-        self.numeric_product = Some(loan);
+        self.numeric_product = Some(pending);
         Ok(Some(pointer))
     }
     fn finish_numeric_product(
@@ -597,10 +631,13 @@ impl Invocation<'_, '_, '_> {
         site: usize,
         args: [u64; 3],
     ) -> Result<Option<u64>, Error> {
-        let mut loan = self
+        let mut pending = self
             .numeric_product
             .take()
             .ok_or_else(|| invalid("product epilogue finish without loan"))?;
+        let Loan::Single(loan) = pending.as_mut() else {
+            return Err(invalid("product epilogue finish has another loan kind"));
+        };
         let recipe = self
             .descriptor
             .metadata()
@@ -631,6 +668,11 @@ impl Invocation<'_, '_, '_> {
             super::super::composition_tests::observe::product_cancelled(site);
             return Ok(Some(0));
         }
+        // Validate the issued frame pointer above while its original Box is
+        // still in place, then transfer the accepted owned fields exactly once.
+        let Loan::Single(mut loan) = *pending else {
+            unreachable!("single product validated");
+        };
         let m = self.descriptor.metadata();
         let ty = &m.types[loan.output as usize];
         let value = Value::from_f64_matrix(

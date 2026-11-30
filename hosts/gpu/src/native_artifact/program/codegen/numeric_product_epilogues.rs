@@ -218,42 +218,18 @@ fn get(b: &mut FunctionBuilder<'_>, frame: Value, offset: usize) -> Value {
     b.ins()
         .load(types::I64, MemFlags::new(), frame, offset as i32)
 }
-pub(in crate::native_artifact) fn emit_entry(
+// Shared checked numeric body. A consumer can keep this field private until
+// one final aggregate publication; instruction selection/order are unchanged.
+pub(super) fn emit_at(
     b: &mut FunctionBuilder<'_>,
-    hooks: &Hooks,
-    site: usize,
+    frame: Value,
     recipe: &Candidate,
-    locals: Value,
-    is_scalar: impl Fn(NativeMatchValue) -> bool,
+    is_scalar: &impl Fn(NativeMatchValue) -> bool,
     row_pairs: bool,
     row_quartets: bool,
-    target: Block,
-    error: Block,
-) -> Result<(), NativeCompileError> {
-    if recipe.entry as usize != site
-        || (recipe.reduction_axis().is_none()
-            && recipe.product_index().is_none()
-            && !recipe.pointwise())
-        || recipe.nodes.len() < 2
-    {
-        return Err(backend("product epilogue lost source entry"));
-    }
-    hooks.library_operation(
-        b,
-        site,
-        GlobalHelper::NumericProductPrepare.raw(),
-        &recipe.scalars.iter().map(|(_, id)| *id).collect::<Vec<_>>(),
-        locals,
-        &is_scalar,
-        error,
-    )?;
-    let frame = b.ins().load(types::I64, MemFlags::new(), hooks.result, 0);
-    let native = b.create_block();
-    let ordinary = b.create_block();
-    let cancelled = b.create_block();
-    let complete = b.create_block();
-    b.ins().brif(frame, native, &[], ordinary, &[]);
-    b.switch_to_block(native);
+    cancelled: Block,
+    complete: Block,
+) -> Value {
     let left = get(b, frame, offset_of!(NumericBinaryFrame, left));
     let right = get(b, frame, offset_of!(NumericBinaryFrame, right));
     let output = get(b, frame, offset_of!(NumericBinaryFrame, output));
@@ -301,6 +277,55 @@ pub(in crate::native_artifact) fn emit_entry(
             complete,
         );
     }
+    count
+}
+
+pub(in crate::native_artifact) fn emit_entry(
+    b: &mut FunctionBuilder<'_>,
+    hooks: &Hooks,
+    site: usize,
+    recipe: &Candidate,
+    locals: Value,
+    is_scalar: impl Fn(NativeMatchValue) -> bool,
+    row_pairs: bool,
+    row_quartets: bool,
+    target: Block,
+    error: Block,
+) -> Result<(), NativeCompileError> {
+    if recipe.entry as usize != site
+        || (recipe.reduction_axis().is_none()
+            && recipe.product_index().is_none()
+            && !recipe.pointwise())
+        || recipe.nodes.len() < 2
+    {
+        return Err(backend("product epilogue lost source entry"));
+    }
+    hooks.library_operation(
+        b,
+        site,
+        GlobalHelper::NumericProductPrepare.raw(),
+        &recipe.scalars.iter().map(|(_, id)| *id).collect::<Vec<_>>(),
+        locals,
+        &is_scalar,
+        error,
+    )?;
+    let frame = b.ins().load(types::I64, MemFlags::new(), hooks.result, 0);
+    let native = b.create_block();
+    let ordinary = b.create_block();
+    let cancelled = b.create_block();
+    let complete = b.create_block();
+    b.ins().brif(frame, native, &[], ordinary, &[]);
+    b.switch_to_block(native);
+    let count = emit_at(
+        b,
+        frame,
+        recipe,
+        &is_scalar,
+        row_pairs,
+        row_quartets,
+        cancelled,
+        complete,
+    );
     for (block, cancel, ready, target) in [(complete, 0, 1, target), (cancelled, 1, 0, ordinary)] {
         b.switch_to_block(block);
         let status = b.ins().iconst(types::I64, cancel);
