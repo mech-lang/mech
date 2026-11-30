@@ -147,12 +147,12 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Recursive product operand rematerialization candidate failed the physical gate before timing",
+    "status": "Untimed R151 rematerialization decision/cap diagnosis preregistered before collection",
     "cases": [
       "2mm",
-      "3mm"
+      "mvt"
     ],
-    "evidence": "training-experiments/recursive-product-operand-remat-physical-failure.json",
+    "evidence": "training-experiments/operand-remat-rejections-plan.json",
     "performance_observations": 0,
     "holdout_used": false
   },
