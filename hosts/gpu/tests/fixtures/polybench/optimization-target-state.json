@@ -130,7 +130,7 @@
     "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/cold-matrix-call-counters.json",
+  "latest_diagnostic": "training-experiments/matrix-block-instructions.json",
   "latest_diagnostic_compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
@@ -147,8 +147,8 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Cold process counters confirm excess instruction work on both 3mm and covariance. Separate generated numeric instructions from the checked host boundary on the same optimization inputs.",
-    "source_plan": "training-experiments/scalar-power-words-plan.json",
+    "status": "A general relative row-address repair is in qualification on the retained working compiler. Its selection was frozen from optimization evidence before the paired holdout supplement.",
+    "source_plan": "training-experiments/relative-tile-rows-plan.json",
     "cases": [
       "3mm",
       "covariance"
@@ -253,7 +253,9 @@
       }
     }
   },
-  "latest_diagnostic_findings": "Current3mm/covariance spend44.68/54.81percentwarmcheckedcalloutsidegeneratedcode. Derichegenericlibraryboundary29.58percentwarmselfsamples;fiveactualF64Powercallsaccountfor881alloc+80reallocrequests. BothR160gainsretained;noCPUprofileexplainscoldintegrationlossbyitself.",
-  "next_source_question": "Remove source-selected scalarF64Powercallbinding/ownership/planning as a unit inside maintained numeric execution, sharing resident power semantics and keeping full original source obligations. Derive and qualify exact source envelope first. No implementation or performance claim yet.",
-  "latest_formal_audit": "round-72-audit.json"
+  "latest_diagnostic_findings": "3mm executed 100143 generated Mech instructions and 40412 C instructions, including 50206 versus 2329 integer arithmetic and shifts. Covariance executed 115904 versus 73768. Both compiled Mech versions took identical native block paths on each case.",
+  "next_source_question": "Can the compiler share the first-row element address across adjacent row accumulators while retaining ordered floating arithmetic and prior optimization-set gains?",
+  "latest_formal_audit": "round-72-audit.json",
+  "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
+  "latest_report_only_holdout": "round-72-paired-holdout-comparison.json"
 }

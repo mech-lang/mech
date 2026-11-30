@@ -1,0 +1,137 @@
+{
+  "schema": "mech.polybench.report-only-comparison.v1",
+  "created_at": "2026-11-30T22:30:26.853413+00:00",
+  "candidate": "retained formal round 72",
+  "freeze": "round-72-paired-holdout-freeze.json",
+  "plan": "round-72-paired-holdout-plan.json",
+  "performance_observations": 525,
+  "history_appended": false,
+  "holdout_used_for_selection": false,
+  "formal_promotion_retried": false,
+  "audit": {
+    "raw_outputs_and_pids_reconciled": 525,
+    "programs": 15,
+    "finite_values_per_actor_pass": 12480,
+    "receipt_sha256": "4246e92ff6458aedf11cd9b0284995a247381fec2b13e20fc45d8ed327d145e6"
+  },
+  "comparison": {
+    "partition": "holdout",
+    "count": 15,
+    "freeze_sha256": "312ff1362661156c058a579be9a97de3c925651053eec47c55bde78cb8a75dae",
+    "incumbent": {
+      "history_index": 70,
+      "label": "round-70-ordinary-product-input-coverage",
+      "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+      "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "candidate_driver_sha256": "3ea71f54549603172b8e7273fc827b793a29d5e9bc1e438b07de62cbc752d5bb",
+    "reporting_protocol_sha256": "f00c178ed06cb4f4a4b77723d19f0ee14fd65a47a1ef46f8c0d142777cf6c0e2",
+    "total_runtime": {
+      "previous_mech_over_c": 52.81054632921901,
+      "new_mech_over_c": 53.29956863125687,
+      "speedup_percent": -0.9174976732383544
+    },
+    "equal_weight_geometric_mean": {
+      "previous_mech_over_c": 19.586205381002877,
+      "new_mech_over_c": 20.10273765725529,
+      "speedup_percent": -2.5694623541286266
+    },
+    "programs_by_descending_new_ratio": [
+      {
+        "program": "jacobi-1d",
+        "previous_mech_over_c": 382.55762563538207,
+        "new_mech_over_c": 384.6483668292683,
+        "speedup_percent": -0.5435460992907926
+      },
+      {
+        "program": "adi",
+        "previous_mech_over_c": 144.57239268097496,
+        "new_mech_over_c": 146.0550417327791,
+        "speedup_percent": -1.0151303468981188
+      },
+      {
+        "program": "ludcmp",
+        "previous_mech_over_c": 64.66430801341143,
+        "new_mech_over_c": 65.68646023581252,
+        "speedup_percent": -1.5561079387313548
+      },
+      {
+        "program": "lu",
+        "previous_mech_over_c": 46.87710350596858,
+        "new_mech_over_c": 46.539409150523134,
+        "speedup_percent": 0.7256094600454288
+      },
+      {
+        "program": "jacobi-2d",
+        "previous_mech_over_c": 31.40283327973415,
+        "new_mech_over_c": 31.15943339242251,
+        "speedup_percent": 0.7811434959238639
+      },
+      {
+        "program": "trisolv",
+        "previous_mech_over_c": 19.490305520737127,
+        "new_mech_over_c": 21.187486872628725,
+        "speedup_percent": -8.010300429184547
+      },
+      {
+        "program": "heat-3d",
+        "previous_mech_over_c": 16.67393978776209,
+        "new_mech_over_c": 16.828900886600255,
+        "speedup_percent": -0.920803443328555
+      },
+      {
+        "program": "gesummv",
+        "previous_mech_over_c": 12.330635158739666,
+        "new_mech_over_c": 13.99663457728119,
+        "speedup_percent": -11.902857142857126
+      },
+      {
+        "program": "fdtd-2d",
+        "previous_mech_over_c": 11.51650151940689,
+        "new_mech_over_c": 11.51650151940689,
+        "speedup_percent": 0.0
+      },
+      {
+        "program": "gemver",
+        "previous_mech_over_c": 10.11077255629139,
+        "new_mech_over_c": 10.184992293298013,
+        "speedup_percent": -0.7287166732120265
+      },
+      {
+        "program": "floyd-warshall",
+        "previous_mech_over_c": 9.195689644478055,
+        "new_mech_over_c": 9.205260778376427,
+        "speedup_percent": -0.10397460896334199
+      },
+      {
+        "program": "symm",
+        "previous_mech_over_c": 6.937130118445176,
+        "new_mech_over_c": 7.4740010304451765,
+        "speedup_percent": -7.183179528783423
+      },
+      {
+        "program": "trmm",
+        "previous_mech_over_c": 7.175596534254206,
+        "new_mech_over_c": 7.274228351072578,
+        "speedup_percent": -1.3559076242613322
+      },
+      {
+        "program": "syr2k",
+        "previous_mech_over_c": 4.758089240429935,
+        "new_mech_over_c": 4.808783229106981,
+        "speedup_percent": -1.0541957551798542
+      },
+      {
+        "program": "syrk",
+        "previous_mech_over_c": 4.475856142129238,
+        "new_mech_over_c": 4.693641088642238,
+        "speedup_percent": -4.639999999999988
+      }
+    ]
+  },
+  "archive": {
+    "path": "qualification/round-72-paired-holdout/observations.tar.gz",
+    "sha256": "4224ecd6bdd62e53624059ab4ea081398bbc4e9220162abe7cd5b8eb46034755",
+    "bytes": 780888
+  }
+}
