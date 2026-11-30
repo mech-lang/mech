@@ -241,11 +241,12 @@ impl Graph {
 /// (e.g. a load or integer division) is guarded. This cost certificate does not
 /// turn a possibly invalid address or divisor into a valid operand. Exit targets
 /// must be real source-proved loan boundaries, not omitted same-loan bridges.
-pub(super) fn certify(
+pub(super) fn certify_with_context(
     function: &Function,
     coverage: &Coverage,
     parts: &[Part],
     loops: &[LoopBound],
+    detail: &mut Option<String>,
 ) -> Result<CertificateReport, &'static str> {
     let graph = Graph::new(function, coverage)?;
     let mut owners = BTreeMap::<Block, (usize, usize)>::new();
@@ -317,7 +318,12 @@ pub(super) fn certify(
                 return Err("transaction bounded loop has another entry");
             }
             for &pred in &graph.predecessors[block] {
+                // Dominance and loop membership are defined on the graph
+                // reachable from the admitted entries. Detached emitted code
+                // can have an edge into a live body but cannot execute it.
+                if !graph.reachable[pred] { continue; }
                 if !graph.dominates(header, pred) {
+                    *detail = Some(format!("transaction bounded loop is not single entry: header={}, body={}, predecessor={}, predecessor_reachable=true", graph.blocks[header], graph.blocks[block], graph.blocks[pred]));
                     return Err("transaction bounded loop is not single entry");
                 }
                 if members.insert(pred) && pred != header {
@@ -399,6 +405,16 @@ pub(super) fn certify(
         loops: loops.len(),
         paid_backedges: coverage.paid_backedges.len(),
     })
+}
+
+#[cfg(test)]
+fn certify(
+    function: &Function,
+    coverage: &Coverage,
+    parts: &[Part],
+    loops: &[LoopBound],
+) -> Result<CertificateReport, &'static str> {
+    certify_with_context(function, coverage, parts, loops, &mut None)
 }
 
 #[cfg(test)]

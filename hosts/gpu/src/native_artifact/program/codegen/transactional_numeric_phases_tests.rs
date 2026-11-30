@@ -230,6 +230,21 @@ fn transactional_certificate_rejects_an_early_native_trap() {
 }
 
 #[test]
+fn transactional_certificate_ignores_detached_predecessor_but_prices_its_code() {
+    use cranelift_codegen::cursor::{Cursor, FuncCursor};
+    let mut f = fixture(false);
+    let before = check(&f).unwrap();
+    let detached = f.function.dfg.make_block();
+    f.function.layout.append_block(detached);
+    FuncCursor::new(&mut f.function).at_bottom(detached).ins().jump(f.body, &[]);
+    f.coverage.blocks.insert(detached);
+    f.parts[0].speculative.insert(detached);
+    let after = check(&f).unwrap();
+    assert_eq!(after.parts[0].static_instructions, before.parts[0].static_instructions + 1);
+    assert_eq!(after.parts[0].combined_compute, before.parts[0].combined_compute);
+}
+
+#[test]
 fn transactional_certificate_rejects_an_irreducible_second_entry() {
     let mut f = fixture(false);
     // The second source entry now reaches the loop body without its header.

@@ -2383,7 +2383,7 @@ pub(in crate::native_artifact) fn emit_entry(
         let gate_inst = transaction_gate_inst;
         let mut unowned_detail = None;
         let certificate = (|| -> Result<super::numeric_transaction::CertificateReport, &'static str> {
-            use super::numeric_transaction::{Coverage, LoopBound, Part, certify};
+            use super::numeric_transaction::{Coverage, LoopBound, Part, certify_with_context};
             let phase = proof.phase.as_ref().ok_or("transaction lost its phase schedule")?;
             let root = phase.loops.first().ok_or("transaction lost its root debit")?;
             let boundary_limit = proof.boundary_work.min(phase.boundary_work);
@@ -2513,7 +2513,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 blocks: covered, entries: BTreeSet::from([*blocks.get(&region.tail.header()).ok_or("certificate entry is absent")?]),
                 exits, paid_backedges,
             };
-            certify(b.func, &coverage, &parts, &loops)
+            certify_with_context(b.func, &coverage, &parts, &loops, &mut unowned_detail)
         })();
         // Only the complete source, two-epoch, boundary and emitted-CFG
         // certificate can enable the paid-entry transaction.
