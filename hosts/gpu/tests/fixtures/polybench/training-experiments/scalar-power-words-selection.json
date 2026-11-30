@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.scalar-power-words-selection.v1",
+  "created_at": "2026-11-30T21:51:00.723196+00:00",
+  "compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+  "qualified_source_head": "6601aff7e9ae801c653f6ec73954a39932107995",
+  "driver_sha256": "3ea71f54549603172b8e7273fc827b793a29d5e9bc1e438b07de62cbc752d5bb",
+  "observations": 210,
+  "holdout_observations": 0,
+  "incumbent_history_index": 70,
+  "selected_for_formal": true,
+  "raw_O15_geomean_incumbent_over_candidate": 1.013627063255548,
+  "total_runtime_ratios": {
+    "previous_mech_over_c": 3.5799800850308467,
+    "new_mech_over_c": 3.1598042350809257,
+    "speedup_percent": 13.29752790647678
+  },
+  "fixed_rule": "All 15 optimization programs, seven paired observations per actor. The prospectively fixed geometric-mean speedup above one advances this source to independent formal evaluation.",
+  "qualification": "training-experiments/scalar-power-words-development.json",
+  "probe_sha256": "89e7705f9c93da102090b57a0d6e37b82cc559913e848391b9a638b803f2978b"
+}
