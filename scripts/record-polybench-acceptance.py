@@ -25,6 +25,9 @@ AMENDMENT = json.loads(AMENDMENT_PATH.read_text())
 MATCHED_AMENDMENT_PATH = FIXTURE / "performance-selection-policy-v5.json"
 MATCHED_AMENDMENT = json.loads(MATCHED_AMENDMENT_PATH.read_text())
 POLICY = MATCHED_AMENDMENT["policy"]
+REPORTING_PATH = FIXTURE / "fresh-baseline-reporting-v1.json"
+REPORTING_DIGEST = hashlib.sha256(REPORTING_PATH.read_bytes()).hexdigest()
+FIRST_FRESH_REPORT = json.loads(REPORTING_PATH.read_text())["effective_from_history_index"]
 FIRST_MATCHED = MATCHED_AMENDMENT["effective_from_history_index"]
 assert FIRST_MATCHED == 71
 CONTROL_MODULE = Path(__file__).with_name("polybench_confirmation.py")
@@ -58,6 +61,39 @@ def comparison(current, reference):
     if all(current[p] > reference[p] for p in PARTITIONS):
         return "failed_both_regressed"
     return "mixed_or_tied"
+
+
+def fresh_scores(entry, confirmation):
+    reports = entry.get("matched_comparisons", {})
+    frozen = entry["candidate"]
+    if (frozen.get("reporting_protocol_sha256") != REPORTING_DIGEST
+            or frozen.get("report_only") is not False or set(reports) != set(PARTITIONS)):
+        raise ValueError("formal reporting requires a fresh comparison for both partitions")
+    previous_totals, new_totals, multipliers = {}, {}, {}
+    for partition in PARTITIONS:
+        report = reports[partition]
+        if (report["partition"] != partition or report["count"] != 15
+                or report["freeze_sha256"] != entry["freeze_sha256"]
+                or report["reporting_protocol_sha256"] != REPORTING_DIGEST
+                or report["incumbent"] != confirmation["incumbent"]
+                or report["incumbent"] != frozen["incumbent"]
+                or report["candidate_driver_sha256"] != frozen["driver_sha256"]):
+            raise ValueError("fresh ratio report does not identify the frozen pair")
+        for key, metric in (("total_runtime", "total_mech_over_c_kernel"),
+                            ("equal_weight_geometric_mean", METRIC)):
+            row = report[key]
+            previous, current = row["previous_mech_over_c"], row["new_mech_over_c"]
+            if (not all(math.isfinite(v) and v > 0 for v in (previous, current))
+                    or not math.isclose(current, entry["aggregates"][partition][metric])
+                    or not math.isclose(row["speedup_percent"], 100 * (previous / current - 1), abs_tol=1e-10)):
+                raise ValueError("fresh ratio report disagrees with the measured aggregate")
+        total = report["total_runtime"]
+        previous_totals[partition], new_totals[partition] = total["previous_mech_over_c"], total["new_mech_over_c"]
+        geom = report["equal_weight_geometric_mean"]
+        multipliers[partition] = geom["new_mech_over_c"] / geom["previous_mech_over_c"]
+    if not math.isclose(1 / multipliers["optimization"], confirmation["geomean_incumbent_over_candidate_kernel"]):
+        raise ValueError("fresh optimization effect differs from the paired confirmation")
+    return previous_totals, new_totals, multipliers
 
 
 def classify(entries):
@@ -118,6 +154,15 @@ def classify(entries):
                 selection_outcome=confirmation["classification"],
                 geomean_incumbent_over_candidate_kernel=confirmation["geomean_incumbent_over_candidate_kernel"],
                 matched_effect_interval=confirmation["interval"],
+            )
+        if index >= FIRST_FRESH_REPORT:
+            previous_totals, new_totals, multipliers = fresh_scores(entry, confirmation)
+            decision.update(
+                run_outcome=comparison(new_totals, previous_totals),
+                run_outcome_metric="total_mech_over_c_kernel",
+                comparison_basis="incumbent and candidate measured in the same campaign",
+                multipliers_vs_accepted=multipliers,
+                reporting_protocol_sha256=REPORTING_DIGEST,
             )
         if promoted:
             accepted, accepted_index = current, index

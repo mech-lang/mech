@@ -116,7 +116,7 @@ class ConfirmationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     C.require_supported_confirmation(result, 70, candidate, PROTOCOL)
 
-    def test_runner_executes_exactly_975_mocked_observations_and_keeps_holdout_control_free(self):
+    def test_fresh_controls_cover_both_partitions_and_only_optimization_confirms(self):
         # These are synthetic clocks from a mocked execute(), never a performance run.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -165,18 +165,41 @@ class ConfirmationTests(unittest.TestCase):
                                            freeze=frozen, samples=5, c_build=c_build,
                                            partition=partition, output=root / (partition + ".json"))
                     B.run(args)
-                self.assertEqual(len(calls), 975)
+                self.assertEqual(len(calls), 1050)
                 optimization = B.read(root / "optimization.json")
                 holdout = B.read(root / "holdout.json")
                 self.assertEqual(sum(len(run["observations"]) for run in optimization["runs"].values()), 525)
-                self.assertEqual(sum(len(run["observations"]) for run in holdout["runs"].values()), 450)
-                self.assertFalse(any(row["actor"] == "incumbent" for run in holdout["runs"].values()
-                                     for row in run["observations"]))
+                self.assertEqual(sum(len(run["observations"]) for run in holdout["runs"].values()), 525)
+                self.assertEqual(sum(row["actor"] == "incumbent" for run in holdout["runs"].values()
+                                     for row in run["observations"]), 75)
                 B.summarize(SimpleNamespace(optimization=root / "optimization.json", holdout=root / "holdout.json",
                                             output=root / "summary.json", history=None))
                 summary = B.read(root / "summary.json")
                 self.assertEqual(summary["confirmation"]["classification"], "supported_improvement")
                 self.assertAlmostEqual(summary["confirmation"]["geomean_incumbent_over_candidate_kernel"], 2)
+                self.assertFalse(summary["confirmation"]["holdout_used"])
+                for partition in ("optimization", "holdout"):
+                    report = summary["matched_comparisons"][partition]
+                    self.assertEqual(report["total_runtime"], B.ratio_change(2, 1))
+                    self.assertAlmostEqual(report["equal_weight_geometric_mean"]["speedup_percent"], 100)
+                    self.assertEqual(len(report["programs_by_descending_new_ratio"]), 15)
+                # A legacy clock can be arbitrarily wrong without affecting a paired report.
+                baseline["runs"]["h0-mini"]["comparisons"]["kernel"]["mech"]["median_seconds"] = 100
+                self.assertEqual(B.partition_comparison(holdout, spec["holdout"]),
+                                 summary["matched_comparisons"]["holdout"])
+                missing = copy.deepcopy(holdout)
+                missing["runs"]["h0"]["observations"].pop(0)
+                with self.assertRaisesRegex(ValueError, "incomplete"):
+                    B.partition_comparison(missing, spec["holdout"])
+                altered = copy.deepcopy(holdout)
+                altered["runs"]["h0"]["comparisons"]["kernel"]["incumbent"]["median_seconds"] = 100
+                with self.assertRaisesRegex(ValueError, "differs"):
+                    B.partition_comparison(altered, spec["holdout"])
+                altered = copy.deepcopy(holdout)
+                altered["candidate"]["report_only"] = True
+                B.write(root / "held.json", altered)
+                with self.assertRaisesRegex(ValueError, "report-only"):
+                    B.summarize(SimpleNamespace(optimization=root / "held.json", holdout=root / "holdout.json"))
                 incumbent.write_text("changed")
                 with self.assertRaisesRegex(ValueError, "current accepted driver"):
                     B.run(SimpleNamespace(**{**vars(args), "output": root / "must-not-run.json"}))

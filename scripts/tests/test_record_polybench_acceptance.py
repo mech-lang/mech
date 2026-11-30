@@ -63,6 +63,21 @@ class PolybenchAcceptanceTests(unittest.TestCase):
                     "geomean_incumbent_over_candidate_kernel": point, "interval": interval,
                     "classification": ACCEPTANCE.CONTROLS.classification(interval),
                     "selection_policy_sha256": policy_sha, "confirmation_protocol_sha256": protocol_sha}
+                row["candidate"].update(reporting_protocol_sha256=ACCEPTANCE.REPORTING_DIGEST,
+                                        report_only=False, incumbent=row["confirmation"]["incumbent"])
+                row["freeze_sha256"] = "synthetic-freeze"
+                row["matched_comparisons"] = {}
+                for part, value in (("optimization", optimization), ("holdout", holdout)):
+                    row["aggregates"][part]["total_mech_over_c_kernel"] = value
+                    effect = point if part == "optimization" else 0.5
+                    change = {"previous_mech_over_c": value * effect, "new_mech_over_c": value,
+                              "speedup_percent": 100 * (effect - 1)}
+                    row["matched_comparisons"][part] = {
+                        "partition": part, "count": 15, "freeze_sha256": "synthetic-freeze",
+                        "incumbent": row["candidate"]["incumbent"], "candidate_driver_sha256": label,
+                        "reporting_protocol_sha256": ACCEPTANCE.REPORTING_DIGEST,
+                        "total_runtime": change, "equal_weight_geometric_mean": change,
+                    }
                 return row
             def save():
                 history.write_text(json.dumps({"schema": "mech.polybench.performance-history.v1", "entries": rows}))
@@ -89,6 +104,12 @@ class PolybenchAcceptanceTests(unittest.TestCase):
             self.assertEqual(third["accepted_history_index"], len(rows) - 1)
             # Confirmation decides even if historical C and holdout clocks rise.
             self.assertEqual(third["entries"][-1]["performance_gate"], "accepted")
+            self.assertEqual(third["entries"][-1]["run_outcome"], "mixed_or_tied")
+            self.assertEqual(third["entries"][-1]["run_outcome_metric"], "total_mech_over_c_kernel")
+            last_report = rows[-1].pop("matched_comparisons")
+            with self.assertRaisesRegex(ValueError, "fresh comparison"):
+                ACCEPTANCE.classify(rows)
+            rows[-1]["matched_comparisons"] = last_report
             rows[0]["aggregates"]["holdout"][ACCEPTANCE.METRIC] *= 1.01; save()
             with self.assertRaisesRegex(ValueError, "changed"):
                 ACCEPTANCE.record(history, output)

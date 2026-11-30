@@ -18,7 +18,7 @@ class BenchmarkPolybenchTests(unittest.TestCase):
         # dominate the primary geometric mean. One kernel really regresses.
         def run(mech, c, reference):
             return {"comparisons": {
-                "kernel": {"mech": {"median_seconds": mech},
+                "kernel": {"mech": {"median_seconds": mech}, "c": {"median_seconds": c},
                            "reference": {"median_seconds": reference},
                            "median_mech_over_c": mech / c},
                 "fresh": {"median_mech_over_c": mech / (2 * c)},
