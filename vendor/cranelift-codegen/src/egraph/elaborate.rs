@@ -134,7 +134,7 @@ enum ElabStackEntry {
 #[derive(Clone, Debug)]
 enum BlockStackEntry {
     Elaborate { block: Block, idom: Option<Block> },
-    Pop,
+    Pop { loop_stack: Option<SmallVec<[LoopStackEntry; 8]>> },
 }
 
 impl<'a> Elaborator<'a> {
@@ -829,7 +829,12 @@ impl<'a> Elaborator<'a> {
         while let Some(top) = self.block_stack.pop() {
             match top {
                 BlockStackEntry::Elaborate { block, idom } => {
-                    self.block_stack.push(BlockStackEntry::Pop);
+                    // A child outside the current loop may pop entries that a
+                    // later dominator sibling still needs. Scope the full stack,
+                    // not only its length: popped entries carry hoist metadata.
+                    let loop_stack = self.func.egraph_restore_dominator_loop_context
+                        .then(|| self.loop_stack.clone());
+                    self.block_stack.push(BlockStackEntry::Pop { loop_stack });
                     self.value_to_elaborated_value.increment_depth();
 
                     self.elaborate_block(&mut elab_values, idom, block);
@@ -850,8 +855,11 @@ impl<'a> Elaborator<'a> {
                     // we can't `.rev()` above.)
                     self.block_stack[block_stack_end..].reverse();
                 }
-                BlockStackEntry::Pop => {
+                BlockStackEntry::Pop { loop_stack } => {
                     self.value_to_elaborated_value.decrement_depth();
+                    if let Some(loop_stack) = loop_stack {
+                        self.loop_stack = loop_stack;
+                    }
                 }
             }
         }

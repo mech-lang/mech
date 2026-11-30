@@ -67,6 +67,9 @@ pub(super) fn emit(
     bytes: u32,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
+    // Only an emitted source-proved paired region enables the generic
+    // dominator-scoped loop-context correction for this native function.
+    b.func.egraph_restore_dominator_loop_context = true;
     let target = replacement.target;
     let view = shadow + proof.view(target);
     let owned = proof.map_bank(target);
