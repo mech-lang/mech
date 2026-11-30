@@ -449,6 +449,9 @@ mod numeric_binary;
 mod record_selector;
 #[path = "native_collection_record_words.rs"]
 mod record_words;
+#[cfg(feature = "sequence_buffers")]
+#[path = "native_collection_scalar_power.rs"]
+mod scalar_power;
 #[path = "native_collection_string_map_entry.rs"]
 mod string_map_entry;
 #[cfg(feature = "sequence_buffers")]
@@ -513,6 +516,9 @@ pub struct NativePreparedLibraryCall {
     output_follows_input: bool,
     #[serde(skip)]
     cache_identity: Arc<()>,
+    #[cfg(feature = "sequence_buffers")]
+    #[serde(skip)]
+    scalar_power: Option<Box<scalar_power::SourceCost>>,
     #[cfg(feature = "sequence_buffers")]
     #[serde(skip)]
     frame_geometry: Option<Box<buffer_frames::FrameGeometry>>,
@@ -735,7 +741,7 @@ pub fn prepare_native_program_library_call_with_descriptors(
     let descriptor_templates = descriptors.for_template(&template);
     let constructor_normalization =
         map_owner_constructors::normalization(&template, artifact.schemas());
-    Ok(NativePreparedLibraryCall {
+    let call = NativePreparedLibraryCall {
         template,
         schemas,
         factory,
@@ -751,6 +757,8 @@ pub fn prepare_native_program_library_call_with_descriptors(
         output_follows_input,
         cache_identity: Arc::new(()),
         #[cfg(feature = "sequence_buffers")]
+        scalar_power: None,
+        #[cfg(feature = "sequence_buffers")]
         frame_geometry,
         #[cfg(feature = "sequence_buffers")]
         record_selector,
@@ -762,7 +770,10 @@ pub fn prepare_native_program_library_call_with_descriptors(
         selection_shape_bounds,
         #[cfg(feature = "pure_text")]
         selection_range_shape_bounds,
-    })
+    };
+    #[cfg(feature = "sequence_buffers")]
+    let call = call.with_scalar_power_cost();
+    Ok(call)
 }
 
 impl NativePreparedLibraryCall {

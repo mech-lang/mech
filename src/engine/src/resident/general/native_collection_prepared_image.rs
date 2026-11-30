@@ -324,6 +324,8 @@ impl NativePreparedLibraryCall {
             output_follows_input: wire.output_follows_input,
             cache_identity: Arc::new(()),
             #[cfg(feature = "sequence_buffers")]
+            scalar_power: None,
+            #[cfg(feature = "sequence_buffers")]
             frame_geometry,
             #[cfg(feature = "sequence_buffers")]
             record_selector,
@@ -337,6 +339,8 @@ impl NativePreparedLibraryCall {
             #[cfg(feature = "pure_text")]
             selection_range_shape_bounds: wire.selection_range_shape_bounds,
         };
+        #[cfg(feature = "sequence_buffers")]
+        let call = call.with_scalar_power_cost();
         Ok(call)
     }
 }

@@ -100,6 +100,127 @@ fn draft(output: &Option<Value>) -> Data {
 }
 
 #[test]
+fn scalar_power_words_match_cold_source_costs_and_ieee_results() {
+    for artifact in artifacts("+> math\nmath/pow(input<f64>,peer<f64>)\n") {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let meta = jit.descriptor().metadata();
+        let call = meta
+            .calls
+            .iter()
+            .flatten()
+            .find(|c| c.template().primitive() == Primitive::F64Power)
+            .unwrap();
+        assert!(call.supports_scalar_f64_power_words());
+        let mech_core::ResolvedOperationContract::Declared(contract) = call.template().contract()
+        else {
+            unreachable!()
+        };
+        let limits = NativeProgramLimitMode::NoLimits.execution().library;
+        let setup =
+            mech_engine::native_artifact::NativePreparedLibraryCall::scalar_argument_setup_work(
+                meta.scalar_bytes,
+            )
+            .unwrap();
+        let ordinary = |words: [u64; 2], capacity: u64| -> Option<(u64, (u64, u64), u64, u64)> {
+            let memory = ManagedMemoryBudget::new(capacity);
+            let work = NativeLibraryWorkBudget::new(u64::MAX, u64::MAX, &memory).ok()?;
+            let mut inputs = [None, None];
+            for (i, word) in words.into_iter().enumerate() {
+                work.charge(setup, 0).ok()?;
+                let mut reservation = memory.reserve_capacity(meta.scalar_bytes).ok()?;
+                let raw = ValueDraft {
+                    schema: contract.inputs[i].schema,
+                    shape_values: Box::new([]),
+                    data: Data::F64(F64Bits::from_bits(word)),
+                }
+                .finalize(&SnapshotValidationContext::with_shared_schemas(
+                    &meta.schemas,
+                ))
+                .ok()?;
+                inputs[i] = Some(raw.into_memory_budget(&mut reservation).ok()?);
+            }
+            let mut out = None;
+            call.invoke_current(&inputs, &mut out, limits, &work).ok()?;
+            let value = out?;
+            Some((
+                bits(&value, NativeScalarKind::F64).ok()?,
+                work.used(),
+                value.memory_budget_retained_bytes(&memory)?,
+                value.memory_budget_retained_nodes(&memory)?,
+            ))
+        };
+        let direct = |words: [u64; 2], capacity: u64, limits| {
+            let memory = ManagedMemoryBudget::new(capacity);
+            let work = NativeLibraryWorkBudget::new(u64::MAX, u64::MAX, &memory).ok()?;
+            let before = (memory.used_bytes(), memory.retained_nodes());
+            let result =
+                call.try_scalar_f64_power_words(words, meta.scalar_bytes, u64::MAX, limits, &work);
+            let observed = result.as_ref().map(|v| {
+                (
+                    bits(v, NativeScalarKind::F64).unwrap(),
+                    work.used(),
+                    v.memory_budget_retained_bytes(&memory).unwrap(),
+                    v.memory_budget_retained_nodes(&memory).unwrap(),
+                )
+            });
+            drop(result);
+            assert_eq!(before, (memory.used_bytes(), memory.retained_nodes()));
+            if observed.is_none() {
+                assert_eq!(work.used(), (0, 0));
+            }
+            observed
+        };
+        for pair in [
+            [2.25, 0.375],
+            [-2., 3.],
+            [-1., 0.5],
+            [-0., 3.],
+            [-0., -3.],
+            [f64::MAX, 2.],
+            [f64::from_bits(1), 1.],
+            [f64::INFINITY, -1.],
+            [f64::from_bits(0x7ff8_0000_0000_0042), 1.],
+        ] {
+            let words = pair.map(f64::to_bits);
+            let expected = ordinary(words, u64::MAX).unwrap();
+            assert_eq!(direct(words, u64::MAX, limits), Some(expected));
+            let mut tight = limits;
+            tight.max_compute_work = Some(expected.1.0 - 2 * setup - 1);
+            assert_eq!(direct(words, u64::MAX, tight), None);
+        }
+        let words = [2.0f64.to_bits(), 3.0f64.to_bits()];
+        let mut low = 0;
+        let mut high = 16 << 20;
+        assert!(ordinary(words, high).is_some());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if ordinary(words, middle).is_some() {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+        assert!(
+            direct(words, low - 1, limits).is_none(),
+            "word execution must pay the ordinary source peak"
+        );
+        assert_eq!(direct(words, low, limits), ordinary(words, low));
+    }
+    for artifact in artifacts("+> math\nmath/pow(input<[f64]>,peer<f64>)\n") {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let call = jit
+            .descriptor()
+            .metadata()
+            .calls
+            .iter()
+            .flatten()
+            .find(|c| c.template().primitive() == Primitive::F64Power)
+            .unwrap();
+        assert!(!call.supports_scalar_f64_power_words());
+    }
+}
+
+#[test]
 fn numeric_call_cache_retains_real_bindings_with_full_ceiling_live_inputs_and_fresh_geometry() {
     for (source, primitive) in fixtures() {
         for artifact in artifacts(source) {

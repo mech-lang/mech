@@ -321,7 +321,7 @@ impl NativePreparedLibraryCall {
         self.f64_matrix_source_bound(inputs, output, 0)
     }
 
-    fn f64_matrix_source_bound(
+    pub(super) fn f64_matrix_source_bound(
         &self,
         inputs: u64,
         output: u64,

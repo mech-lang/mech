@@ -18948,6 +18948,80 @@ mod arithmetic_storage_geometry_tests {
     }
 }
 
+fn snapshot_arithmetic_compute_work(
+    output_elements: usize,
+    additional_compute_work: usize,
+    measured: u64,
+    draft_bytes: u64,
+    output_bytes: u64,
+    borrowed_input_read_work: Option<usize>,
+    publication_work: u64,
+) -> Result<u64, ResidentKernelError> {
+    let construction = match borrowed_input_read_work {
+        Some(reads) => output_bytes
+            .checked_add(super::budget::checked_u64(reads)?)
+            .ok_or(ResidentKernelError::InvalidShape)?,
+        None => draft_bytes,
+    };
+    super::budget::checked_u64(output_elements)?
+        .checked_add(super::budget::checked_u64(additional_compute_work)?)
+        .and_then(|work| work.checked_add(measured))
+        .and_then(|work| work.checked_add(construction))
+        .and_then(|work| work.checked_add(publication_work))
+        .ok_or(ResidentKernelError::InvalidShape)
+}
+
+#[cfg(all(feature = "native-artifact", feature = "sequence_buffers"))]
+pub(super) fn scalar_power_demand(
+    element: &SchemaBody,
+) -> Result<mech_core::ResourceDemand, ResidentKernelError> {
+    use crate::native_artifact::{NativeScalarKind, NativeScalarValue};
+    let word = NativeScalarValue::from_bits(NativeScalarKind::F64, 0)
+        .ok_or(ResidentKernelError::InvalidInput)?;
+    let mut meter = super::budget::ResidentBudgetMeter::for_closed_analysis(u64::MAX, u64::MAX);
+    let mut cloned = 0u64;
+    for _ in 0..2 {
+        let operand =
+            super::budget::measure_native_scalar_frame_footprint(&mut meter, element, word)?;
+        cloned = cloned
+            .checked_add(operand.retained_bytes)
+            .ok_or(ResidentKernelError::InvalidShape)?;
+    }
+    let measured = meter.estimate();
+    let (drafts, output, _) = snapshot_arithmetic_storage_geometry(2, 1, element)?;
+    let reads = snapshot_fixed_element_encoded_bytes(element)
+        .and_then(|width| width.checked_mul(2))
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    let compute = snapshot_arithmetic_compute_work(
+        1,
+        snapshot_power_compute_work(SemanticArithmetic::Power, element, 1)?,
+        measured.compute_work(),
+        drafts,
+        output,
+        Some(reads),
+        0,
+    )?;
+    Ok(mech_core::ResourceDemand {
+        output_elements: 1,
+        persistent_bytes: output,
+        turn_peak_bytes: cloned
+            .checked_add(drafts)
+            .ok_or(ResidentKernelError::InvalidShape)?,
+        cloned_bytes: cloned,
+        // Each private scalar result has one wrapper and one data node.
+        retained_nodes: measured
+            .retained_nodes()
+            .checked_add(2 * 2)
+            .ok_or(ResidentKernelError::InvalidShape)?,
+        work: mech_core::WorkDemand {
+            compute,
+            comparison: measured.comparison_work(),
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+}
+
 fn preflight_snapshot_arithmetic_with_input_work(
     kernel: &BoundResidentKernel,
     schemas: &mech_core::SchemaTable,
@@ -19008,12 +19082,6 @@ fn preflight_snapshot_arithmetic_with_input_work(
     };
     let (draft_bytes, output_bytes, output_encoded_bytes) =
         snapshot_arithmetic_storage_geometry(input_elements, output_elements, output_element)?;
-    let construction_work = match borrowed_input_read_work {
-        Some(reads) => output_bytes
-            .checked_add(super::budget::checked_u64(reads)?)
-            .ok_or(ResidentKernelError::InvalidShape)?,
-        None => draft_bytes,
-    };
     let output_footprint = ValueFootprint {
         // Fixed-width primitive matrices encode as the packed element
         // population; wrapper and packed-sequence visits use node_count.
@@ -19045,12 +19113,8 @@ fn preflight_snapshot_arithmetic_with_input_work(
             comparison_work: measured.comparison_work()
                 .checked_add(publication_work)
                 .ok_or(ResidentKernelError::InvalidShape)?,
-            compute_work: super::budget::checked_u64(output_elements)?
-                .checked_add(super::budget::checked_u64(additional_compute_work)?)
-                .and_then(|work| work.checked_add(measured.compute_work()))
-                .and_then(|work| work.checked_add(construction_work))
-                .and_then(|work| work.checked_add(publication_work))
-                .ok_or(ResidentKernelError::InvalidShape)?,
+            compute_work: snapshot_arithmetic_compute_work(output_elements, additional_compute_work,
+                measured.compute_work(), draft_bytes, output_bytes, borrowed_input_read_work, publication_work)?,
             output_elements,
             output_bytes,
             temporary_bytes: cloned_bytes
@@ -20340,6 +20404,10 @@ fn numeric_remainder(
     }
 }
 
+pub(super) fn scalar_f64_power(left: F64Bits, right: F64Bits) -> F64Bits {
+    F64Bits::from_f64(left.to_f64().powf(right.to_f64()))
+}
+
 fn numeric_power(
     left: ValueDataDraft,
     right: ValueDataDraft,
@@ -20400,9 +20468,9 @@ fn numeric_power(
         (ValueDataDraft::F32(left), ValueDataDraft::F32(right)) => Ok(ValueDataDraft::F32(
             F32Bits::from_f32(left.to_f32().powf(right.to_f32())),
         )),
-        (ValueDataDraft::F64(left), ValueDataDraft::F64(right)) => Ok(ValueDataDraft::F64(
-            F64Bits::from_f64(left.to_f64().powf(right.to_f64())),
-        )),
+        (ValueDataDraft::F64(left), ValueDataDraft::F64(right)) => {
+            Ok(ValueDataDraft::F64(scalar_f64_power(left, right)))
+        }
         (left @ ValueDataDraft::Complex32(_), right @ ValueDataDraft::Complex32(_)) => {
             let value = complex32_power(complex32_from_draft(left)?, complex32_from_draft(right)?);
             Ok(complex32_to_draft(value.0, value.1))

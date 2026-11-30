@@ -476,11 +476,10 @@ impl Invocation<'_, '_, '_> {
         };
         // Covers construction, validation, ownership import AND retirement on
         // any later failed insertion. No allocation happens before admission.
-        let work = descriptor
-            .metadata()
-            .scalar_bytes
-            .checked_mul(8)
-            .and_then(|n| n.checked_add(128))
+        let work =
+            mech_engine::native_artifact::NativePreparedLibraryCall::scalar_argument_setup_work(
+                descriptor.metadata().scalar_bytes,
+            )
             .ok_or_else(|| invalid("scalar setup work overflow"))?;
         self.state
             .control

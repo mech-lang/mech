@@ -140,6 +140,33 @@ impl Invocation<'_, '_, '_> {
         words: &[u64],
     ) -> Result<Option<u64>, Error> {
         let descriptor = self.descriptor;
+        let call = descriptor.metadata().calls[site]
+            .as_ref()
+            .ok_or_else(|| invalid("missing exact prepared selection"))?;
+        if call.supports_scalar_f64_power_words()
+            && let [left, right] = words
+            && operands.iter().chain([&output]).all(|v| {
+                descriptor.metadata().plan.values()[v.get() as usize].scalar_kind()
+                    == Some(NativeScalarKind::F64)
+            })
+            && matches!(
+                self.state.call_caches.entry(site),
+                Some(crate::native_artifact::program::runtime::session::CallCacheEntry::Once)
+            )
+            && let Some(result) = call.try_scalar_f64_power_words(
+                [*left, *right],
+                descriptor.metadata().scalar_bytes,
+                self.state.control.work.limit(),
+                self.limits,
+                &self.state.library,
+            )
+        {
+            self.state
+                .arena
+                .put(output.get(), &result, &mut self.state.control.work)?;
+            self.state.consumed = true;
+            return bits(&result, NativeScalarKind::F64).map(Some);
+        }
         for (index, &operand) in operands.iter().enumerate() {
             let value = if descriptor.metadata().plan.values()[operand.get() as usize]
                 .scalar_kind()
@@ -156,9 +183,6 @@ impl Invocation<'_, '_, '_> {
             };
             self.state.call_inputs.values_mut()[index] = Some(value);
         }
-        let call = descriptor.metadata().calls[site]
-            .as_ref()
-            .ok_or_else(|| invalid("missing exact prepared selection"))?;
         let mut result = None;
         let outcome = self.state.call_caches.invoke(
             site,
