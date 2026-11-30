@@ -178,6 +178,43 @@ fn failed_loop_cleanup_stops_the_following_identity_search() {
     assert_eq!(totals["identity_searches"], 0);
 }
 
+#[test]
+fn final_schedule_preserves_exact_legacy_os_modes() {
+    use crate::native_artifact::codegen::compilation_policy::FinalCleanupSchedule::*;
+
+    assert_eq!(CompilationInputs::capture([]).final_cleanup(), Disabled);
+    for (value, expected) in [
+        ("ordered", Ordered),
+        ("routes", Routes),
+        ("batched-routes", BatchedRoutes),
+        ("lean-routes", LeanRoutes),
+        ("", Full),
+        ("routes ", Full),
+        ("ORDERED", Full),
+        ("unexpected", Full),
+    ] {
+        let inputs =
+            CompilationInputs::capture([("MECH_COMPACT_FINISH_CFG_CLEANUP".into(), value.into())]);
+        assert_eq!(inputs.final_cleanup(), expected, "{value:?}");
+    }
+    #[cfg(any(unix, windows))]
+    {
+        use std::ffi::OsString;
+        #[cfg(unix)]
+        let raw = {
+            use std::os::unix::ffi::OsStringExt;
+            OsString::from_vec(vec![0xff])
+        };
+        #[cfg(windows)]
+        let raw = {
+            use std::os::windows::ffi::OsStringExt;
+            OsString::from_wide(&[0xd800])
+        };
+        let inputs = CompilationInputs::capture([("MECH_COMPACT_FINISH_CFG_CLEANUP".into(), raw)]);
+        assert_eq!(inputs.final_cleanup(), Full);
+    }
+}
+
 #[cfg(feature = "construction-census")]
 #[test]
 fn route_sequence_reuses_only_zero_edge_graphs() {

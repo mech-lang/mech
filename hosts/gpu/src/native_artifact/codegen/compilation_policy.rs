@@ -318,27 +318,6 @@ mod tests {
     }
 
     #[test]
-    fn final_schedule_preserves_exact_legacy_os_modes() {
-        use FinalCleanupSchedule::*;
-        assert_eq!(capture(&[]).final_cleanup(), Disabled);
-        for (raw, expected) in [
-            ("ordered", Ordered),
-            ("routes", Routes),
-            ("batched-routes", BatchedRoutes),
-            ("lean-routes", LeanRoutes),
-            ("", Full),
-            ("routes ", Full),
-            ("ORDERED", Full),
-            ("unexpected", Full),
-        ] {
-            assert_eq!(
-                capture(&[("MECH_COMPACT_FINISH_CFG_CLEANUP", raw)]).final_cleanup(),
-                expected,
-            );
-        }
-    }
-
-    #[test]
     fn alignment_recognizes_only_the_existing_flags() {
         use FunctionAlignment::*;
         assert_eq!(capture(&[]).function_alignment().unwrap(), BackendDefault);
@@ -416,14 +395,12 @@ mod tests {
         let inputs = CompilationInputs::capture(
             [
                 "MECH_COMPACT_COMPILE_THREADS",
-                "MECH_COMPACT_FINISH_CFG_CLEANUP",
                 "MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2",
                 "MECH_COMPACT_VERIFY_CLEANUP_ONCE",
             ]
             .map(|key| (key.into(), raw.clone())),
         );
         assert_eq!(inputs.compile_workers(), CompileWorkers::Serial);
-        assert_eq!(inputs.final_cleanup(), FinalCleanupSchedule::Full);
         assert_eq!(
             inputs.function_alignment().unwrap(),
             FunctionAlignment::BackendDefault
