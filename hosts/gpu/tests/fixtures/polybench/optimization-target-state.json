@@ -11,8 +11,8 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 210,
-  "latest_experiment": "training-experiments/transactional-numeric-phases-probe.json",
+  "new_performance_observations": 810,
+  "latest_experiment": "training-experiments/typed-f64-residence-component-results.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -165,10 +165,10 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Current R156 O15probe only; no new formal/H timings",
+  "new_performance_observations_scope": "Single named typed-F64 A/B/C component campaign only; no new C-reference ratios, formal or holdout timings.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
-    "status": "Qualified fixed810 A/B/C campaign frozen; no timing observations yet.",
+    "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
     "qualification_plan": "training-experiments/typed-f64-residence-component-qualification-plan.json",
     "working_transaction_preserved": true,
     "source_checkpoint": "training-experiments/typed-f64-residence-component-source-checkpoint.json",
@@ -176,7 +176,81 @@
     "transaction_foundation_evidence": "training-experiments/transactional-numeric-phases-established.json",
     "source_component": "compiler-components/typed-f64-residence",
     "qualification": "training-experiments/typed-f64-residence-component-development.json",
-    "performance_observations": 0,
-    "campaign_plan": "training-experiments/typed-f64-residence-component-plan.json"
+    "performance_observations": 810,
+    "campaign_plan": "training-experiments/typed-f64-residence-component-plan.json",
+    "results": "training-experiments/typed-f64-residence-component-results.json",
+    "component_retained": true,
+    "selected_for_formal": false,
+    "groups": {
+      "D": {
+        "A/B": {
+          "ratio": 1.0024850610424392,
+          "interval95": [
+            0.9892854762380856,
+            1.021277712562392
+          ]
+        },
+        "B/C": {
+          "ratio": 1.2123001201589796,
+          "interval95": [
+            1.1912777352716144,
+            1.2207130286291799
+          ]
+        },
+        "A/C": {
+          "ratio": 1.215312759959331,
+          "interval95": [
+            1.1956051873198847,
+            1.2383109707058257
+          ]
+        }
+      },
+      "N": {
+        "A/B": {
+          "ratio": 0.9559235398607635,
+          "interval95": [
+            0.9452278121421017,
+            0.9789969412085059
+          ]
+        },
+        "B/C": {
+          "ratio": 1.0079142582402942,
+          "interval95": [
+            0.9913578733150019,
+            1.019960257674748
+          ]
+        },
+        "A/C": {
+          "ratio": 0.9634889656131977,
+          "interval95": [
+            0.9516181812506875,
+            0.9840593591749541
+          ]
+        }
+      },
+      "all15": {
+        "A/B": {
+          "ratio": 0.9589592218152859,
+          "interval95": [
+            0.9491918296797173,
+            0.9804916092968116
+          ]
+        },
+        "B/C": {
+          "ratio": 1.0203974380011358,
+          "interval95": [
+            1.004625326340204,
+            1.0316053906126181
+          ]
+        },
+        "A/C": {
+          "ratio": 0.9785195330878805,
+          "interval95": [
+            0.967145534951772,
+            0.9979761041134756
+          ]
+        }
+      }
+    }
   }
 }

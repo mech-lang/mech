@@ -50,9 +50,9 @@
     "polybench_qualification"
   ],
   "historical_A_is_not_rebuilt": "Only exact frozen accepted70 executable hash990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379 is actorA. Any rebuilt executable is a reconstruction.",
-  "research_retained": false,
+  "research_retained": true,
   "qualification_complete": true,
-  "performance_observations": 0,
+  "performance_observations": 810,
   "apply_command": [
     "git",
     "apply",
@@ -60,5 +60,8 @@
     "source.patch"
   ],
   "patch_format": "Zero-context unified diff; avoids trailing-space context lines while preserving the exact Rust changes.",
-  "qualified_receipt": "training-experiments/typed-f64-residence-component-development.json"
+  "qualified_receipt": "training-experiments/typed-f64-residence-component-development.json",
+  "component_results": "training-experiments/typed-f64-residence-component-results.json",
+  "integration": "retained_integration_blocked",
+  "production_promoted": false
 }

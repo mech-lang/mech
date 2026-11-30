@@ -2,5 +2,293 @@
   "schema": "mech.polybench.component-retention-ledger.v1",
   "append_only": true,
   "production_ledger_separate": true,
-  "entries": []
+  "entries": [
+    {
+      "campaign_id": "r158-typed-f64-residence-component-v1",
+      "created_at": "2026-11-30T19:00:35.756845+00:00",
+      "previous_ledger_sha256": "5154e5d596c3df4280626531aa456d0f39819eff0b9754ec260735d9bedf5a17",
+      "compiler_fingerprint": "f3433ee867a6eaf22f76c74423dcf83fef247f24b5db8069bfbeab7dda144603",
+      "driver_sha256": "ab624a9848bb08b0bb982c779390177acc5be14ec027d35fccc0f09f98546011",
+      "source_component": "compiler-components/typed-f64-residence",
+      "results": "training-experiments/typed-f64-residence-component-results.json",
+      "classification": "supported_component_improvement",
+      "component_retained": true,
+      "integration": "retained_integration_blocked",
+      "selected_for_formal": false,
+      "production_promoted": false,
+      "performance_observations": 810,
+      "holdout_observations": 0,
+      "statistics": {
+        "schema": "mech.polybench.component-statistics.v1",
+        "campaign_id": "r158-typed-f64-residence-component-v1",
+        "performance_observations": 810,
+        "holdout_observations": 0,
+        "uncertainty": {
+          "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+          "replicates": 10000,
+          "seed": 142158,
+          "confidence": 0.95,
+          "resampling": "Within each of three epochs resample six whole A/B/C blocks with replacement; same sampled block indices across all fixed cases. Preserve every triple."
+        },
+        "groups": {
+          "D": {
+            "A/B": {
+              "ratio": 1.0024850610424392,
+              "interval95": [
+                0.9892854762380856,
+                1.021277712562392
+              ]
+            },
+            "B/C": {
+              "ratio": 1.2123001201589796,
+              "interval95": [
+                1.1912777352716144,
+                1.2207130286291799
+              ]
+            },
+            "A/C": {
+              "ratio": 1.215312759959331,
+              "interval95": [
+                1.1956051873198847,
+                1.2383109707058257
+              ]
+            }
+          },
+          "N": {
+            "A/B": {
+              "ratio": 0.9559235398607635,
+              "interval95": [
+                0.9452278121421017,
+                0.9789969412085059
+              ]
+            },
+            "B/C": {
+              "ratio": 1.0079142582402942,
+              "interval95": [
+                0.9913578733150019,
+                1.019960257674748
+              ]
+            },
+            "A/C": {
+              "ratio": 0.9634889656131977,
+              "interval95": [
+                0.9516181812506875,
+                0.9840593591749541
+              ]
+            }
+          },
+          "all15": {
+            "A/B": {
+              "ratio": 0.9589592218152859,
+              "interval95": [
+                0.9491918296797173,
+                0.9804916092968116
+              ]
+            },
+            "B/C": {
+              "ratio": 1.0203974380011358,
+              "interval95": [
+                1.004625326340204,
+                1.0316053906126181
+              ]
+            },
+            "A/C": {
+              "ratio": 0.9785195330878805,
+              "interval95": [
+                0.967145534951772,
+                0.9979761041134756
+              ]
+            }
+          }
+        },
+        "individual": {
+          "2mm": {
+            "median_seconds": {
+              "A": 1.43545e-05,
+              "B": 1.56255e-05,
+              "C": 1.54585e-05
+            },
+            "ratios": {
+              "A/B": 0.9186586029247062,
+              "B/C": 1.0108031180256818,
+              "A/C": 0.9285829802374097
+            }
+          },
+          "3mm": {
+            "median_seconds": {
+              "A": 1.6167e-05,
+              "B": 1.6729500000000003e-05,
+              "C": 1.73335e-05
+            },
+            "ratios": {
+              "A/B": 0.9663767596162466,
+              "B/C": 0.9651541812097962,
+              "A/C": 0.9327025701675945
+            }
+          },
+          "atax": {
+            "median_seconds": {
+              "A": 1.4791499999999999e-05,
+              "B": 1.5375e-05,
+              "C": 1.5687500000000002e-05
+            },
+            "ratios": {
+              "A/B": 0.9620487804878047,
+              "B/C": 0.9800796812749003,
+              "A/C": 0.9428844621513942
+            }
+          },
+          "bicg": {
+            "median_seconds": {
+              "A": 1.79795e-05,
+              "B": 1.9604e-05,
+              "C": 1.81245e-05
+            },
+            "ratios": {
+              "A/B": 0.9171342583146296,
+              "B/C": 1.0816298380644984,
+              "A/C": 0.9919997793042566
+            }
+          },
+          "cholesky": {
+            "median_seconds": {
+              "A": 4.4646000000000006e-05,
+              "B": 4.5104e-05,
+              "C": 4.71245e-05
+            },
+            "ratios": {
+              "A/B": 0.9898456899609792,
+              "B/C": 0.9571242135195068,
+              "A/C": 0.9474052775095758
+            }
+          },
+          "correlation": {
+            "median_seconds": {
+              "A": 3.7667e-05,
+              "B": 3.83125e-05,
+              "C": 3.82915e-05
+            },
+            "ratios": {
+              "A/B": 0.9831517128874386,
+              "B/C": 1.0005484245850909,
+              "A/C": 0.9836908974576603
+            }
+          },
+          "covariance": {
+            "median_seconds": {
+              "A": 2.09585e-05,
+              "B": 2.3063e-05,
+              "C": 2.1812e-05
+            },
+            "ratios": {
+              "A/B": 0.9087499458006331,
+              "B/C": 1.0573537502292316,
+              "A/C": 0.9608701632129103
+            }
+          },
+          "deriche": {
+            "median_seconds": {
+              "A": 0.0002103755,
+              "B": 0.000209854,
+              "C": 0.000173104
+            },
+            "ratios": {
+              "A/B": 1.0024850610424392,
+              "B/C": 1.2123001201589796,
+              "A/C": 1.215312759959331
+            }
+          },
+          "doitgen": {
+            "median_seconds": {
+              "A": 1.2875e-05,
+              "B": 1.31665e-05,
+              "C": 1.2729e-05
+            },
+            "ratios": {
+              "A/B": 0.9778604792465727,
+              "B/C": 1.034370335454474,
+              "A/C": 1.0114698719459503
+            }
+          },
+          "durbin": {
+            "median_seconds": {
+              "A": 2.69585e-05,
+              "B": 2.775e-05,
+              "C": 2.79795e-05
+            },
+            "ratios": {
+              "A/B": 0.9714774774774775,
+              "B/C": 0.9917975660751622,
+              "A/C": 0.9635089976590003
+            }
+          },
+          "gemm": {
+            "median_seconds": {
+              "A": 1.4812e-05,
+              "B": 1.60205e-05,
+              "C": 1.5271e-05
+            },
+            "ratios": {
+              "A/B": 0.9245654005805062,
+              "B/C": 1.0490799554711545,
+              "A/C": 0.9699430292711676
+            }
+          },
+          "gramschmidt": {
+            "median_seconds": {
+              "A": 5.31875e-05,
+              "B": 5.3625e-05,
+              "C": 5.36875e-05
+            },
+            "ratios": {
+              "A/B": 0.9918414918414917,
+              "B/C": 0.9988358556461002,
+              "A/C": 0.990686845168801
+            }
+          },
+          "mvt": {
+            "median_seconds": {
+              "A": 1.5916500000000003e-05,
+              "B": 1.7937500000000002e-05,
+              "C": 1.82505e-05
+            },
+            "ratios": {
+              "A/B": 0.8873310104529617,
+              "B/C": 0.982849784937399,
+              "A/C": 0.8721130927919784
+            }
+          },
+          "nussinov": {
+            "median_seconds": {
+              "A": 0.000171625,
+              "B": 0.0001719795,
+              "C": 0.000172396
+            },
+            "ratios": {
+              "A/B": 0.9979387078111054,
+              "B/C": 0.9975840506740296,
+              "A/C": 0.9955277384626093
+            }
+          },
+          "seidel-2d": {
+            "median_seconds": {
+              "A": 0.00016470850000000002,
+              "B": 0.0001654375,
+              "C": 0.00016352050000000001
+            },
+            "ratios": {
+              "A/B": 0.995593502077824,
+              "B/C": 1.0117233007482243,
+              "A/C": 1.0072651441256602
+            }
+          }
+        },
+        "classification": "supported_component_improvement",
+        "component_retained": true,
+        "selected_for_formal": false,
+        "integration": "retained_integration_blocked",
+        "production_promoted": false
+      }
+    }
+  ]
 }
