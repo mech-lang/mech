@@ -80,6 +80,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     PointwiseExpressions,
     /// Keep a source-proved numeric phase private until its exact final handoff.
     TransactionalNumericPhases,
+    /// Reuse immutable carried-map facts after its first successful private update.
+    TransactionalMapFacts,
     /// Evaluate nonidentity matrix regions through the original checked scratch DAG.
     MaskedMatrixMaps,
     /// Omit identity-complement scratch copies only for selected same-bank publication.

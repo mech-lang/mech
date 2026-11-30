@@ -3,8 +3,8 @@
 use super::numeric_phase::{Forest, Guard, fixed_state::Source};
 use mech_engine::native_artifact::{
     NativeBufferFrames, NativeIterationTerminator as Term, NativeMatchTerminator as Branch,
-    NativeMatchValue, NativeProgramFacts, NativeProgramProducerRole,
-    NativeScalarAggregates, NativeScalarKind, NativeScalarOp, NativeTailLoop,
+    NativeMatchValue, NativeProgramFacts, NativeProgramProducerRole, NativeScalarAggregates,
+    NativeScalarKind, NativeScalarOp, NativeTailLoop,
 };
 use std::collections::BTreeSet;
 
@@ -43,7 +43,10 @@ impl RootBound {
     }
 }
 
-fn immutable_limit(facts: &NativeProgramFacts<'_>, mut value: NativeMatchValue) -> Option<RootLimit> {
+fn immutable_limit(
+    facts: &NativeProgramFacts<'_>,
+    mut value: NativeMatchValue,
+) -> Option<RootLimit> {
     let plan = facts.plan();
     let mut seen = BTreeSet::new();
     loop {
@@ -200,6 +203,142 @@ pub(in crate::native_artifact) fn derive_root(
     Err("transaction root lacks an immutable bounded unit recurrence")
 }
 
+/// Ephemeral compiler evidence for the existing private-bank state. No image
+/// can supply this record, and it adds no runtime field or ownership grant.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact) struct FirstUseMapFacts {
+    pub site: usize,
+    pub target: usize,
+    pub first: u64,
+    pub last: u64,
+    pub count: u64,
+    pub elements: u64,
+    pub extents: [u64; 2],
+    pub width: u8,
+    pub bytes: u32,
+}
+
+/// Only a unique carried-root map may establish this state. Entry evidence is
+/// the set of shadow homes actually initialized to zero by the current emitter.
+/// Frame/identity copies and reductions do not write normalized view/bank/flag
+/// homes; the sole map changes only its pointer/flag after checked success.
+/// Both the ordinary and transactional versions of that site validate the
+/// same immutable facts before establishing private state. Rollback restores
+/// the original snapshot, and the next invocation initializes afresh.
+pub(in crate::native_artifact) fn derive_map_first_use(
+    facts: &NativeProgramFacts<'_>,
+    proof: &super::readonly_numeric::Proof,
+    site: usize,
+    replacement: &super::numeric_phase::matrix_maps::Replacement,
+    entry_zero_words: &BTreeSet<usize>,
+) -> Option<FirstUseMapFacts> {
+    use super::{numeric_plan::Operation, readonly_numeric::ArrayStorage};
+    use mech_engine::native_artifact::{
+        NativeCollectionPrimitive as Primitive, NativeCollectionSource as CollectionSource,
+        NativeControlLoop,
+    };
+    let source = &replacement.source;
+    let target = replacement.target;
+    let array = proof.arrays.get(target)?;
+    if !array.writable
+        || array.appends
+        || !matches!(
+            array.storage,
+            ArrayStorage::Carrier { .. } | ArrayStorage::TaggedCarrier { .. }
+        )
+        || !matches!(array.width, 1 | 2 | 4 | 8)
+        || array.width != source.region.output_width
+        || !entry_zero_words.contains(&proof.private_flag(target))
+        || proof.arrays.iter().any(|array| array.appends)
+        || !proof.actions.iter().all(|(_, action)| {
+            matches!(
+                action,
+                Operation::Frame
+                    | Operation::ArrayCopy
+                    | Operation::Reduce { .. }
+                    | Operation::Map { .. }
+                    | Operation::Fallback
+            )
+        })
+    {
+        return None;
+    }
+    let mut owners = proof
+        .actions
+        .iter()
+        .filter_map(|(at, action)| match action {
+            Operation::Map { replacement } if replacement.target == target => {
+                Some((*at, replacement))
+            }
+            _ => None,
+        });
+    let (owner, current) = owners.next()?;
+    if owners.next().is_some() || owner != site || current.as_ref() != replacement {
+        return None;
+    }
+    let mut banks = proof.map_banks.iter().filter(|bank| bank.array == target);
+    let bank = banks.next()?;
+    if banks.next().is_some()
+        || bank.elements != source.elements
+        || bank.extents != source.extents
+        || proof.map_bank(target).is_none()
+    {
+        return None;
+    }
+    let plan = facts.plan();
+    let NativeControlLoop::Collection(control) =
+        plan.iterations().get(source.region.iteration as usize)?
+    else {
+        return None;
+    };
+    let CollectionSource::U64Range(cursor) = control.source() else {
+        return None;
+    };
+    let [first_value, last_value] = cursor.operands();
+    if [first_value.get(), last_value.get()] != [source.first, source.last] {
+        return None;
+    }
+    let inclusive = match cursor.template().primitive() {
+        Primitive::RangeInclusive => true,
+        Primitive::RangeExclusive => false,
+        _ => return None,
+    };
+    if inclusive != source.inclusive {
+        return None;
+    }
+    let RootLimit::Constant(first) = immutable_limit(facts, *first_value)? else {
+        return None;
+    };
+    let RootLimit::Constant(last) = immutable_limit(facts, *last_value)? else {
+        return None;
+    };
+    let count = last.checked_sub(first)?.checked_add(u64::from(inclusive))?;
+    let elements = source.extents[0].checked_mul(source.extents[1])?;
+    let bytes = elements.checked_mul(u64::from(array.width))?;
+    if first != 1
+        || count == 0
+        || count != source.count
+        || source.extents[0] == 0
+        || source.extents[1] != count
+        || elements != source.elements
+        || bytes == 0
+        || bytes > 65536
+    {
+        return None;
+    }
+    Some(FirstUseMapFacts {
+        site,
+        target,
+        first,
+        last,
+        count,
+        elements,
+        extents: source.extents,
+        width: array.width,
+        bytes: u32::try_from(bytes).ok()?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,7 +366,11 @@ mod tests {
                     let mut traversals = 0;
                     loop {
                         traversals += 1; // The failed guard is a paid traversal.
-                        if if inclusive { coordinate <= n } else { coordinate < n } {
+                        if if inclusive {
+                            coordinate <= n
+                        } else {
+                            coordinate < n
+                        } {
                             coordinate += 1;
                         } else {
                             break;

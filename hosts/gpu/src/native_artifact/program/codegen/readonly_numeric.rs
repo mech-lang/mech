@@ -50,33 +50,49 @@ fn transaction_cold_work(
     use cranelift_codegen::ir::{InstructionData, Opcode, ValueDef};
     let literal = |value: Value| {
         let value = function.dfg.resolve_aliases(value);
-        let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else { return None };
+        let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else {
+            return None;
+        };
         match function.dfg.insts[inst] {
-            InstructionData::UnaryImm { opcode: Opcode::Iconst, imm, .. } => Some(imm.bits() as u64),
+            InstructionData::UnaryImm {
+                opcode: Opcode::Iconst,
+                imm,
+                ..
+            } => Some(imm.bits() as u64),
             _ => None,
         }
     };
-    if !cold.blocks.contains(&cold.entry) { return Err("cold boundary entry is absent"); }
+    if !cold.blocks.contains(&cold.entry) {
+        return Err("cold boundary entry is absent");
+    }
     let mut reachable = BTreeSet::new();
     let mut pending = vec![cold.entry];
     while let Some(block) = pending.pop() {
-        if !reachable.insert(block) { continue; }
+        if !reachable.insert(block) {
+            continue;
+        }
         for next in cfg.succ_iter(block) {
-            if cold.blocks.contains(&next) { pending.push(next); }
-            else if next != cold.ordinary && next != error {
+            if cold.blocks.contains(&next) {
+                pending.push(next);
+            } else if next != cold.ordinary && next != error {
                 return Err("cold boundary reaches an unknown exit");
             }
         }
     }
-    if reachable != cold.blocks { return Err("cold boundary has unreachable emitted blocks"); }
+    if reachable != cold.blocks {
+        return Err("cold boundary has unreachable emitted blocks");
+    }
     let mut indegree = BTreeMap::<Block, usize>::new();
     let mut work = 0u64;
     let mut calls = 0usize;
     for &block in &reachable {
         let mut degree = 0usize;
         for pred in cfg.pred_iter(block) {
-            if reachable.contains(&pred.block) { degree += 1; }
-            else if block != cold.entry { return Err("cold boundary has an unknown internal entry"); }
+            if reachable.contains(&pred.block) {
+                degree += 1;
+            } else if block != cold.entry {
+                return Err("cold boundary has an unknown internal entry");
+            }
         }
         indegree.insert(block, degree);
         for inst in function.layout.block_insts(block) {
@@ -84,36 +100,59 @@ fn transaction_cold_work(
             if opcode.is_call() {
                 // Verify the sealed hook identity and exact source continuation,
                 // helper and mode, rather than relying on call count alone.
-                if opcode != Opcode::CallIndirect { return Err("cold boundary has an unknown call"); }
+                if opcode != Opcode::CallIndirect {
+                    return Err("cold boundary has an unknown call");
+                }
                 let args = function.dfg.inst_args(inst);
                 if args.len() != 8
-                    || function.dfg.resolve_aliases(args[0]) != function.dfg.resolve_aliases(cold.function)
-                    || function.dfg.resolve_aliases(args[1]) != function.dfg.resolve_aliases(cold.context)
+                    || function.dfg.resolve_aliases(args[0])
+                        != function.dfg.resolve_aliases(cold.function)
+                    || function.dfg.resolve_aliases(args[1])
+                        != function.dfg.resolve_aliases(cold.context)
                     || literal(args[2]) != Some(cold.site as u64)
-                    || literal(args[3]) != Some(crate::native_artifact::program::protocol::GlobalHelper::ClosedTailEnd.raw())
+                    || literal(args[3])
+                        != Some(
+                            crate::native_artifact::program::protocol::GlobalHelper::ClosedTailEnd
+                                .raw(),
+                        )
                     || literal(args[6]) != Some(6)
-                    || function.dfg.resolve_aliases(args[7]) != function.dfg.resolve_aliases(cold.result)
-                { return Err("cold boundary call is not its sealed source settlement"); }
+                    || function.dfg.resolve_aliases(args[7])
+                        != function.dfg.resolve_aliases(cold.result)
+                {
+                    return Err("cold boundary call is not its sealed source settlement");
+                }
                 calls += 1;
             }
-            if opcode.is_return() || opcode == Opcode::Debugtrap || function.dfg.insts[inst].trap_code().is_some() {
+            if opcode.is_return()
+                || opcode == Opcode::Debugtrap
+                || function.dfg.insts[inst].trap_code().is_some()
+            {
                 return Err("cold boundary has an unsupported trap or return");
             }
             work = work.checked_add(1).ok_or("cold boundary work overflows")?;
         }
     }
-    if calls != 1 { return Err("cold boundary does not contain its single existing settlement call"); }
-    let mut ready = indegree.iter().filter_map(|(&block, &n)| (n == 0).then_some(block)).collect::<Vec<_>>();
+    if calls != 1 {
+        return Err("cold boundary does not contain its single existing settlement call");
+    }
+    let mut ready = indegree
+        .iter()
+        .filter_map(|(&block, &n)| (n == 0).then_some(block))
+        .collect::<Vec<_>>();
     let mut visited = 0usize;
     while let Some(block) = ready.pop() {
         visited += 1;
         for next in cfg.succ_iter(block).filter(|next| reachable.contains(next)) {
             let n = indegree.get_mut(&next).ok_or("cold successor is absent")?;
             *n = n.checked_sub(1).ok_or("cold boundary edge count differs")?;
-            if *n == 0 { ready.push(next); }
+            if *n == 0 {
+                ready.push(next);
+            }
         }
     }
-    if visited != reachable.len() { return Err("cold boundary contains a cycle"); }
+    if visited != reachable.len() {
+        return Err("cold boundary contains a cycle");
+    }
     Ok(work)
 }
 
@@ -186,6 +225,9 @@ pub(in crate::native_artifact) struct Report {
     /// Compiler-only reason the optional route was declined or held closed.
     pub transactional_phase_decline: Option<String>,
     pub transactional_phase_prices: Vec<TransactionPartReport>,
+    /// Source site, target, outer count, fixed axes and bank bytes. Diagnostic
+    /// only; ephemeral first-use evidence is never descriptor/image authority.
+    pub transactional_map_first_use_facts: Vec<(usize, usize, u64, [u64; 2], u32)>,
     pub fixed_template_instructions: usize,
     pub scalar_input_loads: usize,
     pub scalar_output_stores: usize,
@@ -475,6 +517,7 @@ pub(in crate::native_artifact) fn emit_entry(
             )
         }
     };
+    let mut entry_zero_words = BTreeSet::new();
     let mut words =
         if let (Some(packet), super::numeric_outlined::Entry::PacketBody { input, .. }) =
             (&packet, outline)
@@ -532,6 +575,7 @@ pub(in crate::native_artifact) fn emit_entry(
                             offset(2 + relative)?,
                         )))
                     } else {
+                        entry_zero_words.insert(relative);
                         Ok(Some(b.ins().iconst(types::I64, 0)))
                     }
                 },
@@ -726,38 +770,79 @@ pub(in crate::native_artifact) fn emit_entry(
     let mut transaction_decline = None;
     let transaction_recipe = if controls.enabled(OptimizationPass::TransactionalNumericPhases) {
         let admitted = (|| -> Result<_, &'static str> {
-            if !controls.enabled(OptimizationPass::AffineMapCells) { return Err("maintained affine cells are disabled"); }
-            if !controls.enabled(OptimizationPass::MaskedMatrixMaps) { return Err("masked matrix maps are disabled"); }
-            if !controls.enabled(OptimizationPass::SelectiveScratchInitialization) { return Err("selective scratch initialization is disabled"); }
-            if matches!(outline, super::numeric_outlined::Entry::PacketBody { .. }) { return Err("packet-body stack ownership is unsupported"); }
-            if region.numeric_tree.is_some() || !versions.is_empty() { return Err("numeric trees or window versions are unsupported"); }
-            if !proof.phase.as_ref().is_some_and(|phase| !phase.checked_children && phase.loops.len() == 1) {
+            if !controls.enabled(OptimizationPass::AffineMapCells) {
+                return Err("maintained affine cells are disabled");
+            }
+            if !controls.enabled(OptimizationPass::MaskedMatrixMaps) {
+                return Err("masked matrix maps are disabled");
+            }
+            if !controls.enabled(OptimizationPass::SelectiveScratchInitialization) {
+                return Err("selective scratch initialization is disabled");
+            }
+            if matches!(outline, super::numeric_outlined::Entry::PacketBody { .. }) {
+                return Err("packet-body stack ownership is unsupported");
+            }
+            if region.numeric_tree.is_some() || !versions.is_empty() {
+                return Err("numeric trees or window versions are unsupported");
+            }
+            if !proof
+                .phase
+                .as_ref()
+                .is_some_and(|phase| !phase.checked_children && phase.loops.len() == 1)
+            {
                 return Err("a single unchecked source phase was not proved");
             }
-            if proof.arrays.iter().any(|array| array.appends) { return Err("append-capable arrays are unsupported"); }
-            if !proof.actions.iter().all(|(_, action)| matches!(action,
-                Operation::Frame | Operation::ArrayCopy | Operation::Reduce { .. }
-                | Operation::Map { .. } | Operation::Fallback)) {
+            if proof.arrays.iter().any(|array| array.appends) {
+                return Err("append-capable arrays are unsupported");
+            }
+            if !proof.actions.iter().all(|(_, action)| {
+                matches!(
+                    action,
+                    Operation::Frame
+                        | Operation::ArrayCopy
+                        | Operation::Reduce { .. }
+                        | Operation::Map { .. }
+                        | Operation::Fallback
+                )
+            }) {
                 return Err("the phase contains an unsupported source action");
             }
             let mut targets = BTreeSet::new();
             let mut direct = 0usize;
             for (_, action) in &proof.actions {
-                let Operation::Map { replacement } = action else { continue };
-                if !targets.insert(replacement.target) || proof.map_bank(replacement.target).is_none() {
+                let Operation::Map { replacement } = action else {
+                    continue;
+                };
+                if !targets.insert(replacement.target)
+                    || proof.map_bank(replacement.target).is_none()
+                {
                     return Err("a map target lacks a unique private bank");
                 }
                 if super::numeric_phase_maps::transactional_cell(
-                    &program.metadata().plan, proof, replacement,
-                ).is_some() { direct += 1; }
+                    &program.metadata().plan,
+                    proof,
+                    replacement,
+                )
+                .is_some()
+                {
+                    direct += 1;
+                }
             }
-            if !proof.map_banks.iter().all(|bank| targets.contains(&bank.array)) {
+            if !proof
+                .map_banks
+                .iter()
+                .all(|bank| targets.contains(&bank.array))
+            {
                 return Err("a private bank has no source map owner");
             }
-            if direct == 0 { return Err("no source-proved same-cell affine map was admitted"); }
+            if direct == 0 {
+                return Err("no source-proved same-cell affine map was admitted");
+            }
             let root = crate::native_artifact::program::prepare::numeric_transaction::derive_root(
-                &program.metadata().plan.facts(), &program.metadata().buffer_frames,
-                &program.metadata().scalar_aggregates, &region.tail,
+                &program.metadata().plan.facts(),
+                &program.metadata().buffer_frames,
+                &program.metadata().scalar_aggregates,
+                &region.tail,
             )?;
             if let crate::native_artifact::program::prepare::numeric_transaction::RootLimit::Capture(value) = root.limit {
                 if !slots.contains(&(value as usize)) { return Err("immutable root bound has no entry word"); }
@@ -766,27 +851,64 @@ pub(in crate::native_artifact) fn emit_entry(
         })();
         match admitted {
             Ok(root) => Some(root),
-            Err(reason) => { transaction_decline = Some(reason); None }
+            Err(reason) => {
+                transaction_decline = Some(reason);
+                None
+            }
         }
-    } else { None };
+    } else {
+        None
+    };
     let transaction = if let Some(root) = transaction_recipe {
         let phase = proof.phase.as_ref().unwrap();
-        let per_compute = phase.loops[0].compute.checked_add(phase.replay_credit)
-            .and_then(|start| phase.summaries.iter().try_fold(start, |n, debit| n.checked_add(debit.compute)));
-        let per_comparison = phase.loops[0].comparison.checked_add(phase.replay_comparison)
-            .and_then(|start| phase.summaries.iter().try_fold(start, |n, debit| n.checked_add(debit.comparison)));
+        let per_compute = phase.loops[0]
+            .compute
+            .checked_add(phase.replay_credit)
+            .and_then(|start| {
+                phase
+                    .summaries
+                    .iter()
+                    .try_fold(start, |n, debit| n.checked_add(debit.compute))
+            });
+        let per_comparison = phase.loops[0]
+            .comparison
+            .checked_add(phase.replay_comparison)
+            .and_then(|start| {
+                phase
+                    .summaries
+                    .iter()
+                    .try_fold(start, |n, debit| n.checked_add(debit.comparison))
+            });
         if let (Some(per_compute), Some(per_comparison)) = (per_compute, per_comparison) {
-            let transaction_blocks = proof.sites.iter().map(|&at| (at as u32, b.create_block())).collect::<BTreeMap<_, _>>();
+            let transaction_blocks = proof
+                .sites
+                .iter()
+                .map(|&at| (at as u32, b.create_block()))
+                .collect::<BTreeMap<_, _>>();
             let rollback = b.create_block();
             let entry = b.create_block();
             let baseline_post = b.create_block();
             let candidate_post = b.create_block();
-            let dirty = proof.map_banks.iter().map(|bank| {
-                let var = b.declare_var(types::I64);
-                (bank.array, var)
-            }).collect::<BTreeMap<_, _>>();
+            let dirty = proof
+                .map_banks
+                .iter()
+                .map(|bank| {
+                    let var = b.declare_var(types::I64);
+                    (bank.array, var)
+                })
+                .collect::<BTreeMap<_, _>>();
             b.ins().jump(target(region.tail.header()), &[]);
-            Some((transaction_blocks, rollback, dirty, entry, baseline_post, candidate_post, root, per_compute, per_comparison))
+            Some((
+                transaction_blocks,
+                rollback,
+                dirty,
+                entry,
+                baseline_post,
+                candidate_post,
+                root,
+                per_compute,
+                per_comparison,
+            ))
         } else {
             transaction_decline = Some("whole-phase funding envelope overflows");
             b.ins().jump(target(region.tail.header()), &[]);
@@ -855,6 +977,7 @@ pub(in crate::native_artifact) fn emit_entry(
         transactional_phase_certified: false,
         transactional_phase_decline: transaction_decline.map(str::to_owned),
         transactional_phase_prices: Vec::new(),
+        transactional_map_first_use_facts: Vec::new(),
         fixed_template_instructions: 0,
         scalar_input_loads: proof.scalar_inputs.len() + proof.scalar_captures.len(),
         scalar_output_stores: (proof.scalar_inputs.len() + proof.scalar_outputs.len()) * 2,
@@ -931,32 +1054,64 @@ pub(in crate::native_artifact) fn emit_entry(
     let mut transaction_preflight_done = false;
     let mut transaction_inventory_ok = true;
     let transaction_layout_before = b.func.layout.blocks().collect::<BTreeSet<_>>();
-    let emitted_sites = proof.sites.iter().map(|&site| (None, site, false)).chain(
-        versions.iter().flat_map(|version| version.sites.iter().map(move |&site| (Some(version), site, false))),
-    ).chain(transaction.iter().flat_map(|_| proof.sites.iter().map(|&site| (None, site, true))));
+    let emitted_sites = proof
+        .sites
+        .iter()
+        .map(|&site| (None, site, false))
+        .chain(versions.iter().flat_map(|version| {
+            version
+                .sites
+                .iter()
+                .map(move |&site| (Some(version), site, false))
+        }))
+        .chain(
+            transaction
+                .iter()
+                .flat_map(|_| proof.sites.iter().map(|&site| (None, site, true))),
+        );
     for (version, site, transactional) in emitted_sites {
         if transactional && !transaction_preflight_done {
             transaction_preflight_done = true;
             // The baseline has now emitted every source action. Before emitting
             // any candidate slot, verify its exact source/region subset.
             transaction_inventory_ok = proof.actions.iter().all(|(site, action)| match action {
-                Operation::Reduce { fold } => transaction_slots.preflight(*site, &fold.source.region, false, None),
+                Operation::Reduce { fold } => {
+                    transaction_slots.preflight(*site, &fold.source.region, false, None)
+                }
                 Operation::Map { replacement } => {
                     let direct = super::numeric_phase_maps::transactional_cell(
-                        &program.metadata().plan, proof, replacement,
-                    ).is_some();
-                    let scratch = if direct { Some(None) } else {
-                        replacement.source.elements.checked_mul(u64::from(proof.arrays[replacement.target].width))
+                        &program.metadata().plan,
+                        proof,
+                        replacement,
+                    )
+                    .is_some();
+                    let scratch = if direct {
+                        Some(None)
+                    } else {
+                        replacement
+                            .source
+                            .elements
+                            .checked_mul(u64::from(proof.arrays[replacement.target].width))
                             .and_then(|bytes| u32::try_from(bytes).ok())
-                            .filter(|&bytes| bytes > 0 && bytes <= 65536).map(Some)
+                            .filter(|&bytes| bytes > 0 && bytes <= 65536)
+                            .map(Some)
                     };
-                    scratch.is_some_and(|scratch| transaction_slots.preflight(*site, &replacement.source.region, direct, scratch))
+                    scratch.is_some_and(|scratch| {
+                        transaction_slots.preflight(
+                            *site,
+                            &replacement.source.region,
+                            direct,
+                            scratch,
+                        )
+                    })
                 }
                 _ => true,
             });
             if !transaction_inventory_ok {
-                report.transactional_phase_decline = Some("candidate source stack inventory differs from baseline".into());
-                let (_, _, _, _, baseline_post, candidate_post, _, _, _) = transaction.as_ref().unwrap();
+                report.transactional_phase_decline =
+                    Some("candidate source stack inventory differs from baseline".into());
+                let (_, _, _, _, baseline_post, candidate_post, _, _, _) =
+                    transaction.as_ref().unwrap();
                 b.switch_to_block(*candidate_post);
                 b.ins().jump(*baseline_post, &[]);
                 break;
@@ -996,13 +1151,25 @@ pub(in crate::native_artifact) fn emit_entry(
             .action(site)
             .and_then(Operation::summary_after)
             .is_some()
-            .then(|| if transactional { transaction.as_ref().unwrap().1 } else { b.create_block() });
-        if matches!(proof.action(site), Some(Operation::Fallback)) || (reduction_miss.is_some() && !transactional) {
+            .then(|| {
+                if transactional {
+                    transaction.as_ref().unwrap().1
+                } else {
+                    b.create_block()
+                }
+            });
+        if matches!(proof.action(site), Some(Operation::Fallback))
+            || (reduction_miss.is_some() && !transactional)
+        {
             let cold = reduction_miss.unwrap_or_else(|| target(site as u32));
             let cold_layout_before = if transaction.is_some() && version.is_none() {
                 Some(b.func.layout.blocks().collect::<BTreeSet<_>>())
-            } else { None };
-            if transaction.is_some() && version.is_none() { transaction_external.insert(cold); }
+            } else {
+                None
+            };
+            if transaction.is_some() && version.is_none() {
+                transaction_external.insert(cold);
+            }
             if reduction_miss.is_some() {
                 b.switch_to_block(cold);
             }
@@ -1051,12 +1218,19 @@ pub(in crate::native_artifact) fn emit_entry(
                 &[],
             );
             if let Some(before) = cold_layout_before {
-                let mut emitted = b.func.layout.blocks().filter(|block| !before.contains(block)).collect::<BTreeSet<_>>();
+                let mut emitted = b
+                    .func
+                    .layout
+                    .blocks()
+                    .filter(|block| !before.contains(block))
+                    .collect::<BTreeSet<_>>();
                 emitted.insert(cold);
-                let [_, _, function, context, result, _, _] = hooks.numeric_outline_arguments(frame, locals);
+                let [_, _, function, context, result, _, _] =
+                    hooks.numeric_outline_arguments(frame, locals);
                 transaction_cold.push(TransactionCold {
                     entry: cold,
-                    ordinary: ordinary_blocks[site].ok_or_else(|| backend("cold numeric continuation is absent"))?,
+                    ordinary: ordinary_blocks[site]
+                        .ok_or_else(|| backend("cold numeric continuation is absent"))?,
                     site,
                     function,
                     context,
@@ -1072,7 +1246,9 @@ pub(in crate::native_artifact) fn emit_entry(
         }
         let layout_before = if transaction.is_some() && version.is_none() {
             Some(b.func.layout.blocks().collect::<BTreeSet<_>>())
-        } else { None };
+        } else {
+            None
+        };
         let fail = b.create_block();
         b.append_block_param(fail, types::I64);
         b.set_cold_block(fail);
@@ -1117,7 +1293,11 @@ pub(in crate::native_artifact) fn emit_entry(
                 .position(|node| node.tail.header() as usize == site)
         });
         if site == region.tail.header() as usize || tree_node.is_some() {
-            let bailout = if transactional { transaction.as_ref().unwrap().1 } else { bailouts[&site] };
+            let bailout = if transactional {
+                transaction.as_ref().unwrap().1
+            } else {
+                bailouts[&site]
+            };
             let (compute_cost, comparison_cost) =
                 tree_node.map_or((region.compute, region.comparison), |node| {
                     let n = &region.numeric_tree.as_ref().unwrap().nodes[node];
@@ -1235,8 +1415,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 b.set_cold_block(preview);
                 b.ins().brif(enough, funded, &[], cold, &[]);
                 b.switch_to_block(cold);
-                b.ins()
-                    .brif(unrefined_enough, preview, &[], bailout, &[]);
+                b.ins().brif(unrefined_enough, preview, &[], bailout, &[]);
                 b.switch_to_block(preview);
                 let mut refined_enough = b.ins().iconst(types::I8, 1);
                 for (certificate, fits, valid, spare) in capacity_refinements {
@@ -1253,8 +1432,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     )?;
                     refined_enough = b.ins().band(refined_enough, fits);
                 }
-                b.ins()
-                    .brif(refined_enough, funded, &[], bailout, &[]);
+                b.ins().brif(refined_enough, funded, &[], bailout, &[]);
             }
             b.switch_to_block(funded);
             let cost = b.ins().iconst(types::I64, compute_cost as i64);
@@ -1294,12 +1472,25 @@ pub(in crate::native_artifact) fn emit_entry(
             words.write(b, shadow + debit.counter, count);
         }
         if site == region.tail.header() as usize {
-            if let Some((_, _, dirty, entry, baseline_post, candidate_post, root, per_compute, per_comparison)) = &transaction {
+            if let Some((
+                _,
+                _,
+                dirty,
+                entry,
+                baseline_post,
+                candidate_post,
+                root,
+                per_compute,
+                per_comparison,
+            )) = &transaction
+            {
                 if transactional {
                     // A speculative backedge has already paid this header's
                     // ordinary traversal debit. The first speculative visit
                     // enters candidate_post directly from the gate instead.
-                    let paid_from = b.current_block().ok_or_else(|| backend("transaction lost its paid candidate header"))?;
+                    let paid_from = b
+                        .current_block()
+                        .ok_or_else(|| backend("transaction lost its paid candidate header"))?;
                     b.ins().jump(*candidate_post, &[]);
                     transaction_candidate_paid_edge = Some((paid_from, *candidate_post));
                     b.switch_to_block(*candidate_post);
@@ -1312,7 +1503,10 @@ pub(in crate::native_artifact) fn emit_entry(
                     let first = b.ins().icmp_imm(IntCC::Equal, count, 1);
                     b.ins().brif(first, *entry, &[], *baseline_post, &[]);
                     b.switch_to_block(*entry);
-                    let snapshot = slots.iter().map(|&slot| (slot, words.read(b, slot))).collect::<Vec<_>>();
+                    let snapshot = slots
+                        .iter()
+                        .map(|&slot| (slot, words.read(b, slot)))
+                        .collect::<Vec<_>>();
                     for &var in dirty.values() {
                         let zero = b.ins().iconst(types::I64, 0);
                         b.def_var(var, zero);
@@ -1327,11 +1521,18 @@ pub(in crate::native_artifact) fn emit_entry(
                     let compute = b.ins().iconst(types::I64, *per_compute as i64);
                     let comparison = b.ins().iconst(types::I64, *per_comparison as i64);
                     let (compute, compute_overflow) = b.ins().umul_overflow(trips, compute);
-                    let (comparison, comparison_overflow) = b.ins().umul_overflow(trips, comparison);
+                    let (comparison, comparison_overflow) =
+                        b.ins().umul_overflow(trips, comparison);
                     let work_remaining = words.read(b, region.words + 1);
                     let comparisons_remaining = words.read(b, region.words + 2);
-                    let enough = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, work_remaining, compute);
-                    let enough_comparisons = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, comparisons_remaining, comparison);
+                    let enough =
+                        b.ins()
+                            .icmp(IntCC::UnsignedGreaterThanOrEqual, work_remaining, compute);
+                    let enough_comparisons = b.ins().icmp(
+                        IntCC::UnsignedGreaterThanOrEqual,
+                        comparisons_remaining,
+                        comparison,
+                    );
                     let enough = b.ins().band(enough, enough_comparisons);
                     let overflow = b.ins().bor(compute_overflow, comparison_overflow);
                     let clear = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
@@ -1344,7 +1545,8 @@ pub(in crate::native_artifact) fn emit_entry(
                     });
                     transaction_snapshot = Some(snapshot);
                     let ready = b.ins().band(ready, flag);
-                    b.ins().brif(ready, *candidate_post, &[], *baseline_post, &[]);
+                    b.ins()
+                        .brif(ready, *candidate_post, &[], *baseline_post, &[]);
                     b.switch_to_block(*baseline_post);
                 }
             }
@@ -1433,21 +1635,35 @@ pub(in crate::native_artifact) fn emit_entry(
         match proof.action(site) {
             Some(Operation::Fallback) => unreachable!("cold edge emitted above"),
             Some(Operation::Reduce { fold }) => {
-                let miss = reduction_miss.ok_or_else(|| backend("phase fold lost its original cold edge"))?;
+                let miss = reduction_miss
+                    .ok_or_else(|| backend("phase fold lost its original cold edge"))?;
                 if transaction.is_some() && version.is_none() {
                     let loops = super::numeric_phase_reductions::emit_recorded(
-                        b, &words, shadow, proof, fold, &program.metadata().plan,
+                        b,
+                        &words,
+                        shadow,
+                        proof,
+                        fold,
+                        &program.metadata().plan,
                         controls.enabled(OptimizationPass::TypedMapFolds),
                         controls.enabled(OptimizationPass::OrderedMapDots),
-                        controls.enabled(OptimizationPass::AffineMapCells), miss, source_slots.as_ref(),
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        miss,
+                        source_slots.as_ref(),
                     )?;
                     transaction_loops.extend(loops);
                 } else {
                     super::numeric_phase_reductions::emit(
-                        b, &words, shadow, proof, fold, &program.metadata().plan,
+                        b,
+                        &words,
+                        shadow,
+                        proof,
+                        fold,
+                        &program.metadata().plan,
                         controls.enabled(OptimizationPass::TypedMapFolds),
                         controls.enabled(OptimizationPass::OrderedMapDots),
-                        controls.enabled(OptimizationPass::AffineMapCells), miss,
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        miss,
                     )?;
                 }
                 report.fused_reductions.push((
@@ -1457,28 +1673,67 @@ pub(in crate::native_artifact) fn emit_entry(
                 ));
             }
             Some(Operation::Map { replacement }) => {
-                let transactional_cell = transactional.then(|| super::numeric_phase_maps::transactional_cell(
-                    &program.metadata().plan, proof, replacement,
-                )).flatten();
+                let transactional_cell = transactional
+                    .then(|| {
+                        super::numeric_phase_maps::transactional_cell(
+                            &program.metadata().plan,
+                            proof,
+                            replacement,
+                        )
+                    })
+                    .flatten();
                 let mask = if let Some((mask, same_cell)) = transactional_cell.as_ref() {
+                    let first_use = controls.enabled(OptimizationPass::TransactionalMapFacts).then(|| {
+                        crate::native_artifact::program::prepare::numeric_transaction::derive_map_first_use(
+                            &program.metadata().plan.facts(), proof, site, replacement, &entry_zero_words,
+                        )
+                    }).flatten();
+                    if let Some(fact) = &first_use {
+                        report.transactional_map_first_use_facts.push((
+                            site,
+                            fact.target,
+                            fact.count,
+                            fact.extents,
+                            fact.bytes,
+                        ));
+                    }
                     super::numeric_phase_maps::emit_transactional(
-                        b, &words, shadow, proof, replacement, &program.metadata().plan,
-                        mask, same_cell, transaction.as_ref().unwrap().2[&replacement.target],
+                        b,
+                        &words,
+                        shadow,
+                        proof,
+                        replacement,
+                        &program.metadata().plan,
+                        mask,
+                        same_cell,
+                        transaction.as_ref().unwrap().2[&replacement.target],
+                        first_use.as_ref(),
                         controls.enabled(OptimizationPass::TypedMapFolds),
                         controls.enabled(OptimizationPass::OrderedMapDots),
                         controls.enabled(OptimizationPass::AffineMapCells),
-                        reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?, source_slots.as_ref(),
+                        reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?,
+                        source_slots.as_ref(),
                     )?
                 } else {
                     if transactional {
                         super::numeric_phase_maps::mark_transaction_bank(
-                            b, &words, shadow, proof, replacement.target,
+                            b,
+                            &words,
+                            shadow,
+                            proof,
+                            replacement.target,
                             transaction.as_ref().unwrap().2[&replacement.target],
-                            reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?,
+                            reduction_miss
+                                .ok_or_else(|| backend("transactional map lost rollback"))?,
                         )?;
                     }
                     let mask = super::numeric_phase_maps::emit(
-                        b, &words, shadow, proof, replacement, &program.metadata().plan,
+                        b,
+                        &words,
+                        shadow,
+                        proof,
+                        replacement,
+                        &program.metadata().plan,
                         controls.enabled(OptimizationPass::MaskedMatrixMaps),
                         controls.enabled(OptimizationPass::SelectiveScratchInitialization),
                         controls.enabled(OptimizationPass::CompoundMatrixMasks),
@@ -1486,7 +1741,9 @@ pub(in crate::native_artifact) fn emit_entry(
                         controls.enabled(OptimizationPass::OrderedMapDots),
                         controls.enabled(OptimizationPass::AffineMapCells),
                         transaction.is_some() && version.is_none(),
-                        reduction_miss.ok_or_else(|| backend("phase map lost its original cold edge"))?, source_slots.as_ref(),
+                        reduction_miss
+                            .ok_or_else(|| backend("phase map lost its original cold edge"))?,
+                        source_slots.as_ref(),
                     )?;
                     mask
                 };
@@ -1502,9 +1759,11 @@ pub(in crate::native_artifact) fn emit_entry(
                         report.masked_matrix_maps.push((site, selector, axis));
                     }
                     if let Some(bytes) = mask.guarded_initialization_bytes {
-                        report
-                            .guarded_map_initializations
-                            .push((site, mask.source_selector, bytes));
+                        report.guarded_map_initializations.push((
+                            site,
+                            mask.source_selector,
+                            bytes,
+                        ));
                     }
                     if let Some((base, constraints)) = mask.compound {
                         report.compound_matrix_maps.push((site, base, constraints));
@@ -2219,9 +2478,16 @@ pub(in crate::native_artifact) fn emit_entry(
         if transactional {
             b.ins().jump(transaction.as_ref().unwrap().1, &[]);
             if let Some(before) = &layout_before {
-                let mut blocks = b.func.layout.blocks().filter(|block| !before.contains(block)).collect::<BTreeSet<_>>();
+                let mut blocks = b
+                    .func
+                    .layout
+                    .blocks()
+                    .filter(|block| !before.contains(block))
+                    .collect::<BTreeSet<_>>();
                 blocks.insert(target(site as u32));
-                if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction { blocks.remove(entry); }
+                if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction {
+                    blocks.remove(entry);
+                }
                 transaction_site_blocks.insert((true, site), blocks);
             }
             // Optional speculative code is priced by its complete CFG
@@ -2257,28 +2523,49 @@ pub(in crate::native_artifact) fn emit_entry(
             report.source_instructions(instructions)?;
         }
         if let Some(before) = &layout_before {
-            let mut blocks = b.func.layout.blocks().filter(|block| !before.contains(block)).collect::<BTreeSet<_>>();
+            let mut blocks = b
+                .func
+                .layout
+                .blocks()
+                .filter(|block| !before.contains(block))
+                .collect::<BTreeSet<_>>();
             blocks.insert(target(site as u32));
-            if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction { blocks.remove(entry); }
+            if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction {
+                blocks.remove(entry);
+            }
             transaction_site_blocks.insert((false, site), blocks);
         }
     }
     let mut transaction_resets = Vec::new();
-    if let Some((_, rollback, dirty, _, baseline_post, _, _, _, _)) = transaction.as_ref().filter(|_| transaction_inventory_ok) {
-        let snapshot = transaction_snapshot.as_ref().ok_or_else(|| backend("transaction lost its post-debit snapshot"))?;
+    if let Some((_, rollback, dirty, _, baseline_post, _, _, _, _)) =
+        transaction.as_ref().filter(|_| transaction_inventory_ok)
+    {
+        let snapshot = transaction_snapshot
+            .as_ref()
+            .ok_or_else(|| backend("transaction lost its post-debit snapshot"))?;
         b.switch_to_block(*rollback);
         for bank in &proof.map_banks {
             let pointer = words.read(b, shadow + proof.map_bank(bank.array).unwrap());
             let (clear, header, latch, done) = super::numeric_phase_maps::reset_dirty_bank(
-                b, pointer, dirty[&bank.array], bank.elements, proof.arrays[bank.array].width,
+                b,
+                pointer,
+                dirty[&bank.array],
+                bank.elements,
+                proof.arrays[bank.array].width,
             )?;
             transaction_resets.push((bank.array, bank.elements, clear, header, latch, done));
         }
-        for &(slot, value) in snapshot { words.write(b, slot, value); }
+        for &(slot, value) in snapshot {
+            words.write(b, slot, value);
+        }
         b.ins().jump(*baseline_post, &[]);
     }
-    let transaction_body_layout = b.func.layout.blocks()
-        .filter(|block| !transaction_layout_before.contains(block)).collect::<BTreeSet<_>>();
+    let transaction_body_layout = b
+        .func
+        .layout
+        .blocks()
+        .filter(|block| !transaction_layout_before.contains(block))
+        .collect::<BTreeSet<_>>();
     let boundary = b.func.dfg.num_insts();
     for (&site, &bailout) in &bailouts {
         b.switch_to_block(bailout);
@@ -2387,158 +2674,258 @@ pub(in crate::native_artifact) fn emit_entry(
     // Optional certification never changes a source error into a compiler
     // error. All unknown blocks, edges, loop bounds and price overflows leave
     // the gate at its original false constant.
-    if let Some((_, rollback, _, entry, _, candidate_post, _, _, _)) = transaction.as_ref().filter(|_| transaction_inventory_ok) {
+    if let Some((_, rollback, _, entry, _, candidate_post, _, _, _)) =
+        transaction.as_ref().filter(|_| transaction_inventory_ok)
+    {
         let gate_inst = transaction_gate_inst;
         let mut unowned_detail = None;
-        let certificate = (|| -> Result<super::numeric_transaction::CertificateReport, &'static str> {
-            use super::numeric_transaction::{Coverage, LoopBound, Part, certify_with_context};
-            let phase = proof.phase.as_ref().ok_or("transaction lost its phase schedule")?;
-            let root = phase.loops.first().ok_or("transaction lost its root debit")?;
-            let boundary_limit = proof.boundary_work.min(phase.boundary_work);
-            // A successful speculative handoff and a baseline/replay handoff
-            // are mutually exclusive. The existing boundary allowance pays for
-            // at most one original cold path; do not spend that work twice.
-            let mut cold_blocks = BTreeSet::new();
-            let mut cold_work = 0u64;
-            for cold in &transaction_cold {
-                if !cold_blocks.is_disjoint(&cold.blocks) { return Err("cold boundaries overlap"); }
-                cold_work = cold_work.max(transaction_cold_work(b.func, &cfg, cold, error)?);
-                cold_blocks.extend(&cold.blocks);
-            }
-            let boundary_slack = boundary_limit.checked_sub(report.fixed_template_instructions as u64)
-                .and_then(|remaining| remaining.checked_sub(cold_work))
-                .ok_or("existing cold handoff exhausts the entry allowance")?;
-            let root_price = root.compute.checked_sub(phase.boundary_work).ok_or("root debit does not contain its boundary allowance")?;
-            let mut boundary_part = Part {
-                name: "entry and rollback controls".into(),
-                static_limit: boundary_slack, compute_limit: boundary_slack,
-                comparison_limit: 0, ..Part::default()
-            };
-            boundary_part.auxiliary.insert(*entry);
-            boundary_part.auxiliary.insert(*rollback);
-            let mut root_part = Part {
-                name: "source root traversal".into(),
-                static_limit: root_price, compute_limit: root_price,
-                comparison_limit: root.comparison, ..Part::default()
-            };
-            let mut summaries = BTreeMap::<usize, Part>::new();
-            for (&(speculative, site), blocks) in &transaction_site_blocks {
-                let part = if let Some(action) = proof.action(site).filter(|action| action.summary_budget().is_some()) {
-                    if !summaries.contains_key(&site) {
-                        let budget = action.summary_budget().ok_or("summary lost its original debit")?;
-                        let maximum = match action {
-                            Operation::Map { replacement } => replacement.source.elements,
-                            Operation::Reduce { fold } => fold.source.maximum,
-                            _ => return Err("summary has no supported source maximum"),
-                        };
-                        // Both epochs and any reset must fit within portions of
-                        // this SAME already-debited summary's original price.
-                        let allowed = maximum.checked_add(1).and_then(|n| n.checked_mul(budget.native_step))
-                            .and_then(|n| n.checked_add(budget.setup)).ok_or("summary physical allowance overflows")?;
-                        if allowed > budget.compute { return Err("summary physical allowance exceeds its original debit"); }
-                        let static_limit = u64::try_from(report.register_words).ok()
-                            .and_then(|words| words.checked_mul(2))
-                            .and_then(|words| budget.native_step.checked_add(OVERHEAD).and_then(|n| n.checked_add(words)))
-                            .ok_or("summary static envelope overflows")?;
-                        summaries.insert(site, Part {
-                            name: format!("source summary {site}"),
-                            static_limit, compute_limit: allowed,
-                            comparison_limit: budget.comparison, ..Part::default()
-                        });
+        let certificate =
+            (|| -> Result<super::numeric_transaction::CertificateReport, &'static str> {
+                use super::numeric_transaction::{Coverage, LoopBound, Part, certify_with_context};
+                let phase = proof
+                    .phase
+                    .as_ref()
+                    .ok_or("transaction lost its phase schedule")?;
+                let root = phase
+                    .loops
+                    .first()
+                    .ok_or("transaction lost its root debit")?;
+                let boundary_limit = proof.boundary_work.min(phase.boundary_work);
+                // A successful speculative handoff and a baseline/replay handoff
+                // are mutually exclusive. The existing boundary allowance pays for
+                // at most one original cold path; do not spend that work twice.
+                let mut cold_blocks = BTreeSet::new();
+                let mut cold_work = 0u64;
+                for cold in &transaction_cold {
+                    if !cold_blocks.is_disjoint(&cold.blocks) {
+                        return Err("cold boundaries overlap");
                     }
-                    summaries.get_mut(&site).ok_or("summary owner is absent")?
-                } else {
-                    &mut root_part
+                    cold_work = cold_work.max(transaction_cold_work(b.func, &cfg, cold, error)?);
+                    cold_blocks.extend(&cold.blocks);
+                }
+                let boundary_slack = boundary_limit
+                    .checked_sub(report.fixed_template_instructions as u64)
+                    .and_then(|remaining| remaining.checked_sub(cold_work))
+                    .ok_or("existing cold handoff exhausts the entry allowance")?;
+                let root_price = root
+                    .compute
+                    .checked_sub(phase.boundary_work)
+                    .ok_or("root debit does not contain its boundary allowance")?;
+                let mut boundary_part = Part {
+                    name: "entry and rollback controls".into(),
+                    static_limit: boundary_slack,
+                    compute_limit: boundary_slack,
+                    comparison_limit: 0,
+                    ..Part::default()
                 };
-                if speculative { part.speculative.extend(blocks); }
-                else { part.baseline.extend(blocks); }
-            }
-            let mut loops = transaction_loops.clone();
-            for &(array, maximum, clear, header, latch, done) in &transaction_resets {
-                boundary_part.auxiliary.insert(done);
-                let mut sites = proof.actions.iter().filter_map(|(site, action)| match action {
-                    Operation::Map { replacement } if replacement.target == array => Some(*site),
-                    _ => None,
-                });
-                let site = sites.next().ok_or("reset bank has no owning summary")?;
-                if sites.next().is_some() { return Err("reset bank has multiple owning summaries"); }
-                let part = summaries.get_mut(&site).ok_or("summary owner is absent")?;
-                part.auxiliary.extend([clear, header, latch]);
-                loops.push(LoopBound { header, latches: BTreeSet::from([latch]), maximum });
-            }
-            let mut parts = vec![boundary_part, root_part];
-            parts.extend(summaries.into_values());
-            let covered = parts.iter().flat_map(|part| part.speculative.iter()
-                .chain(&part.baseline).chain(&part.auxiliary)).copied().collect::<BTreeSet<_>>();
-            // Inventory from the entire emitted-body layout, independently of
-            // source-price attribution. The only omissions allowed here are
-            // exact pre-existing source-cold continuations, never a same-loan
-            // bridge or an unpriced newly generated block.
-            let unowned = transaction_body_layout.iter().filter(|block| {
-                !covered.contains(block) && !cold_blocks.contains(block)
-            }).copied().collect::<Vec<_>>();
-            if !unowned.is_empty() {
-                let details = unowned.iter().take(16).map(|&block| {
-                    let predecessors = cfg.pred_iter(block).map(|pred| pred.block).take(16).collect::<Vec<_>>();
-                    let successors = cfg.succ_iter(block).take(16).collect::<Vec<_>>();
-                    format!("{block}:pred={predecessors:?}:succ={successors:?}")
-                }).collect::<Vec<_>>();
-                unowned_detail = Some(format!("unpriced transaction blocks ({} total): {}", unowned.len(), details.join(", ")));
-                return Err("an emitted transaction block has no source price or canonical exit");
-            }
-            let mut exits = BTreeSet::new();
-            for &block in &covered {
-                for next in cfg.succ_iter(block) {
-                    if !covered.contains(&next) {
-                        if !transaction_external.contains(&next)
-                            && !bailouts.values().any(|&bailout| bailout == next)
-                            && next != exit && next != failed {
-                            return Err("transaction has an unproved outgoing edge");
+                boundary_part.auxiliary.insert(*entry);
+                boundary_part.auxiliary.insert(*rollback);
+                let mut root_part = Part {
+                    name: "source root traversal".into(),
+                    static_limit: root_price,
+                    compute_limit: root_price,
+                    comparison_limit: root.comparison,
+                    ..Part::default()
+                };
+                let mut summaries = BTreeMap::<usize, Part>::new();
+                for (&(speculative, site), blocks) in &transaction_site_blocks {
+                    let part = if let Some(action) = proof
+                        .action(site)
+                        .filter(|action| action.summary_budget().is_some())
+                    {
+                        if !summaries.contains_key(&site) {
+                            let budget = action
+                                .summary_budget()
+                                .ok_or("summary lost its original debit")?;
+                            let maximum = match action {
+                                Operation::Map { replacement } => replacement.source.elements,
+                                Operation::Reduce { fold } => fold.source.maximum,
+                                _ => return Err("summary has no supported source maximum"),
+                            };
+                            // Both epochs and any reset must fit within portions of
+                            // this SAME already-debited summary's original price.
+                            let allowed = maximum
+                                .checked_add(1)
+                                .and_then(|n| n.checked_mul(budget.native_step))
+                                .and_then(|n| n.checked_add(budget.setup))
+                                .ok_or("summary physical allowance overflows")?;
+                            if allowed > budget.compute {
+                                return Err(
+                                    "summary physical allowance exceeds its original debit",
+                                );
+                            }
+                            let static_limit = u64::try_from(report.register_words)
+                                .ok()
+                                .and_then(|words| words.checked_mul(2))
+                                .and_then(|words| {
+                                    budget
+                                        .native_step
+                                        .checked_add(OVERHEAD)
+                                        .and_then(|n| n.checked_add(words))
+                                })
+                                .ok_or("summary static envelope overflows")?;
+                            summaries.insert(
+                                site,
+                                Part {
+                                    name: format!("source summary {site}"),
+                                    static_limit,
+                                    compute_limit: allowed,
+                                    comparison_limit: budget.comparison,
+                                    ..Part::default()
+                                },
+                            );
                         }
-                        exits.insert(next);
+                        summaries.get_mut(&site).ok_or("summary owner is absent")?
+                    } else {
+                        &mut root_part
+                    };
+                    if speculative {
+                        part.speculative.extend(blocks);
+                    } else {
+                        part.baseline.extend(blocks);
                     }
                 }
-            }
-            // Baseline root backedges originate in the original proved source
-            // latch. The first candidate visit enters candidate_post directly,
-            // so its natural cycle returns from the already-debited candidate
-            // header continuation to candidate_post instead.
-            let mut paid_backedges = BTreeSet::new();
-            let header = *blocks.get(&region.tail.header()).ok_or("baseline root header is absent")?;
-            let latch_blocks = transaction_site_blocks.get(&(false, root.latch)).ok_or("baseline source latch is absent")?;
-            for pred in cfg.pred_iter(header) {
-                if latch_blocks.contains(&pred.block) {
-                    paid_backedges.insert((pred.block, header));
+                let mut loops = transaction_loops.clone();
+                for &(array, maximum, clear, header, latch, done) in &transaction_resets {
+                    boundary_part.auxiliary.insert(done);
+                    let mut sites =
+                        proof
+                            .actions
+                            .iter()
+                            .filter_map(|(site, action)| match action {
+                                Operation::Map { replacement } if replacement.target == array => {
+                                    Some(*site)
+                                }
+                                _ => None,
+                            });
+                    let site = sites.next().ok_or("reset bank has no owning summary")?;
+                    if sites.next().is_some() {
+                        return Err("reset bank has multiple owning summaries");
+                    }
+                    let part = summaries.get_mut(&site).ok_or("summary owner is absent")?;
+                    part.auxiliary.extend([clear, header, latch]);
+                    loops.push(LoopBound {
+                        header,
+                        latches: BTreeSet::from([latch]),
+                        maximum,
+                    });
                 }
-            }
-            let (paid_from, paid_to) = transaction_candidate_paid_edge.ok_or("candidate paid edge is absent")?;
-            let candidate_header_blocks = transaction_site_blocks.get(&(true, region.tail.header() as usize)).ok_or("candidate root header is absent")?;
-            if !candidate_header_blocks.contains(&paid_from) || paid_to != *candidate_post {
-                return Err("candidate paid edge does not match its proved post-debit continuation");
-            }
-            paid_backedges.insert((paid_from, paid_to));
-            let coverage = Coverage {
-                blocks: covered, entries: BTreeSet::from([*blocks.get(&region.tail.header()).ok_or("certificate entry is absent")?]),
-                exits, paid_backedges,
-            };
-            certify_with_context(b.func, &coverage, &parts, &loops, &mut unowned_detail)
-        })();
+                let mut parts = vec![boundary_part, root_part];
+                parts.extend(summaries.into_values());
+                let covered = parts
+                    .iter()
+                    .flat_map(|part| {
+                        part.speculative
+                            .iter()
+                            .chain(&part.baseline)
+                            .chain(&part.auxiliary)
+                    })
+                    .copied()
+                    .collect::<BTreeSet<_>>();
+                // Inventory from the entire emitted-body layout, independently of
+                // source-price attribution. The only omissions allowed here are
+                // exact pre-existing source-cold continuations, never a same-loan
+                // bridge or an unpriced newly generated block.
+                let unowned = transaction_body_layout
+                    .iter()
+                    .filter(|block| !covered.contains(block) && !cold_blocks.contains(block))
+                    .copied()
+                    .collect::<Vec<_>>();
+                if !unowned.is_empty() {
+                    let details = unowned
+                        .iter()
+                        .take(16)
+                        .map(|&block| {
+                            let predecessors = cfg
+                                .pred_iter(block)
+                                .map(|pred| pred.block)
+                                .take(16)
+                                .collect::<Vec<_>>();
+                            let successors = cfg.succ_iter(block).take(16).collect::<Vec<_>>();
+                            format!("{block}:pred={predecessors:?}:succ={successors:?}")
+                        })
+                        .collect::<Vec<_>>();
+                    unowned_detail = Some(format!(
+                        "unpriced transaction blocks ({} total): {}",
+                        unowned.len(),
+                        details.join(", ")
+                    ));
+                    return Err(
+                        "an emitted transaction block has no source price or canonical exit",
+                    );
+                }
+                let mut exits = BTreeSet::new();
+                for &block in &covered {
+                    for next in cfg.succ_iter(block) {
+                        if !covered.contains(&next) {
+                            if !transaction_external.contains(&next)
+                                && !bailouts.values().any(|&bailout| bailout == next)
+                                && next != exit
+                                && next != failed
+                            {
+                                return Err("transaction has an unproved outgoing edge");
+                            }
+                            exits.insert(next);
+                        }
+                    }
+                }
+                // Baseline root backedges originate in the original proved source
+                // latch. The first candidate visit enters candidate_post directly,
+                // so its natural cycle returns from the already-debited candidate
+                // header continuation to candidate_post instead.
+                let mut paid_backedges = BTreeSet::new();
+                let header = *blocks
+                    .get(&region.tail.header())
+                    .ok_or("baseline root header is absent")?;
+                let latch_blocks = transaction_site_blocks
+                    .get(&(false, root.latch))
+                    .ok_or("baseline source latch is absent")?;
+                for pred in cfg.pred_iter(header) {
+                    if latch_blocks.contains(&pred.block) {
+                        paid_backedges.insert((pred.block, header));
+                    }
+                }
+                let (paid_from, paid_to) =
+                    transaction_candidate_paid_edge.ok_or("candidate paid edge is absent")?;
+                let candidate_header_blocks = transaction_site_blocks
+                    .get(&(true, region.tail.header() as usize))
+                    .ok_or("candidate root header is absent")?;
+                if !candidate_header_blocks.contains(&paid_from) || paid_to != *candidate_post {
+                    return Err(
+                        "candidate paid edge does not match its proved post-debit continuation",
+                    );
+                }
+                paid_backedges.insert((paid_from, paid_to));
+                let coverage = Coverage {
+                    blocks: covered,
+                    entries: BTreeSet::from([*blocks
+                        .get(&region.tail.header())
+                        .ok_or("certificate entry is absent")?]),
+                    exits,
+                    paid_backedges,
+                };
+                certify_with_context(b.func, &coverage, &parts, &loops, &mut unowned_detail)
+            })();
         // Only the complete source, two-epoch, boundary and emitted-CFG
         // certificate can enable the paid-entry transaction.
         report.transactional_phase_decline = match certificate {
             Ok(certificate) => {
-                report.transactional_phase_prices = certificate.parts.into_iter().map(|part| TransactionPartReport {
-                    name: part.name,
-                    static_instructions: part.static_instructions,
-                    speculative_compute: part.speculative_compute,
-                    baseline_compute: part.baseline_compute,
-                    auxiliary_compute: part.auxiliary_compute,
-                    combined_compute: part.combined_compute,
-                    static_limit: part.static_limit,
-                    compute_limit: part.compute_limit,
-                    comparison_work: part.comparison_work,
-                    comparison_limit: part.comparison_limit,
-                }).collect();
+                report.transactional_phase_prices = certificate
+                    .parts
+                    .into_iter()
+                    .map(|part| TransactionPartReport {
+                        name: part.name,
+                        static_instructions: part.static_instructions,
+                        speculative_compute: part.speculative_compute,
+                        baseline_compute: part.baseline_compute,
+                        auxiliary_compute: part.auxiliary_compute,
+                        combined_compute: part.combined_compute,
+                        static_limit: part.static_limit,
+                        compute_limit: part.compute_limit,
+                        comparison_work: part.comparison_work,
+                        comparison_limit: part.comparison_limit,
+                    })
+                    .collect();
                 if let Some(gate) = gate_inst {
                     b.func.dfg.replace(gate).iconst(types::I8, 1);
                     report.transactional_phase_certified = true;

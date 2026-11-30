@@ -75,13 +75,17 @@ pub(super) fn transactional_cell<'p>(
     super::numeric_map_dots::SameCell<'p>,
 )> {
     let mask = transactional_mask(plan, proof, replacement)?;
-    let mut targets = replacement.arrays.iter().enumerate()
+    let mut targets = replacement
+        .arrays
+        .iter()
+        .enumerate()
         .filter_map(|(index, &array)| (array == replacement.target).then_some(index));
     let matrix = targets.next()?;
-    if targets.next().is_some() { return None; }
-    let authority = super::numeric_map_dots::SameCell::derive(
-        plan, &replacement.source.region, matrix,
-    )?;
+    if targets.next().is_some() {
+        return None;
+    }
+    let authority =
+        super::numeric_map_dots::SameCell::derive(plan, &replacement.source.region, matrix)?;
     Some((mask, authority))
 }
 
@@ -162,7 +166,8 @@ pub(super) fn emit(
     let scratch = if let Some(slots) = slots {
         slots.scratch(b, bytes)?
     } else {
-        let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
+        let slot =
+            b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
         b.ins().stack_addr(types::I64, slot, 0)
     };
     let capacity = b.ins().iconst(types::I64, i64::from(bytes));
@@ -265,16 +270,40 @@ pub(super) fn emit(
     };
     if record_loops {
         let (_, region_loops) = super::numeric_phase_reductions::emit_region_recorded(
-            b, &source.region, plan, first, count, &matrices, &captures,
-            typed_folds, ordered_dots, affine_cells, Some((scratch, capacity)),
-            selection.as_ref(), whole_output_initialized, source.count, miss, slots,
+            b,
+            &source.region,
+            plan,
+            first,
+            count,
+            &matrices,
+            &captures,
+            typed_folds,
+            ordered_dots,
+            affine_cells,
+            Some((scratch, capacity)),
+            selection.as_ref(),
+            whole_output_initialized,
+            source.count,
+            miss,
+            slots,
         )?;
         loop_bounds.extend(region_loops);
     } else {
         super::numeric_phase_reductions::emit_region_with_selection(
-            b, &source.region, plan, first, count, &matrices, &captures,
-            typed_folds, ordered_dots, affine_cells, Some((scratch, capacity)),
-            selection.as_ref(), whole_output_initialized, miss,
+            b,
+            &source.region,
+            plan,
+            first,
+            count,
+            &matrices,
+            &captures,
+            typed_folds,
+            ordered_dots,
+            affine_cells,
+            Some((scratch, capacity)),
+            selection.as_ref(),
+            whole_output_initialized,
+            miss,
         )?;
     }
     // The complete checked map succeeded. No fallible source operation or
@@ -289,7 +318,15 @@ pub(super) fn emit(
         let current = b.ins().icmp(IntCC::Equal, base, old);
         b.ins().brif(current, partial, &[], full, &[]);
         b.switch_to_block(partial);
-        publish_selected(b, selection, scratch, base, width, source.elements, &mut loop_bounds)?;
+        publish_selected(
+            b,
+            selection,
+            scratch,
+            base,
+            width,
+            source.elements,
+            &mut loop_bounds,
+        )?;
         b.ins().jump(published, &[]);
         b.switch_to_block(full);
         if let Some(initialized) = whole_output_initialized {
@@ -326,34 +363,41 @@ pub(super) fn emit(
     })
 }
 
-/// Emit the selected same-cell map into an already admitted private bank.
-/// The enclosing whole-phase transaction owns rollback of every miss, and the
-/// caller has charged this exact source action before entering this routine.
-#[allow(dead_code)]
-pub(super) fn emit_transactional(
+/// One common numerical body consumes these already established views.
+struct TransactionInputs {
+    first: cranelift_codegen::ir::Value,
+    count: cranelift_codegen::ir::Value,
+    bytes: u32,
+    destination: cranelift_codegen::ir::Value,
+    destination_end: cranelift_codegen::ir::Value,
+    matrices: Vec<[cranelift_codegen::ir::Value; 4]>,
+    old: cranelift_codegen::ir::Value,
+    initialized: cranelift_codegen::ir::Value,
+}
+
+/// Original target validation is shared by the ordinary transactional route
+/// and the first-use edge. It does not perform a source debit or mutation.
+fn checked_transaction_inputs(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
     shadow: usize,
     proof: &Proof,
     replacement: &Replacement,
-    plan: &Plan,
-    mask: &crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
-    same_cell: &super::numeric_map_dots::SameCell<'_>,
-    dirty: cranelift_frontend::Variable,
-    typed_folds: bool,
-    ordered_dots: bool,
-    affine_cells: bool,
     miss: Block,
-    slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
-) -> Result<MapEmission, NativeCompileError> {
+) -> Result<TransactionInputs, NativeCompileError> {
     let source = &replacement.source;
-    let mut loop_bounds = Vec::new();
     let target = replacement.target;
     let width = proof.arrays[target].width;
     let view = shadow + proof.view(target);
-    let bank = proof.map_bank(target).ok_or_else(|| backend("transactional map lacks bank"))?;
+    let bank = proof
+        .map_bank(target)
+        .ok_or_else(|| backend("transactional map lacks bank"))?;
     let destination = words.read(b, shadow + bank);
-    for (lane, expected) in [(1, source.elements), (2, source.extents[0]), (3, source.extents[1])] {
+    for (lane, expected) in [
+        (1, source.elements),
+        (2, source.extents[0]),
+        (3, source.extents[1]),
+    ] {
         let actual = words.read(b, view + lane);
         let valid = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
         require(b, valid, miss);
@@ -375,21 +419,30 @@ pub(super) fn emit_transactional(
     let good = b.ins().icmp_imm(IntCC::Equal, count, source.count as i64);
     require(b, good, miss);
     let count = b.ins().iconst(types::I64, source.count as i64);
-    let bytes = source.elements.checked_mul(u64::from(width))
-        .and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0 && n <= 65536)
+    let bytes = source
+        .elements
+        .checked_mul(u64::from(width))
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|&n| n > 0 && n <= 65536)
         .ok_or_else(|| backend("transactional map lost bounded geometry"))?;
     span(b, destination, bytes, miss);
     let bytes_word = b.ins().iconst(types::I64, i64::from(bytes));
     let destination_end = b.ins().iadd(destination, bytes_word);
-    let matrices = replacement.arrays.iter().map(|&array| {
-        std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane))
-    }).collect::<Vec<[_; 4]>>();
+    let matrices = replacement
+        .arrays
+        .iter()
+        .map(|&array| std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane)))
+        .collect::<Vec<[_; 4]>>();
     let old = words.read(b, view);
     span(b, old, bytes, miss);
     let old_end = b.ins().iadd(old, bytes_word);
     let equal = b.ins().icmp(IntCC::Equal, old, destination);
-    let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, old_end, destination);
-    let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, destination_end, old);
+    let before = b
+        .ins()
+        .icmp(IntCC::UnsignedLessThanOrEqual, old_end, destination);
+    let after = b
+        .ins()
+        .icmp(IntCC::UnsignedLessThanOrEqual, destination_end, old);
     let disjoint = b.ins().bor(before, after);
     let permitted = b.ins().bor(equal, disjoint);
     require(b, permitted, miss);
@@ -399,21 +452,130 @@ pub(super) fn emit_transactional(
     let is_private = b.ins().icmp_imm(IntCC::NotEqual, private, 0);
     let coherent = b.ins().icmp(IntCC::Equal, is_private, equal);
     require(b, coherent, miss);
+    Ok(TransactionInputs {
+        first,
+        count,
+        bytes,
+        destination,
+        destination_end,
+        matrices,
+        old,
+        initialized: equal,
+    })
+}
+
+/// Emit the selected same-cell map into an already admitted private bank.
+/// The enclosing whole-phase transaction owns rollback of every miss, and the
+/// caller has charged this exact source action before entering this routine.
+#[allow(dead_code)]
+pub(super) fn emit_transactional(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    replacement: &Replacement,
+    plan: &Plan,
+    mask: &crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
+    same_cell: &super::numeric_map_dots::SameCell<'_>,
+    dirty: cranelift_frontend::Variable,
+    first_use: Option<
+        &crate::native_artifact::program::prepare::numeric_transaction::FirstUseMapFacts,
+    >,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    miss: Block,
+    slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
+) -> Result<MapEmission, NativeCompileError> {
+    let source = &replacement.source;
+    let mut loop_bounds = Vec::new();
+    let target = replacement.target;
+    let width = proof.arrays[target].width;
+    let view = shadow + proof.view(target);
+    let inputs = if let Some(fact) = first_use {
+        if fact.target != target
+            || fact.first != 1
+            || fact.count != source.count
+            || fact.elements != source.elements
+            || fact.extents != source.extents
+            || fact.width != width
+            || fact.bytes == 0
+        {
+            return Err(backend("transactional first-use facts differ from source"));
+        }
+        let bank = proof
+            .map_bank(target)
+            .ok_or_else(|| backend("transactional map lacks bank"))?;
+        let destination = words.read(b, shadow + bank);
+        let old = words.read(b, view);
+        let matrices = replacement
+            .arrays
+            .iter()
+            .map(|&array| {
+                std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane))
+            })
+            .collect();
+        let bytes_word = b.ins().iconst(types::I64, i64::from(fact.bytes));
+        let destination_end = b.ins().iadd(destination, bytes_word);
+        let first = b.ins().iconst(types::I64, fact.first as i64);
+        let count = b.ins().iconst(types::I64, fact.count as i64);
+        let private = words.read(b, shadow + proof.private_flag(target));
+        let initialized = b.ins().icmp_imm(IntCC::NotEqual, private, 0);
+        let establish = b.create_block();
+        let established = b.create_block();
+        b.ins().brif(initialized, established, &[], establish, &[]);
+        b.switch_to_block(establish);
+        // The first mutation still observes and checks its original owner.
+        // Every later private-state setter is this source site's checked success.
+        checked_transaction_inputs(b, words, shadow, proof, replacement, miss)?;
+        b.ins().jump(established, &[]);
+        b.switch_to_block(established);
+        TransactionInputs {
+            first,
+            count,
+            bytes: fact.bytes,
+            destination,
+            destination_end,
+            matrices,
+            old,
+            initialized,
+        }
+    } else {
+        checked_transaction_inputs(b, words, shadow, proof, replacement, miss)?
+    };
+    let TransactionInputs {
+        first,
+        count,
+        bytes,
+        destination,
+        destination_end,
+        matrices,
+        old,
+        initialized,
+    } = inputs;
     // No distinct current source view may alias a bank that is about to change.
     for (index, &array) in replacement.arrays.iter().enumerate() {
-        if array == target { continue; }
+        if array == target {
+            continue;
+        }
         let [pointer, length, _, _] = matrices[index];
         let nonnull = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
         require(b, nonnull, miss);
-        let width = b.ins().iconst(types::I64, i64::from(proof.arrays[array].width));
+        let width = b
+            .ins()
+            .iconst(types::I64, i64::from(proof.arrays[array].width));
         let (length, overflow) = b.ins().umul_overflow(length, width);
         let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
         require(b, good, miss);
         let (end, overflow) = b.ins().uadd_overflow(pointer, length);
         let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
         require(b, good, miss);
-        let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, destination);
-        let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, destination_end, pointer);
+        let before = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, end, destination);
+        let after = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, destination_end, pointer);
         let good = b.ins().bor(before, after);
         require(b, good, miss);
     }
@@ -423,30 +585,50 @@ pub(super) fn emit_transactional(
     b.def_var(dirty, dirty_value);
     let initialize = b.create_block();
     let ready = b.create_block();
-    b.ins().brif(equal, ready, &[], initialize, &[]);
+    b.ins().brif(initialized, ready, &[], initialize, &[]);
     b.switch_to_block(initialize);
     initialize_scratch(b, old, destination, bytes, width, &mut loop_bounds)?;
     b.ins().jump(ready, &[]);
     b.switch_to_block(ready);
-    let captures = source.region.captures.iter()
-        .map(|&value| (value, words.read(b, value as usize))).collect::<BTreeMap<_, _>>();
+    let captures = source
+        .region
+        .captures
+        .iter()
+        .map(|&value| (value, words.read(b, value as usize)))
+        .collect::<BTreeMap<_, _>>();
     let selection = super::numeric_map::selection::Selection::new(b, mask, &captures)?;
     let capacity = b.ins().iconst(types::I64, i64::from(bytes));
     let initialized = b.ins().iconst(types::I64, 1);
     let (_, cell_loops) = super::numeric_phase_reductions::emit_region_transactional(
-        b, &source.region, plan, first, count, &matrices, &captures,
-        typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
-        Some(&selection), Some(initialized), same_cell, miss, slots,
+        b,
+        &source.region,
+        plan,
+        first,
+        count,
+        &matrices,
+        &captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        Some((destination, capacity)),
+        Some(&selection),
+        Some(initialized),
+        same_cell,
+        miss,
+        slots,
     )?;
     loop_bounds.extend(cell_loops);
     words.write(b, view, destination);
     let one = b.ins().iconst(types::I64, 1);
     words.write(b, shadow + proof.private_flag(target), one);
     Ok(MapEmission {
-        mask: Some((mask.selector(), match mask.axis() {
-            crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Row => 0,
-            crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Column => 1,
-        })),
+        mask: Some((
+            mask.selector(),
+            match mask.axis() {
+                crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Row => 0,
+                crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Column => 1,
+            },
+        )),
         source_selector: mask.selector(),
         guarded_initialization_bytes: Some(bytes),
         compound: None,
@@ -465,12 +647,20 @@ pub(super) fn mark_transaction_bank(
     dirty: cranelift_frontend::Variable,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
-    let bank = proof.map_bank(target).ok_or_else(|| backend("transactional map lacks bank"))?;
+    let bank = proof
+        .map_bank(target)
+        .ok_or_else(|| backend("transactional map lacks bank"))?;
     let array = &proof.arrays[target];
-    let elements = proof.map_banks.iter().find(|item| item.array == target)
-        .ok_or_else(|| backend("transactional map lacks bank geometry"))?.elements;
-    let bytes = elements.checked_mul(u64::from(array.width))
-        .and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0 && n <= 65536)
+    let elements = proof
+        .map_banks
+        .iter()
+        .find(|item| item.array == target)
+        .ok_or_else(|| backend("transactional map lacks bank geometry"))?
+        .elements;
+    let bytes = elements
+        .checked_mul(u64::from(array.width))
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|&n| n > 0 && n <= 65536)
         .ok_or_else(|| backend("transactional bank lost bounded geometry"))?;
     let pointer = words.read(b, shadow + bank);
     span(b, pointer, bytes, miss);
@@ -489,7 +679,8 @@ pub(super) fn reset_dirty_bank(
     elements: u64,
     width: u8,
 ) -> Result<(Block, Block, Block, Block), NativeCompileError> {
-    let bytes = elements.checked_mul(u64::from(width))
+    let bytes = elements
+        .checked_mul(u64::from(width))
         .filter(|&n| n > 0 && n <= 65536)
         .ok_or_else(|| backend("transactional bank reset lost bounded geometry"))?;
     let _ = bytes;
@@ -506,7 +697,9 @@ pub(super) fn reset_dirty_bank(
     b.ins().jump(header, &[zero.into()]);
     b.switch_to_block(header);
     let ordinal = b.block_params(header)[0];
-    let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, ordinal, elements as i64);
+    let more = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedLessThan, ordinal, elements as i64);
     b.ins().brif(more, body, &[], done, &[]);
     b.switch_to_block(body);
     let offset = b.ins().imul_imm(ordinal, i64::from(width));
@@ -570,7 +763,9 @@ fn initialize_scratch(
             .icmp_imm(IntCC::UnsignedLessThan, next, i64::from(packed));
         b.ins().brif(more, copy, &[next.into()], done, &[]);
         loops.push(super::numeric_transaction::LoopBound {
-            header: copy, latches: [copy].into_iter().collect(), maximum: u64::from(packed / 16),
+            header: copy,
+            latches: [copy].into_iter().collect(),
+            maximum: u64::from(packed / 16),
         });
         b.switch_to_block(done);
     }
@@ -613,7 +808,9 @@ fn publish_selected(
     let next = b.ins().iadd_imm(ordinal, 1);
     b.ins().jump(head, &[next.into()]);
     loops.push(super::numeric_transaction::LoopBound {
-        header: head, latches: [body].into_iter().collect(), maximum,
+        header: head,
+        latches: [body].into_iter().collect(),
+        maximum,
     });
     b.switch_to_block(done);
     Ok(())
@@ -650,7 +847,8 @@ fn publish_complete(
         .icmp_imm(IntCC::UnsignedLessThan, next, i64::from(bytes));
     b.ins().brif(more, copy, &[next.into()], done, &[]);
     loops.push(super::numeric_transaction::LoopBound {
-        header: copy, latches: [copy].into_iter().collect(),
+        header: copy,
+        latches: [copy].into_iter().collect(),
         maximum: u64::from(bytes) / u64::from(width),
     });
     b.switch_to_block(done);
