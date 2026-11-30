@@ -1,133 +1,133 @@
 {
   "schema": "mech.polybench.optimization-target-state.v2",
   "created_at": "2026-11-28T15:12:22.997557+00:00",
-  "policy": "optimization-target-policy-v7.json",
-  "accepted_history_index": 68,
-  "accepted_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
-  "accepted_source_commit": "92a7610d28649bcdeb4875a41a8eebfecc314f54",
-  "accepted_driver_sha256": "c56883c123dffb6f5a0524c18f0ba6800ae5d71f01988748c24a936f428e87f1",
-  "accepted_optimization_receipt": "round-68-optimization.json",
-  "accepted_optimization_receipt_sha256": "0342da6ac03711bf3ea027a7b3fc01be16a095a5eb5969db9e790b7c975c7bbc",
+  "policy": "optimization-target-policy-v8.json",
+  "accepted_history_index": 70,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_source_commit": "ba2cd69f96b8e3be3dabd07cda5cf133ee399fd2",
+  "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "accepted_optimization_receipt": "round-70-optimization.json",
+  "accepted_optimization_receipt_sha256": "4975a0d831b22668a3512275bc0ab71e99d64c29e73ad290400b57279bdef380",
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/ordinary-product-input-coverage-probe.json",
+  "latest_experiment": "training-experiments/ordinary-product-input-coverage-formal.json",
   "latest_experiment_selected": true,
-  "latest_experiment_promoted": false,
+  "latest_experiment_promoted": true,
   "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
     {
       "case": "durbin",
-      "mech_over_c": 17.973022886656736,
-      "mech_median_seconds": 2.9209e-05,
-      "c_median_seconds": 1.62515789270401e-06,
-      "raw_speedup_vs_accepted67": 1.0541956246362423
+      "mech_over_c": 18.971276564180005,
+      "mech_median_seconds": 2.925e-05,
+      "c_median_seconds": 1.5418045222759247e-06,
+      "raw_speedup_vs_accepted68": 0.9985982905982906
     },
     {
       "case": "gramschmidt",
-      "mech_over_c": 13.174079428133693,
-      "mech_median_seconds": 5.7083e-05,
+      "mech_over_c": 12.597109076709726,
+      "mech_median_seconds": 5.4583e-05,
       "c_median_seconds": 4.332978278398514e-06,
-      "raw_speedup_vs_accepted67": 0.966434840495419
-    },
-    {
-      "case": "atax",
-      "mech_over_c": 11.695485300594846,
-      "mech_median_seconds": 1.7542e-05,
-      "c_median_seconds": 1.4998950064182281e-06,
-      "raw_speedup_vs_accepted67": 1.0569490365978795
+      "raw_speedup_vs_accepted68": 1.0458018064232453
     },
     {
       "case": "mvt",
-      "mech_over_c": 9.625574931884884,
-      "mech_median_seconds": 1.6042e-05,
-      "c_median_seconds": 1.6666017472743988e-06,
-      "raw_speedup_vs_accepted67": 1.1817728462785189
+      "mech_over_c": 11.166329824191825,
+      "mech_median_seconds": 1.9083e-05,
+      "c_median_seconds": 1.708976924419403e-06,
+      "raw_speedup_vs_accepted68": 0.8406435046900382
+    },
+    {
+      "case": "atax",
+      "mech_over_c": 10.10580540235294,
+      "mech_median_seconds": 1.6e-05,
+      "c_median_seconds": 1.5832483768463135e-06,
+      "raw_speedup_vs_accepted68": 1.096375
     },
     {
       "case": "bicg",
-      "mech_over_c": 9.416928294861933,
-      "mech_median_seconds": 1.8834e-05,
+      "mech_over_c": 9.83292512725681,
+      "mech_median_seconds": 1.9666e-05,
       "c_median_seconds": 2.00001522898674e-06,
-      "raw_speedup_vs_accepted67": 1.0066369332059042
+      "raw_speedup_vs_accepted68": 0.9576934811349537
     },
     {
       "case": "correlation",
-      "mech_over_c": 8.508826196768213,
-      "mech_median_seconds": 3.8291e-05,
-      "c_median_seconds": 4.500150680541992e-06,
-      "raw_speedup_vs_accepted67": 1.030477135619336
+      "mech_over_c": 7.658794016912068,
+      "mech_median_seconds": 4.1167e-05,
+      "c_median_seconds": 5.375128239393234e-06,
+      "raw_speedup_vs_accepted68": 0.9301382175043118
     },
     {
       "case": "2mm",
-      "mech_over_c": 6.858231211177644,
-      "mech_median_seconds": 1.6e-05,
-      "c_median_seconds": 2.3329630494117737e-06,
-      "raw_speedup_vs_accepted67": 1.015625
-    },
-    {
-      "case": "3mm",
-      "mech_over_c": 6.300446820942294,
-      "mech_median_seconds": 1.9167e-05,
-      "c_median_seconds": 3.0421651899814606e-06,
-      "raw_speedup_vs_accepted67": 0.9761047633954192
+      "mech_over_c": 6.285875499733901,
+      "mech_median_seconds": 1.65e-05,
+      "c_median_seconds": 2.624932676553726e-06,
+      "raw_speedup_vs_accepted68": 0.9696969696969696
     },
     {
       "case": "deriche",
-      "mech_over_c": 5.887298421113385,
-      "mech_median_seconds": 0.000209,
-      "c_median_seconds": 3.550015389919281e-05,
-      "raw_speedup_vs_accepted67": 1.0019952153110048
+      "mech_over_c": 5.996695479885905,
+      "mech_median_seconds": 0.000227125,
+      "c_median_seconds": 3.787502646446228e-05,
+      "raw_speedup_vs_accepted68": 0.9201981287837094
     },
     {
-      "case": "nussinov",
-      "mech_over_c": 5.841010919882786,
-      "mech_median_seconds": 0.0001745,
-      "c_median_seconds": 2.987496554851532e-05,
-      "raw_speedup_vs_accepted67": 1.046320916905444
+      "case": "3mm",
+      "mech_over_c": 5.1964249634922695,
+      "mech_median_seconds": 1.8625e-05,
+      "c_median_seconds": 3.584194928407669e-06,
+      "raw_speedup_vs_accepted68": 1.0291006711409398
     },
     {
       "case": "cholesky",
-      "mech_over_c": 5.039090276646185,
-      "mech_median_seconds": 4.85e-05,
-      "c_median_seconds": 9.624753147363663e-06,
-      "raw_speedup_vs_accepted67": 0.9261237113402061
+      "mech_over_c": 4.901340827937141,
+      "mech_median_seconds": 4.575e-05,
+      "c_median_seconds": 9.334180504083633e-06,
+      "raw_speedup_vs_accepted68": 1.0601092896174864
     },
     {
       "case": "covariance",
-      "mech_over_c": 4.593046650021824,
-      "mech_median_seconds": 2.45e-05,
-      "c_median_seconds": 5.334150046110153e-06,
-      "raw_speedup_vs_accepted67": 1.0357142857142858
+      "mech_over_c": 4.422770475124114,
+      "mech_median_seconds": 2.2667e-05,
+      "c_median_seconds": 5.125068128108978e-06,
+      "raw_speedup_vs_accepted68": 1.080866457846208
     },
     {
       "case": "doitgen",
-      "mech_over_c": 4.034683357067964,
-      "mech_median_seconds": 1.4292e-05,
-      "c_median_seconds": 3.5422854125499725e-06,
-      "raw_speedup_vs_accepted67": 0.9387069689336692
+      "mech_over_c": 4.069503836074844,
+      "mech_median_seconds": 1.4584e-05,
+      "c_median_seconds": 3.5837292671203613e-06,
+      "raw_speedup_vs_accepted68": 0.9799780581459133
+    },
+    {
+      "case": "nussinov",
+      "mech_over_c": 3.6413261711596756,
+      "mech_median_seconds": 0.000187375,
+      "c_median_seconds": 5.145790055394173e-05,
+      "raw_speedup_vs_accepted68": 0.9312875250166779
     },
     {
       "case": "gemm",
-      "mech_over_c": 3.7079190512099696,
-      "mech_median_seconds": 1.7458e-05,
-      "c_median_seconds": 4.708301275968552e-06,
-      "raw_speedup_vs_accepted67": 0.895005155229694
+      "mech_over_c": 3.008610437025122,
+      "mech_median_seconds": 1.4667e-05,
+      "c_median_seconds": 4.875008016824722e-06,
+      "raw_speedup_vs_accepted68": 1.1902911297470513
     },
     {
       "case": "seidel-2d",
-      "mech_over_c": 1.5987332443144036,
-      "mech_median_seconds": 0.000179125,
-      "c_median_seconds": 0.00011204183101654053,
-      "raw_speedup_vs_accepted67": 0.9806950453593859
+      "mech_over_c": 1.6127871791338253,
+      "mech_median_seconds": 0.00017875,
+      "c_median_seconds": 0.00011083297431468964,
+      "raw_speedup_vs_accepted68": 1.0020979020979022
     }
   ],
   "target_review": "Choose any fixed O case or shared family from actual source/profile evidence. Former mandatory Durbin gate removed;aggregate O remains metric.",
   "preserved_working_foundation": {
-    "compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
-    "source": "Accepted68 row-local SIMD broadcasts;existing loan/fees/ownership/fallback and exact Seidel16392B/288B retained.",
-    "accepted_round": 68
+    "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "source": "Accepted70 ordinary product input coverage;all O counters and exact Seidel16392B/288B retained.",
+    "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
   "latest_diagnostic": "training-experiments/matrix-vector-cost-profile.json",
@@ -137,7 +137,7 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/ordinary-product-input-coverage-development.json",
-  "latest_source_candidate_status": "Selected solely raw O15 aggregate>1;freeze before formal70.",
+  "latest_source_candidate_status": "Accepted70 solely by strict O15 Mech/C gate;H independently reported.",
   "working_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,17 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Selected probe;formal70pending",
+    "status": "Formal70 accepted;next work chosen from O evidence",
     "cases": [
       "bicg",
       "atax"
     ],
-    "raw_speedups": {
-      "bicg": 1.1149255646817249,
-      "atax": 1.1348179356003611
-    },
-    "optimization_raw_speedup": 1.0322761258808713,
-    "performance_observations": 210,
-    "holdout_used": false
+    "evidence": "training-experiments/ordinary-product-input-coverage-formal.json",
+    "performance_observations": 1110,
+    "holdout_used_for_selection": false
   }
 }
