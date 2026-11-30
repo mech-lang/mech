@@ -16,7 +16,7 @@ fn function(pairs: bool, quartets: bool) -> Function {
         let done = b.create_block();
         emit_body(
             &mut b, args[0], args[1], args[2], args[3], args[4], args[5], None, pairs, quartets,
-            true, done,
+            true, None, done,
         );
         b.switch_to_block(done);
         b.ins().return_(&[]);
