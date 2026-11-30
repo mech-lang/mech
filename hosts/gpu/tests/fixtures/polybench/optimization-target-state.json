@@ -172,6 +172,7 @@
     "qualification_plan": "training-experiments/typed-f64-residence-component-qualification-plan.json",
     "working_transaction_preserved": true,
     "source_checkpoint": "training-experiments/typed-f64-residence-component-source-checkpoint.json",
-    "compiler_fingerprint": "10db3b01e81e1b78a507a34afa313071614c9d72740fd750287dacd1d2304cad"
+    "compiler_fingerprint": "10db3b01e81e1b78a507a34afa313071614c9d72740fd750287dacd1d2304cad",
+    "transaction_foundation_evidence": "training-experiments/transactional-numeric-phases-established.json"
   }
 }

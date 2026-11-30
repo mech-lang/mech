@@ -1,0 +1,349 @@
+{
+  "schema": "mech.polybench.transaction-established-milestones.v1",
+  "created_at": "2026-11-30T18:30:24.089249+00:00",
+  "compiler_fingerprint": "0b634c4c7a500221eef43bf4bbc74ae7b41bc63a219f6c2700ff215f789c6ba5",
+  "driver_sha256": "23f772396bb9f1205806c66a379f945c93fc91ad948fa33212c730fa902169f9",
+  "source_attempt": "09",
+  "qualification": "training-experiments/transactional-numeric-phases-development.json",
+  "milestones": {
+    "emitted_phase_certified": true,
+    "successful_direct_execution_without_replay": true,
+    "root_initialization_once_each": {
+      "A": 4800,
+      "R": 7200,
+      "Q": 4800
+    },
+    "scratch_to_root_publication_removed": true,
+    "local_column_and_projection_publication_retained": true,
+    "late_mutation_failure_resets_all_five_banks": true,
+    "exactly_one_classified_baseline_restart": true,
+    "baseline_post_debit_visits_are_not_restart_count": 4,
+    "results_errors_reports_retained_inputs_and_clean_retry_qualified": true
+  },
+  "new_fresh_source09_allocator_evidence": {
+    "schema": "mech.polybench.r156.source09-fresh-allocation-analysis.v1",
+    "complete": true,
+    "passed": true,
+    "compiler_fingerprint": "0b634c4c7a500221eef43bf4bbc74ae7b41bc63a219f6c2700ff215f789c6ba5",
+    "plan_sha256": "82616f96e3eb8c6708ff23710df0d8cd4794e2d367fd9ba5e7f3d1970204518c",
+    "sample0_calls": 2,
+    "cases": {
+      "accepted70": {
+        "pid": 43159,
+        "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+        "complete_call_operations": {
+          "alloc": 82,
+          "dealloc": 66,
+          "realloc": 1,
+          "zeroed": 0
+        },
+        "complete_call_requested_bytes": 67064,
+        "bank_payload_sizes": [
+          160,
+          240,
+          4800,
+          4800,
+          7200
+        ],
+        "bank_payload_bytes": 17200,
+        "bound_functions": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_5",
+            "bytes": 24196,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 40252,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1500,
+                "target": "mech_canonical_program_entry_v1_numeric_5",
+                "actual_address": 49035968512
+              }
+            ]
+          }
+        ],
+        "all_native_bytes_bound": true,
+        "all_shim_and_code_bytes_restored": true,
+        "finite_C_validation": {
+          "count": 2100,
+          "finite": true,
+          "max_absolute_error": 0.0
+        },
+        "execution_report_exact_accepted70": true,
+        "raw_events_sha256": "ca1262c0c80065d39eb7e424ecf260b617fe652564b8569c60988d5cccacc0c5"
+      },
+      "candidate": {
+        "pid": 43169,
+        "driver_sha256": "23f772396bb9f1205806c66a379f945c93fc91ad948fa33212c730fa902169f9",
+        "compiler_fingerprint": "0b634c4c7a500221eef43bf4bbc74ae7b41bc63a219f6c2700ff215f789c6ba5",
+        "complete_call_operations": {
+          "alloc": 82,
+          "dealloc": 66,
+          "realloc": 1,
+          "zeroed": 0
+        },
+        "complete_call_requested_bytes": 67064,
+        "bank_payload_sizes": [
+          160,
+          240,
+          4800,
+          4800,
+          7200
+        ],
+        "bank_payload_bytes": 17200,
+        "bound_functions": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_5",
+            "bytes": 46744,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 40252,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1500,
+                "target": "mech_canonical_program_entry_v1_numeric_5",
+                "actual_address": 36377444352
+              }
+            ]
+          }
+        ],
+        "all_native_bytes_bound": true,
+        "all_shim_and_code_bytes_restored": true,
+        "finite_C_validation": {
+          "count": 2100,
+          "finite": true,
+          "max_absolute_error": 0.0
+        },
+        "execution_report_exact_accepted70": true,
+        "raw_events_sha256": "bfbd6d836c5644996bffabf6f31ee3dd8689b3916d111796cc0a4f284b01ee59"
+      }
+    },
+    "evidence_mode": "Fresh actual-source09 observations; earlier source08-equivalence-qualified records retained separately, not relabeled.",
+    "scope": "Complete production sample0 checked calls; requested allocation bytes and payload sizes, not maximum live memory, peak RSS or latency.",
+    "payload_analysis_correction": "Initial baseline-only ancestor filter overcounted metadata and used the wrong candidate offset. Corrected with existing archived payload callsites plus semantic allocation frames; same two calls, no new samples.",
+    "source_unchanged": true,
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "native_costs": {
+    "candidate_code_bytes": 86996,
+    "accepted_code_bytes": 64448,
+    "code_delta_bytes": 22548,
+    "candidate_stack_bytes": 23824,
+    "accepted_stack_bytes": 23552,
+    "stack_delta_bytes": 272,
+    "other14_native_spans_unchanged": true,
+    "Seidel_code_stack_bytes": [
+      16392,
+      288
+    ]
+  },
+  "provenance": {
+    "current09_same_pid_execution_witness_reused": true,
+    "current09_allocation_calls_newly_executed": 2,
+    "earlier08_allocation_equivalence_records_preserved": true,
+    "maintained_semantic_qualification": "Equivalent-code qualification, transparently composed:1014tests in12successful08groups retained, four09featurechecks fresh. Current09 additionally passed23focused and O15sample0 plus native byte/runtime witnesses. The only source edit is three compiler-only cfg attributes; complete production instructions and loaded semantic data match08, except one compiler internal bounds-panic line. No latency or H diagnosis.",
+    "not_new_timing": "Existing R156210probe retained; this record adds no performance observations."
+  },
+  "existing_probe": {
+    "target_speedup": 1.0852758746503426,
+    "optimization15_speedup": 0.9853239609074846,
+    "target_gain_retained": true,
+    "production_promoted": false
+  },
+  "archives": {
+    "accepted70-symbols.txt": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/accepted70-symbols.txt.gz",
+      "bytes": 115236422,
+      "sha256": "9c73ac49d6059f09bad70300373ef7356c7f6e257f9dd5fd8d44e5652e5080d9",
+      "compressed_sha256": "f8c1c71adfbe3e7e82281c6e37dea086e75538dfa0c081b8d254aed3228615cc"
+    },
+    "allocation-census-exit.json": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/allocation-census-exit.json.gz",
+      "bytes": 319,
+      "sha256": "2250a6d26b5b4a0f9058a74e2b0c70f17d41136c8ecaf074dcdc0a81f9f5a9f0",
+      "compressed_sha256": "aa046de4860237c12ef65f8097c835772c618445c09dccaab3865af8ad8ba4e8"
+    },
+    "allocation-census.json": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/allocation-census.json.gz",
+      "bytes": 1402189,
+      "sha256": "b03c722c388a693e223bdd2aba9634c9bd89ffdfd9beb4ae8da052a7afa2042a",
+      "compressed_sha256": "0ffaa93995a56b7305f1292b5e3dbc18e12af939845357058fa514758cc5f7e2"
+    },
+    "allocation-census.log": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/allocation-census.log.gz",
+      "bytes": 2423,
+      "sha256": "9bd86f5dae8f9ddd8ec32b3ba0d7a6eaff4f69b910f163c885d5f45ca98a8689",
+      "compressed_sha256": "709fae5c9a54f04bd1132fae4cc40166c395a7b107960fdadecfc9eeac166fff"
+    },
+    "analysis.json": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/analysis.json.gz",
+      "bytes": 3961,
+      "sha256": "98e496447aa1caa74f28d5c4eb8f224f3ef7c48add027ceaa871ae12320f7898",
+      "compressed_sha256": "cbb6422ac0325f4edee61e3af0a523445e84ca4a69ee13b61e455703d17a40fc"
+    },
+    "analyze-v1.py": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/analyze-v1.py.gz",
+      "bytes": 3631,
+      "sha256": "f7114d308c4a618351230665486464445939c9212a0b87fc3d0031585a401f8e",
+      "compressed_sha256": "fa0f0e44adb4103c10fb30db92c03135f37d1124af7133a918c1efbfad97f596"
+    },
+    "analyze-v2.py": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/analyze-v2.py.gz",
+      "bytes": 4582,
+      "sha256": "bebeb10de3f5ddc259816d54583c9c55f6ef45d011aeafe8b37c7916fe2cd0b6",
+      "compressed_sha256": "02d043d6cd7fea180439d900943fad436c26a5825bc7115525660c770ac9f367"
+    },
+    "candidate-symbols.txt": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/candidate-symbols.txt.gz",
+      "bytes": 115324953,
+      "sha256": "6d0e1291c0165306b01dcc825fcdde0133aef3a2f0a5ff165122d39355332f90",
+      "compressed_sha256": "1d0b4d8d16b36581b7ca864f795d5fd86c4751c15a1d0fc71fcb85a5045eaf13"
+    },
+    "gramschmidt-inputs.json": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/gramschmidt-inputs.json.gz",
+      "bytes": 19823,
+      "sha256": "83895c3341e6ac8f3763e6c2572fabb644c15950aa43618730181d888aa5bf51",
+      "compressed_sha256": "9e7ccb7deeb7cdd887ce9fae90183b7314e8d6ca3d3052b2fa7fb8b5bf362c4c"
+    },
+    "plan.json": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/plan.json.gz",
+      "bytes": 4638,
+      "sha256": "82616f96e3eb8c6708ff23710df0d8cd4794e2d367fd9ba5e7f3d1970204518c",
+      "compressed_sha256": "8484e1c9f5fc523850fd8ed8665e1273dee7ff15399356109613cdd0ac83d180"
+    },
+    "preserve-v1.py": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/preserve-v1.py.gz",
+      "bytes": 5689,
+      "sha256": "8005270f391aaa6797ebab2a6c71cf690a4e4a0416df388d6c5c85b0a389e4f1",
+      "compressed_sha256": "240dba3995f0b474445ebaa8bc5ab1daff47eabebd2d05d2681b544da5b16096"
+    },
+    "run-census.py": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/run-census.py.gz",
+      "bytes": 747,
+      "sha256": "9b21f91f706e13170b113aa9d45e767c9994fac88aa56330468e1f8b03ba3148",
+      "compressed_sha256": "d06c5866c142bec0332da9cea98512fb2f3ca6c4c202c47eaeab17d5be4eca11"
+    },
+    "trace/gramschmidt/accepted70/driver.stderr": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/accepted70/driver.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "trace/gramschmidt/accepted70/driver.stdout": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/accepted70/driver.stdout.gz",
+      "bytes": 36309,
+      "sha256": "02182a961286437b68837fcf1afa8236677edd40a5f8a1bb433355ae762933f9",
+      "compressed_sha256": "0e88199f83174806904fc678d5f7b286c3eaa5504e8a06b5709f149fcb41b562"
+    },
+    "trace/gramschmidt/accepted70/events.json": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/accepted70/events.json.gz",
+      "bytes": 586086,
+      "sha256": "ca1262c0c80065d39eb7e424ecf260b617fe652564b8569c60988d5cccacc0c5",
+      "compressed_sha256": "aa4edfa80a8e344ac44599a090ec286d815febb27e6b5c45df385235e8670379"
+    },
+    "trace/gramschmidt/accepted70/jit-code.json": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/accepted70/jit-code.json.gz",
+      "bytes": 931,
+      "sha256": "ff54077e690d07309fe0417c47d0239e2077e0f26cd44504a8155f96c11d93cf",
+      "compressed_sha256": "1a996621d61b32dc2590af9e6f0373540aaaddbb4fe25a5e3f1a5b8b37c6974c"
+    },
+    "trace/gramschmidt/accepted70/jit.perf.map": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/accepted70/jit.perf.map.gz",
+      "bytes": 104,
+      "sha256": "0791d06a70145b9878fbadc980d5c92ef61e1ea8081ce93098ac31fc91bafe88",
+      "compressed_sha256": "d97b9478ac4ddf77b636fff6c029393a1aa46703d97df45e9d85e47bde42bf58"
+    },
+    "trace/gramschmidt/accepted70/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/accepted70/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 40252,
+      "sha256": "89abe5adcb60e034bee4a4dd302bed38f93fe6f7699672d826857c2932cf7616",
+      "compressed_sha256": "8440b316b54fbaca8960e8de3b29529d1f6771ef7d42afd5774ff3f6475d0dd5"
+    },
+    "trace/gramschmidt/accepted70/mech_canonical_program_entry_v1_numeric_5.bin": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/accepted70/mech_canonical_program_entry_v1_numeric_5.bin.gz",
+      "bytes": 24196,
+      "sha256": "d1d457c01e4d9334c6af733ad2dc062831f0f8b5e583a31eb06e2d002c429271",
+      "compressed_sha256": "ec6078f4e042b04a0a5c1ff71a866db4108d7aa9bd61d3240b3e427f2e412d48"
+    },
+    "trace/gramschmidt/accepted70/object-relocations.txt": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/accepted70/object-relocations.txt.gz",
+      "bytes": 993,
+      "sha256": "84037f575c56ae25aae5a0de9b60eb73085122b553bd07ace7f70a2d90e9243a",
+      "compressed_sha256": "2c06c3be2e87ce45e06c7fd1bdd7fc1dbe0cd5019da2d5cf649fde13da29226b"
+    },
+    "trace/gramschmidt/candidate/driver.stderr": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/candidate/driver.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "trace/gramschmidt/candidate/driver.stdout": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/candidate/driver.stdout.gz",
+      "bytes": 36309,
+      "sha256": "743c832baea04f6db1704912719f6888ba5ea816118141351a191419999a0a6c",
+      "compressed_sha256": "a163a530801d90ba2ed23a1ac2ec7252bf5939f4167658b8d6e49f26c841f27d"
+    },
+    "trace/gramschmidt/candidate/events.json": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/candidate/events.json.gz",
+      "bytes": 621013,
+      "sha256": "bfbd6d836c5644996bffabf6f31ee3dd8689b3916d111796cc0a4f284b01ee59",
+      "compressed_sha256": "6e62b840931b43c920eb7fe13cee7ad4408cebb4a3532789dafeb00f5ccbf9d0"
+    },
+    "trace/gramschmidt/candidate/jit-code.json": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/candidate/jit-code.json.gz",
+      "bytes": 929,
+      "sha256": "412773d70eb9cd5f5b94a5bb0b2db1857e8d9c916cf79d7b8432a95225f5b5f9",
+      "compressed_sha256": "8e83d20cc5938919be4d200b13d90acd1b9ffe0ff5c3c8344d6b848ad9994dc3"
+    },
+    "trace/gramschmidt/candidate/jit.perf.map": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/candidate/jit.perf.map.gz",
+      "bytes": 104,
+      "sha256": "823f93f7c8254bd3f3917fc5db81c5d5e5ae4698fb71c24be420d193cb7714e4",
+      "compressed_sha256": "7b1b5beb3d2e70e172c79424788243d58c3e4d5055e7dfaa9858589c8a031071"
+    },
+    "trace/gramschmidt/candidate/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/candidate/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 40252,
+      "sha256": "7a00c18728bc47cd261b22ef1a53f41823cf2cf3d6c33eecd8f54c212c8ee296",
+      "compressed_sha256": "bff3307e8157a5a6f668f64e23f569df24f637fd6839cb2bb1a2658dcc2cb1de"
+    },
+    "trace/gramschmidt/candidate/mech_canonical_program_entry_v1_numeric_5.bin": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/candidate/mech_canonical_program_entry_v1_numeric_5.bin.gz",
+      "bytes": 46744,
+      "sha256": "419ded856c8b359f47fccdf5e8fb4c4d9242d40dbaf7fe197bfda1ef070747f4",
+      "compressed_sha256": "14fd7937a1fcb906d884da36c935713a858bc74d9bea437469ddfb1ac4302aa8"
+    },
+    "trace/gramschmidt/candidate/object-relocations.txt": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace/gramschmidt/candidate/object-relocations.txt.gz",
+      "bytes": 1008,
+      "sha256": "ee141f7134bbd8cfee64441e06bddd9a14cd6965e1a93574ffcc7fdafe0a0da1",
+      "compressed_sha256": "7bfddd1184982b1761c2a4a347eb6f5ca68745aaf7ef1e17ae281390f03fc832"
+    },
+    "trace_allocations_owned.py": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/trace_allocations_owned.py.gz",
+      "bytes": 7618,
+      "sha256": "b2b2df3c340f0ccfa24a9d0016c93cade85e992511a53b2ebe426f362302d221",
+      "compressed_sha256": "84ffa3ff04c59fa75e93ee0b5fd4892e7c00cd9e06bee635519f64a903d23309"
+    },
+    "prepare-transaction-allocation-refresh-v1.py": {
+      "path": "qualification/round-156-transactional-numeric-phases/source09-allocation-refresh/prepare-transaction-allocation-refresh-v1.py.gz",
+      "bytes": 3365,
+      "sha256": "115ab68fb5ece030d652c86c6a61f5ab3f2930262e1318efbfc41ff087060461",
+      "compressed_sha256": "11e609bc75262fc03aa0769a111a92fc5ec6edbc5efff2e6e39828bab6516f4a"
+    }
+  },
+  "archives_verified": 30,
+  "new_performance_observations": 0,
+  "holdout_observations": 0,
+  "next_transaction_milestone": "Lazy first-use immutable target facts after ordinary map debit; preserve changing-stream span/alias checks, single numerical body and exact dirty reset/replay."
+}
