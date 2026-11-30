@@ -4,7 +4,7 @@ use super::{hooks::Hooks, numeric_binary::address};
 use crate::native_artifact::program::{
     prepare::{
         numeric_binary::Kind,
-        numeric_product_epilogues::{Candidate, InputValidation, ProductStage, Source},
+        numeric_product_epilogues::{Candidate, InputValidation, Source},
     },
     protocol::{
         GlobalHelper,
@@ -23,9 +23,6 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeMatchValue;
 use std::mem::offset_of;
-#[path = "numeric_product_compositions.rs"]
-mod compositions;
-
 struct Leaf {
     pointer: Value,
     scalar: Value,
@@ -36,7 +33,6 @@ pub(super) struct Epilogue<'a> {
     recipe: &'a Candidate,
     leaves: Vec<Leaf>,
     cancelled: Block,
-    stage: Option<ProductStage>,
 }
 /// A lane mask for nonfinite values. Callers choose the validation boundary;
 /// ordinary product/epilogue guards retain their original immediate check.
@@ -127,8 +123,7 @@ impl Leaf {
 }
 impl Epilogue<'_> {
     pub(super) fn transposed_left(&self) -> bool {
-        self.stage
-            .map_or_else(|| self.recipe.transposed_left(), |s| s.transposed_left)
+        self.recipe.transposed_left()
     }
 
     fn expression(
@@ -165,11 +160,7 @@ impl Epilogue<'_> {
             // Every consumed intermediate must be finite; otherwise discard
             // private output and replay the unchanged original source, whose
             // input validation and NaN payload behavior remain authoritative.
-            if self.stage.is_some() {
-                // A composed stage has one complete NaN-propagating result
-                // guard below. No intermediate bank scan or finite-only
-                // restriction is needed; failure replays the original source.
-            } else if at + 1 < self.recipe.nodes.len() || matches!(node.kind, Kind::Unary(_)) {
+            if at + 1 < self.recipe.nodes.len() || matches!(node.kind, Kind::Unary(_)) {
                 finite(b, value, vector, self.cancelled);
             } else if self.recipe.input_validation == InputValidation::ConsumedWithFinalNanGuard {
                 // The accepted final operation permits infinity. Reject only
@@ -189,30 +180,20 @@ impl Epilogue<'_> {
         index: Value,
         vector: bool,
     ) -> Value {
-        if self.stage.is_none() {
-            finite(b, product, vector, self.cancelled);
-        }
+        finite(b, product, vector, self.cancelled);
         // The virtual view has no per-cell scalar. Keep its node slot empty;
         // the closed source proof permits it only as the product's operand.
-        let product_index = self.stage.map_or_else(
-            || self.recipe.product_index().expect("selected product"),
-            |s| s.product,
-        );
-        let mut values = vec![None; product_index];
+        let mut values = vec![None; self.recipe.product_index().expect("selected product")];
         values.push(Some(product));
-        let value = self.expression(
+        self.expression(
             b,
             values,
-            self.stage.map_or(self.recipe.nodes.len(), |s| s.end),
+            self.recipe.nodes.len(),
             row,
             column,
             index,
             vector,
-        );
-        if self.stage.is_some() {
-            not_nan(b, value, vector, self.cancelled);
-        }
-        value
+        )
     }
     pub(super) fn term(
         &self,
@@ -237,29 +218,6 @@ fn get(b: &mut FunctionBuilder<'_>, frame: Value, offset: usize) -> Value {
     b.ins()
         .load(types::I64, MemFlags::new(), frame, offset as i32)
 }
-fn leaves(
-    b: &mut FunctionBuilder<'_>,
-    frame: Value,
-    recipe: &Candidate,
-    is_scalar: &impl Fn(NativeMatchValue) -> bool,
-) -> Vec<Leaf> {
-    recipe
-        .external
-        .iter()
-        .enumerate()
-        .map(|(at, &id)| {
-            let base = offset_of!(NumericProductFrame, leaves)
-                + at * std::mem::size_of::<NumericProductLeaf>();
-            Leaf {
-                pointer: get(b, frame, base + offset_of!(NumericProductLeaf, pointer)),
-                scalar: get(b, frame, base + offset_of!(NumericProductLeaf, scalar)),
-                mode: get(b, frame, base + offset_of!(NumericProductLeaf, mode)),
-                inline: is_scalar(id),
-            }
-        })
-        .collect()
-}
-
 pub(in crate::native_artifact) fn emit_entry(
     b: &mut FunctionBuilder<'_>,
     hooks: &Hooks,
@@ -296,55 +254,52 @@ pub(in crate::native_artifact) fn emit_entry(
     let complete = b.create_block();
     b.ins().brif(frame, native, &[], ordinary, &[]);
     b.switch_to_block(native);
-    let count;
-    if let Some(stages) = recipe.composition() {
-        count = get(b, frame, offset_of!(NumericBinaryFrame, count));
-        compositions::emit(
+    let left = get(b, frame, offset_of!(NumericBinaryFrame, left));
+    let right = get(b, frame, offset_of!(NumericBinaryFrame, right));
+    let output = get(b, frame, offset_of!(NumericBinaryFrame, output));
+    let count = get(b, frame, offset_of!(NumericBinaryFrame, count));
+    let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
+    let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
+    let leaves = recipe
+        .external
+        .iter()
+        .enumerate()
+        .map(|(at, &id)| {
+            let base = offset_of!(NumericProductFrame, leaves)
+                + at * std::mem::size_of::<NumericProductLeaf>();
+            Leaf {
+                pointer: get(b, frame, base + offset_of!(NumericProductLeaf, pointer)),
+                scalar: get(b, frame, base + offset_of!(NumericProductLeaf, scalar)),
+                mode: get(b, frame, base + offset_of!(NumericProductLeaf, mode)),
+                inline: is_scalar(id),
+            }
+        })
+        .collect();
+    let epilogue = Epilogue {
+        recipe,
+        leaves,
+        cancelled,
+    };
+    if let Some(axis) = recipe.reduction_axis() {
+        super::numeric_reduction_producers::emit(
+            b, output, count, inner, axis, &epilogue, complete,
+        );
+    } else if recipe.pointwise() {
+        super::numeric_pointwise::emit(b, output, count, columns, &epilogue, complete);
+    } else {
+        super::numeric_product::emit_epilogue(
             b,
-            frame,
-            recipe,
-            stages.stages,
-            &is_scalar,
+            left,
+            right,
+            output,
+            count,
+            columns,
+            inner,
+            &epilogue,
             row_pairs,
             row_quartets,
-            cancelled,
             complete,
         );
-    } else {
-        let left = get(b, frame, offset_of!(NumericBinaryFrame, left));
-        let right = get(b, frame, offset_of!(NumericBinaryFrame, right));
-        let output = get(b, frame, offset_of!(NumericBinaryFrame, output));
-        count = get(b, frame, offset_of!(NumericBinaryFrame, count));
-        let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
-        let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
-        let leaves = leaves(b, frame, recipe, &is_scalar);
-        let epilogue = Epilogue {
-            recipe,
-            leaves,
-            cancelled,
-            stage: None,
-        };
-        if let Some(axis) = recipe.reduction_axis() {
-            super::numeric_reduction_producers::emit(
-                b, output, count, inner, axis, &epilogue, complete,
-            );
-        } else if recipe.pointwise() {
-            super::numeric_pointwise::emit(b, output, count, columns, &epilogue, complete);
-        } else {
-            super::numeric_product::emit_epilogue(
-                b,
-                left,
-                right,
-                output,
-                count,
-                columns,
-                inner,
-                &epilogue,
-                row_pairs,
-                row_quartets,
-                complete,
-            );
-        }
     }
     for (block, cancel, ready, target) in [(complete, 0, 1, target), (cancelled, 1, 0, ordinary)] {
         b.switch_to_block(block);

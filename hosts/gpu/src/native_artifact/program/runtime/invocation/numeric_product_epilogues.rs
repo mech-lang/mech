@@ -1,6 +1,5 @@
-//! One checked source-closed product/cell-expression or producer/sum loan.
-//! Compositions retain a private initialized producer bank, never a canonical
-//! intermediate matrix owner; only the final initialized bank publishes.
+//! One checked source-closed product/cell-expression or producer/sum loan. No intermediate
+//! matrix owner or payload exists; only the final initialized bank publishes.
 use super::numeric_binary::{cells, dims, fits};
 use super::{Error, Invocation, invalid};
 use crate::native_artifact::iteration_abi::Progress;
@@ -20,11 +19,6 @@ use mech_core::{
 };
 use mech_engine::native_artifact::NativeScalarKind;
 
-struct CompositionLoan {
-    frame: NumericProductFrame,
-    issued: NumericProductFrame,
-    cells: Vec<F64Bits>,
-}
 pub(in crate::native_artifact::program::runtime) struct Loan {
     pub frame: NumericProductFrame,
     issued: NumericProductFrame,
@@ -33,7 +27,6 @@ pub(in crate::native_artifact::program::runtime) struct Loan {
     epoch: u64,
     _inputs: Vec<Option<Value>>,
     cells: Vec<F64Bits>,
-    composition: Option<Box<CompositionLoan>>,
     shape: ShapeInstance,
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
@@ -62,7 +55,6 @@ impl Invocation<'_, '_, '_> {
             .ok_or_else(|| invalid("product epilogue outside source proof"))?;
         let reduction_axis = recipe.reduction_axis();
         let product_index = recipe.product_index();
-        let composition = recipe.composition();
         let pointwise = recipe.pointwise();
         if tag != GlobalHelper::NumericProductPrepare
             || args != [self.arguments as u64, recipe.scalars.len() as u64, 0]
@@ -134,8 +126,6 @@ impl Invocation<'_, '_, '_> {
             let mut demands: Vec<ResourceDemand> = Vec::with_capacity(recipe.nodes.len());
             let mut modes = [1u64; MAX_INPUTS];
             let mut product_axes = [0u64; 3];
-            let mut first_axes = [0u64; 3];
-            let mut first_modes = [1u64; MAX_INPUTS];
             let mut domain_axes = [0usize; 2];
             // Pure source bounds are computed once for this exact geometry.
             // Reuse their replay credit; no metadata or loan survives the call.
@@ -167,20 +157,8 @@ impl Invocation<'_, '_, '_> {
                         }
                         (r, c, 0)
                     }
-                    Kind::Product
-                        if Some(index) == product_index
-                            || composition
-                                .is_some_and(|c| c.stages.iter().any(|s| s.product == index)) =>
-                    {
+                    Kind::Product if Some(index) == product_index => {
                         let [r, c, k] = call.f64_matrix_product_geometry(inputs[0], inputs[1])?;
-                        if let Some(stages) = composition {
-                            if index == stages.stages[0].product {
-                                first_axes = [r, c, k];
-                            } else {
-                                first_modes = modes;
-                                modes = [1; MAX_INPUTS];
-                            }
-                        }
                         product_axes = [r, c, k];
                         (r, c, k)
                     }
@@ -285,20 +263,6 @@ impl Invocation<'_, '_, '_> {
                     return None;
                 }
                 for (index, node) in recipe.nodes.iter().enumerate() {
-                    // Each composed expression is evaluated in its own product
-                    // domain and projects its leaves using its own modes.
-                    let (domain, stage_modes) =
-                        if composition.is_some_and(|stages| index < stages.stages[1].product) {
-                            (
-                                [
-                                    usize::try_from(first_axes[0]).ok()?,
-                                    usize::try_from(first_axes[1]).ok()?,
-                                ],
-                                &mut first_modes,
-                            )
-                        } else {
-                            (domain, &mut modes)
-                        };
                     let unary = matches!(node.kind, Kind::Unary(_));
                     if !unary && !matches!(node.kind, Kind::Elementwise(_)) {
                         continue;
@@ -317,7 +281,7 @@ impl Invocation<'_, '_, '_> {
                     let call = m.calls[node.site as usize].as_ref()?;
                     for (input, source) in node.operands().iter().enumerate() {
                         if let Source::External(at) = *source {
-                            stage_modes[at] = if unary {
+                            modes[at] = if unary {
                                 if external_dims[at] != domain {
                                     return None;
                                 }
@@ -352,12 +316,7 @@ impl Invocation<'_, '_, '_> {
                     (recipe.external.len() as u64)
                         .checked_mul(core::mem::size_of::<Option<Value>>() as u64)?,
                 )?
-                .checked_add(1024)?
-                .checked_add(if composition.is_some() {
-                    core::mem::size_of::<CompositionLoan>() as u64
-                } else {
-                    0
-                })?;
+                .checked_add(1024)?;
             let mut compute = 0u64;
             let mut comparison = 0u64;
             let mut temporary = metadata;
@@ -421,13 +380,8 @@ impl Invocation<'_, '_, '_> {
             // ordered product itself is never repeated across output cells.
             let native_steps =
                 (recipe.nodes.len() as u64).checked_add(recipe.external.len() as u64)?;
-            let first_count = first_axes[0].checked_mul(first_axes[1])?;
             let physical_cells = if reduction_axis.is_some() {
                 count.checked_mul(inner)?
-            } else if composition.is_some() {
-                // Both independently emitted stage expressions and their
-                // completed-cell guards execute, even for asymmetric banks.
-                count.checked_add(first_count)?
             } else {
                 count
             };
@@ -435,32 +389,11 @@ impl Invocation<'_, '_, '_> {
                 compute.checked_add(physical_cells.checked_mul(native_steps.checked_mul(128)?)?)?;
             comparison = comparison
                 .checked_add(physical_cells.checked_mul(native_steps.checked_mul(4)?)?)?;
-            // Retain the producer's full output geometry after its epilogue.
-            if let Some(stages) = composition {
-                if node_dims[stages.intermediate]
-                    != [
-                        usize::try_from(first_axes[0]).ok()?,
-                        usize::try_from(first_axes[1]).ok()?,
-                    ]
-                {
-                    return None;
-                }
-            }
-            let physical_bytes = count
-                .checked_add(first_count)?
-                .checked_mul(8)?
-                .checked_add(metadata)?;
-            if physical_bytes > temporary || (if composition.is_some() { 7 } else { 5 }) > nodes {
-                return None;
-            }
             let credit = compute
                 .checked_mul(3)?
                 .checked_add(replay.checked_mul(2)?)?;
             Some((
                 [rows, columns, inner],
-                first_axes,
-                first_count,
-                first_modes,
                 count,
                 shape,
                 modes,
@@ -476,9 +409,6 @@ impl Invocation<'_, '_, '_> {
         })();
         let Some((
             [rows, columns, inner],
-            first_axes,
-            first_count,
-            first_modes,
             count,
             shape,
             modes,
@@ -546,16 +476,11 @@ impl Invocation<'_, '_, '_> {
             Err(e) => return Err(e.into()),
         };
         drop(node_probe);
-        let nodes = memory.reserve_nodes(if composition.is_some() { 7 } else { 5 })?;
+        let nodes = memory.reserve_nodes(5)?;
         let Ok(length) = usize::try_from(count) else {
             return Ok(Some(0));
         };
-        let Ok(first_length) = usize::try_from(first_count) else {
-            return Ok(Some(0));
-        };
-        if core::alloc::Layout::array::<F64Bits>(length).is_err()
-            || core::alloc::Layout::array::<F64Bits>(first_length).is_err()
-        {
+        if core::alloc::Layout::array::<F64Bits>(length).is_err() {
             return Ok(Some(0));
         }
         self.state.control.work.charge(
@@ -579,8 +504,7 @@ impl Invocation<'_, '_, '_> {
         let guarded_inputs = recipe.input_validation != InputValidation::Scan
             && rows != 0
             && columns != 0
-            && inner != 0
-            && (composition.is_none() || first_axes.iter().all(|&axis| axis != 0));
+            && inner != 0;
         let mut inputs = Vec::with_capacity(recipe.external.len());
         let mut frame = NumericProductFrame::default();
         for (at, &id) in recipe.external.iter().enumerate() {
@@ -617,73 +541,21 @@ impl Invocation<'_, '_, '_> {
                 inputs.push(Some(value));
             }
         }
-        let mut first_frame = None;
-        if let Some(stages) = composition {
-            let first = CompositionLoan {
-                frame: NumericProductFrame {
-                    leaves: frame.leaves,
-                    ..NumericProductFrame::default()
-                },
-                issued: NumericProductFrame::default(),
-                cells: vec![F64Bits::from_bits(0); first_length],
-            };
-            first_frame = Some(Box::new(first));
-            let bank = first_frame.as_mut().unwrap().cells.as_mut_ptr() as u64;
-            let pointer = |source: Source| -> Option<u64> {
-                match source {
-                    Source::External(at) => Some(frame.leaves[at].pointer),
-                    Source::Node(at) if at == stages.intermediate => Some(bank),
-                    Source::Node(0) => match recipe.nodes[0].inputs[0] {
-                        Source::External(at) => Some(frame.leaves[at].pointer),
-                        _ => None,
-                    },
-                    _ => None,
-                }
-            };
-            for (at, mode) in first_modes.into_iter().enumerate() {
-                first_frame.as_mut().unwrap().frame.leaves[at].mode = mode;
-            }
-            for (stage, axes, stage_count, destination) in [
-                (stages.stages[0], first_axes, first_count, bank),
-                (stages.stages[1], [rows, columns, inner], count, 0),
-            ] {
-                let header = NumericBinaryFrame {
-                    left: pointer(stage.inputs[0])
-                        .ok_or_else(|| invalid("composed product lost left source"))?,
-                    right: pointer(stage.inputs[1])
-                        .ok_or_else(|| invalid("composed product lost right source"))?,
-                    output: destination,
-                    count: stage_count,
-                    columns: axes[1],
-                    inner: axes[2],
-                    left_mode: 1,
-                    right_mode: 1,
-                    left_scalar: 0,
-                    right_scalar: 0,
-                };
-                if stage.product == stages.stages[0].product {
-                    first_frame.as_mut().unwrap().frame.product = header;
-                } else {
-                    frame.product = header;
-                }
-            }
-        } else {
-            let Some([left, right]) = recipe.physical_roots() else {
-                return Err(invalid("product epilogue lost original product sources"));
-            };
-            frame.product = NumericBinaryFrame {
-                left: frame.leaves[left].pointer,
-                right: frame.leaves[right].pointer,
-                output: 0,
-                count,
-                columns,
-                inner,
-                left_mode: 1,
-                right_mode: 1,
-                left_scalar: 0,
-                right_scalar: 0,
-            };
-        }
+        let Some([left, right]) = recipe.physical_roots() else {
+            return Err(invalid("product epilogue lost original product sources"));
+        };
+        frame.product = NumericBinaryFrame {
+            left: frame.leaves[left].pointer,
+            right: frame.leaves[right].pointer,
+            output: 0,
+            count,
+            columns,
+            inner,
+            left_mode: 1,
+            right_mode: 1,
+            left_scalar: 0,
+            right_scalar: 0,
+        };
         let mut loan = Box::new(Loan {
             frame,
             issued: NumericProductFrame::default(),
@@ -692,19 +564,11 @@ impl Invocation<'_, '_, '_> {
             epoch: self.state.control.visits,
             _inputs: inputs,
             cells: vec![F64Bits::from_bits(0); length],
-            composition: first_frame,
             shape,
             reservation,
             _nodes: nodes,
         });
         loan.frame.product.output = loan.cells.as_mut_ptr() as u64;
-        if let Some(first) = loan.composition.as_mut() {
-            first.issued = first.frame;
-            // Product modes are unused by ordered kernels. In this source-
-            // proved composed frame only, left_mode carries the preceding
-            // sealed stage pointer; ABI48 sizes and ordinary frames are intact.
-            loan.frame.product.left_mode = &first.frame as *const NumericProductFrame as u64;
-        }
         loan.issued = loan.frame;
         let pointer = &loan.frame as *const NumericProductFrame as u64;
         #[cfg(all(test, feature = "canonical-native-program"))]
@@ -758,34 +622,6 @@ impl Invocation<'_, '_, '_> {
         {
             return Err(invalid(
                 "product epilogue finish differs from current sealed loan",
-            ));
-        }
-        if let Some(stages) = recipe.composition() {
-            let first = loan
-                .composition
-                .as_mut()
-                .ok_or_else(|| invalid("composed finish lost producer bank"))?;
-            if first.frame != first.issued
-                || loan.frame.product.left_mode != &first.frame as *const NumericProductFrame as u64
-                || first.frame.product.output != first.cells.as_mut_ptr() as u64
-                || first.frame.product.count != first.cells.len() as u64
-                || !stages.stages[1]
-                    .inputs
-                    .iter()
-                    .enumerate()
-                    .any(|(at, source)| {
-                        *source == Source::Node(stages.intermediate)
-                            && [loan.frame.product.left, loan.frame.product.right][at]
-                                == first.frame.product.output
-                    })
-            {
-                return Err(invalid(
-                    "composed finish differs from sealed producer frame",
-                ));
-            }
-        } else if loan.composition.is_some() {
-            return Err(invalid(
-                "ordinary epilogue acquired a composed producer bank",
             ));
         }
         // Cancellation discards every private cell and leaves the original

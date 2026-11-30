@@ -11,8 +11,8 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/composable-product-regions-development.json",
+  "new_performance_observations": 210,
+  "latest_experiment": "training-experiments/composable-product-regions-probe.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/composable-product-regions-source-checkpoint.json",
-  "latest_source_candidate_status": "Qualified composed products;sole210O training probe pending;no new timing",
-  "working_compiler_fingerprint": "a977a03fd3bd7e42f4c65b7e5eb409492949e963315761ac00af46c00c2d1cfb",
+  "latest_source_candidate_status": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted70. No formal/H observation or retry.",
+  "working_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,14 +147,19 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualification complete;O15 probe pending",
+    "status": "Probe unselected;exactaccepted70restored",
     "cases": [
       "atax",
       "2mm",
       "3mm"
     ],
-    "evidence": "training-experiments/composable-product-regions-development.json",
-    "performance_observations": 0,
+    "raw_speedups": {
+      "atax": 1.046877508428319,
+      "2mm": 0.8895345165161372,
+      "3mm": 0.8077768014059754
+    },
+    "optimization_raw_speedup": 0.9639147283746498,
+    "performance_observations": 210,
     "holdout_used": false
   },
   "measurement_controls": "optimization-confirmation-v1.json",

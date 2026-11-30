@@ -71,11 +71,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     /// Share the same RHS and k control across four independent ordered rows.
     ProductRowQuartets,
     /// Fuse source-closed cell expressions into ordered product accumulators.
-    /// This pass also owns complete two-product compositions, including a
-    /// source-proved initial transpose when present.
     ProductEpilogues,
-    /// Consume a closed left transpose inside a single-product epilogue loan.
-    /// Two-product compositions are independently owned by ProductEpilogues.
+    /// Consume a closed left transpose inside the existing product/epilogue loan.
     TransposeProductEpilogues,
     /// Fuse nonescaping pointwise producers into original ordered sum terms.
     ReductionProducers,
