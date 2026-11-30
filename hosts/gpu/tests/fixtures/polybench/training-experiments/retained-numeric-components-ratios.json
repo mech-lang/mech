@@ -1,0 +1,126 @@
+{
+  "schema": "mech.polybench.optimization-set-ratio-report.v1",
+  "experiment": "retained-numeric-components",
+  "partition": "optimization",
+  "program_count": 15,
+  "previous": "Accepted round 70 compiler measured in the round 160 optimization probe.",
+  "new": "Compiler retaining both numeric improvements measured in the same round 160 probe.",
+  "references": {
+    "paired_mech_medians": {
+      "path": "hosts/gpu/tests/fixtures/polybench/training-experiments/retained-numeric-components-probe.json",
+      "sha256": "a1758665f9393f31cd40f2f729b1be979064e0f4dd115edd3c4010c8b45b71ff"
+    },
+    "fixed_c_kernel_medians": {
+      "path": "hosts/gpu/tests/fixtures/polybench/round-70-optimization.json",
+      "sha256": "4975a0d831b22668a3512275bc0ab71e99d64c29e73ad290400b57279bdef380"
+    }
+  },
+  "fixed_c_reference": "Both ratios use the same per-program C kernel medians from formal round 70.",
+  "primary_metric": "Sum of the Mech medians divided by the sum of the corresponding C kernel medians, with each of the 15 programs run once.",
+  "speedup_percent_formula": "100 * (previous_mech_over_c / new_mech_over_c - 1)",
+  "total_runtime_ratio": {
+    "previous_mech_over_c": 3.545562714550216,
+    "new_mech_over_c": 3.391500134526175,
+    "speedup_percent": 4.542608695652173
+  },
+  "equal_weight_geometric_mean_ratio": {
+    "previous_mech_over_c": 5.502489644029825,
+    "new_mech_over_c": 5.55131440835442,
+    "speedup_percent": -0.8795171869767748
+  },
+  "programs_by_descending_new_ratio": [
+    {
+      "program": "durbin",
+      "previous_mech_over_c": 17.052096825601932,
+      "new_mech_over_c": 17.268726103292057,
+      "speedup_percent": -1.2544600938967143
+    },
+    {
+      "program": "gramschmidt",
+      "previous_mech_over_c": 13.039529942181622,
+      "new_mech_over_c": 11.56825554605051,
+      "speedup_percent": 12.718204488778051
+    },
+    {
+      "program": "mvt",
+      "previous_mech_over_c": 9.654899234877385,
+      "new_mech_over_c": 9.460045813955313,
+      "speedup_percent": 2.059751345333094
+    },
+    {
+      "program": "bicg",
+      "previous_mech_over_c": 7.874940036321304,
+      "new_mech_over_c": 8.604434481590687,
+      "speedup_percent": -8.47812191295253
+    },
+    {
+      "program": "atax",
+      "previous_mech_over_c": 7.9741120752941175,
+      "new_mech_over_c": 8.57919717376,
+      "speedup_percent": -7.052933814326745
+    },
+    {
+      "program": "correlation",
+      "previous_mech_over_c": 6.813790921597506,
+      "new_mech_over_c": 7.015274486596552,
+      "speedup_percent": -2.8720695873554525
+    },
+    {
+      "program": "2mm",
+      "previous_mech_over_c": 5.0793683659364905,
+      "new_mech_over_c": 5.254229993474543,
+      "speedup_percent": -3.328016241299314
+    },
+    {
+      "program": "cholesky",
+      "previous_mech_over_c": 4.941515752756299,
+      "new_mech_over_c": 4.941515752756299,
+      "speedup_percent": 0.0
+    },
+    {
+      "program": "3mm",
+      "previous_mech_over_c": 4.301105355017279,
+      "new_mech_over_c": 4.940858506227361,
+      "speedup_percent": -12.948218420012413
+    },
+    {
+      "program": "deriche",
+      "previous_mech_over_c": 5.956009039667945,
+      "new_mech_over_c": 4.803059350220911,
+      "speedup_percent": 24.00448558675432
+    },
+    {
+      "program": "covariance",
+      "previous_mech_over_c": 4.056921679921498,
+      "new_mech_over_c": 4.6096948195529714,
+      "speedup_percent": -11.991534391534387
+    },
+    {
+      "program": "nussinov",
+      "previous_mech_over_c": 3.5814131166663588,
+      "new_mech_over_c": 3.5587343834215646,
+      "speedup_percent": 0.6372696245733778
+    },
+    {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.185787527185031,
+      "new_mech_over_c": 3.2203883551933474,
+      "speedup_percent": -1.0744302920024373
+    },
+    {
+      "program": "gemm",
+      "previous_mech_over_c": 2.9571233422072787,
+      "new_mech_over_c": 2.820508182252364,
+      "speedup_percent": 4.843636363636361
+    },
+    {
+      "program": "seidel-2d",
+      "previous_mech_over_c": 1.5875961200896762,
+      "new_mech_over_c": 1.630832350368889,
+      "speedup_percent": -2.6511756569847833
+    }
+  ],
+  "source_probe_mech_observations": 210,
+  "additional_timing_observations": 0,
+  "holdout_comparison": null
+}
