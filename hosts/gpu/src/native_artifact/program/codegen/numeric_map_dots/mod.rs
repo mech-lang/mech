@@ -66,7 +66,6 @@ pub(super) fn emit(
     start: Value,
     count: Value,
     output: Value,
-    literal_dots: (bool, bool),
     complete: Block,
 ) -> Result<(), NativeCompileError> {
     let dot = Dot::derive(plan, region, None);
@@ -115,7 +114,7 @@ pub(super) fn emit(
         b.ins()
             .store(MemFlags::new(), word, frame, offset_of!(Frame, fold) as i32);
     } else if let Some(batch) = batch {
-        batch::emit(b, &context, &batch, region, matrices, start, count, output, literal_dots)?;
+        batch::emit(b, &context, &batch, region, matrices, start, count, output)?;
     }
     b.ins().jump(done, &[]);
     b.switch_to_block(done);

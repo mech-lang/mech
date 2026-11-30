@@ -58,10 +58,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     TypedMapFolds,
     /// Emit source-closed affine dots through the shared ordered product core.
     OrderedMapDots,
-    /// Expand bounded literal ordered dots without changing their source term order.
-    LiteralOrderedDots,
-    /// Keep newly expanded dot arithmetic at its emitted position through egraph.
-    LiteralDotFpPlacement,
     /// Closed piecewise F64 cells over corner-proved immutable affine streams.
     AffineMapCells,
     /// Complete fixed matrix generators containing bounded numeric FSMs.

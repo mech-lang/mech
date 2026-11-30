@@ -2,9 +2,7 @@
 //! Streams are compiler SSA recipes, never runtime dispatch or storage. The
 //! caller proves each reached load's full bounds and immutable loan lifetime.
 use crate::native_artifact::compiler::f64_arithmetic;
-use cranelift_codegen::ir::{
-    InstBuilder, InstructionData, MemFlags, Opcode, Value, ValueDef, condcodes::IntCC, types,
-};
+use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp;
 
@@ -34,68 +32,6 @@ impl Stream {
         }
     }
 }
-/// Expand only a bounded actual literal. The caller retains its source guard.
-/// The per-expansion budget counts each ordinal, address/load/splat, and FP op.
-pub(super) fn emit_literal_or_loop(
-    b: &mut FunctionBuilder<'_>,
-    left: &[Stream],
-    right: Stream,
-    count: Value,
-    vector: bool,
-    options: (bool, bool),
-) -> Vec<Value> {
-    let count = b.func.dfg.resolve_aliases(count);
-    let literal = match b.func.dfg.value_def(count) {
-        ValueDef::Result(inst, 0) if b.func.dfg.value_type(count) == types::I64 => {
-            match b.func.dfg.insts[inst] {
-                InstructionData::UnaryImm {
-                    opcode: Opcode::Iconst,
-                    imm,
-                    ..
-                } => Some(imm.bits() as u64),
-                _ => None,
-            }
-        }
-        _ => None,
-    };
-    let right_cost = 3 + u64::from(vector && !right.vector);
-    let left_cost: u64 = left
-        .iter()
-        .map(|stream| 5 + u64::from(vector && !stream.vector))
-        .sum();
-    let cost = literal
-        .and_then(|n| n.checked_mul(1 + right_cost + left_cost))
-        .and_then(|n| n.checked_add(1 + u64::from(vector)));
-    if !options.0 || !literal.is_some_and(|n| n <= 32) || !cost.is_some_and(|n| n <= 384) {
-        return emit(b, left, right, count, vector);
-    }
-    assert!((1..=4).contains(&left.len()));
-    let zero = b.ins().f64const(0.0);
-    let identity = if vector {
-        b.ins().splat(types::F64.by(2).unwrap(), zero)
-    } else {
-        zero
-    };
-    let mut sums = vec![identity; left.len()];
-    for ordinal in 0..literal.unwrap() {
-        let at = b.ins().iconst(types::I64, ordinal as i64);
-        let rhs = right.load(b, at, vector);
-        for (stream, sum) in left.iter().zip(&mut sums) {
-            let lhs = stream.load(b, at, vector);
-            let term = f64_arithmetic(b, NativeScalarOp::F64Mul, lhs, rhs);
-            let next = f64_arithmetic(b, NativeScalarOp::F64Add, *sum, term);
-            if options.1 {
-                for result in [term, next] {
-                    let inst = b.func.dfg.value_def(result).unwrap_inst();
-                    b.func.eager_f64_insts.push(inst);
-                }
-            }
-            *sum = next;
-        }
-    }
-    sums
-}
-
 /// One reached right load serves up to four independent left-row sums. SIMD
 /// lanes represent separate outputs. Every output keeps original +0, term
 /// order, separate rounded multiply and add; no partial or horizontal sums.
@@ -154,7 +90,3 @@ pub(super) fn emit(
 #[cfg(test)]
 #[path = "numeric_dot_core_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "numeric_literal_dot_tests.rs"]
-mod numeric_literal_dot_tests;
