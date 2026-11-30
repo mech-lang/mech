@@ -727,6 +727,8 @@ pub(in crate::native_artifact) fn emit_entry(
     let transaction_recipe = if controls.enabled(OptimizationPass::TransactionalNumericPhases) {
         let admitted = (|| -> Result<_, &'static str> {
             if !controls.enabled(OptimizationPass::AffineMapCells) { return Err("maintained affine cells are disabled"); }
+            if !controls.enabled(OptimizationPass::MaskedMatrixMaps) { return Err("masked matrix maps are disabled"); }
+            if !controls.enabled(OptimizationPass::SelectiveScratchInitialization) { return Err("selective scratch initialization is disabled"); }
             if matches!(outline, super::numeric_outlined::Entry::PacketBody { .. }) { return Err("packet-body stack ownership is unsupported"); }
             if region.numeric_tree.is_some() || !versions.is_empty() { return Err("numeric trees or window versions are unsupported"); }
             if !proof.phase.as_ref().is_some_and(|phase| !phase.checked_children && phase.loops.len() == 1) {
@@ -1491,16 +1493,22 @@ pub(in crate::native_artifact) fn emit_entry(
                 if transaction.is_some() && version.is_none() {
                     transaction_loops.extend(mask.loop_bounds.iter().cloned());
                 }
-                if let Some((selector, axis)) = mask.mask {
-                    report.masked_matrix_maps.push((site, selector, axis));
-                }
-                if let Some(bytes) = mask.guarded_initialization_bytes {
-                    report
-                        .guarded_map_initializations
-                        .push((site, mask.source_selector, bytes));
-                }
-                if let Some((base, constraints)) = mask.compound {
-                    report.compound_matrix_maps.push((site, base, constraints));
+                // These diagnostics describe the original source mask and
+                // scratch-copy optimizations. The transaction's alternative
+                // body has its own certificate and must not duplicate those
+                // source-site reports or describe its bank copy as scratch.
+                if !transactional {
+                    if let Some((selector, axis)) = mask.mask {
+                        report.masked_matrix_maps.push((site, selector, axis));
+                    }
+                    if let Some(bytes) = mask.guarded_initialization_bytes {
+                        report
+                            .guarded_map_initializations
+                            .push((site, mask.source_selector, bytes));
+                    }
+                    if let Some((base, constraints)) = mask.compound {
+                        report.compound_matrix_maps.push((site, base, constraints));
+                    }
                 }
                 report.fused_matrix_maps.push((
                     site,
