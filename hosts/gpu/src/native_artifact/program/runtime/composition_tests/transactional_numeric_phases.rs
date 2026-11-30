@@ -357,7 +357,8 @@ fn transactional_numeric_phases_full_shape_rank_deficiency_preserves_bits_and_re
     for artifact in artifacts(source) {
         let catalog = mech_stdlib::source_catalog();
         let object = crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
-        let rows = object.metadata()["compiled_numeric_write_loops"].as_array().unwrap();
+        let metadata = object.metadata();
+        let rows = metadata["compiled_numeric_write_loops"].as_array().unwrap();
         assert!(rows.iter().any(|row| row["transactional_phase_certified"] == true),
             "the full-shape witness must exercise a certified transaction: {rows:?}");
         let (fast, baseline) = pair(&artifact);
