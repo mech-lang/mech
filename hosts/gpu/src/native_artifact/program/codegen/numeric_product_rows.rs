@@ -12,7 +12,6 @@ fn tile(
     inner: Value,
     row_width: usize,
     vector: bool,
-    short_reductions: bool,
     epilogue: Option<&Epilogue<'_>>,
     transposed_left: bool,
     rows: Value,
@@ -54,16 +53,17 @@ fn tile(
             vector: false,
         })
         .collect::<Vec<_>>();
-    let right_stream = Stream {
-        pointer: right_pointer,
-        step: right_step,
+    let sums = numeric_dot_core::emit(
+        b,
+        &streams,
+        Stream {
+            pointer: right_pointer,
+            step: right_step,
+            vector,
+        },
+        inner,
         vector,
-    };
-    let sums = if short_reductions && row_width == 4 && vector {
-        numeric_dot_core::emit_short_guarded(b, &streams, right_stream, inner)
-    } else {
-        numeric_dot_core::emit(b, &streams, right_stream, inner, vector)
-    };
+    );
     for ((r, _, index), result) in states.iter().zip(sums) {
         if let Some(cancelled) = nan_cancelled {
             super::super::numeric_product_epilogues::not_nan(b, result, vector, cancelled);
@@ -87,7 +87,6 @@ pub(super) fn emit(
     inner: Value,
     epilogue: Option<&Epilogue<'_>>,
     quartets: bool,
-    short_reductions: bool,
     transposed_left: bool,
     nan_cancelled: Option<Block>,
     done: Block,
@@ -161,7 +160,6 @@ pub(super) fn emit(
                 inner,
                 step,
                 vector,
-                short_reductions,
                 epilogue,
                 transposed_left,
                 rows,
@@ -198,7 +196,7 @@ mod tests {
             let a = b.block_params(entry).to_vec();
             let done = b.create_block();
             super::super::emit(
-                &mut b, a[0], a[1], a[2], a[3], a[4], a[5], paired, quartets, false, done,
+                &mut b, a[0], a[1], a[2], a[3], a[4], a[5], paired, quartets, done,
             );
             b.switch_to_block(done);
             let one = b.ins().iconst(types::I64, 1);

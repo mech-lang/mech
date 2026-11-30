@@ -203,7 +203,6 @@ pub(in crate::native_artifact) fn emit_entry(
     is_scalar: impl Fn(NativeMatchValue) -> bool,
     product_row_pairs: bool,
     product_row_quartets: bool,
-    product_short_reductions: bool,
     row_broadcasts: bool,
     error: Block,
 ) -> Result<Block, NativeCompileError> {
@@ -343,7 +342,6 @@ pub(in crate::native_artifact) fn emit_entry(
                 inner,
                 product_row_pairs,
                 product_row_quartets,
-                product_short_reductions,
                 cancelled.expect("ordinary product has a checked cancel edge"),
                 complete,
             );

@@ -63,7 +63,6 @@ pub(crate) struct Elaborator<'a> {
     block_stack: Vec<BlockStackEntry>,
     /// Copies of values that have been rematerialized.
     remat_copies: FxHashMap<(Block, Value), Value>,
-    integer_remat_additional: usize,
     /// Stats for various events during egraph processing, to help
     /// with optimization of this infrastructure.
     stats: &'a mut Stats,
@@ -164,7 +163,6 @@ impl<'a> Elaborator<'a> {
             elab_result_stack: vec![],
             block_stack: vec![],
             remat_copies: FxHashMap::default(),
-            integer_remat_additional: 0,
             stats,
             ctrl_plane,
         }
@@ -636,21 +634,6 @@ impl<'a> Elaborator<'a> {
                     // yet, create one.
                     let mut remat_arg = false;
                     for arg_value in arg_values.iter_mut() {
-                        if self.func.integer_operand_remat && arg_value.in_block != insert_block {
-                            if let Some(value) = super::integer_operand_remat::at_use(
-                                self.func,
-                                self.domtree,
-                                &mut self.remat_copies,
-                                insert_block,
-                                before,
-                                arg_value.value,
-                                &mut self.integer_remat_additional,
-                            ) {
-                                arg_value.value = value;
-                                arg_value.in_block = insert_block;
-                                remat_arg = true;
-                            }
-                        }
                         if Self::maybe_remat_arg(
                             &self.remat_values,
                             &mut self.func,
@@ -798,31 +781,12 @@ impl<'a> Elaborator<'a> {
                 // before `before`. Get the updated value, which may
                 // be different than the original.
                 let mut new_arg = self.elaborate_eclass_use(*arg, before);
-                if self.func.integer_operand_remat && new_arg.in_block != block {
-                    if let Some(value) = super::integer_operand_remat::at_use(
-                        self.func,
-                        self.domtree,
-                        &mut self.remat_copies,
-                        block,
-                        before,
-                        new_arg.value,
-                        &mut self.integer_remat_additional,
-                    ) {
-                        new_arg.value = value;
-                        new_arg.in_block = block;
-                    }
-                }
-                let remat_before = if self.func.integer_operand_remat {
-                    before
-                } else {
-                    inst
-                };
                 Self::maybe_remat_arg(
                     &self.remat_values,
                     &mut self.func,
                     &mut self.remat_copies,
                     block,
-                    remat_before,
+                    inst,
                     &mut new_arg,
                     &mut self.stats,
                 );
