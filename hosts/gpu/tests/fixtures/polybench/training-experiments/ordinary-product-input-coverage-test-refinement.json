@@ -1,0 +1,51 @@
+{
+  "schema": "mech.polybench.source-test-refinement.v1",
+  "created_at": "2026-11-30T01:55:34.624662+00:00",
+  "reason": "Extend preexisting native binary tests for the new legal cancel acknowledgement and all sealed frame words. A cancelled finish is a real callback but not successful publication. Keep all ordinary result/payload,resource,atomicity,alias and retry oracles. Add explicit missing/zero-cap and prior-output cleanup checks for the covered NaN replay route. Production source unchanged.",
+  "source_paths_added": [
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_binary.rs"
+  ],
+  "accepted_source_sha256": {
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_binary.rs": "16b5eaae86209bac2ef0068a3f68cb1eaf755e3f18b99371a38f0fdbe34a6cca"
+  },
+  "first_four_focused": {
+    "compiler_fingerprint": "6e7e25fc6854e7b2eee0352f63f1a31b7043ae77207549989829a7be53a10150",
+    "attempt": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/focused-attempts/attempt-02",
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "-p",
+      "mech-gpu",
+      "--no-default-features",
+      "--features",
+      "canonical-native-program",
+      "--lib",
+      "--",
+      "numeric_product_input_coverage",
+      "--test-threads=1"
+    ],
+    "exit_code": 0,
+    "wall_seconds_checks_only": 318.6052676248364,
+    "passed_tests": [
+      4
+    ],
+    "source_unchanged": true,
+    "performance_observations": 0
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "compiler_fingerprint": "ce35bb39469e2864811fa6d83408b3bbdd6ad856fe44a57d2de3c3ff8496b0b1",
+  "focused_tests_added": 1,
+  "sealed_finish_test_cases": 20,
+  "sealed_geometry_cases": [
+    "exact elementwise",
+    "row broadcast with mode2",
+    "positive product",
+    "zero-inner nonempty-output product",
+    "zero-output nonempty-input product",
+    "transpose",
+    "row sum",
+    "column sum"
+  ]
+}

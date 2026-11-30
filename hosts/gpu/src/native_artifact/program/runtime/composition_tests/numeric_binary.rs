@@ -224,7 +224,17 @@ fn numeric_binary_input_nan_falls_back_and_generated_nan_keeps_exact_payload() {
                     outputs(&expected),
                     "{operator}, input_nan={input_nan}"
                 );
-                assert_eq!(completed(&counts), u64::from(!input_nan));
+                // A covered product now reaches the checked cancelled finish,
+                // then replays ordinary source for either input or generated
+                // NaN. Other operators retain their original host refusal.
+                assert_eq!(
+                    completed(&counts),
+                    u64::from(operator == "**" || !input_nan)
+                );
+                assert_eq!(
+                    counts.binary_product_cancellations.len(),
+                    usize::from(operator == "**")
+                );
                 drop((actual, expected, args));
                 assert_eq!(
                     (memory.used_bytes(), memory.retained_snapshot_nodes()),
@@ -456,6 +466,7 @@ mod loan_checks {
         static ORIGINAL:Cell<Option<Helper>>=const{Cell::new(None)};
         static CASE:Cell<u8>=const{Cell::new(0)};
         static CHECKED:Cell<u64>=const{Cell::new(0)};
+        static ACK:Cell<(u64,u64)>=const{Cell::new((u64::MAX,u64::MAX))};
     }
     unsafe extern "C" fn helper(
         context: *mut c_void,
@@ -463,7 +474,7 @@ mod loan_checks {
         op: u64,
         mut a: u64,
         mut b: u64,
-        c: u64,
+        mut c: u64,
         out: *mut u64,
     ) -> u64 {
         let case = CASE.with(Cell::get);
@@ -478,7 +489,7 @@ mod loan_checks {
             if case == 2 {
                 b += 1;
             }
-            if (3..=8).contains(&case) || case == 13 {
+            if (3..=8).contains(&case) || case == 13 || (16..=18).contains(&case) {
                 // The current frame belongs to this synchronous invocation;
                 // mutations happen after arithmetic, before checked publication.
                 let frame = unsafe { &mut *(a as *mut NumericBinaryFrame) };
@@ -490,8 +501,20 @@ mod loan_checks {
                     7 => frame.right_scalar ^= 1,
                     8 => frame.count += 1,
                     13 => frame.inner += 1,
+                    16 => frame.right_mode ^= 1,
+                    17 => frame.left_scalar ^= 1,
+                    18 => frame.right ^= 1,
                     _ => unreachable!(),
                 }
+            }
+            if case == 14 {
+                c = 2;
+            }
+            if case == 15 {
+                c = 1;
+            }
+            if case == 19 {
+                c = u64::MAX;
             }
             let invocation = unsafe { &mut *context.cast::<Invocation<'_, '_, '_>>() };
             if case == 9 {
@@ -511,11 +534,33 @@ mod loan_checks {
                 assert_eq!(invocation.state.control.visits, visits);
             }
         }
-        unsafe { ORIGINAL.with(Cell::get).unwrap()(context, site, op, a, b, c, out) }
+        let status = unsafe { ORIGINAL.with(Cell::get).unwrap()(context, site, op, a, b, c, out) };
+        if op == GlobalHelper::NumericBinaryFinish.raw() {
+            ACK.with(|v| {
+                v.set((
+                    status,
+                    if status == 0 {
+                        unsafe { *out }
+                    } else {
+                        u64::MAX
+                    },
+                ))
+            });
+        }
+        status
     }
     #[test]
     fn numeric_binary_loans_reject_forged_frames_and_interleaving_then_retry() {
-        for operator in ["+", "**", "'", "sum-row", "sum-column"] {
+        for (operator, ld, rd) in [
+            ("+", [1, 3], [1, 3]),
+            ("+", [1, 3], [2, 1]),
+            ("**", [1, 3], [3, 1]),
+            ("**", [2, 0], [0, 3]),
+            ("**", [0, 3], [3, 2]),
+            ("'", [1, 3], [1, 3]),
+            ("sum-row", [1, 3], [1, 3]),
+            ("sum-column", [1, 3], [1, 3]),
+        ] {
             for artifact in artifacts(&expression(operator)) {
                 let mode = NativeProgramLimitMode::NoLimits;
                 let memory = mode.memory_budget();
@@ -525,11 +570,23 @@ mod loan_checks {
                     &artifact,
                     &memory,
                     &[
-                        ("input", data(&[1., 2., 3.]), &[1, 3]),
+                        (
+                            "input",
+                            data(
+                                &(0..ld[0] * ld[1])
+                                    .map(|i| i as f64 + 1.0)
+                                    .collect::<Vec<_>>(),
+                            ),
+                            &ld,
+                        ),
                         (
                             "peer",
-                            data(&[4., 5., 6.]),
-                            if operator == "**" { &[3, 1] } else { &[1, 3] },
+                            data(
+                                &(0..rd[0] * rd[1])
+                                    .map(|i| i as f64 + 4.0)
+                                    .collect::<Vec<_>>(),
+                            ),
+                            &rd,
                         ),
                     ],
                 );
@@ -538,9 +595,10 @@ mod loan_checks {
                     .0
                     .unwrap();
                 let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
-                for case in 0..=13 {
+                for case in 0..=19 {
                     CASE.with(|v| v.set(case));
                     CHECKED.with(|v| v.set(0));
+                    ACK.with(|v| v.set((u64::MAX, u64::MAX)));
                     let mut output = prior.clone();
                     let entry = jit.test_checked_entry();
                     let result = execute(
@@ -565,6 +623,17 @@ mod loan_checks {
                         "case{case}: {result:?}"
                     );
                     assert_eq!(CHECKED.with(Cell::get), u64::from(case != 12));
+                    if case == 15 && operator == "**" && ld.iter().chain(rd.iter()).all(|&n| n > 0)
+                    {
+                        // Genuine positive product coverage may cancel, but
+                        // this success continuation requires a publish ack1.
+                        // A forged flag is therefore rejected by generated code.
+                        assert_eq!(ACK.with(Cell::get), (0, 0));
+                    } else if [14, 15, 19].contains(&case) {
+                        // Other operations have no authority for cancellation;
+                        // unknown flags never acknowledge a successful finish.
+                        assert_ne!(ACK.with(Cell::get).0, 0);
+                    }
                     if result.is_err() {
                         for (a, p) in output.iter().zip(&prior) {
                             assert!(

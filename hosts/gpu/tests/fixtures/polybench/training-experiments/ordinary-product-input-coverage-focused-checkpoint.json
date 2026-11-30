@@ -1,0 +1,109 @@
+{
+  "schema": "mech.polybench.focused-checkpoint.v1",
+  "first_four_focused_passed": true,
+  "tested_source_fingerprint": "6e7e25fc6854e7b2eee0352f63f1a31b7043ae77207549989829a7be53a10150",
+  "current_compiler_fingerprint": "ce35bb39469e2864811fa6d83408b3bbdd6ad856fe44a57d2de3c3ff8496b0b1",
+  "focused_result": {
+    "compiler_fingerprint": "6e7e25fc6854e7b2eee0352f63f1a31b7043ae77207549989829a7be53a10150",
+    "attempt": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/focused-attempts/attempt-02",
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "-p",
+      "mech-gpu",
+      "--no-default-features",
+      "--features",
+      "canonical-native-program",
+      "--lib",
+      "--",
+      "numeric_product_input_coverage",
+      "--test-threads=1"
+    ],
+    "exit_code": 0,
+    "wall_seconds_checks_only": 318.6052676248364,
+    "passed_tests": [
+      4
+    ],
+    "source_unchanged": true,
+    "performance_observations": 0
+  },
+  "archives": {
+    "cargo.log": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/cargo.log.gz",
+      "sha256": "34083e830fc60bec3656220d40cbe7c9b9c0616033fc2c12f1b7c2e72d01546e",
+      "compressed_sha256": "1184c0802ae2b1dddf19ac0c7945fd02875e958bb8bf349d762eed858f2ab3cd"
+    },
+    "plan.json": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/plan.json.gz",
+      "sha256": "87a4352e38126af61cb3975194f292002c3b5ffb55374f5bb138017cbd0deee7",
+      "compressed_sha256": "8d18ce3edd6d5cc42debf52f7ee4a7d48bdf7cd4719d6fc1dc6a151c35ce5b96"
+    },
+    "result.json": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/result.json.gz",
+      "sha256": "5dc57069a73c4f436d0523427b5abd342e745dbdf6e318d68e8a54d3e4d088e0",
+      "compressed_sha256": "d09051e2cb4626846453513f13e011b4af7b5afe02b8bc6ec406a5d1cad16bd4"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs.gz",
+      "sha256": "bfd31a8b5decc841d975976a876222bea5df2bb4e7ef772028106e88da1367de",
+      "compressed_sha256": "7dd30b26eac9281f75ee7e13475697b36b5857f4f4657732161af26e8223c57f"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs.gz",
+      "sha256": "6a8658d6aef04de02169d0abaf2da054b5aca21ea5b93d6b34bfbd11f9835946",
+      "compressed_sha256": "6b568c09027cdf41329b44cbd09d05f6e96f7b5ffbad8321194d57a8722f8541"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs.gz",
+      "sha256": "eea7335dd219315ac1edff5fc8300ffbd2dce15aac23867406136fbdbb60cbc8",
+      "compressed_sha256": "e86a5af1322a07c6db8b37704edaf2255ce3905c200e5d33453cfe40fa63b597"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs.gz",
+      "sha256": "52c55c884bc7daa3b6d47910b110031ea3eb18d531a06622a4cb4e21ccba8952",
+      "compressed_sha256": "25503b2a35345517883fe5cdf3112d0dd9cff1ebb85b1d5b0d53da09784eaa69"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs.gz",
+      "sha256": "c57982f340814fba787d311556ba6bb4ce5f35dbcb1249cf068953f079d05b9f",
+      "compressed_sha256": "d3b5ce69e003160b831cdc83f9175c8fe2b7f5f73217e5176e6daeca9d74ced1"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs.gz",
+      "sha256": "11990ac070057db624df5d9c7fb2c599db8454ba2607c0d3c824cb846cbc359b",
+      "compressed_sha256": "a5fc1a636712bac8164b90a9b1a90c8e3b5f8037c00a55e2547ca175d256db6a"
+    },
+    "source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+      "compressed_sha256": "5a66f3bc716f7ebfb5c346defc3de0e9a67fa5dd28bebf5a397fd08402ab3f7f"
+    },
+    "source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
+      "compressed_sha256": "fd511a6dd5335d016372ad6be4a810ecfcbca9edbf5508f697abe861403b844c"
+    },
+    "source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_input_coverage.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_input_coverage.rs.gz",
+      "sha256": "9d87ec8600e829413283905d449e6c06fc795d5c9613de1215f90205ebf55298",
+      "compressed_sha256": "4a8ed25bb4b5ab1fabc34a85f766a0bd95c751bd29108e975647c74dd38ae05c"
+    },
+    "source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs.gz",
+      "sha256": "e5b422d5fc5f8c3327591d97bc46f330ccf4bb40f82072e8770c8e16f3a18c4f",
+      "compressed_sha256": "b4b0318be0dd2b124ac33add7b1812deaed92e949a1dae8352fb5e78e923bb14"
+    },
+    "source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/focused-pass-02/source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs.gz",
+      "sha256": "52623b24c87f9dc0abf98ba73e3bfe58ced68151912106af2b72516712f3cf90",
+      "compressed_sha256": "56668c151a4e870d4fa562aabd84cb330f1e1184b712b1f4487465c0f4546960"
+    }
+  },
+  "archives_verified": 14,
+  "additional_test_groups_pending": true,
+  "production_source_unchanged_since_four_passes": true,
+  "broad_qualification_pending": true,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

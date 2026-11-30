@@ -340,3 +340,103 @@ fn numeric_product_input_coverage_empty_results_still_validate_nonempty_nan_inpu
         }
     }
 }
+
+#[test]
+fn numeric_product_input_coverage_nan_replay_caps_prior_output_cleanup_and_retry() {
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts("left<[f64]> ** right<[f64]>\n") {
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let ordinary = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::NumericMatrixArithmetic,
+        )
+        .unwrap();
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        let good = numeric_maps::typed_arguments(
+            &artifact,
+            &memory,
+            &[
+                ("left", data(&[2.0; 9]), &[3, 3]),
+                ("right", data(&[3.0; 9]), &[3, 3]),
+            ],
+        );
+        let mut prior = vec![None; artifact.outputs().len()];
+        native
+            .evaluate_into(&good, &mut prior, mode.execution(), &memory)
+            .unwrap();
+        let mut bad = vec![1.0; 9];
+        bad[8] = f64::from_bits(0xfff0_0000_0000_1234);
+        let args = numeric_maps::typed_arguments(
+            &artifact,
+            &memory,
+            &[
+                ("left", data(&bad), &[3, 3]),
+                ("right", data(&[1.0; 9]), &[3, 3]),
+            ],
+        );
+        let before = contents(&args);
+        let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
+        for field in 0..12 {
+            for missing in [false, true] {
+                let mut policy = mode.execution();
+                let value = if missing { None } else { Some(0) };
+                match field {
+                    0 => policy.library.max_output_elements = value,
+                    1 => policy.library.max_output_bytes = value,
+                    2 => policy.library.max_temporary_bytes = value,
+                    3 => policy.library.max_cloned_bytes = value,
+                    4 => policy.library.max_retained_nodes = value,
+                    5 => policy.library.max_comparison_work = value,
+                    6 => policy.library.max_compute_work = value,
+                    7 => policy.library.max_scalar_instructions = value,
+                    8 => policy.library.max_transfer_bytes = value,
+                    9 => policy.library.max_storage_buffer_bytes = value,
+                    10 => policy.library.max_storage_bindings = value,
+                    11 => policy.execution.max_work = 0,
+                    _ => unreachable!(),
+                }
+                let mut reference = vec![None; artifact.outputs().len()];
+                let expected = ordinary.evaluate_into(&args, &mut reference, policy, &memory);
+                let mut output = prior.clone();
+                let (actual, _) = run(&native, &args, &mut output, policy, &memory, true);
+                assert_eq!(
+                    actual.is_ok(),
+                    expected.is_ok(),
+                    "field{field}/missing{missing}: {actual:?}/{expected:?}"
+                );
+                if actual.is_ok() {
+                    assert_eq!(outputs(&output), outputs(&reference));
+                } else {
+                    assert!(output.iter().zip(&prior).all(|(a, b)| {
+                        a.as_ref()
+                            .unwrap()
+                            .shares_frozen_storage(b.as_ref().unwrap())
+                    }));
+                }
+                assert_eq!(contents(&args), before);
+                drop((output, reference));
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    baseline
+                );
+            }
+        }
+        let mut reference = vec![None; artifact.outputs().len()];
+        ordinary
+            .evaluate_into(&args, &mut reference, mode.execution(), &memory)
+            .unwrap();
+        let mut output = prior.clone();
+        let (result, counts) = run(&native, &args, &mut output, mode.execution(), &memory, true);
+        result.unwrap();
+        assert_eq!(counts.binary_product_cancellations.len(), 1);
+        assert_eq!(outputs(&output), outputs(&reference));
+        assert_eq!(contents(&args), before);
+        drop((output, reference, prior, args, good));
+        assert_eq!(
+            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+            (0, 0)
+        );
+    }
+}
