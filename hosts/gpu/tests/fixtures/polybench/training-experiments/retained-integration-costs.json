@@ -1,0 +1,2695 @@
+{
+  "schema": "mech.polybench.retained-integration-cost-evidence.v1",
+  "created_at": "2026-11-30T20:43:07.095589+00:00",
+  "complete": true,
+  "plan": "training-experiments/retained-integration-costs-plan.json",
+  "compiler_fingerprint": "0bad8138da7573ff649b4f197a8be535f04d508fa428958b1458858681b2d94b",
+  "analysis": {
+    "schema": "mech.polybench.retained-integration-costs.v1",
+    "created_at": "2026-11-30T20:41:47.651860+00:00",
+    "complete": true,
+    "workspace_fingerprint": "0bad8138da7573ff649b4f197a8be535f04d508fa428958b1458858681b2d94b",
+    "cases": [
+      "3mm",
+      "covariance",
+      "deriche"
+    ],
+    "mech": {
+      "accepted70": {
+        "3mm": {
+          "pid": 52706,
+          "execution_samples": 1762,
+          "disjoint_groups": [
+            {
+              "name": "generated_self",
+              "samples": 931,
+              "percent": 52.83768444948922
+            },
+            {
+              "name": "ordinary_native_operator_boundary",
+              "samples": 503,
+              "percent": 28.54710556186152
+            },
+            {
+              "name": "other_checked_runtime",
+              "samples": 328,
+              "percent": 18.615209988649262
+            }
+          ],
+          "self_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 931,
+              "percent": 52.83768444948922
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 366,
+              "percent": 20.771850170261068
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 149,
+              "percent": 8.456299659477866
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 141,
+              "percent": 8.00227014755959
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 127,
+              "percent": 7.207718501702611
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 48,
+              "percent": 2.724177071509648
+            }
+          ],
+          "top_self": [
+            {
+              "name": "JIT::mech_canonical_program_entry_v1",
+              "samples": 931,
+              "percent": 52.83768444948922
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "samples": 63,
+              "percent": 3.575482406356413
+            },
+            {
+              "name": "_xzm_free",
+              "samples": 41,
+              "percent": 2.3269012485811578
+            },
+            {
+              "name": "_platform_memmove",
+              "samples": 37,
+              "percent": 2.0998864926220207
+            },
+            {
+              "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              "samples": 36,
+              "percent": 2.0431328036322363
+            },
+            {
+              "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              "samples": 35,
+              "percent": 1.9863791146424516
+            },
+            {
+              "name": "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              "samples": 23,
+              "percent": 1.3053348467650396
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              "samples": 22,
+              "percent": 1.2485811577752555
+            },
+            {
+              "name": "<mech_core::schema::Schema>::validate_shape_parameters",
+              "samples": 21,
+              "percent": 1.191827468785471
+            },
+            {
+              "name": "mech_core::schema::shape::evaluate_body_extents",
+              "samples": 21,
+              "percent": 1.191827468785471
+            },
+            {
+              "name": "_xzm_xzone_malloc",
+              "samples": 18,
+              "percent": 1.0215664018161181
+            },
+            {
+              "name": "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+              "samples": 18,
+              "percent": 1.0215664018161181
+            }
+          ],
+          "ordinary_library_top_self": [],
+          "native_bytes": 5204,
+          "complete_code_binding": {
+            "pid": 52706,
+            "functions": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 5204,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "complete_instruction_binding": true
+          },
+          "warmup_validation": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "final_validation": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "residence_calls_diagnostic_only": 4634624,
+          "limits": "Warm CPU attribution only. Self mechanisms and ancestry are two decompositions and must not be added to each other. No regression cause, speedup forecast or retired-instruction claim."
+        },
+        "covariance": {
+          "pid": 52761,
+          "execution_samples": 2275,
+          "disjoint_groups": [
+            {
+              "name": "generated_self",
+              "samples": 1061,
+              "percent": 46.637362637362635
+            },
+            {
+              "name": "ordinary_native_operator_boundary",
+              "samples": 663,
+              "percent": 29.142857142857142
+            },
+            {
+              "name": "other_checked_runtime",
+              "samples": 386,
+              "percent": 16.967032967032967
+            },
+            {
+              "name": "fused_native_operator_boundary",
+              "samples": 165,
+              "percent": 7.252747252747253
+            }
+          ],
+          "self_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 1061,
+              "percent": 46.637362637362635
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 617,
+              "percent": 27.12087912087912
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 212,
+              "percent": 9.31868131868132
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 203,
+              "percent": 8.923076923076923
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 113,
+              "percent": 4.967032967032967
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 69,
+              "percent": 3.032967032967033
+            }
+          ],
+          "top_self": [
+            {
+              "name": "JIT::mech_canonical_program_entry_v1",
+              "samples": 1061,
+              "percent": 46.637362637362635
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper::{closure#8}",
+              "samples": 181,
+              "percent": 7.956043956043956
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "samples": 67,
+              "percent": 2.9450549450549453
+            },
+            {
+              "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              "samples": 58,
+              "percent": 2.5494505494505493
+            },
+            {
+              "name": "_xzm_free",
+              "samples": 51,
+              "percent": 2.241758241758242
+            },
+            {
+              "name": "_platform_memmove",
+              "samples": 48,
+              "percent": 2.10989010989011
+            },
+            {
+              "name": "mech_core::schema::shape::evaluate_body_extents",
+              "samples": 41,
+              "percent": 1.8021978021978022
+            },
+            {
+              "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              "samples": 34,
+              "percent": 1.4945054945054945
+            },
+            {
+              "name": "<mech_core::schema::Schema>::validate_shape_parameters",
+              "samples": 29,
+              "percent": 1.2747252747252746
+            },
+            {
+              "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              "samples": 27,
+              "percent": 1.1868131868131868
+            },
+            {
+              "name": "_xzm_xzone_malloc",
+              "samples": 27,
+              "percent": 1.1868131868131868
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              "samples": 23,
+              "percent": 1.010989010989011
+            }
+          ],
+          "ordinary_library_top_self": [],
+          "native_bytes": 8988,
+          "complete_code_binding": {
+            "pid": 52761,
+            "functions": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 8988,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "complete_instruction_binding": true
+          },
+          "warmup_validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "final_validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "residence_calls_diagnostic_only": 3058688,
+          "limits": "Warm CPU attribution only. Self mechanisms and ancestry are two decompositions and must not be added to each other. No regression cause, speedup forecast or retired-instruction claim."
+        },
+        "deriche": {
+          "pid": 52946,
+          "execution_samples": 2300,
+          "disjoint_groups": [
+            {
+              "name": "generated_self",
+              "samples": 1492,
+              "percent": 64.8695652173913
+            },
+            {
+              "name": "ordinary_library_call",
+              "samples": 595,
+              "percent": 25.869565217391305
+            },
+            {
+              "name": "other_checked_runtime",
+              "samples": 169,
+              "percent": 7.3478260869565215
+            },
+            {
+              "name": "ordinary_native_operator_boundary",
+              "samples": 44,
+              "percent": 1.9130434782608696
+            }
+          ],
+          "self_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 1492,
+              "percent": 64.8695652173913
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 249,
+              "percent": 10.826086956521738
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 215,
+              "percent": 9.347826086956522
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 191,
+              "percent": 8.304347826086957
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 106,
+              "percent": 4.608695652173913
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 47,
+              "percent": 2.0434782608695654
+            }
+          ],
+          "top_self": [
+            {
+              "name": "JIT::mech_canonical_program_entry_v1",
+              "samples": 1492,
+              "percent": 64.8695652173913
+            },
+            {
+              "name": "_xzm_free",
+              "samples": 58,
+              "percent": 2.5217391304347827
+            },
+            {
+              "name": "_platform_memmove",
+              "samples": 48,
+              "percent": 2.0869565217391304
+            },
+            {
+              "name": "_platform_memset",
+              "samples": 41,
+              "percent": 1.7826086956521738
+            },
+            {
+              "name": "<deduplicated_symbol>",
+              "samples": 35,
+              "percent": 1.5217391304347827
+            },
+            {
+              "name": "_xzm_xzone_malloc",
+              "samples": 31,
+              "percent": 1.3478260869565217
+            },
+            {
+              "name": "_malloc_zone_malloc",
+              "samples": 30,
+              "percent": 1.3043478260869565
+            },
+            {
+              "name": "mech_engine::memory_planner::turn::refresh_turn_allocations",
+              "samples": 20,
+              "percent": 0.8695652173913043
+            },
+            {
+              "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              "samples": 17,
+              "percent": 0.7391304347826086
+            },
+            {
+              "name": "_free",
+              "samples": 17,
+              "percent": 0.7391304347826086
+            },
+            {
+              "name": "_xzm_xzone_malloc_tiny",
+              "samples": 16,
+              "percent": 0.6956521739130435
+            },
+            {
+              "name": "mech_core::memory_plan::derive::plan_call_memory",
+              "samples": 13,
+              "percent": 0.5652173913043478
+            }
+          ],
+          "ordinary_library_top_self": [
+            {
+              "function": "_xzm_free",
+              "samples": 54,
+              "percent_execution": 2.347826086956522
+            },
+            {
+              "function": "_platform_memmove",
+              "samples": 42,
+              "percent_execution": 1.826086956521739
+            },
+            {
+              "function": "<deduplicated_symbol>",
+              "samples": 32,
+              "percent_execution": 1.391304347826087
+            },
+            {
+              "function": "_xzm_xzone_malloc",
+              "samples": 28,
+              "percent_execution": 1.2173913043478262
+            },
+            {
+              "function": "_malloc_zone_malloc",
+              "samples": 26,
+              "percent_execution": 1.1304347826086956
+            },
+            {
+              "function": "mech_engine::memory_planner::turn::refresh_turn_allocations",
+              "samples": 20,
+              "percent_execution": 0.8695652173913043
+            },
+            {
+              "function": "_platform_memset",
+              "samples": 18,
+              "percent_execution": 0.782608695652174
+            },
+            {
+              "function": "_free",
+              "samples": 15,
+              "percent_execution": 0.6521739130434783
+            },
+            {
+              "function": "_xzm_xzone_malloc_tiny",
+              "samples": 14,
+              "percent_execution": 0.6086956521739131
+            },
+            {
+              "function": "mech_core::memory_plan::derive::plan_call_memory",
+              "samples": 13,
+              "percent_execution": 0.5652173913043478
+            },
+            {
+              "function": "mech_core::memory_contract::type_contract::derive_type_memory_contract",
+              "samples": 12,
+              "percent_execution": 0.5217391304347826
+            },
+            {
+              "function": "mech_core::memory_plan::budget::evaluate_memory_budget",
+              "samples": 11,
+              "percent_execution": 0.4782608695652174
+            }
+          ],
+          "native_bytes": 65660,
+          "complete_code_binding": {
+            "pid": 52946,
+            "functions": [
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_67",
+                "bytes": 3012,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_142",
+                "bytes": 2744,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_232",
+                "bytes": 3012,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_307",
+                "bytes": 2744,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 54148,
+                "byte_identical": false,
+                "differing_bytes": 12,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": [
+                  {
+                    "offset": 42436,
+                    "target_symbol": "mech_canonical_program_entry_v1_numeric_307",
+                    "resolved_jit_address": 36705116928,
+                    "expected_captured_address": 36705116928,
+                    "bound": true
+                  },
+                  {
+                    "offset": 35188,
+                    "target_symbol": "mech_canonical_program_entry_v1_numeric_232",
+                    "resolved_jit_address": 36705113856,
+                    "expected_captured_address": 36705113856,
+                    "bound": true
+                  },
+                  {
+                    "offset": 17480,
+                    "target_symbol": "mech_canonical_program_entry_v1_numeric_142",
+                    "resolved_jit_address": 36705111040,
+                    "expected_captured_address": 36705111040,
+                    "bound": true
+                  },
+                  {
+                    "offset": 10256,
+                    "target_symbol": "mech_canonical_program_entry_v1_numeric_67",
+                    "resolved_jit_address": 36705107968,
+                    "expected_captured_address": 36705107968,
+                    "bound": true
+                  }
+                ]
+              }
+            ],
+            "complete_instruction_binding": true
+          },
+          "warmup_validation": {
+            "count": 4096,
+            "finite": true,
+            "max_absolute_error": 4.85722573273506e-17
+          },
+          "final_validation": {
+            "count": 4096,
+            "finite": true,
+            "max_absolute_error": 4.85722573273506e-17
+          },
+          "residence_calls_diagnostic_only": 160768,
+          "limits": "Warm CPU attribution only. Self mechanisms and ancestry are two decompositions and must not be added to each other. No regression cause, speedup forecast or retired-instruction claim."
+        }
+      },
+      "retained160": {
+        "3mm": {
+          "pid": 53006,
+          "execution_samples": 1768,
+          "disjoint_groups": [
+            {
+              "name": "generated_self",
+              "samples": 978,
+              "percent": 55.31674208144796
+            },
+            {
+              "name": "ordinary_native_operator_boundary",
+              "samples": 448,
+              "percent": 25.339366515837103
+            },
+            {
+              "name": "other_checked_runtime",
+              "samples": 342,
+              "percent": 19.34389140271493
+            }
+          ],
+          "self_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 978,
+              "percent": 55.31674208144796
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 359,
+              "percent": 20.305429864253394
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 150,
+              "percent": 8.484162895927602
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 121,
+              "percent": 6.843891402714932
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 98,
+              "percent": 5.542986425339366
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 62,
+              "percent": 3.506787330316742
+            }
+          ],
+          "top_self": [
+            {
+              "name": "JIT::mech_canonical_program_entry_v1",
+              "samples": 978,
+              "percent": 55.31674208144796
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "samples": 67,
+              "percent": 3.7895927601809953
+            },
+            {
+              "name": "_platform_memmove",
+              "samples": 50,
+              "percent": 2.828054298642534
+            },
+            {
+              "name": "_xzm_free",
+              "samples": 31,
+              "percent": 1.753393665158371
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              "samples": 30,
+              "percent": 1.6968325791855203
+            },
+            {
+              "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              "samples": 30,
+              "percent": 1.6968325791855203
+            },
+            {
+              "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              "samples": 29,
+              "percent": 1.6402714932126696
+            },
+            {
+              "name": "mech_core::schema::shape::evaluate_body_extents",
+              "samples": 25,
+              "percent": 1.414027149321267
+            },
+            {
+              "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              "samples": 24,
+              "percent": 1.3574660633484164
+            },
+            {
+              "name": "<mech_core::schema::Schema>::validate_shape_parameters",
+              "samples": 22,
+              "percent": 1.244343891402715
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+              "samples": 19,
+              "percent": 1.0746606334841629
+            },
+            {
+              "name": "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+              "samples": 19,
+              "percent": 1.0746606334841629
+            }
+          ],
+          "ordinary_library_top_self": [],
+          "native_bytes": 5204,
+          "complete_code_binding": {
+            "pid": 53006,
+            "functions": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 5204,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "complete_instruction_binding": true
+          },
+          "warmup_validation": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "final_validation": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "residence_calls_diagnostic_only": 4674560,
+          "limits": "Warm CPU attribution only. Self mechanisms and ancestry are two decompositions and must not be added to each other. No regression cause, speedup forecast or retired-instruction claim."
+        },
+        "covariance": {
+          "pid": 53062,
+          "execution_samples": 2288,
+          "disjoint_groups": [
+            {
+              "name": "generated_self",
+              "samples": 1034,
+              "percent": 45.19230769230769
+            },
+            {
+              "name": "ordinary_native_operator_boundary",
+              "samples": 695,
+              "percent": 30.375874125874127
+            },
+            {
+              "name": "other_checked_runtime",
+              "samples": 391,
+              "percent": 17.08916083916084
+            },
+            {
+              "name": "fused_native_operator_boundary",
+              "samples": 168,
+              "percent": 7.3426573426573425
+            }
+          ],
+          "self_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 1034,
+              "percent": 45.19230769230769
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 631,
+              "percent": 27.57867132867133
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 232,
+              "percent": 10.13986013986014
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 187,
+              "percent": 8.173076923076923
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 122,
+              "percent": 5.3321678321678325
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 82,
+              "percent": 3.5839160839160837
+            }
+          ],
+          "top_self": [
+            {
+              "name": "JIT::mech_canonical_program_entry_v1",
+              "samples": 1034,
+              "percent": 45.19230769230769
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper::{closure#8}",
+              "samples": 198,
+              "percent": 8.653846153846153
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "samples": 72,
+              "percent": 3.1468531468531467
+            },
+            {
+              "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              "samples": 63,
+              "percent": 2.7534965034965033
+            },
+            {
+              "name": "_xzm_free",
+              "samples": 53,
+              "percent": 2.3164335664335662
+            },
+            {
+              "name": "_platform_memmove",
+              "samples": 49,
+              "percent": 2.1416083916083917
+            },
+            {
+              "name": "mech_core::schema::shape::evaluate_body_extents",
+              "samples": 37,
+              "percent": 1.617132867132867
+            },
+            {
+              "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              "samples": 35,
+              "percent": 1.5297202797202798
+            },
+            {
+              "name": "<mech_core::schema::Schema>::validate_shape_parameters",
+              "samples": 31,
+              "percent": 1.3548951048951048
+            },
+            {
+              "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              "samples": 28,
+              "percent": 1.2237762237762237
+            },
+            {
+              "name": "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+              "samples": 27,
+              "percent": 1.18006993006993
+            },
+            {
+              "name": "_free",
+              "samples": 25,
+              "percent": 1.0926573426573427
+            }
+          ],
+          "ordinary_library_top_self": [],
+          "native_bytes": 8988,
+          "complete_code_binding": {
+            "pid": 53062,
+            "functions": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 8988,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "complete_instruction_binding": true
+          },
+          "warmup_validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "final_validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "residence_calls_diagnostic_only": 3093504,
+          "limits": "Warm CPU attribution only. Self mechanisms and ancestry are two decompositions and must not be added to each other. No regression cause, speedup forecast or retired-instruction claim."
+        },
+        "deriche": {
+          "pid": 53102,
+          "execution_samples": 2289,
+          "disjoint_groups": [
+            {
+              "name": "generated_self",
+              "samples": 1394,
+              "percent": 60.89995631280035
+            },
+            {
+              "name": "ordinary_library_call",
+              "samples": 677,
+              "percent": 29.576234163390126
+            },
+            {
+              "name": "other_checked_runtime",
+              "samples": 172,
+              "percent": 7.514198339886414
+            },
+            {
+              "name": "ordinary_native_operator_boundary",
+              "samples": 46,
+              "percent": 2.0096111839231106
+            }
+          ],
+          "self_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 1394,
+              "percent": 60.89995631280035
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 285,
+              "percent": 12.450851900393184
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 239,
+              "percent": 10.441240716470075
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 215,
+              "percent": 9.392747924858016
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 99,
+              "percent": 4.325032765399738
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 57,
+              "percent": 2.490170380078637
+            }
+          ],
+          "top_self": [
+            {
+              "name": "JIT::mech_canonical_program_entry_v1",
+              "samples": 1394,
+              "percent": 60.89995631280035
+            },
+            {
+              "name": "_xzm_free",
+              "samples": 68,
+              "percent": 2.9707295762341634
+            },
+            {
+              "name": "_platform_memmove",
+              "samples": 53,
+              "percent": 2.3154215814766275
+            },
+            {
+              "name": "<deduplicated_symbol>",
+              "samples": 39,
+              "percent": 1.7038007863695936
+            },
+            {
+              "name": "_malloc_zone_malloc",
+              "samples": 36,
+              "percent": 1.5727391874180865
+            },
+            {
+              "name": "_platform_memset",
+              "samples": 36,
+              "percent": 1.5727391874180865
+            },
+            {
+              "name": "_free",
+              "samples": 35,
+              "percent": 1.529051987767584
+            },
+            {
+              "name": "_xzm_xzone_malloc",
+              "samples": 26,
+              "percent": 1.1358671909130624
+            },
+            {
+              "name": "mech_core::memory_plan::derive::plan_call_memory",
+              "samples": 21,
+              "percent": 0.9174311926605505
+            },
+            {
+              "name": "mech_core::memory_plan::budget::evaluate_memory_budget",
+              "samples": 18,
+              "percent": 0.7863695937090432
+            },
+            {
+              "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              "samples": 17,
+              "percent": 0.7426823940585409
+            },
+            {
+              "name": "mech_engine::memory_planner::turn::refresh_turn_allocations",
+              "samples": 14,
+              "percent": 0.6116207951070336
+            }
+          ],
+          "ordinary_library_top_self": [
+            {
+              "function": "_xzm_free",
+              "samples": 58,
+              "percent_execution": 2.533857579729139
+            },
+            {
+              "function": "_platform_memmove",
+              "samples": 46,
+              "percent_execution": 2.0096111839231106
+            },
+            {
+              "function": "<deduplicated_symbol>",
+              "samples": 36,
+              "percent_execution": 1.5727391874180865
+            },
+            {
+              "function": "_malloc_zone_malloc",
+              "samples": 34,
+              "percent_execution": 1.4853647881170817
+            },
+            {
+              "function": "_free",
+              "samples": 28,
+              "percent_execution": 1.2232415902140672
+            },
+            {
+              "function": "_xzm_xzone_malloc",
+              "samples": 24,
+              "percent_execution": 1.0484927916120577
+            },
+            {
+              "function": "mech_core::memory_plan::derive::plan_call_memory",
+              "samples": 21,
+              "percent_execution": 0.9174311926605505
+            },
+            {
+              "function": "mech_core::memory_plan::budget::evaluate_memory_budget",
+              "samples": 18,
+              "percent_execution": 0.7863695937090432
+            },
+            {
+              "function": "mech_engine::memory_planner::turn::refresh_turn_allocations",
+              "samples": 14,
+              "percent_execution": 0.6116207951070336
+            },
+            {
+              "function": "_platform_memset",
+              "samples": 14,
+              "percent_execution": 0.6116207951070336
+            },
+            {
+              "function": "_malloc_zone_realloc",
+              "samples": 13,
+              "percent_execution": 0.5679335954565312
+            },
+            {
+              "function": "<alloc::vec::Vec<mech_core::dimension::DimensionParameterDeclaration>>::into_boxed_slice",
+              "samples": 12,
+              "percent_execution": 0.5242463958060288
+            }
+          ],
+          "native_bytes": 65592,
+          "complete_code_binding": {
+            "pid": 53102,
+            "functions": [
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_67",
+                "bytes": 3012,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_142",
+                "bytes": 2744,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_232",
+                "bytes": 3012,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_307",
+                "bytes": 2744,
+                "byte_identical": true,
+                "differing_bytes": 0,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 54080,
+                "byte_identical": false,
+                "differing_bytes": 12,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": [
+                  {
+                    "offset": 42376,
+                    "target_symbol": "mech_canonical_program_entry_v1_numeric_307",
+                    "resolved_jit_address": 54346965760,
+                    "expected_captured_address": 54346965760,
+                    "bound": true
+                  },
+                  {
+                    "offset": 35136,
+                    "target_symbol": "mech_canonical_program_entry_v1_numeric_232",
+                    "resolved_jit_address": 54346962688,
+                    "expected_captured_address": 54346962688,
+                    "bound": true
+                  },
+                  {
+                    "offset": 17480,
+                    "target_symbol": "mech_canonical_program_entry_v1_numeric_142",
+                    "resolved_jit_address": 54346959872,
+                    "expected_captured_address": 54346959872,
+                    "bound": true
+                  },
+                  {
+                    "offset": 10256,
+                    "target_symbol": "mech_canonical_program_entry_v1_numeric_67",
+                    "resolved_jit_address": 54346956800,
+                    "expected_captured_address": 54346956800,
+                    "bound": true
+                  }
+                ]
+              }
+            ],
+            "complete_instruction_binding": true
+          },
+          "warmup_validation": {
+            "count": 4096,
+            "finite": true,
+            "max_absolute_error": 4.85722573273506e-17
+          },
+          "final_validation": {
+            "count": 4096,
+            "finite": true,
+            "max_absolute_error": 4.85722573273506e-17
+          },
+          "residence_calls_diagnostic_only": 200704,
+          "limits": "Warm CPU attribution only. Self mechanisms and ancestry are two decompositions and must not be added to each other. No regression cause, speedup forecast or retired-instruction claim."
+        }
+      }
+    },
+    "C": {
+      "3mm": {
+        "pid": 53191,
+        "all_thread_self_samples": 2332,
+        "standalone_kernel_function_self_samples": 2049,
+        "standalone_kernel_function_percent": 87.86449399656946,
+        "kernel_bytes": 2980,
+        "kernel_sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+        "same_PID_complete_kernel_exact_original": true,
+        "kernel_sample_rows": [
+          {
+            "samples_inclusive": 2049,
+            "visible_pcs": [
+              "0x10444e738",
+              "0x10444ea9c"
+            ],
+            "visible_pcs_inside_bound_kernel": [
+              "0x820",
+              "0xb84"
+            ],
+            "ellipsis": true,
+            "line": "+ 2049 kernel_3mm  (in 3mm-c-residence) + 2080,2948,...  [0x10444e738,0x10444ea9c,...]"
+          }
+        ],
+        "exact_instruction_PC_fraction_available": false,
+        "diagnostic_iterations": 12000000,
+        "finite_validation": {
+          "count": 352,
+          "finite": true,
+          "max_absolute_error": 0.0
+        },
+        "caution": "Function self attribution uses named standalone symbol, not allocation of collapsed PC rows. Per-instruction fractions unavailable. Diagnostic clocks preserved losslessly and excluded from official latency; no C/Mech sample-ratio speedup."
+      },
+      "covariance": {
+        "pid": 53233,
+        "all_thread_self_samples": 2335,
+        "standalone_kernel_function_self_samples": 2211,
+        "standalone_kernel_function_percent": 94.68950749464668,
+        "kernel_bytes": 2004,
+        "kernel_sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+        "same_PID_complete_kernel_exact_original": true,
+        "kernel_sample_rows": [
+          {
+            "samples_inclusive": 2211,
+            "visible_pcs": [
+              "0x1004ab000",
+              "0x1004aafe8"
+            ],
+            "visible_pcs_inside_bound_kernel": [
+              "0x7a8",
+              "0x790"
+            ],
+            "ellipsis": true,
+            "line": "+ 2211 kernel_covariance  (in covariance-c-residence) + 1960,1936,...  [0x1004ab000,0x1004aafe8,...]"
+          }
+        ],
+        "exact_instruction_PC_fraction_available": false,
+        "diagnostic_iterations": 12000000,
+        "finite_validation": {
+          "count": 784,
+          "finite": true,
+          "max_absolute_error": 0
+        },
+        "caution": "Function self attribution uses named standalone symbol, not allocation of collapsed PC rows. Per-instruction fractions unavailable. Diagnostic clocks preserved losslessly and excluded from official latency; no C/Mech sample-ratio speedup."
+      }
+    },
+    "scalar_power_allocation_attribution": {
+      "schema": "mech.polybench.scalar-power-allocation-attribution.v1",
+      "source_receipt": "R160 existing production sample0allocation trace; no new allocation observations",
+      "trace_sha256": "bd600c51fbdbd1af31436307cf3222fbc145600459781e3a97e3049b67edfc49",
+      "same_PID_native_binding_receipt_sha256": "01177fe81b1e8dfbb1acf37a3024bb1c0d8652699f49d3970d265127150ef8ba",
+      "all_shim_bytes_restored": true,
+      "whole_checked_call_counts": {
+        "alloc": 1004,
+        "dealloc": 989,
+        "realloc": 80,
+        "zeroed": 0
+      },
+      "whole_checked_call_requested_bytes": 454591,
+      "five_reached_scalar_power_call_sites": [
+        {
+          "return_PC_offset": "0x318",
+          "source_site": 5,
+          "source_call": {
+            "operands": [
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 10
+              },
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 13
+              }
+            ],
+            "output": 14,
+            "output_scalar_kind": "Some(F64)",
+            "primitive": "F64Power",
+            "site": 5
+          },
+          "operation_counts": {
+            "alloc": 177,
+            "realloc": 16,
+            "dealloc": 170
+          },
+          "requested_bytes": 39107,
+          "call_argument_site_proof": {
+            "site_register_instruction_offset": "0x2f0",
+            "instruction": "mov\tx1, #5",
+            "call_instruction": "blr\tx20"
+          }
+        },
+        {
+          "return_PC_offset": "0x5c0",
+          "source_site": 13,
+          "source_call": {
+            "operands": [
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 10
+              },
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 21
+              }
+            ],
+            "output": 22,
+            "output_scalar_kind": "Some(F64)",
+            "primitive": "F64Power",
+            "site": 13
+          },
+          "operation_counts": {
+            "alloc": 176,
+            "realloc": 16,
+            "dealloc": 170
+          },
+          "requested_bytes": 39043,
+          "call_argument_site_proof": {
+            "site_register_instruction_offset": "0x598",
+            "instruction": "mov\tx1, #13",
+            "call_instruction": "blr\tx20"
+          }
+        },
+        {
+          "return_PC_offset": "0x964",
+          "source_site": 24,
+          "source_call": {
+            "operands": [
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 10
+              },
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 32
+              }
+            ],
+            "output": 33,
+            "output_scalar_kind": "Some(F64)",
+            "primitive": "F64Power",
+            "site": 24
+          },
+          "operation_counts": {
+            "alloc": 176,
+            "realloc": 16,
+            "dealloc": 170
+          },
+          "requested_bytes": 39043,
+          "call_argument_site_proof": {
+            "site_register_instruction_offset": "0x93c",
+            "instruction": "mov\tx1, #24",
+            "call_instruction": "blr\tx20"
+          }
+        },
+        {
+          "return_PC_offset": "0xa14",
+          "source_site": 26,
+          "source_call": {
+            "operands": [
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 8
+              },
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 13
+              }
+            ],
+            "output": 35,
+            "output_scalar_kind": "Some(F64)",
+            "primitive": "F64Power",
+            "site": 26
+          },
+          "operation_counts": {
+            "alloc": 176,
+            "realloc": 16,
+            "dealloc": 170
+          },
+          "requested_bytes": 39043,
+          "call_argument_site_proof": {
+            "site_register_instruction_offset": "0x9ec",
+            "instruction": "mov\tx1, #26",
+            "call_instruction": "blr\tx20"
+          }
+        },
+        {
+          "return_PC_offset": "0xac4",
+          "source_site": 28,
+          "source_call": {
+            "operands": [
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 10
+              },
+              {
+                "scalar_kind": "Some(F64)",
+                "value": 36
+              }
+            ],
+            "output": 37,
+            "output_scalar_kind": "Some(F64)",
+            "primitive": "F64Power",
+            "site": 28
+          },
+          "operation_counts": {
+            "alloc": 176,
+            "realloc": 16,
+            "dealloc": 170
+          },
+          "requested_bytes": 39043,
+          "call_argument_site_proof": {
+            "site_register_instruction_offset": "0xa9c",
+            "instruction": "mov\tx1, #28",
+            "call_instruction": "blr\tx20"
+          }
+        }
+      ],
+      "power_call_counts": {
+        "alloc": 881,
+        "realloc": 80,
+        "dealloc": 850
+      },
+      "power_call_allocation_reallocation_requests": 961,
+      "whole_call_allocation_reallocation_requests": 1084,
+      "request_fraction": 0.8865313653136532,
+      "power_call_requested_bytes": 195279,
+      "scope": "Request counts and cumulative requested bytes, not peak live memory, RSS or exclusive CPU time. Each group includes all descendant work of its call, not only exponent arithmetic."
+    },
+    "findings": [
+      "Both retained capabilities remain enabled in current frozen source. Current3mm/covariance native code remains identical to accepted70. No new candidate timings or H evidence.",
+      "Current warm checked-call generated self is55.32percent3mm,45.19percentcovariance,60.90percentDeriche. Ordinary native operator boundaries are25.34percent3mm/30.38percentcovariance plus7.34percentfused covariance boundary. Ordinary library call ancestry is29.58percentDeriche. These categories are disjoint by self-sample ancestry, not latency estimates.",
+      "All five allocation-traced generic library call return PCs decode to source-selected scalar F64Power sites5,13,24,26,28. Their descendants request961of1084allocations/reallocations and account for most repeated schema/planning/cloning requests. The resident numerical leaf itself uses f64::powf; surrounding per-call binding is removable work to investigate.",
+      "Current covariance closure8 has198of2288checked-call self samples and its actual optimized function consists of scalar input NaN/negative-Sqrt scanning. It is a separate complete input pass absent from original C. Not an exclusive scan nanosecond claim or forecast.",
+      "Original C3mm uses fully ordered unrolled inner terms and independent-column SIMD; current Mech already shares RHS across four rows and two SIMD output columns but keeps dynamicKloop. Original Ccovariance computes upper triangle and mirrors; Mech computes full ordered product. Both known kernel techniques have prior unsuccessful experiments, so do not repeat them unchanged.",
+      "These warm relinked wrapper profiles do not establish why the R160 cacheflushed integration probe lost0.9percent overall. No allocation growth or native difference can be inferred from proportion changes; cold regression causality remains unresolved."
+    ],
+    "history_review": {
+      "symmetric_gram_round130": {
+        "O15_raw_GM": 0.9955062197447518,
+        "covariance_speedup": 1.0228520107773675,
+        "correlation_speedup": 1.0160274914089347,
+        "physical_multiply_terms": {
+          "before": 25088,
+          "after": 12992
+        },
+        "historical_disposition": "Restored under old policy; not recovered or retried here"
+      },
+      "other_prior_experiments": [
+        "R61pairedK",
+        "R93pointerinduction",
+        "ordered-product-four-columns-plan.json",
+        "ordered-product-short-reductions-plan.json",
+        "bounded-product-short-reductions-plan.json"
+      ]
+    },
+    "next_source_question": "Within retained numeric execution, remove scalar-library ownership/binding/planning as a unit for source-selected exact F64/F64->F64 power, sharing resident math semantics and retaining full original source fee/error/cap/currentness/publication behavior. First derive current scalar source envelope and a sealed native permit; stop if the physical generic planning/allocation path remains. No implementation or performance claim yet.",
+    "source_unchanged": true,
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "candidate_selected": false,
+    "accepted70_unchanged": true,
+    "analysis_correction": "v2 replaces an unverified bounded-short-K round-number label with its exact committed evidence filenames. All physical observations and numerical findings unchanged; v1 preserved."
+  },
+  "archives": {
+    "3mm-source-calls.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/3mm-source-calls.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "3mm-source-calls.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/3mm-source-calls.stdout.gz",
+      "bytes": 605,
+      "sha256": "6490ac3cef618b06feedc6d4c8e2edd2c30ba685803865a1b200cd72fd4f3d76",
+      "compressed_sha256": "d87f830d641102d25a2806c5243d2fb4b2662634b569dba082ff17eb57c255eb"
+    },
+    "analysis-history-correction-v2.py": {
+      "path": "qualification/round-161-retained-integration-costs/analysis-history-correction-v2.py.gz",
+      "bytes": 630,
+      "sha256": "66061d350fe65337a92be09c83f9a70ad43d31959c667363870885802540de5a",
+      "compressed_sha256": "57fa5554583ac4dec9fe36ebceadf0693754cbc95bf08f767373382c524c40d2"
+    },
+    "analysis-v1.json": {
+      "path": "qualification/round-161-retained-integration-costs/analysis-v1.json.gz",
+      "bytes": 48661,
+      "sha256": "21fc6029966e39fa2e949da0f12b0e636825ff7344763fd335024c4bc93d5229",
+      "compressed_sha256": "7e262bfd791fcb692d737ddf280be17e66c7c3d4578c2c820b199e99d14d2bdc"
+    },
+    "analysis.json": {
+      "path": "qualification/round-161-retained-integration-costs/analysis.json.gz",
+      "bytes": 48942,
+      "sha256": "5d6eb3cc78f34d74f2511824ac8ad0ea3069c5f8ab89870c26a4670d1ff308e1",
+      "compressed_sha256": "def297204e76974c1726c0f408e6098cbd7b453738bbe5fb3c137f5f34e5b5b5"
+    },
+    "analyze-v1.py": {
+      "path": "qualification/round-161-retained-integration-costs/analyze-v1.py.gz",
+      "bytes": 12500,
+      "sha256": "9c65fa70b79e953e86d961756936e6583111e1510f615d2e0f1a664f646dbc8c",
+      "compressed_sha256": "dfe672afd721507b36346bd3ef2300bf4dad844aa28460f2c9b2468bf8189ce1"
+    },
+    "build-source-calls-v1.py": {
+      "path": "qualification/round-161-retained-integration-costs/build-source-calls-v1.py.gz",
+      "bytes": 1787,
+      "sha256": "4fca24c39516aaa16ef91211d602a87bf6ff37a58a2d5ec15873def41ae83b78",
+      "compressed_sha256": "3c56820c8284b598068d2c2510c3f8be3bc04464208fc09c239afe5e6e21e8ba"
+    },
+    "c-3mm/c.sample.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/c.sample.txt.gz",
+      "bytes": 11051,
+      "sha256": "179469899ec00bdf5a56ee32dbf6380908b46434624e7702ecd23eb5065ed151",
+      "compressed_sha256": "779db0478faa5d616df3c4350a295c91494f7531c40327fcae38d54d1d4939ea"
+    },
+    "c-3mm/c.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/c.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "c-3mm/c.stdout.gz": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/c.stdout.gz.gz",
+      "bytes": 6457970,
+      "sha256": "b9d6349643e855cb393807afc06f40f42379c252be06b8ef985e5a434488fb5d",
+      "compressed_sha256": "9ffac1b8d5b54448beea12e02b074944ce1f5febe54af3e501e9c0a53ea17f09"
+    },
+    "c-3mm/cache-only-patch.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/cache-only-patch.disasm.txt.gz",
+      "bytes": 637,
+      "sha256": "de10d378b0ead9ba41fac4cbd059809c5c51a3e45f02fdc83e42ec3eef090b0c",
+      "compressed_sha256": "146ca6fe8c89e941c655bd28fe47c9dfdc42a8b9ac5f0a51440ef833baa82e22"
+    },
+    "c-3mm/codesign.log": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/codesign.log.gz",
+      "bytes": 130,
+      "sha256": "f3fe12b56df7aed45b67510011ec411c955ad23d391a6e65ae6b50ac9d64e793",
+      "compressed_sha256": "11185346f636ca6bacba694e27e797ac5f4d6c9c987b1465d03932a20cad738c"
+    },
+    "c-3mm/collect.py": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/collect.py.gz",
+      "bytes": 2454,
+      "sha256": "21f80403f8afedb7baaa75288e79c51ab86f018b172a207b8726cb97ebe883e4",
+      "compressed_sha256": "851e06017b95f7f64f12dd352a734e1e05549ec0b082afdbf8f19949f73c98c4"
+    },
+    "c-3mm/collection-exit.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/collection-exit.json.gz",
+      "bytes": 363,
+      "sha256": "b1cce053ebc746c0ac71d4e37a0beab61df798072c3470c5fdd8abcdc0527db7",
+      "compressed_sha256": "ff3021c46d8bbb3680682c7fe857f548548930d201b3fc437a57a720a45d72d0"
+    },
+    "c-3mm/collector.runner.log": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/collector.runner.log.gz",
+      "bytes": 1233,
+      "sha256": "0da9d3429e502178fcbea2f6bb19fcf5eb215cb26f425546fa86ff0d33037425",
+      "compressed_sha256": "03d3bddfcab7b93309a1dcd95a1127e440bc83baf73aee10e03ce9852efba7cd"
+    },
+    "c-3mm/live-kernel.bin": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/live-kernel.bin.gz",
+      "bytes": 2980,
+      "sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "compressed_sha256": "d17f0d2a9ffefc7f507675d8d8b79b4787dda54df772d8cc88f3e256672b446f"
+    },
+    "c-3mm/live-outs.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/live-outs.json.gz",
+      "bytes": 9009,
+      "sha256": "ecaf02dd78eeaed7fcc01238c34b76a9157512fdb92433fa26d5bbbb930be35f",
+      "compressed_sha256": "b66fce38199560c26f2b98ebb41e8d69a5de937fe3749efcea384c55324b4401"
+    },
+    "c-3mm/lldb.log": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/lldb.log.gz",
+      "bytes": 722,
+      "sha256": "67e013742c4bf31852d1a6a58aff87772c3dae4d8ec0267437ffe06d617c1112",
+      "compressed_sha256": "e3ba63d4c4f2fc001eb386b07c70a94aa3ab57999a96155059e078359e2b384e"
+    },
+    "c-3mm/original-kernel.bin": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/original-kernel.bin.gz",
+      "bytes": 2980,
+      "sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "compressed_sha256": "d17f0d2a9ffefc7f507675d8d8b79b4787dda54df772d8cc88f3e256672b446f"
+    },
+    "c-3mm/original-kernel.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/original-kernel.disasm.txt.gz",
+      "bytes": 27029,
+      "sha256": "e715b9520f9b2d662feb36d1e13664f729d637c0189128a359290d57f5e6877f",
+      "compressed_sha256": "b1ab7aa78f1730bc61db9cf5252e18397ed7e1fef9e8c2de7cdf342c80911d0e"
+    },
+    "c-3mm/original.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/original.disasm.txt.gz",
+      "bytes": 92796,
+      "sha256": "afd75833151e28e84b152b74f4ffc58e68660195ff443bd39a55f46ffb7fa027",
+      "compressed_sha256": "26cc8dc71e1b471d13e5932a35c3122555f4441a11af3f8681ab45cd57da9e3a"
+    },
+    "c-3mm/original.macho-disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/original.macho-disasm.txt.gz",
+      "bytes": 77754,
+      "sha256": "11f1d1d4efb2673396965bc74cc0dcbff5350c1b6f964fc538cb6723528ef762",
+      "compressed_sha256": "e5fee5fe1fb4512e43bf6fb393b35c52eafd7da771175684e46793d0820fdca9"
+    },
+    "c-3mm/plan.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/plan.json.gz",
+      "bytes": 1908,
+      "sha256": "c7bdb0c00f8ec435f7171ce67001a06c78330732657423a854ec77b19261ee51",
+      "compressed_sha256": "af9db84a7be80f2d27f0fa462f3750270c09318ad65e196ea86c43e7170b6b0e"
+    },
+    "c-3mm/process.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/process.json.gz",
+      "bytes": 464,
+      "sha256": "a9a06e601c772039888dc441fc7735b3756d26c91a27ad0f74b5a66386d87d3f",
+      "compressed_sha256": "77992366ae9ae9fc099e6b1932e71882c426f4cf92d747458dced2d4ce5f679b"
+    },
+    "c-3mm/profile_owned.py": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/profile_owned.py.gz",
+      "bytes": 2782,
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "compressed_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f"
+    },
+    "c-3mm/sample.log": {
+      "path": "qualification/round-161-retained-integration-costs/c-3mm/sample.log.gz",
+      "bytes": 272,
+      "sha256": "a8cd7dbef545d6e8e5cf4299874eab8b1b4f012da21c12864bf5fc6b0227396d",
+      "compressed_sha256": "4b1040322adff77feeec3078d29cb25b13c6cbc27c4138ff36a5f9feea42a9f9"
+    },
+    "c-covariance/c.sample.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/c.sample.txt.gz",
+      "bytes": 9435,
+      "sha256": "5660fddf7ba683897035dcf5bbb8d7f5f546a771b272c7ca8e2934d3f9f834f8",
+      "compressed_sha256": "d35feb08e5dd908520f4fc3ee5dcf26ee7af3f8cf598e0b6833870a2b1c6b52c"
+    },
+    "c-covariance/c.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/c.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "c-covariance/c.stdout.gz": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/c.stdout.gz.gz",
+      "bytes": 7814546,
+      "sha256": "d74edc3859debc8e294e66c32ca4371a909c3e4f9cd074eefdcac240a271d883",
+      "compressed_sha256": "cc266cba8a03b43ef79d891e13d83e21600aab7b99a78c5544703c2d36641fa4"
+    },
+    "c-covariance/cache-only-patch.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/cache-only-patch.disasm.txt.gz",
+      "bytes": 637,
+      "sha256": "61722d9a7c2b7fc0055e88b483374f01155143ebb6c6c610e5ba5ddacb55aa22",
+      "compressed_sha256": "8e63695d2b47a19cfd3e3a05289e0d5e05bf3f5b835e0256801fb3f524f6ba5b"
+    },
+    "c-covariance/codesign.log": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/codesign.log.gz",
+      "bytes": 144,
+      "sha256": "98b7039d4fcb507abd713a67da8cae3c50f7fe2938036f497198a88f835e4f94",
+      "compressed_sha256": "e42c913e6b3d210b698be45e657930ae5ac69c40b14eb0281f75db192cdc69f7"
+    },
+    "c-covariance/collect.py": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/collect.py.gz",
+      "bytes": 2454,
+      "sha256": "21f80403f8afedb7baaa75288e79c51ab86f018b172a207b8726cb97ebe883e4",
+      "compressed_sha256": "851e06017b95f7f64f12dd352a734e1e05549ec0b082afdbf8f19949f73c98c4"
+    },
+    "c-covariance/collection-exit.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/collection-exit.json.gz",
+      "bytes": 370,
+      "sha256": "2f6e62b99b09a4318a438fec390c9e15756a5d81be2981641d7cafb9f9c7e1b0",
+      "compressed_sha256": "bac168e85a8b593b552e9e252d0b8da9878d9899d13cfb765aafb138461bd7b0"
+    },
+    "c-covariance/collector.runner.log": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/collector.runner.log.gz",
+      "bytes": 1270,
+      "sha256": "ea9e2ca1f083164814a8794e0f78e8b969de440592d709b515dabd0297472d18",
+      "compressed_sha256": "cb134b503c58771cb6422799add3ace69d14c3a08cc0c672aadba699302c9c90"
+    },
+    "c-covariance/live-kernel.bin": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/live-kernel.bin.gz",
+      "bytes": 2004,
+      "sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "compressed_sha256": "85e43cbf3da12211b2381feb1c0fe0c0fa3df146c12f7b9014b1cc56a48c5acb"
+    },
+    "c-covariance/live-outs.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/live-outs.json.gz",
+      "bytes": 17896,
+      "sha256": "499ff5be73d6259bba783e219741d8f9f93c055b22e875919c91abc398f0100d",
+      "compressed_sha256": "f6f0755726b3b05aefb103642db72e8c8793e39ae55ae0d658a6bc22923e31dd"
+    },
+    "c-covariance/lldb.log": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/lldb.log.gz",
+      "bytes": 754,
+      "sha256": "1604bf9092a1320fff1d186ba0a8cb0fb5accc8d8f0c634232e28f35f6240fa4",
+      "compressed_sha256": "1896c9cb7c009191968df81bd770d1228d0ad274f901030ee77c980518777ebf"
+    },
+    "c-covariance/original-kernel.bin": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/original-kernel.bin.gz",
+      "bytes": 2004,
+      "sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "compressed_sha256": "85e43cbf3da12211b2381feb1c0fe0c0fa3df146c12f7b9014b1cc56a48c5acb"
+    },
+    "c-covariance/original-kernel.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/original-kernel.disasm.txt.gz",
+      "bytes": 17639,
+      "sha256": "74453516467ed01c91094685ff561d9583dd2d5e91b8a3ef131bd8d5f521689b",
+      "compressed_sha256": "a2a5d56c253be833dd6799e9d26d895c5ab86fe5c9f342e2e80afd1c3bf63e23"
+    },
+    "c-covariance/original.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/original.disasm.txt.gz",
+      "bytes": 60870,
+      "sha256": "5185fe192f4b5a91a154ef8d4f2767a460db14a295273d90dd076c34c6cc0d79",
+      "compressed_sha256": "4fc1102e889ba6f191b108722f059c731d28ba909c687e40d043a8aa1b950dd8"
+    },
+    "c-covariance/original.macho-disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/original.macho-disasm.txt.gz",
+      "bytes": 50321,
+      "sha256": "cf565775633589c6fedea7750424b37eb41777f9be2cf6465cf553acc485b8ba",
+      "compressed_sha256": "6ee96cc3d8eb9ab0523d83504c55162e2b4069e5967a2c1b978e223b132a1478"
+    },
+    "c-covariance/plan.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/plan.json.gz",
+      "bytes": 1936,
+      "sha256": "21ac220b7b4548f0d03b0bea51bd0fa4f260d2a452edf9d1ab09c7ebdaa0618b",
+      "compressed_sha256": "1aaf36e3cc62d0b3dee5d4a2e8284b64c786e0e781109a3cecbd3a0b65443f36"
+    },
+    "c-covariance/process.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/process.json.gz",
+      "bytes": 471,
+      "sha256": "edd2b2fdfe75c56f3dce773b1b781a6fa6498ba2d4abb405905df06348788c7c",
+      "compressed_sha256": "2a4737c8c1770fd613fcf8ffd2a7178772168d03611ae517170a86bcbff48a15"
+    },
+    "c-covariance/profile_owned.py": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/profile_owned.py.gz",
+      "bytes": 2782,
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "compressed_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f"
+    },
+    "c-covariance/sample.log": {
+      "path": "qualification/round-161-retained-integration-costs/c-covariance/sample.log.gz",
+      "bytes": 279,
+      "sha256": "c85ba82cab7a429087ff40d687dbc1fd7a5fc4e1d56965b718838ac1be18672e",
+      "compressed_sha256": "9a66ae01432dd12d00725e36324cdadccb36282695a90dfb25bf7dc8002afa8f"
+    },
+    "c-preparation.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-preparation.json.gz",
+      "bytes": 362,
+      "sha256": "3b18677bdb31076c34300b004f958a2c39f967620169121120d3963e25ebf177",
+      "compressed_sha256": "eb57b63a7dbcf4dda221ac386ebdf3410af103dcad172f558dad1ae7d9324cae"
+    },
+    "c-profile-results.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-profile-results.json.gz",
+      "bytes": 494,
+      "sha256": "00441f5beab132ad07f517c3bd2170a4a3b301792f17c91791524cfba95fa431",
+      "compressed_sha256": "1b1774c180a4fc2a51ccabc408f09d131670090bd2cec0bd587daeb29e90a51f"
+    },
+    "c-profile-stage.json": {
+      "path": "qualification/round-161-retained-integration-costs/c-profile-stage.json.gz",
+      "bytes": 85,
+      "sha256": "173bb794d126a7e56f9b36f534960c9291639630211ae2a870259089b820cba5",
+      "compressed_sha256": "21c210e8d26300d5d23978294aa1b37014df0c820d4512a5420c3f57bb4fdf0a"
+    },
+    "covariance-source-calls.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/covariance-source-calls.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "covariance-source-calls.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/covariance-source-calls.stdout.gz",
+      "bytes": 1024,
+      "sha256": "406ef5c6bf97401aa56f682ea2b67351114cba1e83c389ea6b6459f8a08a9af5",
+      "compressed_sha256": "e94b0df3263f33dfde657c25fe51ce672681d1ec9716d6b90dff8d4eda9c1c5d"
+    },
+    "deriche-source-calls.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/deriche-source-calls.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "deriche-source-calls.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/deriche-source-calls.stdout.gz",
+      "bytes": 10024,
+      "sha256": "c1cd8056ecbcf87118b17d6813dde96b5566fa7b0f67369e54c025785d5bd44f",
+      "compressed_sha256": "103ec51d5e303f1b4101d77bc8341f5d445e67731f7fc0d7ef10fbe9fb6ed627"
+    },
+    "mech-accepted70/3mm-cpu.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/3mm-cpu.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-cpu.stdout.gz",
+      "bytes": 15044,
+      "sha256": "ca9d2e002f1e56d3f968be349f849e9f6c01ad969af22123869fd9d2e8fce068",
+      "compressed_sha256": "9350ee0dd1c02569784bd01228acf933b79606c1b1c3dd5930becb8bad59d12c"
+    },
+    "mech-accepted70/3mm-inputs.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-inputs.json.gz",
+      "bytes": 40180,
+      "sha256": "fa14b5a3947688228fe2fe5a967d8f5be6434f1e055edd6a564d4a840453f32c",
+      "compressed_sha256": "fd745e698c7fc8ca9176d99b9b8e2af115ea65b4132c20314a14ba3ebec82f41"
+    },
+    "mech-accepted70/3mm-object-relocations.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-object-relocations.txt.gz",
+      "bytes": 794,
+      "sha256": "02fdc6c5c6cbd87e9323a88c958e016ad6abf0d8b431b018cea4e1c76e1eae37",
+      "compressed_sha256": "7a082decf8bef2d8a526f8a4f922aa05f4039ecb6cd262cc50338e8e5bbb55eb"
+    },
+    "mech-accepted70/3mm-object.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/3mm-object.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-object.stdout.gz",
+      "bytes": 291,
+      "sha256": "43c67aa0fbebe2a0b4497a53049c43529ddca806db20568dede52969d0038798",
+      "compressed_sha256": "77be70dbd58d23ad005b9fbbc4ed13fa463f3b4beaab272cb0adb3a99f8f96d2"
+    },
+    "mech-accepted70/3mm-residence.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-residence.disasm.txt.gz",
+      "bytes": 50619,
+      "sha256": "a65eb4a641da29f3ef46dfc56099add31475be0c1e521612130da63169b902e8",
+      "compressed_sha256": "8e6563a280162313921123b6573350235ddd5cc055a184026a08a10f111f8868"
+    },
+    "mech-accepted70/3mm-residence.metadata.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-residence.metadata.json.gz",
+      "bytes": 4950,
+      "sha256": "97ad35d914e465cd1427e4a69b0592ff0e88f2e0895acab0f3cbc688aec30ca5",
+      "compressed_sha256": "8baf3bbb6659e0c32fdf5f2f465f8e47869c77e64fa4a1e427c69abf0bf99886"
+    },
+    "mech-accepted70/3mm-residence.o": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-residence.o.gz",
+      "bytes": 20120,
+      "sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+      "compressed_sha256": "3133acb00e99f66b8d6a4d642a1113c9a17098fb6e1ddb249b1fb13385753499"
+    },
+    "mech-accepted70/3mm-sample.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm-sample.log.gz",
+      "bytes": 284,
+      "sha256": "5acdfddfa9087f32728d6da218b3226a89fbbefbfcf5eb868ae3e70d39eab4eb",
+      "compressed_sha256": "3df87b654f579fd3cea1b66346ce1c226eea28d6d1f23ad9a74fee5e6efef967"
+    },
+    "mech-accepted70/3mm.perf.map": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm.perf.map.gz",
+      "bytes": 47,
+      "sha256": "bf38d8bd8e56bad5371f9ab9408450947e941e69b7e49ef4232ad651c4f88a95",
+      "compressed_sha256": "34b6940d73f46a3d39f3b54fdc439de433eb1b655b727325f8f9abc2dd373d95"
+    },
+    "mech-accepted70/3mm.sample.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/3mm.sample.txt.gz",
+      "bytes": 205838,
+      "sha256": "9bab8a85700875c35e5ad1b7987c99028667b511fcf66262386389ab9cbb4e6d",
+      "compressed_sha256": "4aa6eb7139ac95a4d19023255bee6650ff892fd24f45eb98af8d4d42d13cb87e"
+    },
+    "mech-accepted70/bind-call-relocations.py": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/bind-call-relocations.py.gz",
+      "bytes": 3302,
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61"
+    },
+    "mech-accepted70/bind-call-relocations.py.runner.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/bind-call-relocations.py.runner.log.gz",
+      "bytes": 484,
+      "sha256": "1ceea9e2937e9c3508ee3449ba96aea5ae6578800d7eaf16f31952d854113acf",
+      "compressed_sha256": "aac96e9b59e3a4d9d8becc4acdeda530f8e3cd8b5e0ac9dd3e9d184a0852ab59"
+    },
+    "mech-accepted70/collect.py": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/collect.py.gz",
+      "bytes": 4065,
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9"
+    },
+    "mech-accepted70/collect.py.runner.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/collect.py.runner.log.gz",
+      "bytes": 8244,
+      "sha256": "dd1fd27f5a1f898c9c6719f3882360ee1ff99a8fc29f6c12bb90b706ec52e1fb",
+      "compressed_sha256": "6719086356606b569f04e870a667e9d6ba9cf3fea1c776ad70eeeb1441403e8b"
+    },
+    "mech-accepted70/collection-exit.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/collection-exit.json.gz",
+      "bytes": 388,
+      "sha256": "1d36d6084e0e7d758724ed14e542f0e337deae592690fa7108b328766d1ca9fe",
+      "compressed_sha256": "d27171ec608ee46b00febfcf38abe89da89ccdab5649d24566d0e46fc0d78020"
+    },
+    "mech-accepted70/counter-gate.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/counter-gate.json.gz",
+      "bytes": 2160,
+      "sha256": "c49953e665395e21d202889de4d38afd2eaf65313afdcd431acb49a19db84fc2",
+      "compressed_sha256": "b5013f5fdab37cbc1e969a5cd136599a7f49bc30b725c655e393b9f1913ab96e"
+    },
+    "mech-accepted70/covariance-cpu.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/covariance-cpu.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-cpu.stdout.gz",
+      "bytes": 28669,
+      "sha256": "c32e2f172d67e74fda7880827fdf7d44b14a21054a4869063eb50d59437218d0",
+      "compressed_sha256": "9f3aa961c6b5bcced7bfd352695feeaab4b9863b22211c8295c27ab245e255bf"
+    },
+    "mech-accepted70/covariance-inputs.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-inputs.json.gz",
+      "bytes": 26850,
+      "sha256": "3b0a2f978458496f4ec87ea86df85a41f27e39fa724c38e7248624129adaeff6",
+      "compressed_sha256": "7085a3135550544f36d91d1d458f186f9f9fbcc18d875767dbe1bb96947b6ec8"
+    },
+    "mech-accepted70/covariance-object-relocations.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-object-relocations.txt.gz",
+      "bytes": 801,
+      "sha256": "565a0c09bb0704195734fda08199070732a5528250cd55bcbb6f8e9c6211cf99",
+      "compressed_sha256": "a5fc0f9abdd565efee8e04f1de0230d37abf3981687bb1dcbb817b6b0d9887a6"
+    },
+    "mech-accepted70/covariance-object.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/covariance-object.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-object.stdout.gz",
+      "bytes": 305,
+      "sha256": "59afac9ecf31f85179d6d533df5ac9e8aa8fca7c8c3b8a3756aad724540c6d5f",
+      "compressed_sha256": "287215e5bbe9a8c02cc3eecd308814a32363112f4cdfe7a2158005d939b66dfb"
+    },
+    "mech-accepted70/covariance-residence.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-residence.disasm.txt.gz",
+      "bytes": 85642,
+      "sha256": "343c71be287953ca929f62e6c723651a4bc1f9a6f04d600ad2f5ef2885c6fa53",
+      "compressed_sha256": "1282f635e21ad46f364c31f9daa23e0bd3adf6465ccdf26fea06584bc18fa0f7"
+    },
+    "mech-accepted70/covariance-residence.metadata.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-residence.metadata.json.gz",
+      "bytes": 5222,
+      "sha256": "e8357b9866a641506a3ee43e96ec9523e399e51008537143f7316f24fa2cd1dc",
+      "compressed_sha256": "80aab1893a0821984b149a14aa4a10e4710218bac4662c4c032904151f8f4c9d"
+    },
+    "mech-accepted70/covariance-residence.o": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-residence.o.gz",
+      "bytes": 34480,
+      "sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+      "compressed_sha256": "1caa41fabf76c967f0e3513034ddf2a2292a92d4da5d92fbc28b8fffb9bbfa9a"
+    },
+    "mech-accepted70/covariance-sample.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance-sample.log.gz",
+      "bytes": 291,
+      "sha256": "acffd89cdc61bf41315db8063b50ef20ea87698f2b75dda02041cc9bf9208608",
+      "compressed_sha256": "0bfff64ba428a1521446ee990f03b14115d7a11347d288d7ee6612be48e92ddb"
+    },
+    "mech-accepted70/covariance.perf.map": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance.perf.map.gz",
+      "bytes": 47,
+      "sha256": "495ab04869561f2a361e4b4986e40617f96f0e06a86c3a5c60e60a50e20eb425",
+      "compressed_sha256": "0a59caf3b7b6e0d772f94a41d757e8bb56b76ea74e21905da6e7a703fc6bc876"
+    },
+    "mech-accepted70/covariance.sample.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/covariance.sample.txt.gz",
+      "bytes": 272593,
+      "sha256": "b3e035bc18ee684d552ccc18866436bd6c14ad499416eaf6ccf81e17d5ce410b",
+      "compressed_sha256": "a3bdb66706fa4c07c6449fdd95706034b5c88fc0815ee34b52ae71511d47db47"
+    },
+    "mech-accepted70/cpu-analysis.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/cpu-analysis.json.gz",
+      "bytes": 102513,
+      "sha256": "97e1d32eb162c63a27490bd3a67787f4a3423b2986d44d1f1e5444293c176c8f",
+      "compressed_sha256": "3ec7a9b12afc0ae919236a500d68866ae350ab602691eb4520d839fe8ce6e222"
+    },
+    "mech-accepted70/cpu-analyzer.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/cpu-analyzer.log.gz",
+      "bytes": 661,
+      "sha256": "e0c5f16256f921de57e1cfc1de91bc095978534abd2ec33c9fe31fe43a9e380e",
+      "compressed_sha256": "03fd6b07184808a5d08e1245a5301b8fedaf5366a642caa849597d273d6b7d38"
+    },
+    "mech-accepted70/cpu-processes.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/cpu-processes.json.gz",
+      "bytes": 3308,
+      "sha256": "c528cf90ee76b03c50b0226de562f8e6b68eaa0fbaed6eed7075205e41e3e619",
+      "compressed_sha256": "010283aaf99b3010e0f5cc5003669d778b7d14420c159b96ecf4a3cbd5e11d3c"
+    },
+    "mech-accepted70/deriche-cpu.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/deriche-cpu.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-cpu.stdout.gz",
+      "bytes": 171371,
+      "sha256": "b130803d95ae5b5866c81011010bf5a101f0ddee738f70e33a4f100a958e967c",
+      "compressed_sha256": "46ded1539dfe3f9a71f1bf632b56d1d8517daf1a8cd073ff13cd39ee6fb6935b"
+    },
+    "mech-accepted70/deriche-inputs.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-inputs.json.gz",
+      "bytes": 218496,
+      "sha256": "19f4630f10d8326720ae223ec26ef8a1a510ba026fdcfd625352a2a6b94d7a16",
+      "compressed_sha256": "1ea5fdf9d6dc37d816a5942df11752f5f125ff93cbf7c76d2488aaf729a36d0a"
+    },
+    "mech-accepted70/deriche-object-relocations.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-object-relocations.txt.gz",
+      "bytes": 1277,
+      "sha256": "1478473cac8d8da90a60fcd09487e037d202a5ed7f8f84c1043b2373cd1ea850",
+      "compressed_sha256": "51bf2a8551174f7b4fe65f8b75685164a134e5d803793434b7f2f53391154462"
+    },
+    "mech-accepted70/deriche-object.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/deriche-object.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-object.stdout.gz",
+      "bytes": 299,
+      "sha256": "e8cb3978dfd822877e1751cc2656ecf81f4a11a9ae8f347fab85660c43ce7fbe",
+      "compressed_sha256": "c9243c03385506f9096dc881a4bf2b0bfc28c9232e54cdb17d5460d14eb10bf2"
+    },
+    "mech-accepted70/deriche-residence.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-residence.disasm.txt.gz",
+      "bytes": 599887,
+      "sha256": "a6b1021f53288d3a5744b299d57769e8789de49947455f54bc05c415b64868c2",
+      "compressed_sha256": "5b85556ceb2ae60ca010461938440fb07f82fd71c648e9caffc8bf890b739086"
+    },
+    "mech-accepted70/deriche-residence.metadata.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-residence.metadata.json.gz",
+      "bytes": 148586,
+      "sha256": "582760c148beaae67a485a6c4b3ac140f98ff547262389a41200ae0142661b14",
+      "compressed_sha256": "8b037aae1481c048b580ba74e2eecb823bc5ed9f860da881aebfa7adee534732"
+    },
+    "mech-accepted70/deriche-residence.o": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-residence.o.gz",
+      "bytes": 408192,
+      "sha256": "79a5c765d23c0eb94185218975a9603977f33cfe67813b40cf451523ca3f9cd2",
+      "compressed_sha256": "0401d58563664216d19b6dd0e41fddb23aae3cb1adcc9e9e796892d6546f51f2"
+    },
+    "mech-accepted70/deriche-sample.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche-sample.log.gz",
+      "bytes": 288,
+      "sha256": "b994c465ea2d739888a4c1d8b13ff004f1464c7988cfdc9df777a62c8ec0817b",
+      "compressed_sha256": "7d77035248d94a2937023fdda80ef56b793daf9d624d63cd8900a06df4d49fce"
+    },
+    "mech-accepted70/deriche.perf.map": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche.perf.map.gz",
+      "bytes": 278,
+      "sha256": "e0fb1dc4a9e2597d726418563aff7581f560f91645d70208d3bbebf5571673d8",
+      "compressed_sha256": "4216b4ca9cdd8b97a78cde8bcd250c970b4de80baf13e192236fdee5cc421b7d"
+    },
+    "mech-accepted70/deriche.sample.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/deriche.sample.txt.gz",
+      "bytes": 522670,
+      "sha256": "a9b5c0860ae8fcaeb54dcc99f47528b58f32a6beb6ef8bb58f79123eb6f7fda9",
+      "compressed_sha256": "bf0d8d5eb39b4e84efb894d1116e6cb4323437a57838b860e6f0ef3e86ec3e3d"
+    },
+    "mech-accepted70/instruction-binding.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/instruction-binding.json.gz",
+      "bytes": 3576,
+      "sha256": "0b052ce7c5d4e392c121ede9b186781318635750dbecfa51f0e5ef7496ad1dd0",
+      "compressed_sha256": "b1bafaba15e35fbd877bfea82a0da3108e2269023f7786aac41b9b18ffefd359"
+    },
+    "mech-accepted70/jit-object-verification.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/jit-object-verification.json.gz",
+      "bytes": 236728,
+      "sha256": "4f8bd4ecb1f98b338b0e1aaf448dd2a190168d5c4b0578efe08502d0849f59da",
+      "compressed_sha256": "721c24ee76c6588660e5b64e920b8d9d9d7b1aea5aa85e2d9ac3fe323643e3de"
+    },
+    "mech-accepted70/live-code/3mm/jit-code.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/3mm/jit-code.json.gz",
+      "bytes": 535,
+      "sha256": "73e38260cf9705b9d7ab28b4b597010e4240ebb12dbdbc526d88720f698678fc",
+      "compressed_sha256": "7dd259b6856b616a7a82ee3495a6770b29f8278ecaa34250fc9968161e5f7cdf"
+    },
+    "mech-accepted70/live-code/3mm/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/3mm/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 5204,
+      "sha256": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "compressed_sha256": "8a9064f968209a2e6451122b68f19155036055e69b8439fda77c98d66861eabf"
+    },
+    "mech-accepted70/live-code/covariance/jit-code.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/covariance/jit-code.json.gz",
+      "bytes": 542,
+      "sha256": "5be3ed5ce302a4bc2624d1b12d534d73f21fbdc616f08400d816a770f759ca5b",
+      "compressed_sha256": "9e55c0c950d9a3439be94f42514d3d134b8c88a19bd2b8af145b90cb989c5cd0"
+    },
+    "mech-accepted70/live-code/covariance/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/covariance/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 8988,
+      "sha256": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "compressed_sha256": "3ae12953402ba7ba6472d9dd2044f86d16f01258065048758fc0341cdbf01364"
+    },
+    "mech-accepted70/live-code/deriche/jit-code.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/deriche/jit-code.json.gz",
+      "bytes": 2214,
+      "sha256": "6d13623dae56fc50656580384e992a819ed3b4920930215d64ef02a10a06e156",
+      "compressed_sha256": "91871865bde8136f62f0c7eab0696019b424e564d8945936f5b514926b5bf2b0"
+    },
+    "mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 54148,
+      "sha256": "c4626b9f650b974ebecc96311ae213a6c74f65bc9dbc2367ceb2a8e620898204",
+      "compressed_sha256": "7269b74f3cdd6a7d40784fca65a8ec59790bdcc179db1b667e31a4ef061e2872"
+    },
+    "mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1_numeric_142.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1_numeric_142.bin.gz",
+      "bytes": 2744,
+      "sha256": "8a4752e73b288d4d489fdf01b6422e6e2c7884310f4272ee4f3d931c46449338",
+      "compressed_sha256": "0edb069c4fdbf5ba3b45c68e7c1b1582daaf44c866213f2d17a50f830a65569d"
+    },
+    "mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1_numeric_232.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1_numeric_232.bin.gz",
+      "bytes": 3012,
+      "sha256": "ce7bb556a7810bb7e10f40c6de99ee242ca877d3329f86f354f909d7ba5f3d3f",
+      "compressed_sha256": "c6cf07f8dd9c5314c990a0674682c0a55d3dbed59192229b93cbadfe14ab8d25"
+    },
+    "mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1_numeric_307.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1_numeric_307.bin.gz",
+      "bytes": 2744,
+      "sha256": "dd6694d27374ae70918d56a0e68cf34fda3d89de5530fffc3b757604a7ee8b02",
+      "compressed_sha256": "af272bc990af12b015fa70265071f852e1d5bbb4c7217182a0ddccb4c9dd1faf"
+    },
+    "mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1_numeric_67.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/live-code/deriche/mech_canonical_program_entry_v1_numeric_67.bin.gz",
+      "bytes": 3012,
+      "sha256": "9feda62cd4d6d42f4ac5d42742e5fd84b26a1fb1838779987139bccdce0ecd07",
+      "compressed_sha256": "b49b38f6b08d7efce0a5ca69734ff6cee1001f3d0e874f5dddde941f5941985b"
+    },
+    "mech-accepted70/lldb-collection.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/lldb-collection.log.gz",
+      "bytes": 1763,
+      "sha256": "4ac1d6bc048769201e5f032952d38e3ba4e148f93c5306094399b791b07f6ce5",
+      "compressed_sha256": "6730a46122d9c9bba261a1f98ac5bd6f1129b6c760522cc232cea2df7073ce83"
+    },
+    "mech-accepted70/plan.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/plan.json.gz",
+      "bytes": 2366,
+      "sha256": "3d47e657a7abab8947212012fcaef710eae54cba789270b7d7259b3451850cf0",
+      "compressed_sha256": "5e971ffb38515e69792dd46fae848596b15529807a1ba07e5f512888e1bf7f2d"
+    },
+    "mech-accepted70/profile-census.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/profile-census.json.gz",
+      "bytes": 7145,
+      "sha256": "7d8e3e9ad642a117df33ab7aaa87a60675fc233fd9ee1257d3548d2a828e5cb7",
+      "compressed_sha256": "b46a248a1db87252987f295899609d999d8d569c7759bf87dc17e8d3bd3f38a3"
+    },
+    "mech-accepted70/profile-config.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/profile-config.json.gz",
+      "bytes": 1274,
+      "sha256": "d222481e5f6bdfb0bb874a3899e2622c88997ee733eade3a62c6fe9cce672868",
+      "compressed_sha256": "33fbe86bbd47ddeae11eac92ff6ac53b9bbc2897313e1a3d69b483df333c1042"
+    },
+    "mech-accepted70/profile-result.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/profile-result.json.gz",
+      "bytes": 113482,
+      "sha256": "504fbd4f8802291f9448fb06fad654ff121ec17e808d7218461c2f20d97292c5",
+      "compressed_sha256": "45afc81b0a991046d10af781b0cad8e1019dc66ce660eb4a65cc8f1ad4ca46b4"
+    },
+    "mech-accepted70/profile_owned.py": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/profile_owned.py.gz",
+      "bytes": 5639,
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88"
+    },
+    "mech-accepted70/residence-build.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/residence-build.json.gz",
+      "bytes": 753,
+      "sha256": "1f9874f5942bb5c23b6a3fae1dbbc0cb6dea49033403f0bac09f66c271bb3d9d",
+      "compressed_sha256": "1b9a968d0ad9ddb15fa1ac3b1c34554eab58ea70cb0dc84eccafc7e83d363ee6"
+    },
+    "mech-accepted70/verify-and-annotate.py": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/verify-and-annotate.py.gz",
+      "bytes": 4282,
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294"
+    },
+    "mech-accepted70/verify-and-annotate.py.runner.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-accepted70/verify-and-annotate.py.runner.log.gz",
+      "bytes": 17466,
+      "sha256": "06a04c5e5539c9bfbdd67546cabbd0c9771df825354d2b7967fae446eadeeac6",
+      "compressed_sha256": "ef23454a061735953662dbdc08bffa209de04307779d8186730f9d6314930d72"
+    },
+    "mech-preparation.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-preparation.json.gz",
+      "bytes": 295,
+      "sha256": "38de6891a75c50c980a7d442a9d5383fcaa1d28737f2b30adc75328457d24c01",
+      "compressed_sha256": "85f6bad223d0a6b61c164233cd4c1d21d2930fe8b8979d9b53876fc58aeadc29"
+    },
+    "mech-profile-results.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-profile-results.json.gz",
+      "bytes": 1333,
+      "sha256": "28f987a44bc79322093a6af160a8d6e0aed6a8335c5b0fa807d6015602f834fd",
+      "compressed_sha256": "9cf54e0dec6376b37c481c9555e5c5b07ac58353d46a5524514512a3cfaab14a"
+    },
+    "mech-profile-stage.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-profile-stage.json.gz",
+      "bytes": 180,
+      "sha256": "64365ccbc7e2e348be485f8e0d4acc20906ff4dc1aa24078c065a2751a667e44",
+      "compressed_sha256": "6a04f31166279a7a662b039537856068ef3c2b86ccd4fc045c2fc6e15896fa4a"
+    },
+    "mech-retained160/3mm-cpu.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained160/3mm-cpu.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-cpu.stdout.gz",
+      "bytes": 15044,
+      "sha256": "1ab98f5abfc3c540157e2d27aea0b3e08849ad4081d3049beb98b23cd8ee55a4",
+      "compressed_sha256": "71ed68642a08398a835982a413f3e23e1440ed312812b7a48a36346a6000a2d8"
+    },
+    "mech-retained160/3mm-inputs.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-inputs.json.gz",
+      "bytes": 40180,
+      "sha256": "fa14b5a3947688228fe2fe5a967d8f5be6434f1e055edd6a564d4a840453f32c",
+      "compressed_sha256": "fd745e698c7fc8ca9176d99b9b8e2af115ea65b4132c20314a14ba3ebec82f41"
+    },
+    "mech-retained160/3mm-object-relocations.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-object-relocations.txt.gz",
+      "bytes": 795,
+      "sha256": "ca90894de779a94cb56d7249a98f8fa5efdcad35a409c8e97e99c565f0c82013",
+      "compressed_sha256": "53554a1b971dd79494e5fe651a2231e9bfdd8507cc082b88043850dea25ad56f"
+    },
+    "mech-retained160/3mm-object.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained160/3mm-object.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-object.stdout.gz",
+      "bytes": 293,
+      "sha256": "6ecaf5ebc5330421c4d9a9f2431b295d59c50a28c76aa3e8d3c14e6b63e703c2",
+      "compressed_sha256": "a69b2a91de74258e46fc77027a8e61cf248e4ac8ddb15320aace1306cc10cb0f"
+    },
+    "mech-retained160/3mm-residence.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-residence.disasm.txt.gz",
+      "bytes": 50620,
+      "sha256": "014e578d4b3854aaae72d990c6bb2311598263a92f35cb5f0e46fd6f9fb644d8",
+      "compressed_sha256": "40a420052fb21478598498b9147d044e585ca0eaab40cf43e4e4ff4869ea5a32"
+    },
+    "mech-retained160/3mm-residence.metadata.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-residence.metadata.json.gz",
+      "bytes": 5721,
+      "sha256": "3b9222a9693d9bedf5f9606f4bf9a4479d08a7c67e54e566064c6a1ecf4ae212",
+      "compressed_sha256": "372b630df8494702afc7f9126d3e99c5f11cbde5177081c4677f7cd1181209da"
+    },
+    "mech-retained160/3mm-residence.o": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-residence.o.gz",
+      "bytes": 20120,
+      "sha256": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+      "compressed_sha256": "474bea1ee305da904396f3c330f147a4bd5b5a6ea9960c1c538c71b55e40f4a5"
+    },
+    "mech-retained160/3mm-sample.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm-sample.log.gz",
+      "bytes": 285,
+      "sha256": "1149597da4c6527ac6ce096233456ee139c183ffc4f6231babf502e961a33e00",
+      "compressed_sha256": "2b207a982c3b262b65928d4d0d06250db7243d819842a5f1d23e703b43e91420"
+    },
+    "mech-retained160/3mm.perf.map": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm.perf.map.gz",
+      "bytes": 47,
+      "sha256": "90ad1cedaaed343a56402078d636233e31364972b747876ca3be48357d1cdb29",
+      "compressed_sha256": "06b9635d2c216db51d6fa7a258d3a64ad41fe4ea5d8e7798862e3a374749704d"
+    },
+    "mech-retained160/3mm.sample.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/3mm.sample.txt.gz",
+      "bytes": 201719,
+      "sha256": "3a738bc4ed5050f43633ab910d8816c20722be1185e5ec44a63b5f6a2355da69",
+      "compressed_sha256": "17396a269caafdedc4975fb9d660b896c67ec0e90bae6f471b64b5c3fe9d3f90"
+    },
+    "mech-retained160/bind-call-relocations.py": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/bind-call-relocations.py.gz",
+      "bytes": 3302,
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61"
+    },
+    "mech-retained160/bind-call-relocations.py.runner.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/bind-call-relocations.py.runner.log.gz",
+      "bytes": 484,
+      "sha256": "54104f7c91760459066c27a62c602e266d1b4b8ab832b8687506223efd93e3d7",
+      "compressed_sha256": "416e2ad20d0384519963caa5f2341e560d5439fce369c1be3702dee10eb2f7f1"
+    },
+    "mech-retained160/build-prospective-command.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/build-prospective-command.json.gz",
+      "bytes": 7434,
+      "sha256": "7895eb9ef89cd88393ae064d1a23abf114be3a215ee99a4613338bed530b8fe0",
+      "compressed_sha256": "51a9620642d1dfa0d0de47c827e69a4251f03016108f0199373d1afbbfcfb903"
+    },
+    "mech-retained160/build-result.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/build-result.json.gz",
+      "bytes": 1643,
+      "sha256": "366994f156705e8b720abe2652d0774a79fea99e94c20d17f35ae9c20d532f1c",
+      "compressed_sha256": "0cb641f3db2e821aadccd5ff9d3af8bccd07ebd223e36aa6dadec0690abd92f0"
+    },
+    "mech-retained160/build.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/build.log.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained160/collect.py": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/collect.py.gz",
+      "bytes": 4065,
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9"
+    },
+    "mech-retained160/collect.py.runner.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/collect.py.runner.log.gz",
+      "bytes": 7725,
+      "sha256": "312e18df63b6b649c4cc97e72657609036cbf7d9842d53ef8f5ab7f7ff0ea4e4",
+      "compressed_sha256": "815779838553ea450b3e484a96eddbc3ebbcb7636afdef60d0b8d91b45e6e9c2"
+    },
+    "mech-retained160/collection-exit.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/collection-exit.json.gz",
+      "bytes": 389,
+      "sha256": "6e49eeafe2ff2050d0afccd34f973c06cc301b81546127b8200dd8cf8d8e2d8e",
+      "compressed_sha256": "96cd307b4e3b7be572c3d25625148e226299d539501242f89242dd4f0ed8f5a0"
+    },
+    "mech-retained160/counter-gate.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/counter-gate.json.gz",
+      "bytes": 2160,
+      "sha256": "c49953e665395e21d202889de4d38afd2eaf65313afdcd431acb49a19db84fc2",
+      "compressed_sha256": "b5013f5fdab37cbc1e969a5cd136599a7f49bc30b725c655e393b9f1913ab96e"
+    },
+    "mech-retained160/covariance-cpu.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained160/covariance-cpu.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-cpu.stdout.gz",
+      "bytes": 28672,
+      "sha256": "22630fb6fc3ccea1a8ef2c3f6782c10c9b43bc6565e062c3bc7ba02a40e4614e",
+      "compressed_sha256": "d03df0b677146c20424ff9f32b4d9663b568552fad9adafe4df78491154fd20f"
+    },
+    "mech-retained160/covariance-inputs.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-inputs.json.gz",
+      "bytes": 26850,
+      "sha256": "3b0a2f978458496f4ec87ea86df85a41f27e39fa724c38e7248624129adaeff6",
+      "compressed_sha256": "7085a3135550544f36d91d1d458f186f9f9fbcc18d875767dbe1bb96947b6ec8"
+    },
+    "mech-retained160/covariance-object-relocations.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-object-relocations.txt.gz",
+      "bytes": 802,
+      "sha256": "72807ac2aea66999efc37eff1db6a0dc3dccbfa1569fa67b7c88996ef099e429",
+      "compressed_sha256": "169343331026d19d19a2798afa395b7e306a6077eae1083273d20a31b754e8ab"
+    },
+    "mech-retained160/covariance-object.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained160/covariance-object.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-object.stdout.gz",
+      "bytes": 307,
+      "sha256": "ccb48b3ebde9490971ac2c20fdf4322f8961a8398a0e1b42be56ca70a48ddada",
+      "compressed_sha256": "0dabb193aca764ab8e19b6e31204021dbb71fd93d3d8e225f2f66b95aab52217"
+    },
+    "mech-retained160/covariance-residence.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-residence.disasm.txt.gz",
+      "bytes": 85643,
+      "sha256": "17ed2b39e1567387e9c3824b4fb336873f31bef4860b2b4d8169ec65ad5e15dd",
+      "compressed_sha256": "fea33becd770c0d7d10eaf6a4034a7d8fe10ed71a2b49dedda79c4600d752a7e"
+    },
+    "mech-retained160/covariance-residence.metadata.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-residence.metadata.json.gz",
+      "bytes": 5993,
+      "sha256": "e6664e9e9b43b73335f4f4357783b1288426d1e6fb79cd174225e2443cc6a1fe",
+      "compressed_sha256": "5cc0b3291c2964789921f201a61b54f84d19a48c3d9363c9990617bedd94d764"
+    },
+    "mech-retained160/covariance-residence.o": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-residence.o.gz",
+      "bytes": 34480,
+      "sha256": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+      "compressed_sha256": "e84688bac8bc8af6a3572f5bcf9a1287c005cb1c99b5732d60d9e8bfee432cc6"
+    },
+    "mech-retained160/covariance-sample.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance-sample.log.gz",
+      "bytes": 292,
+      "sha256": "decc7c5fcce1eadb979f8079904b6aa7777a061f90178b49561e86393fdbd9ba",
+      "compressed_sha256": "b1fb98741704ffffe2c7886b044775338aeda6fb9f42047c8d0d5c94bb4e589a"
+    },
+    "mech-retained160/covariance.perf.map": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance.perf.map.gz",
+      "bytes": 47,
+      "sha256": "4b19747adf3a76a090819788df484918bcec9c6e92bc113aef383156412884c9",
+      "compressed_sha256": "fa0a1421cea9195982254cb7ca2da153ad2d18af3cb18dc0ceff2677d631bffe"
+    },
+    "mech-retained160/covariance.sample.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/covariance.sample.txt.gz",
+      "bytes": 267819,
+      "sha256": "cbca9e05683116357d42e82e1fb5288d2305c46c8e1c76270e48c459dcf8637a",
+      "compressed_sha256": "6e08bc69374a3fb052b18bcffa1d8ef4a050352ab997f10db19b3658dd03f7f6"
+    },
+    "mech-retained160/cpu-analysis.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/cpu-analysis.json.gz",
+      "bytes": 101331,
+      "sha256": "910b7b20e2ba8effc568e88242ff3de099ad44c9c1081b5a8af3c711efaf5ece",
+      "compressed_sha256": "6fda1048af0a4ab51adb869d448b6e535050f3b030583456aea8e78fe27655f4"
+    },
+    "mech-retained160/cpu-analyzer.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/cpu-analyzer.log.gz",
+      "bytes": 619,
+      "sha256": "4e8d487aee186c53dc1da91c6d57db6fd9259ea45d9610ee7c3a8064796c3ea7",
+      "compressed_sha256": "20b126292f60422e0aac3817aab5aace03ccd5cfee0246b23996809ac6798b1b"
+    },
+    "mech-retained160/cpu-processes.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/cpu-processes.json.gz",
+      "bytes": 3311,
+      "sha256": "ba961e9231cbaaa1bda24c33c59d22cb0c3639d7cc60614c4815edc345cff8ff",
+      "compressed_sha256": "23a10746f34a3631101d49dd7be5b334c9070397abd8eae9c71935ec3693473e"
+    },
+    "mech-retained160/deriche-cpu.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained160/deriche-cpu.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-cpu.stdout.gz",
+      "bytes": 171369,
+      "sha256": "34f3ab79f5e774af8615808a379a01dfa4c6ce456d24c5bc4d32f62a90226bbe",
+      "compressed_sha256": "d8f1863f33a8f2740d79483b622e7a65490a9353576335e95505da4167d68634"
+    },
+    "mech-retained160/deriche-inputs.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-inputs.json.gz",
+      "bytes": 218496,
+      "sha256": "19f4630f10d8326720ae223ec26ef8a1a510ba026fdcfd625352a2a6b94d7a16",
+      "compressed_sha256": "1ea5fdf9d6dc37d816a5942df11752f5f125ff93cbf7c76d2488aaf729a36d0a"
+    },
+    "mech-retained160/deriche-object-relocations.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-object-relocations.txt.gz",
+      "bytes": 1278,
+      "sha256": "392217a88bde9cc4043f38647ddcf0e91c92d7901360d31305f5c786bab9f984",
+      "compressed_sha256": "89e27aec38726a33a02622548c3993a9cf358cb7b31aea043115e7a168f18532"
+    },
+    "mech-retained160/deriche-object.stderr": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained160/deriche-object.stdout": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-object.stdout.gz",
+      "bytes": 301,
+      "sha256": "a365a7731dceab346d9667634ef931f2a8ea67066630bfa105d7f05023b00133",
+      "compressed_sha256": "a26febc2125a39b01f9c8ab9ea3d64b0a74289d2c03e2a26def6987d5fdaf07e"
+    },
+    "mech-retained160/deriche-residence.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-residence.disasm.txt.gz",
+      "bytes": 598301,
+      "sha256": "1ea7c7cf16600032ea142d55053421affe579b9e5550adc6fbfa213664842d91",
+      "compressed_sha256": "d91109cf71301ef6002d8b37596d368d26bec3e361bc5f21edf67e9bca747976"
+    },
+    "mech-retained160/deriche-residence.metadata.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-residence.metadata.json.gz",
+      "bytes": 150243,
+      "sha256": "8a4449120d9e9318f6755b120b6c3f58506f81d6dfac34e8c8cc225972dc2244",
+      "compressed_sha256": "5fc30056177ce7242a0ff54c195938b7463be85bcefe6f07e2535c1bac636dad"
+    },
+    "mech-retained160/deriche-residence.o": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-residence.o.gz",
+      "bytes": 408120,
+      "sha256": "74287e8dc91e2c3a9c7049c3657b27a80b6a90df8a894b9a96b35aa3cd016ac2",
+      "compressed_sha256": "eccc1165d8778f3c61873991f4050dba40c40afe1c82d2744cbd640cf5bec6a4"
+    },
+    "mech-retained160/deriche-sample.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche-sample.log.gz",
+      "bytes": 289,
+      "sha256": "470750f25b6bbf0836b76872870ff47070edfda84195c4940af79af42fa66deb",
+      "compressed_sha256": "9f0ac652637061f63a585376e0603e3e3ffce50e8de969e6d99eadf1f33fa846"
+    },
+    "mech-retained160/deriche.perf.map": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche.perf.map.gz",
+      "bytes": 278,
+      "sha256": "0d9ba94cf7b4f907ecc964fa0e8f24e83888d1d8d5af2f6f22a21047b342b644",
+      "compressed_sha256": "c09c8b5e9867e179d5056da2acd90623bebf2a1520dda4eb4a7a01f133e34a32"
+    },
+    "mech-retained160/deriche.sample.txt": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/deriche.sample.txt.gz",
+      "bytes": 578183,
+      "sha256": "b127b25473c52d18195451f549c9bac64fe38ad282c299e0fb85904bce3f99e8",
+      "compressed_sha256": "66d819be26842a2d4bd19950cdddcce9e23228571f0460a797c752443645da59"
+    },
+    "mech-retained160/frozen-runtime-libraries.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/frozen-runtime-libraries.json.gz",
+      "bytes": 5660,
+      "sha256": "f5d4cf2b55a10fa71d6987674142a00f436159afefabac4c0520abf402f7efb2",
+      "compressed_sha256": "0fda985bde399c814c6fb91db5d39b711b92ff2bc0dc50e58fd062f2189ae957"
+    },
+    "mech-retained160/instruction-binding.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/instruction-binding.json.gz",
+      "bytes": 3576,
+      "sha256": "8b68b84b430f03790cdb0d64b74955ee81a0c396a4bb512b3178745de50408d2",
+      "compressed_sha256": "c133d9c223b4ed9ab2121fb734a6716f186a0c0c79ee90c4b6d7e828e7dbd38f"
+    },
+    "mech-retained160/jit-object-verification.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/jit-object-verification.json.gz",
+      "bytes": 236922,
+      "sha256": "4892149e31edb6aea99c0e7b0eb4bc0848b282a823af9cc91363d7374a700980",
+      "compressed_sha256": "db8ad2923d40e1b6a3fb989cab00b9ec47a99a5aafdbdbbaf537ab1db3924b55"
+    },
+    "mech-retained160/live-code/3mm/jit-code.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/3mm/jit-code.json.gz",
+      "bytes": 536,
+      "sha256": "70c8ed29c79ccd7b9a084e8086198f710a0537db708785efa795a23bd101ca0f",
+      "compressed_sha256": "3840224416d16e4530c356994e26a63938ef296e937ef9d7ccffd24819f3bc45"
+    },
+    "mech-retained160/live-code/3mm/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/3mm/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 5204,
+      "sha256": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "compressed_sha256": "8a9064f968209a2e6451122b68f19155036055e69b8439fda77c98d66861eabf"
+    },
+    "mech-retained160/live-code/covariance/jit-code.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/covariance/jit-code.json.gz",
+      "bytes": 543,
+      "sha256": "88605b4bb8444edba816641d5db9dfc2df9d4b72d172b5845de4b34b7b256bcf",
+      "compressed_sha256": "b125169647f7d197e68e231f9bc12c1067713df89009f6133599d05d00a4a3f9"
+    },
+    "mech-retained160/live-code/covariance/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/covariance/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 8988,
+      "sha256": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "compressed_sha256": "3ae12953402ba7ba6472d9dd2044f86d16f01258065048758fc0341cdbf01364"
+    },
+    "mech-retained160/live-code/deriche/jit-code.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/deriche/jit-code.json.gz",
+      "bytes": 2219,
+      "sha256": "ee10778a293f1d28a65a1a2b3512333f692831202a66b4572e70d8e86d3f5fe8",
+      "compressed_sha256": "e11b64d8dc5ebf24421056cf3fc3fc7da70b1d8c2d5a105adb4ce07d14ddd0a5"
+    },
+    "mech-retained160/live-code/deriche/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/deriche/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 54080,
+      "sha256": "755dd6aa49d620047436f42b49ad071542ddc96f6ff6dc9aa0a5b594c19c5473",
+      "compressed_sha256": "5c57d81fc95e83886801f70455f27d41098f65bcf929aab5b8d58f47d0735c02"
+    },
+    "mech-retained160/live-code/deriche/mech_canonical_program_entry_v1_numeric_142.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/deriche/mech_canonical_program_entry_v1_numeric_142.bin.gz",
+      "bytes": 2744,
+      "sha256": "8a4752e73b288d4d489fdf01b6422e6e2c7884310f4272ee4f3d931c46449338",
+      "compressed_sha256": "0edb069c4fdbf5ba3b45c68e7c1b1582daaf44c866213f2d17a50f830a65569d"
+    },
+    "mech-retained160/live-code/deriche/mech_canonical_program_entry_v1_numeric_232.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/deriche/mech_canonical_program_entry_v1_numeric_232.bin.gz",
+      "bytes": 3012,
+      "sha256": "ce7bb556a7810bb7e10f40c6de99ee242ca877d3329f86f354f909d7ba5f3d3f",
+      "compressed_sha256": "c6cf07f8dd9c5314c990a0674682c0a55d3dbed59192229b93cbadfe14ab8d25"
+    },
+    "mech-retained160/live-code/deriche/mech_canonical_program_entry_v1_numeric_307.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/deriche/mech_canonical_program_entry_v1_numeric_307.bin.gz",
+      "bytes": 2744,
+      "sha256": "dd6694d27374ae70918d56a0e68cf34fda3d89de5530fffc3b757604a7ee8b02",
+      "compressed_sha256": "af272bc990af12b015fa70265071f852e1d5bbb4c7217182a0ddccb4c9dd1faf"
+    },
+    "mech-retained160/live-code/deriche/mech_canonical_program_entry_v1_numeric_67.bin": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/live-code/deriche/mech_canonical_program_entry_v1_numeric_67.bin.gz",
+      "bytes": 3012,
+      "sha256": "9feda62cd4d6d42f4ac5d42742e5fd84b26a1fb1838779987139bccdce0ecd07",
+      "compressed_sha256": "b49b38f6b08d7efce0a5ca69734ff6cee1001f3d0e874f5dddde941f5941985b"
+    },
+    "mech-retained160/lldb-collection.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/lldb-collection.log.gz",
+      "bytes": 1430,
+      "sha256": "e8bbf0b423d535e110921da5b32e6d266247f7d604faadc7244c52ad8c0d4bea",
+      "compressed_sha256": "d55c15cd4d84b99c8a76a6e702e5fde759916d90f40b432e3b4fd139fb19a17e"
+    },
+    "mech-retained160/plan.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/plan.json.gz",
+      "bytes": 2369,
+      "sha256": "1f746976bfbac2d7c8cc1a0fb3cad0a65b3f64a04d5d054014d77dcd99f88bb3",
+      "compressed_sha256": "1678929e190e54a3e775e4f071e25958543c12430221c073df4690609ac4ab54"
+    },
+    "mech-retained160/profile-census.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/profile-census.json.gz",
+      "bytes": 116932,
+      "sha256": "d28703b7abc45feecc690b37daea7f40dbf407bd0ee083d2e9e169193e49a7e6",
+      "compressed_sha256": "f58db91b903ffd44726ada0ebd963620e41fe06cc0e37d3351904177073c3ce0"
+    },
+    "mech-retained160/profile-config.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/profile-config.json.gz",
+      "bytes": 1277,
+      "sha256": "6797bb72872376ba4736cdac9a81d05c2d7b00ebed97a7a75d2d661d8e7044ae",
+      "compressed_sha256": "3244572711ec7b88520d8b751ab3e4c0c8d8bc64a1c50c920774600891fe91fc"
+    },
+    "mech-retained160/profile-result.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/profile-result.json.gz",
+      "bytes": 112282,
+      "sha256": "9b5de7c4da79f716b4853a015a46719aa2a1780ff3e681797fc10eb0b06f784a",
+      "compressed_sha256": "bbb65d3222aef8ba470a152d08555cedc974e9eedfff7d8304419bd3005e5cb0"
+    },
+    "mech-retained160/profile_owned.py": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/profile_owned.py.gz",
+      "bytes": 5639,
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88"
+    },
+    "mech-retained160/residence-build.json": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/residence-build.json.gz",
+      "bytes": 684,
+      "sha256": "ff662e535a9007fb59f3832381b5455a0916b05bf06dfc135b939173144b0c00",
+      "compressed_sha256": "555e47ccbde38f806f0d7257d94342f77e95fe0a4d0172a49158d471b0aa0cd9"
+    },
+    "mech-retained160/residence.rs": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/residence.rs.gz",
+      "bytes": 10892,
+      "sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "compressed_sha256": "49a1bdb6a5d86947b132be290e5b7255bfdd355ab95aadf66cb8ecb9730f4daf"
+    },
+    "mech-retained160/verify-and-annotate.py": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/verify-and-annotate.py.gz",
+      "bytes": 4282,
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294"
+    },
+    "mech-retained160/verify-and-annotate.py.runner.log": {
+      "path": "qualification/round-161-retained-integration-costs/mech-retained160/verify-and-annotate.py.runner.log.gz",
+      "bytes": 17130,
+      "sha256": "5deed63ab0bd44440ab35c32345d94d32e22a552f81a13ab7f0bb263f932e98c",
+      "compressed_sha256": "22ce357375c581a2254533753c9b82f2ebd910fd95e27ceab6e41d09d31f810e"
+    },
+    "numeric-binary-symbols.txt": {
+      "path": "qualification/round-161-retained-integration-costs/numeric-binary-symbols.txt.gz",
+      "bytes": 498,
+      "sha256": "052a788d8d8e5e260f2dfa1cfd1ea85fb00151d3f5810634e954cbc93d4ff90e",
+      "compressed_sha256": "4d3c612e81488c4d4c14a7a4a20d1308cf449d0799b2b681c00a5a06c7d4bf3e"
+    },
+    "numeric-input-closure-0000000105a5f734.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/numeric-input-closure-0000000105a5f734.disasm.txt.gz",
+      "bytes": 1974,
+      "sha256": "a44397ef6464e6c6018f71135f9139d927cef6d112dfa50512412f8ec9aa4d4e",
+      "compressed_sha256": "520751bc1763b3fa0df94e0513c9bad7e34af2a80a730be6eefa766a0e188929"
+    },
+    "numeric-input-closure-0000000105a5f7bc.disasm.txt": {
+      "path": "qualification/round-161-retained-integration-costs/numeric-input-closure-0000000105a5f7bc.disasm.txt.gz",
+      "bytes": 3714,
+      "sha256": "cb68e205c2b940a656ff1958fa2dbad307f97667e4d93f6bed74ba3b8e7855b1",
+      "compressed_sha256": "095288d134e9444d0bbba94c78c0f3747adeff5f4098caf968f38d1bab0fd589"
+    },
+    "plan.json": {
+      "path": "qualification/round-161-retained-integration-costs/plan.json.gz",
+      "bytes": 5042,
+      "sha256": "7ad048bea1141a3aaa0ac11208f98759f7c62c1cadc0915787877e7804c83c53",
+      "compressed_sha256": "3e8bc3a439876ca6d7140de0505d4529d00a4243627621698cb2ea3ac4ea6996"
+    },
+    "prepare-c-v1.py": {
+      "path": "qualification/round-161-retained-integration-costs/prepare-c-v1.py.gz",
+      "bytes": 5538,
+      "sha256": "78e7a0c278a7c720f58a9a508fa527cc506070526ea883f675393b20ecfe3203",
+      "compressed_sha256": "f7da15edf0637eac8abfff0923fe3abea88e832adc2e3181d2528d82b37355e3"
+    },
+    "prepare-mech-v1.py": {
+      "path": "qualification/round-161-retained-integration-costs/prepare-mech-v1.py.gz",
+      "bytes": 5576,
+      "sha256": "a581be01d94d8da75c647c288170b1131122065cf58e3362c95b1f66bb51ce1d",
+      "compressed_sha256": "2086d40d8ee9618f813d3fe83c5c6597bac5c7e55db50ff5c3f0cdc49bd49504"
+    },
+    "preregister-v1.py": {
+      "path": "qualification/round-161-retained-integration-costs/preregister-v1.py.gz",
+      "bytes": 6248,
+      "sha256": "4db7002b2f659d71b03534d5144588c2cfceaf4579357b6bd63ae038cb17f0d7",
+      "compressed_sha256": "8475e637ff590a51ff1ae330bd8b4cd4a29cbfc51a44a7ea8ed13fc8fd464c2e"
+    },
+    "preregistration-pushed.json": {
+      "path": "qualification/round-161-retained-integration-costs/preregistration-pushed.json.gz",
+      "bytes": 326,
+      "sha256": "c4df970be866109225ab22f517a66ba762e1961d6be2d4e0173e79f915faef9f",
+      "compressed_sha256": "ec2c92ab9ddaca4e9e2e8a9d8113eed0fc7c393e1a3e81d851cfd2d40b74921a"
+    },
+    "preserve-v1.py": {
+      "path": "qualification/round-161-retained-integration-costs/preserve-v1.py.gz",
+      "bytes": 4446,
+      "sha256": "49d043a38bface0a58d1873ee0d827f516a7b7ecb150324628605ec909d31b84",
+      "compressed_sha256": "d0b17454a3711c37e38e0d7f9e8adee0152b0f209e55a72a23be39e441b834aa"
+    },
+    "run-c-profiles-v1.py": {
+      "path": "qualification/round-161-retained-integration-costs/run-c-profiles-v1.py.gz",
+      "bytes": 1885,
+      "sha256": "f1ad800a4b937a1651729f31e00718e78f574134d08790f57319535e5eacd98b",
+      "compressed_sha256": "2dc82c56491b0f625b870aef955af3188a60007e3d34f4089393d36f506bba7f"
+    },
+    "run-mech-profiles-v1.py": {
+      "path": "qualification/round-161-retained-integration-costs/run-mech-profiles-v1.py.gz",
+      "bytes": 2054,
+      "sha256": "cede060c0c80c0e35e73b3a18f6f151bb4afa69d0ab57caee15da6555241db8b",
+      "compressed_sha256": "54938ec98bae32b2a5127180f92f8dfee50739f043754ec052d0ae67db5f5d0f"
+    },
+    "runtime-ancestry-v1.json": {
+      "path": "qualification/round-161-retained-integration-costs/runtime-ancestry-v1.json.gz",
+      "bytes": 8146,
+      "sha256": "0be173d805cbea99a4f7819158505f7984567695c982000455f21400ed4e0eea",
+      "compressed_sha256": "9f819e3e525c90dfbb1f4750bf03d7780a0ee48a208d469988c9a26f0e002d58"
+    },
+    "scalar-power-allocation-attribution.json": {
+      "path": "qualification/round-161-retained-integration-costs/scalar-power-allocation-attribution.json.gz",
+      "bytes": 4803,
+      "sha256": "5136cbf1b5d5774c1bac0f722c54c12ae442c483a740fe74f264b6ea9e5f3880",
+      "compressed_sha256": "8fdaa30607c1a010f508613cf738241c677e7e2b72cde9efadcb618b95adff41"
+    },
+    "source-calls-build.json": {
+      "path": "qualification/round-161-retained-integration-costs/source-calls-build.json.gz",
+      "bytes": 1311,
+      "sha256": "d96bfb9620458fb83d38cd94ae03727e82e292247cec5e070929822f3713acec",
+      "compressed_sha256": "89661e495f274a05fc9857ec8e01099697e9fb8dddabab68c186d31e6745532f"
+    },
+    "source-calls-build.log": {
+      "path": "qualification/round-161-retained-integration-costs/source-calls-build.log.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "source-calls-result.json": {
+      "path": "qualification/round-161-retained-integration-costs/source-calls-result.json.gz",
+      "bytes": 296,
+      "sha256": "ff896e5091cd4e3b2badb9552299aba77a9606f883beb5b5fd72f4dcd53e52ba",
+      "compressed_sha256": "014a770e4caa8ea469c9fb9ab13bba4d709aa1a14f6621ff919ea4a91695934b"
+    },
+    "source-calls.rs": {
+      "path": "qualification/round-161-retained-integration-costs/source-calls.rs.gz",
+      "bytes": 1570,
+      "sha256": "b351bddf95516371156c310a39350a8045b37cd1383b53f4ad398c29ed7ed7dd",
+      "compressed_sha256": "c839c828db232e9438a92d5ca810a6c4b98d2bff1efc9db46760f8ba8ef3c87e"
+    }
+  },
+  "archives_verified": 209,
+  "excluded_executables": [
+    "c-3mm/3mm-c-residence",
+    "c-covariance/covariance-c-residence",
+    "mech-retained160/residence-driver",
+    "source-calls"
+  ],
+  "compiler_source_changed": false,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "accepted70_unchanged": true,
+  "both_R160_capabilities_and_local_gains_retained": true
+}

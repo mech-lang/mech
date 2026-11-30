@@ -130,7 +130,7 @@
     "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/retained-numeric-components-development.json",
+  "latest_diagnostic": "training-experiments/retained-integration-costs.json",
   "latest_diagnostic_compiler_fingerprint": "0bad8138da7573ff649b4f197a8be535f04d508fa428958b1458858681b2d94b",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
@@ -247,5 +247,7 @@
         }
       }
     }
-  }
+  },
+  "latest_diagnostic_findings": "Current3mm/covariance spend44.68/54.81percentwarmcheckedcalloutsidegeneratedcode. Derichegenericlibraryboundary29.58percentwarmselfsamples;fiveactualF64Powercallsaccountfor881alloc+80reallocrequests. BothR160gainsretained;noCPUprofileexplainscoldintegrationlossbyitself.",
+  "next_source_question": "Remove source-selected scalarF64Powercallbinding/ownership/planning as a unit inside maintained numeric execution, sharing resident power semantics and keeping full original source obligations. Derive and qualify exact source envelope first. No implementation or performance claim yet."
 }
