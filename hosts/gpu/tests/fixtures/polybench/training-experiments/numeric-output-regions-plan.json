@@ -1,0 +1,113 @@
+{
+  "schema": "mech.polybench.compiler-experiment-plan.v1",
+  "created_at": "2026-11-30T02:40:58.168056+00:00",
+  "name": "numeric-output-regions",
+  "source_parent": "55068f148efd9d044d9e16a86c2e3743fef30c09",
+  "source_paths": [
+    "src/core/src/snapshot/numeric_matrix.rs",
+    "src/core/src/snapshot/validation.rs",
+    "src/core/src/snapshot/numeric_composite.rs",
+    "src/core/src/snapshot/numeric_composite_tests.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_packs.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_packs.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs",
+    "hosts/gpu/src/native_artifact/program/protocol/mod.rs",
+    "hosts/gpu/src/native_artifact/program/protocol/abi.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/image/wire/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs"
+  ],
+  "accepted_source_sha256": {
+    "src/core/src/snapshot/numeric_matrix.rs": "f3ab86624f679ecb1f27cdbba2b853edcfa8c8f34e52184aaa7032425e8a9aa7",
+    "src/core/src/snapshot/validation.rs": "65c3c21ce2510d4d6d7f795ee0f3ed1ebbd1e30a0f3b60da2e073065eb72d842",
+    "src/core/src/snapshot/numeric_composite.rs": null,
+    "src/core/src/snapshot/numeric_composite_tests.rs": null,
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_packs.rs": null,
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs": "a29ea8ec4fde5afb5dfaec4334ee09702e39bef29f29584a7ccee84c56879937",
+    "hosts/gpu/src/native_artifact/program/prepare/mod.rs": "f8debc7fa743eec9faca8c89c2a3a1f9b16cca3789d65aeb7db85a141fc2e546",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_packs.rs": null,
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": "52c55c884bc7daa3b6d47910b110031ea3eb18d531a06622a4cb4e21ccba8952",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "1efe4e7f3846319aa3799427208eab6a6d33978287fc8ff2be5ea5c49cd9177e",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs": "3a6d8e3ad5b4259c2d0889c8c10b6bb67fe34baa321e43cdfeb822d4e426744c",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_packs.rs": null,
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "0df21ca9551dbac5d99677856791d5bff9dab5a5c696307356fc5c778cc525ee",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs": "72d55c4bc67e28d0e50d6d0b3324c84920c40d6b8fe4c76d07f155e6163b0ae3",
+    "hosts/gpu/src/native_artifact/program/protocol/mod.rs": "ce271982db5890ab7a225c82cbd691fd83e97685fb4792b7b5fd5b63949f71c4",
+    "hosts/gpu/src/native_artifact/program/protocol/abi.rs": "5c77f83b8ea390613b5f1c11113dc6e8fc5f24a815e80c69349d2af67825908c",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+    "hosts/gpu/src/native_artifact/program/image/wire/mod.rs": "255380522b23d280bb3f221c49db96277f407e038449dc6e230ff403df95a0f3",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_packs.rs": null,
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": "e5b422d5fc5f8c3327591d97bc46f330ccf4bb40f82072e8770c8e16f3a18c4f"
+  },
+  "accepted_history_index": 70,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+  "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "accepted_scores": {
+    "optimization": 6.111697492022005,
+    "holdout": 20.78059423155467
+  },
+  "formal_history_entries": 71,
+  "formal_history_next_index": 71,
+  "target_policy": "optimization-target-policy-v8.json",
+  "versions": {
+    "ir": 472,
+    "work": 157,
+    "abi": 48
+  },
+  "diagnosis": {
+    "receipt": "training-experiments/tuple-output-cost-profile.json",
+    "cases": [
+      "mvt",
+      "bicg"
+    ],
+    "observed_cost": "Exact accepted70 MVT1641samples:helpers56.794637percent,generated18.220597percent,product helper40.280317percent inclusive andtuple publication12.797075percent. BiCG2231samples:helpers48.677723percent,generated23.442403percent,product-region17.346481percent,ordinary product12.953832percent,tuple publication13.581354percent. Inclusive categories overlap;not formal cache-flushed time or speedup forecasts."
+  },
+  "transformation": "A source-closed flat tuple/record of2to4 independent strict ordered F64 product/epilogue results uses one checked region and final aggregate publication. Keep raw initialized final field banks until consumer construction. No intermediate canonical child Values,arena publications,or child payload clone/repacking. Deduplicate immutable input pin/current-owner checks across the closed region. Retain existing ordered native product/epilogue arithmetic as separate kernels for clear attribution;shared-matrix one-pass traversal is explicitly deferred.",
+  "implementation": [
+    "Fill shared Core constructor gap:CompositeSnapshotConstructor accepts owned NumericMatrixBuffers with exact bound child schemas/shapes,uses the same typed matrix validation as ordinary constructors,and builds final canonical tuple/record directly. Preserve all scalar kinds supported by NumericMatrixBuffer,exact bits/shape/nominal identity/cardinality and canonical bytes/hash. No unchecked data constructors exposed.",
+    "Derive private region facts from actual selected calls,existing product/transpose/epilogue candidates,sole-consumer uses,immutable externals,contiguous single-predecessor source flow and common iteration owner. Final aggregate must consume each produced field once. Reject escaping intermediates,extra uses,side effects,branches,activation boundaries,unsupported factories or unavailable inputs. Original and decoded/restored images independently rederive.",
+    "Reuse existing Cranelift numeric product/epilogue bodies and scalar vocabulary. A new private checked output-frame inventory describes up to4 final field banks. Keep worker/scalar ABI48 and invocation root layout unchanged;reuse the existing boxed numeric-product pending lane for alternative region ownership. Audit all changed allocation/layout demands before timing. No per-op generic dispatch or runtime input cache.",
+    "Admit all current shape/owner/account/geometry/overflow/source constraints and the full original per-factory compute/comparison/byte/node/replay envelopes plus actual region metadata before any execution. Only publication representations/physical visits may disappear,with exact source proof and nondecreasing logical fees. No intermediate source shape constraint is omitted.",
+    "Prepare all final field banks privately. Any NaN/nonfinite guard or admission/cap/memory/shape miss cancels whole unpublished region and returns to unchanged source with complete original replay. Old input/current owners and previous output survive every failure. Validate every issued frame word,site,epoch,parent,pointer/count and memory account at finish. Final tuple is the only newly published canonical owner."
+  ],
+  "prior_work_distinction": [
+    "Accepted epilogues/transpose views/row grouping/composite-pack/prepared-composite binding remain shared mechanisms and fallback.",
+    "R35/R36 grouped operators but retained all physical intermediate operators/banks;R135 addressed one ATAX result and failed its sole O probe. This candidate removes final matrix child snapshots and final payload repacking across several output fields.",
+    "R118 narrow shape-only preparation failed. This experiment does not retime or retry it,does not add SIMD/unrolling/shared-product traversal,and does not claim payload copy alone is the dominant cost."
+  ],
+  "qualification": [
+    "Core ordinary-vs-direct tuple/record tests across all admitted NumericMatrixBuffer kinds,exact NaN/signed-zero/subnormal bits,zero/huge-empty shapes,shared/fixed dimensions,shape/schema/nominal/arity/kind/cardinality substitution rejection. Actual incoming payload pointers retained,canonical encoding/hash and memory-account cleanup correct.",
+    "Source selection positive/negative cases including singleton ordinary product,transpose epilogue,two/three/four fields,independent dynamic rectangular shapes,scalars in epilogues,reordered/duplicate/escaping uses,interstitial aliases,branches and iteration ownership. No ports rewritten.",
+    "Real native original/decoded/restored loans and independent exact ordered arithmetic across odd/empty/huge shapes,alias immutability,NaN payload/Inf/Inf*0/overflow errors,cancellation,zero/missing/spent caps,memory denial,prior-output atomicity,forged frame/status/site/epoch/interleaving and retry.",
+    "Maintained scalar/compression/type/image/memory/numeric/program/ABI and four features,all30original/decoded/restored finiteC. All O logical fees nondecreasing,other counters exact or precise source-derived visit reduction. Exact Seidel16392B/288B and all unaffected O native code required.",
+    "Untimed actual helper/allocator/frame/publication census for current accepted70 and candidate. All same-PID native executable bytes bound to genuine Objects;prove intermediate canonical field publication and payload repacking disappear. Count dynamic work,not a latency forecast."
+  ],
+  "training_probe": {
+    "observations": 210,
+    "samples_per_actor_case": 7,
+    "comparator": "accepted70",
+    "chosen_cases": [
+      "mvt",
+      "bicg"
+    ],
+    "selection": "One interleaved fresh-process O15 probe. Raw equal-weight GM accepted70/candidate medians>1. Preserve all observations/regressions,no case veto,retry or exclusion. H never used."
+  },
+  "formal_acceptance": {
+    "history_index": 71,
+    "observations": 900,
+    "criterion": "Freeze/push exact qualified selected source/driver before sole formal71. Strict O15 kernel Mech/C<6.111697492022005. H report-only,never choose/profile/diagnose/tune/select/veto/rollback/retry. Exact accepted70 restoration if unselected/unpromoted."
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
