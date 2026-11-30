@@ -1,0 +1,136 @@
+{
+  "schema": "mech.polybench.training-plan.v1",
+  "created_at": "2026-11-30T23:23:39.941062+00:00",
+  "name": "Borrowing the live checked program state through native execution phases",
+  "foundation": {
+    "label": "retained working round 73",
+    "compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
+    "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+    "source": "f8e91d5eed88e27424b59a2cfe1655808987affd"
+  },
+  "selection_basis": {
+    "partition": "optimization",
+    "cases": [
+      "doitgen",
+      "mvt",
+      "durbin"
+    ],
+    "doitgen_diagnostic": "training-experiments/doitgen-product-phase-counters.json",
+    "observed_retained_runtime": {
+      "doitgen": {
+        "stack_to_stack_calls": 11,
+        "stack_bytes": 15344,
+        "by_caller": {
+          "execute": {
+            "count": 3,
+            "bytes": 5120
+          },
+          "phase": {
+            "count": 8,
+            "bytes": 10224
+          }
+        },
+        "jit_bound": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 2172,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "mvt": {
+        "stack_to_stack_calls": 11,
+        "stack_bytes": 15344,
+        "by_caller": {
+          "execute": {
+            "count": 3,
+            "bytes": 5120
+          },
+          "phase": {
+            "count": 8,
+            "bytes": 10224
+          }
+        },
+        "jit_bound": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 14812,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "durbin": {
+        "stack_to_stack_calls": 11,
+        "stack_bytes": 15344,
+        "by_caller": {
+          "execute": {
+            "count": 3,
+            "bytes": 5120
+          },
+          "phase": {
+            "count": 8,
+            "bytes": 10224
+          }
+        },
+        "jit_bound": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "bytes": 8688,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 15564,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1040,
+                "target": "mech_canonical_program_entry_v1_numeric_4",
+                "actual_address": 34418081792
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "scope": "Second production call after normal warmup and cache flush. Observed live host memcpy/memmove stubs, exact calling instructions and byte counts. The counted source and destination addresses are within 64 KiB above the thread stack pointer. Each JIT span and its original Object are bound."
+  },
+  "mechanism": "Lease the existing ExecutionState in place from a Prepared program. Each successful native phase keeps that same owner. On a failed check or unwind after phase entry, drop and invalidate it exactly as before. For pure one-shot execution, import, run and publish by borrowing the locally owned Prepared program. Public sessions continue to consume their owner on completion. The generated activation and turn both still execute.",
+  "physical_check": "Compare the same three original optimization programs and original binary after a normal cache flush. The repeated full-state copies inside a phase and the two terminal Prepared-to-Prepared copies should disappear from reached memcpy/memmove instructions. Require an actual reduction in all three. Verify exact generated Objects, checked resources, outputs, and unchanged allocator requests on Doitgen.",
+  "qualification": "Test address identity during a real checked native phase, loss of the private state on checked failure and panic, failure before fresh-input import, rejection of reuse, cleanup of memory claims, hosted and prefix execution, decode and checked restoration. Run the maintained test/check matrix and verify unchanged measured programs.",
+  "screen": {
+    "partition": "optimization",
+    "programs": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "blocks_per_case": 7,
+    "actors": [
+      "working",
+      "candidate",
+      "c"
+    ],
+    "measurements": 315,
+    "ordering": "Cycle the six permutations, offset by case and with seven interleaved blocks per case. Whole checked Mech and pinned C run in independent fresh processes. No parallel measurement or build.",
+    "baseline": "Use freshly timed round73 working Mech and the same fresh C for both columns. Record every program, equal-weight mean, total-C ratio and parity coverage.",
+    "formal_selection": "A strictly improved optimization equal-weight point estimate selects one independent comparison to freshly timed formal incumbent. Retain and diagnose local effects even if the formal gate is inconclusive."
+  },
+  "holdout_selection": false,
+  "timing_observations": 0
+}
