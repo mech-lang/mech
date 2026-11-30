@@ -1,4 +1,3 @@
-use super::super::FinalCleanupSchedule;
 use super::*;
 use crate::native_artifact::codegen::{
     backend as module_backend, compilation_inputs::CompilationInputs, options::OptimizationOptions,
@@ -177,36 +176,6 @@ fn failed_loop_cleanup_stops_the_following_identity_search() {
     assert_eq!(totals["loop_searches"], 1);
     assert!(totals["loop_edges_rewritten"].as_u64().unwrap() > 0);
     assert_eq!(totals["identity_searches"], 0);
-}
-
-#[test]
-fn final_schedule_preserves_exact_legacy_os_modes() {
-    use FinalCleanupSchedule::*;
-    use std::ffi::OsStr;
-    assert_eq!(FinalCleanupSchedule::from_legacy(None), Disabled);
-    for (input, expected) in [
-        ("ordered", Ordered),
-        ("routes", Routes),
-        ("batched-routes", BatchedRoutes),
-        ("lean-routes", LeanRoutes),
-        ("", Full),
-        ("routes ", Full),
-        ("ORDERED", Full),
-        ("unexpected", Full),
-    ] {
-        assert_eq!(
-            FinalCleanupSchedule::from_legacy(Some(OsStr::new(input))),
-            expected
-        );
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        assert_eq!(
-            FinalCleanupSchedule::from_legacy(Some(OsStr::from_bytes(b"\xff"))),
-            Full
-        );
-    }
 }
 
 #[cfg(feature = "construction-census")]

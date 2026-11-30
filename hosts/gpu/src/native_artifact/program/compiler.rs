@@ -717,24 +717,13 @@ fn compile_compact(
     {
         flags.push(("enable_redundant_zero_folding", "true"));
     }
-    let alignment = compiler_inputs
-        .var("MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2")
-        .ok();
     if cfg!(target_arch = "aarch64")
         && !observe
-        && let Some(alignment) = alignment.as_deref()
+        && let Some(alignment) = compiler_inputs.function_alignment()?.minimum_log2_flag()
     {
-        if !matches!(alignment, "4" | "5" | "6" | "7") {
-            return Err(backend(
-                "compact function alignment must be 16, 32, 64 or 128 bytes",
-            ));
-        }
         flags.push(("log2_min_function_alignment", alignment));
     }
-    let direct_literals = !observe
-        && compiler_inputs
-            .var_os("MECH_COMPACT_DIRECT_ENTRY_LITERALS")
-            .is_some();
+    let direct_literals = !observe && compiler_inputs.direct_entry_literals();
     let mut emit = |direct| {
         measurements.start_attempt(direct);
         let result = emit_prepared_compact_object(
@@ -783,15 +772,8 @@ fn emit_prepared_compact_object(
         module.use_direct_runtime_calls(&mode);
     }
     let direct_runtime_calls = module.direct_runtime_calls();
-    let threads = compiler_inputs
-        .var("MECH_COMPACT_COMPILE_THREADS")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(0)
-        .min(4);
-    let share_phase_bodies = compiler_inputs
-        .var_os("MECH_COMPACT_SHARE_PHASE_BODIES")
-        .is_some();
+    let threads = compiler_inputs.compile_workers().count();
+    let phase_body_sharing = compiler_inputs.phase_body_sharing();
     measurements.module(isa.as_ref(), flags, threads);
     let metadata = measurements.stage("lower_and_define", || {
         if threads == 0 && !direct_literals {
@@ -799,7 +781,7 @@ fn emit_prepared_compact_object(
                 &mut module,
                 prepared,
                 observe,
-                share_phase_bodies,
+                phase_body_sharing,
                 selected_profiles,
                 route_work.as_ref(),
             )
@@ -808,7 +790,7 @@ fn emit_prepared_compact_object(
                 &mut module,
                 prepared,
                 observe,
-                share_phase_bodies,
+                phase_body_sharing,
                 isa,
                 threads,
                 direct_runtime_calls,

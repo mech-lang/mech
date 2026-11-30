@@ -12,6 +12,7 @@ use super::{
     phase_storage, vector_guard_facts,
 };
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::codegen::compilation_policy::PhaseBodySharing;
 use crate::native_artifact::codegen::route_work::RouteWorkCollector;
 use crate::native_artifact::codegen::{
     common::ssa_words::Words,
@@ -1085,7 +1086,7 @@ pub(super) fn define<M: Module>(
     layout: &Layout,
     literals: &LiteralViews,
     observe: bool,
-    share_phase_bodies: bool,
+    phase_body_sharing: PhaseBodySharing,
     pool: Option<&super::compile_jobs::Pool>,
 ) -> Result<Vec<Phase>, NativeCompileError> {
     // Body sharing chooses earlier call targets as each definition is published.
@@ -1096,11 +1097,9 @@ pub(super) fn define<M: Module>(
         .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
         .is_some();
     let inline_symbols = compiler_inputs.var("MECH_COMPACT_INLINE_SYMBOLS").ok();
+    let share_phase_bodies = phase_body_sharing != PhaseBodySharing::Disabled;
     let pool = pool.filter(|_| !share_phase_bodies && (!inlining || inline_symbols.is_some()));
-    let compare_vector_ir = !observe
-        && compiler_inputs
-            .var_os("MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR")
-            .is_some();
+    let compare_vector_ir = !observe && compiler_inputs.reuse_equivalent_vector_ir();
     let skip_refused_general_ssa = !observe
         && !compare_vector_ir
         && compiler_inputs
@@ -1111,11 +1110,8 @@ pub(super) fn define<M: Module>(
     let closed = &prepared.metadata().closed_tails;
     let mut result = vec![];
     let mut dense_tables = cfg_cleanup::composed_reads::DenseTables::default();
-    let mut shared_bodies = PhaseBodies::new(
-        compiler_inputs
-            .var_os("MECH_COMPACT_SHARE_PHASE_RELOCATIONS")
-            .is_some(),
-    );
+    let mut shared_bodies =
+        PhaseBodies::new(phase_body_sharing == PhaseBodySharing::IdenticalBodiesWithRelocations);
     let mut refuse_general = compiler_inputs
         .var("MECH_COMPACT_REFUSE_GENERAL_VECTORS")
         .ok()
