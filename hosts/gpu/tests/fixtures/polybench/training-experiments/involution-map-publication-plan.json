@@ -1,0 +1,97 @@
+{
+  "schema": "mech.polybench.r154.involution-map-publication-prospective-plan.v1",
+  "created_at": "2026-11-30T11:24:01.845689+00:00",
+  "status": "Prospective before compiler edits, build, qualification or latency; root pushes before implementation",
+  "source_parent": "d419bb2314877a377704cb57402ec12d87c43733",
+  "accepted_history_index": 70,
+  "formal_history_entries": 72,
+  "next_formal_history_index": 72,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+  "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "versions": {
+    "typed_ir": 480,
+    "work_policy": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/paired_maps.rs"
+  ],
+  "accepted_before_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "edc722771bad31f81f60d2f9be2abbdc960e84bfede1d15e7e455e3e0af48b18",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs": "0cbc3823634db009cc8bfc74909d4e1e081b0ab5e0c1647d5ffb606eb2a57045",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs": null,
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "1efe4e7f3846319aa3799427208eab6a6d33978287fc8ff2be5ea5c49cd9177e",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "2acd275951c7454702e7c53690afcdd7684f7e20e0fbad0087295db9199909bb",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs": null,
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps_tests.rs": null,
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/paired_maps.rs": null
+  },
+  "accepted_before_snapshot": "/private/tmp/mech-polybench-optimization/round-154/involution-map-publication/accepted-before",
+  "basis": {
+    "target": "Current worst accepted O case Durbin: historical accepted70 18.971276564180005xC. Source-general involution update, no exclusive target lock or per-case veto. No H diagnosis.",
+    "current_profile": "Accepted70 R144 full same-PID native/C comparison:2274 executor samples; generated38.126649%, helper descendants28.715919%, setup18.777485%, teardown7.563764%. Durbin update/publication reported-PC groups0x12bc/0x1954/0x159c total300samples13.19%; groups are not exclusive pass latency. Existing C computes scratch prefix then memcpy back.",
+    "history": "R117 incomplete involution proof/emitter was user-shelved before any build/test/timing; its old foundation and selection policy are not resumed. R127 frontier/bank forwarding is a different unselected mechanism. R153 whole short-product candidate passed physical/focused/broad checks but sole210 O probe0.948244514 was unselected and exactaccepted70 restored/pushed. No R153 retry.",
+    "evidence_sha256": {
+      "/private/tmp/mech-polybench-optimization/round-144/parent-activation-costs/cpu-comparison-analysis.json": "c634ffda923640128d8468bdfb0ea0a13e6329552d53f4f2b745392209805bdd",
+      "/private/tmp/mech-polybench-optimization/round-144/parent-activation-costs/parent-allocation-analysis.json": "0956a784a53e63d4827f0f2322d5b5bb1b661c4e71c31d5e64df2f13dc752ccb",
+      "/private/tmp/mech-polybench-optimization/round-144/parent-activation-costs/durbin-descriptor.json": "3c1c66ce7a5e9ec96c755e56492ea22e829b193b5c03e481fa3d31c47a08c328",
+      "/private/tmp/mech-polybench-optimization/round-117/paired-inplace-maps/plan.json": "19e5da9fab485e5073d8d772f0dbe68c051a85a736b820628dbe86cf8d5789c9",
+      "/private/tmp/mech-polybench-optimization/round-117/paired-inplace-maps/deferral.json": "f67112c1856952f49b7f7be9b3261bf2023627b07f8662180005985b3012d342"
+    }
+  },
+  "transformation": "For a source-proved one-dimensional F64 whole-map replacement, derive the closed three-path acyclic CellProgram: i<k reads only current target i and k-i and total strict F64 expressions; i==k endpoint has no matrix read; i>k is same-cell identity. Prove the active domain closed under involution p(i)=k-i. Under existing phase funding, exclusive current-bank/geometry guards and2<=k<=N, load both old members per disjoint pair, evaluate exact source expressions and store directly. Handle the even-k fixed point and endpoint once; suffix is untouched. Remove the complete scratch-result and publication traversal from the admitted route. The original cold source action remains on every admission miss.",
+  "proof_requirements": [
+    "Derive every source action/path, exact predicates/captures/target reads and full source expression tree. Reject hidden effects, checked integer work beyond guard-proved selectors, FP observations/conversions, reductions and extra arrays. No source name, MINI dimension, input-value choice or runtime data cache.",
+    "All geometry, current/private owner authority, pointer spans/overflow, one-based range, cutoff and invariant scalar captures are resolved before any destination store. Pure recipe grants no memory or mutable authority. No post-store map guard/helper/error/charge/replay branch. Later source errors retain unchanged phase semantics.",
+    "Retain numeric_phase_summary::debit and all logical source builder/transpose/scratch/copy/retirement work, counters and resource obligations. Guards, misses, source error order, cold first-write/COW, alias boundaries, cancellation, replay, atomic publication and cleanup remain. Failed proof or unsupported current owner uses unchanged source route.",
+    "F64 add/sub/mul/div/neg/sqrt are total raw IEEE operations; NaN and infinity do not permit a new post-write failure. Reuse shared scalar emission, exact operand order and per-output rounding. Prove and test old-DAG exact raw bits for two NaNs/sNaNs/payload priority/zeros/subnormals/overflow; no FMA/reassociation/SIMD/horizontal sums.",
+    "Normal Cranelift Module definition/JIT/Object accounting and direct Bool/U64/I64/F64/compression paths remain. Record all O native function/code/frame changes, collateral and source admission; unaffected spans and Seidel16392B/288B remain exact. Do not import unrelated R117 foundation changes."
+  ],
+  "structural_example_only": {
+    "source_cutoffs": "2..40 from unchanged Durbin, not a compiler rule",
+    "two_cell_components": 380,
+    "fixed_points": 20,
+    "endpoints": 39,
+    "target_loads_old": 1560,
+    "target_loads_new": 780,
+    "scratch_stores_old": 819,
+    "scratch_stores_new": 0,
+    "publication_loads_old": 819,
+    "publication_loads_new": 0,
+    "publication_stores_old": 819,
+    "publication_stores_new": 0,
+    "final_target_stores_retained": 819,
+    "limits": "Source-derived counts on admitted route; not retired instructions, CPU traffic, latency or a speedup forecast."
+  },
+  "qualification": {
+    "pre_probe": "Snapshot final sources/fingerprint and typecheck; production driver, all O15 genuine Objects, full native function/code/frame inventory; exact reports/counters and17002finite C values. Verify admitted pair load/store/order/noFMA, removal of scratch/publication rather than relocation, all pre-store guards and no post-store failure. Stop untimed if intended physical unit or proof fails.",
+    "tests": "Focused structural positive/negative mutations; real Cranelift pairs/centers/endpoints/untouched suffix/canaries/unaligned buffers; exact IEEE raw-bit oracle; original/decoded/restored and disabled-pass whole-source comparisons with arbitrary initial values, cutoff0/1/2/N/N+1/MAX, aliases/no-op/COW, first-error/caps/failures before/after map/cleanup/retry. Existing meaningful broad16groups/four features/all30 correctness.",
+    "witness": "Before any timing freeze actual reviewed sites/bytes and source-derived expectations for accepted70 and candidate, exactly one untimed sample0 call per actor for O Durbin. Bind all same-PID native bytes/actualBR26 targets, exact original/source reports and finiteC. Candidate380pair iterations/20centers/39endpoints, no original scratch/publication traversal on admitted route; unchanged fallback is separate semantic/static proof. No adaptive hit choice, retries, latency or H.",
+    "selection": "At most one210-observation O15 probe,7samples per actor/case; raw equal-weight incumbent/candidate median GM>1 selects. No target/per-case veto or exclusion/retry. Selected source/driver is frozen+pushed for one independent975-observation formal72, O525 including75matchedincumbent controls and H450report-only. Promotion only unchangedv5 O paired-block lower95%>1, seed142071/10000resamples/five Williams blocks; H never chooses/vetoes/rollsback/retries."
+  },
+  "target_policy": "optimization-target-policy-v9.json",
+  "selection_policy": "performance-selection-policy-v5.json",
+  "confirmation_protocol": "optimization-confirmation-v1.json",
+  "invariants": [
+    "Original30 source/inputs/C flags/binaries/outputs/tolerances/caps/split/weights/cache/timing boundaries unchanged. O only profiles/tunes/selects/promotes; H report-only.",
+    "No Rust edits while owned builds/tests/profiles/timings live. Only PR1001 branch commits/pushes. Preserve every attempt/observation; never retime observed compilerFP or weaken observed physical gate. Report necessary extra source path before touching.",
+    "R143/R145/R146 parked; R148/R149/R151 closed untimed physical failures, R150/R152 diagnoses complete, R153 closed unselected. R154 sole active implementation; at most2 architectural directions."
+  ],
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "candidate_selected": false
+}
