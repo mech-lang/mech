@@ -1,0 +1,849 @@
+{
+  "schema": "mech.polybench.ordinary-matrix-boundaries-comparison.v1",
+  "created_at": "2026-11-30T22:02:14.345802+00:00",
+  "source_head": "9f51b6b6ba1cdaa405e39d514e520c3fee49298c",
+  "compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+  "cases": {
+    "3mm": {
+      "actors": {
+        "accepted70": {
+          "allocation_requests": 34,
+          "operations": {
+            "alloc": 28,
+            "dealloc": 28,
+            "realloc": 0,
+            "zeroed": 6
+          },
+          "requested_bytes": 12272,
+          "by_visible_host_function": {
+            "other_checked_runtime": {
+              "operations": {
+                "alloc": 9,
+                "dealloc": 21
+              },
+              "requested_bytes": 1368,
+              "requests": 9
+            },
+            "ordinary_library": {
+              "operations": {
+                "alloc": 1,
+                "dealloc": 1
+              },
+              "requested_bytes": 72,
+              "requests": 1
+            },
+            "ordinary_matrix_boundary": {
+              "operations": {
+                "zeroed": 6,
+                "dealloc": 6,
+                "alloc": 18
+              },
+              "requested_bytes": 10832,
+              "requests": 24
+            }
+          },
+          "by_generated_return_pc": {
+            "no_visible_generated_entry": {
+              "operations": {
+                "alloc": 10,
+                "dealloc": 22
+              },
+              "requested_bytes": 1440,
+              "requests": 10
+            },
+            "0x1bc": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 2744,
+              "requests": 4
+            },
+            "0x234": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0x6f0": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 3608,
+              "requests": 4
+            },
+            "0x76c": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0xc28": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 3256,
+              "requests": 4
+            },
+            "0xca4": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            }
+          },
+          "request_size_histogram": {
+            "16": 6,
+            "32": 3,
+            "64": 1,
+            "72": 1,
+            "80": 4,
+            "104": 3,
+            "112": 3,
+            "120": 1,
+            "128": 1,
+            "160": 3,
+            "224": 1,
+            "408": 3,
+            "512": 1,
+            "2304": 1,
+            "2816": 1,
+            "3168": 1
+          }
+        },
+        "retained72": {
+          "allocation_requests": 34,
+          "operations": {
+            "alloc": 28,
+            "dealloc": 28,
+            "realloc": 0,
+            "zeroed": 6
+          },
+          "requested_bytes": 12272,
+          "by_visible_host_function": {
+            "other_checked_runtime": {
+              "operations": {
+                "alloc": 9,
+                "dealloc": 21
+              },
+              "requested_bytes": 1368,
+              "requests": 9
+            },
+            "ordinary_library": {
+              "operations": {
+                "alloc": 1,
+                "dealloc": 1
+              },
+              "requested_bytes": 72,
+              "requests": 1
+            },
+            "ordinary_matrix_boundary": {
+              "operations": {
+                "zeroed": 6,
+                "dealloc": 6,
+                "alloc": 18
+              },
+              "requested_bytes": 10832,
+              "requests": 24
+            }
+          },
+          "by_generated_return_pc": {
+            "no_visible_generated_entry": {
+              "operations": {
+                "alloc": 10,
+                "dealloc": 22
+              },
+              "requested_bytes": 1440,
+              "requests": 10
+            },
+            "0x1bc": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 2744,
+              "requests": 4
+            },
+            "0x234": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0x6f0": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 3608,
+              "requests": 4
+            },
+            "0x76c": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0xc28": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 3256,
+              "requests": 4
+            },
+            "0xca4": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            }
+          },
+          "request_size_histogram": {
+            "16": 6,
+            "32": 3,
+            "64": 1,
+            "72": 1,
+            "80": 4,
+            "104": 3,
+            "112": 3,
+            "120": 1,
+            "128": 1,
+            "160": 3,
+            "224": 1,
+            "408": 3,
+            "512": 1,
+            "2304": 1,
+            "2816": 1,
+            "3168": 1
+          }
+        }
+      },
+      "corresponding_measurements_equal": {
+        "allocation_requests": true,
+        "operations": true,
+        "requested_bytes": true,
+        "by_visible_host_function": true,
+        "by_generated_return_pc": true,
+        "request_size_histogram": true
+      },
+      "bound_objects": {
+        "accepted70": {
+          "object_sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+          "pid": 79096,
+          "trace_sha256": "a463e2a28583b51453f7f14a56b3ca305083a1e805564f52d6db357a681c7d89",
+          "functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 5204,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "validation": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "execution_counters_match": true
+        },
+        "retained72": {
+          "object_sha256": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+          "pid": 79106,
+          "trace_sha256": "e9e216d7e85e00bcf49bb9c571f9606c5a02fd369c2585ef7524603a0072be12",
+          "functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 5204,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "validation": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "execution_counters_match": true
+        }
+      },
+      "every_generated_function_byte_identical": true,
+      "request_sources": {
+        "accepted70": {
+          "resolve_output_shape": {
+            "requests": 6,
+            "requested_bytes": 96
+          },
+          "allocate_and_initialize_result_cells": {
+            "requests": 3,
+            "requested_bytes": 8288
+          },
+          "box_private_operator_frame": {
+            "requests": 3,
+            "requested_bytes": 1224
+          },
+          "construct_canonical_matrix_owners": {
+            "requests": 9,
+            "requested_bytes": 912
+          },
+          "attach_managed_owner": {
+            "requests": 3,
+            "requested_bytes": 312
+          }
+        },
+        "retained72": {
+          "resolve_output_shape": {
+            "requests": 6,
+            "requested_bytes": 96
+          },
+          "allocate_and_initialize_result_cells": {
+            "requests": 3,
+            "requested_bytes": 8288
+          },
+          "box_private_operator_frame": {
+            "requests": 3,
+            "requested_bytes": 1224
+          },
+          "construct_canonical_matrix_owners": {
+            "requests": 9,
+            "requested_bytes": 912
+          },
+          "attach_managed_owner": {
+            "requests": 3,
+            "requested_bytes": 312
+          }
+        }
+      }
+    },
+    "covariance": {
+      "actors": {
+        "accepted70": {
+          "allocation_requests": 58,
+          "operations": {
+            "alloc": 46,
+            "dealloc": 51,
+            "realloc": 0,
+            "zeroed": 12
+          },
+          "requested_bytes": 27008,
+          "by_visible_host_function": {
+            "other_checked_runtime": {
+              "operations": {
+                "alloc": 21,
+                "zeroed": 4,
+                "dealloc": 42
+              },
+              "requested_bytes": 9616,
+              "requests": 25
+            },
+            "ordinary_library": {
+              "operations": {
+                "alloc": 1,
+                "dealloc": 1
+              },
+              "requested_bytes": 144,
+              "requests": 1
+            },
+            "ordinary_matrix_boundary": {
+              "operations": {
+                "zeroed": 8,
+                "dealloc": 8,
+                "alloc": 24
+              },
+              "requested_bytes": 17248,
+              "requests": 32
+            }
+          },
+          "by_generated_return_pc": {
+            "no_visible_generated_entry": {
+              "operations": {
+                "alloc": 13,
+                "dealloc": 36
+              },
+              "requested_bytes": 2016,
+              "requests": 13
+            },
+            "0x1d4": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 648,
+              "requests": 4
+            },
+            "0x3a0": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0x428": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 648,
+              "requests": 4
+            },
+            "0x8a8": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0x920": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 7608,
+              "requests": 4
+            },
+            "0xd9c": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0xe04": {
+              "operations": {
+                "alloc": 5,
+                "zeroed": 4,
+                "dealloc": 5
+              },
+              "requested_bytes": 7336,
+              "requests": 9
+            },
+            "0xe90": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 2
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0x1a98": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 6712,
+              "requests": 4
+            },
+            "0x1f18": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            }
+          },
+          "request_size_histogram": {
+            "8": 4,
+            "16": 8,
+            "32": 6,
+            "64": 2,
+            "80": 4,
+            "88": 1,
+            "104": 6,
+            "112": 6,
+            "128": 2,
+            "144": 1,
+            "160": 5,
+            "208": 1,
+            "224": 3,
+            "408": 4,
+            "696": 1,
+            "704": 1,
+            "6272": 2,
+            "7168": 1
+          }
+        },
+        "retained72": {
+          "allocation_requests": 58,
+          "operations": {
+            "alloc": 46,
+            "dealloc": 51,
+            "realloc": 0,
+            "zeroed": 12
+          },
+          "requested_bytes": 27008,
+          "by_visible_host_function": {
+            "other_checked_runtime": {
+              "operations": {
+                "alloc": 21,
+                "zeroed": 4,
+                "dealloc": 42
+              },
+              "requested_bytes": 9616,
+              "requests": 25
+            },
+            "ordinary_library": {
+              "operations": {
+                "alloc": 1,
+                "dealloc": 1
+              },
+              "requested_bytes": 144,
+              "requests": 1
+            },
+            "ordinary_matrix_boundary": {
+              "operations": {
+                "zeroed": 8,
+                "dealloc": 8,
+                "alloc": 24
+              },
+              "requested_bytes": 17248,
+              "requests": 32
+            }
+          },
+          "by_generated_return_pc": {
+            "no_visible_generated_entry": {
+              "operations": {
+                "alloc": 13,
+                "dealloc": 36
+              },
+              "requested_bytes": 2016,
+              "requests": 13
+            },
+            "0x1d4": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 648,
+              "requests": 4
+            },
+            "0x3a0": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0x428": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 648,
+              "requests": 4
+            },
+            "0x8a8": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0x920": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 7608,
+              "requests": 4
+            },
+            "0xd9c": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0xe04": {
+              "operations": {
+                "alloc": 5,
+                "zeroed": 4,
+                "dealloc": 5
+              },
+              "requested_bytes": 7336,
+              "requests": 9
+            },
+            "0xe90": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 2
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            },
+            "0x1a98": {
+              "operations": {
+                "zeroed": 2,
+                "dealloc": 1,
+                "alloc": 2
+              },
+              "requested_bytes": 6712,
+              "requests": 4
+            },
+            "0x1f18": {
+              "operations": {
+                "alloc": 4,
+                "dealloc": 1
+              },
+              "requested_bytes": 408,
+              "requests": 4
+            }
+          },
+          "request_size_histogram": {
+            "8": 4,
+            "16": 8,
+            "32": 6,
+            "64": 2,
+            "80": 4,
+            "88": 1,
+            "104": 6,
+            "112": 6,
+            "128": 2,
+            "144": 1,
+            "160": 5,
+            "208": 1,
+            "224": 3,
+            "408": 4,
+            "696": 1,
+            "704": 1,
+            "6272": 2,
+            "7168": 1
+          }
+        }
+      },
+      "corresponding_measurements_equal": {
+        "allocation_requests": true,
+        "operations": true,
+        "requested_bytes": true,
+        "by_visible_host_function": true,
+        "by_generated_return_pc": true,
+        "request_size_histogram": true
+      },
+      "bound_objects": {
+        "accepted70": {
+          "object_sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+          "pid": 79140,
+          "trace_sha256": "fd402012513c47a66dada110fd43c1e2860599fe6aedbfdae7c5802d7981f978",
+          "functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 8988,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "execution_counters_match": true
+        },
+        "retained72": {
+          "object_sha256": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+          "pid": 79143,
+          "trace_sha256": "b72648c7baeba698f69f864a507803dc842f8976c516b4d9e761d8946b8e313c",
+          "functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 8988,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "execution_counters_match": true
+        }
+      },
+      "every_generated_function_byte_identical": true,
+      "request_sources": {
+        "accepted70": {
+          "resolve_output_shape": {
+            "requests": 8,
+            "requested_bytes": 96
+          },
+          "allocate_and_initialize_result_cells": {
+            "requests": 4,
+            "requested_bytes": 13888
+          },
+          "box_private_operator_frame": {
+            "requests": 4,
+            "requested_bytes": 1632
+          },
+          "construct_canonical_matrix_owners": {
+            "requests": 12,
+            "requested_bytes": 1216
+          },
+          "attach_managed_owner": {
+            "requests": 4,
+            "requested_bytes": 416
+          }
+        },
+        "retained72": {
+          "resolve_output_shape": {
+            "requests": 8,
+            "requested_bytes": 96
+          },
+          "allocate_and_initialize_result_cells": {
+            "requests": 4,
+            "requested_bytes": 13888
+          },
+          "box_private_operator_frame": {
+            "requests": 4,
+            "requested_bytes": 1632
+          },
+          "construct_canonical_matrix_owners": {
+            "requests": 12,
+            "requested_bytes": 1216
+          },
+          "attach_managed_owner": {
+            "requests": 4,
+            "requested_bytes": 416
+          }
+        }
+      }
+    }
+  },
+  "selection_evidence": {
+    "3mm": {
+      "optimization_screen": {
+        "program": "3mm",
+        "previous_mech_over_c": 4.359416915681434,
+        "new_mech_over_c": 5.091798957515915,
+        "speedup_percent": -14.383561643835618
+      },
+      "independent_optimization": {
+        "program": "3mm",
+        "previous_mech_over_c": 6.146626122000367,
+        "new_mech_over_c": 6.851570378680345,
+        "speedup_percent": -10.288798300510994
+      }
+    },
+    "covariance": {
+      "optimization_screen": {
+        "program": "covariance",
+        "previous_mech_over_c": 4.105506399924405,
+        "new_mech_over_c": 4.682864578593494,
+        "speedup_percent": -12.32916666666667
+      },
+      "independent_optimization": {
+        "program": "covariance",
+        "previous_mech_over_c": 4.52378097206393,
+        "new_mech_over_c": 5.019319609735715,
+        "speedup_percent": -9.872625698324011
+      }
+    }
+  },
+  "prior_C_profile": "training-experiments/retained-integration-costs.json",
+  "plan_sha256": "f1620ab8664e98525197e42711fd0e2f72558012374b298ac4b528cb35ea3f93",
+  "performance_observations": 0,
+  "holdout_performance_observations": 0,
+  "evidence": {
+    "path": "qualification/round-164-ordinary-matrix-boundaries/checked-allocations.tar.gz",
+    "sha256": "9ff8f5a2ec530b686d314d3b8d6f31a381866f35f0424edf4fe4f3a5a267f9d4",
+    "bytes": 187878,
+    "members_sha256": {
+      "3mm-inputs.json": "fa14b5a3947688228fe2fe5a967d8f5be6434f1e055edd6a564d4a840453f32c",
+      "allocations/allocation-census-exit.json": "671b7c0c59c6c24ffaad4afde2a627b5e0a007173e4cfef0f8b741c6ee7ebadd",
+      "allocations/allocation-census.json": "81426766b84a401a7a727347418d654311fe1ee901fa4aa2619c0a0db39cadd1",
+      "allocations/allocation-census.log": "051a40f577c419a9b01f0546f8c25d08db322134948142bd22e5bec41c5b797a",
+      "allocations/plan.json": "f1620ab8664e98525197e42711fd0e2f72558012374b298ac4b528cb35ea3f93",
+      "allocations/run-census.py": "9b21f91f706e13170b113aa9d45e767c9994fac88aa56330468e1f8b03ba3148",
+      "allocations/trace/3mm/accepted70/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "allocations/trace/3mm/accepted70/driver.stdout": "65a41d95f7c1c3acb10b76a59dd0fe175af52d5cf0424b63c59664efcd5d7b44",
+      "allocations/trace/3mm/accepted70/events.json": "a463e2a28583b51453f7f14a56b3ca305083a1e805564f52d6db357a681c7d89",
+      "allocations/trace/3mm/accepted70/jit-code.json": "093c4c4c72040606e788fcafdc2eac45256694cc8e6b123613608a7d68b400b4",
+      "allocations/trace/3mm/accepted70/jit.perf.map": "c60bd032d56325e4bab9ed88f542b822970d2ace3ed8da4928e87b4257ec3bb9",
+      "allocations/trace/3mm/accepted70/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "allocations/trace/3mm/accepted70/object-relocations.txt": "4a99c395d5880bbfd9d321253c0a43b2093e0483d69193bba9a3d88dafa33701",
+      "allocations/trace/3mm/retained72/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "allocations/trace/3mm/retained72/driver.stdout": "7a2e8f3e2ee6ea6e78512e523c07e1d552d544bcc75619749b89a06a9b99ef28",
+      "allocations/trace/3mm/retained72/events.json": "e9e216d7e85e00bcf49bb9c571f9606c5a02fd369c2585ef7524603a0072be12",
+      "allocations/trace/3mm/retained72/jit-code.json": "2d5053ad373d21e4a77beaa359f9db07c7bbde70f7e1746a4553029290edc03a",
+      "allocations/trace/3mm/retained72/jit.perf.map": "9a149b9117af5dc453db90d56a94fee7aa13427c6c46525e2edea14dd9701074",
+      "allocations/trace/3mm/retained72/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "allocations/trace/3mm/retained72/object-relocations.txt": "a72d558ba24b53ce4dcdc6a12b4f57b31cdf77033f79b5672bdeb98055378391",
+      "allocations/trace/covariance/accepted70/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "allocations/trace/covariance/accepted70/driver.stdout": "557187b6725c5ec7b8d0ae49aed4ac9e96346c4f79d5848dd339e71a70a3ac72",
+      "allocations/trace/covariance/accepted70/events.json": "fd402012513c47a66dada110fd43c1e2860599fe6aedbfdae7c5802d7981f978",
+      "allocations/trace/covariance/accepted70/jit-code.json": "347ef34bc84fb27513aa95de5e8daa3df610b87870916f473708432d99847f22",
+      "allocations/trace/covariance/accepted70/jit.perf.map": "2288e2392759c6dcd35e4563359909d57a7194a29746d0120971da8d7f503cb4",
+      "allocations/trace/covariance/accepted70/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "allocations/trace/covariance/accepted70/object-relocations.txt": "6239bee149991ee8021b823cb66025a0c31c2d924b43daf96b07c5cad3544e00",
+      "allocations/trace/covariance/retained72/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "allocations/trace/covariance/retained72/driver.stdout": "f9693ed4e4acfb6d7585694091b5d1e0f875f1e9db0b8ad7c2694b432cb544b5",
+      "allocations/trace/covariance/retained72/events.json": "b72648c7baeba698f69f864a507803dc842f8976c516b4d9e761d8946b8e313c",
+      "allocations/trace/covariance/retained72/jit-code.json": "b79ab6868ec5ea763f13bb241f4713642fd8f80de8bccd6fea00582e0f80c034",
+      "allocations/trace/covariance/retained72/jit.perf.map": "6022fcb7f53af225cc3a55697b845ad7a1fb02a71aa0f78bc3429b85eb027ae0",
+      "allocations/trace/covariance/retained72/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "allocations/trace/covariance/retained72/object-relocations.txt": "0ce062ae93659baf402635e60b73643de042835b927d8fb09f1460a894274671",
+      "allocations/trace_allocations_owned.py": "b2b2df3c340f0ccfa24a9d0016c93cade85e992511a53b2ebe426f362302d221",
+      "compare.py": "d7736081635b0edf75ca0a5fb61350c6659e22574969faaae0ef8604bcf2facd",
+      "covariance-inputs.json": "3b0a2f978458496f4ec87ea86df85a41f27e39fa724c38e7248624129adaeff6",
+      "objects/accepted70/3mm.disasm.txt": "5abc8179fad20c31977cf1a516d30b837a478125762f688ca7cfb9b39823cb3e",
+      "objects/accepted70/3mm.metadata.json": "97ad35d914e465cd1427e4a69b0592ff0e88f2e0895acab0f3cbc688aec30ca5",
+      "objects/accepted70/3mm.o": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+      "objects/accepted70/3mm.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "objects/accepted70/3mm.stdout": "04d3bd5a863fbf562478ca21840d049ef2d180b8d611728314e59da773af93c4",
+      "objects/accepted70/covariance.disasm.txt": "4aae45835d8eb5f702cde64ceec15700a376e940b2b343373d2a7ba8e587ef35",
+      "objects/accepted70/covariance.metadata.json": "e8357b9866a641506a3ee43e96ec9523e399e51008537143f7316f24fa2cd1dc",
+      "objects/accepted70/covariance.o": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+      "objects/accepted70/covariance.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "objects/accepted70/covariance.stdout": "e47e4bca479b35fcffc8a09fab2ca6c460cdcc8522f29c115eb30f6ca5f2a503",
+      "objects/retained72/3mm.disasm.txt": "10767a23bad0de57894767125f847a3c859313f392f333d71db2e50c9f84098f",
+      "objects/retained72/3mm.metadata.json": "3b9222a9693d9bedf5f9606f4bf9a4479d08a7c67e54e566064c6a1ecf4ae212",
+      "objects/retained72/3mm.o": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+      "objects/retained72/3mm.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "objects/retained72/3mm.stdout": "fb2249c498ac579f3cb85978851cc83e544fa9a09ab781ea907e418a4602a795",
+      "objects/retained72/covariance.disasm.txt": "1b1ad98d2a0537dd5254a6489cacde7803821db23bc4de37a14ccb400fedfc74",
+      "objects/retained72/covariance.metadata.json": "e6664e9e9b43b73335f4f4357783b1288426d1e6fb79cd174225e2443cc6a1fe",
+      "objects/retained72/covariance.o": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+      "objects/retained72/covariance.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "objects/retained72/covariance.stdout": "6b7efa056e786a21fba7567f601db6fac9f316cfadf4b99122ec9bd0786a5a7d",
+      "publish-comparison.py": "0e670513c52701c11f2bff5753147d253751dfcaef5ec03486370d1fb60997ef",
+      "result.json": "2e65e00daa2cad2ca4f5e489cb2211ddd439ea13b0052e4611b129144580da83"
+    }
+  },
+  "prior_C_profile_sha256": "d4b4b68cc8adfdde3efcb5c9b6b061a7c97fd5a57d8fa30fbd9c36fd9dbe2e61",
+  "physical_observations": 4,
+  "interpretation": "The two compilers made identical allocator requests, down to each requested size and visible generated return address. The emitted native functions also matched. Extra allocator traffic and changed JIT instructions do not explain the observed regressions in these two programs. The measurements leave host instruction layout, time spent in existing work, and cold-cache effects open.",
+  "next_question": "How many host and generated instructions actually retire across the cold checked evaluation, and which of the common matrix output-construction steps account for them? Prior warm profiles place substantial time around matrix operations. The retained binary and the accepted control supply the comparison.",
+  "controls": "The two programs were chosen from regressions measured in independent optimization-set runs. No holdout program was profiled. C profile and kernel timing provenance come from the existing R161 and formal records."
+}
