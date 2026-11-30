@@ -147,12 +147,12 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Untimed R152 decision diagnosis complete",
+    "status": "Selected small literal roots and bounded2048 clone allowance preregistered before source edits",
     "cases": [
       "2mm",
       "mvt"
     ],
-    "evidence": "training-experiments/operand-remat-rejections-diagnosis.json",
+    "evidence": "training-experiments/literal-product-operand-placement-plan.json",
     "performance_observations": 0,
     "holdout_used": false
   },
