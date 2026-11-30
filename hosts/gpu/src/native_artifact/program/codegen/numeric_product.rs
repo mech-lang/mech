@@ -77,6 +77,7 @@ pub(super) fn emit(
     inner: Value,
     row_pairs: bool,
     row_quartets: bool,
+    short_reductions: bool,
     done: Block,
 ) {
     emit_body(
@@ -90,6 +91,7 @@ pub(super) fn emit(
         None,
         row_pairs,
         row_quartets,
+        short_reductions,
         false,
         None,
         done,
@@ -108,6 +110,7 @@ pub(super) fn emit_nan_checked(
     inner: Value,
     row_pairs: bool,
     row_quartets: bool,
+    short_reductions: bool,
     cancelled: Block,
     done: Block,
 ) {
@@ -122,6 +125,7 @@ pub(super) fn emit_nan_checked(
         None,
         row_pairs,
         row_quartets,
+        short_reductions,
         false,
         Some(cancelled),
         done,
@@ -138,6 +142,7 @@ pub(super) fn emit_epilogue(
     epilogue: &Epilogue<'_>,
     row_pairs: bool,
     row_quartets: bool,
+    short_reductions: bool,
     done: Block,
 ) {
     emit_body(
@@ -151,6 +156,7 @@ pub(super) fn emit_epilogue(
         Some(epilogue),
         row_pairs,
         row_quartets,
+        short_reductions,
         epilogue.transposed_left(),
         None,
         done,
@@ -167,6 +173,7 @@ fn emit_body(
     epilogue: Option<&Epilogue<'_>>,
     row_pairs: bool,
     row_quartets: bool,
+    short_reductions: bool,
     transposed_left: bool,
     nan_cancelled: Option<Block>,
     done: Block,
@@ -182,6 +189,7 @@ fn emit_body(
             inner,
             epilogue,
             row_quartets,
+            short_reductions,
             transposed_left,
             nan_cancelled,
             done,
