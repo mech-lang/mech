@@ -12,7 +12,7 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/operand-remat-rejections-diagnosis.json",
+  "latest_experiment": "training-experiments/literal-product-operand-placement-development.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -137,7 +137,7 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/composable-product-regions-source-checkpoint.json",
-  "latest_source_candidate_status": "Untimed short-product literal-root and operand-placement source; qualification pending",
+  "latest_source_candidate_status": "Qualified short-reduction product with literal-root and recursive operand rematerialization; sole 210-observation O probe pending",
   "working_compiler_fingerprint": "6bc18f61416f67f23d457ec464252498cd65e83f0e1701edda5a724941de660d",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,16 +147,23 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Current source awaiting typecheck, Object census and physical qualification",
+    "status": "Qualification complete; O15 probe pending",
     "cases": [
       "2mm",
-      "3mm"
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "doitgen",
+      "gemm",
+      "mvt"
     ],
-    "evidence": "training-experiments/literal-product-operand-placement-source-checkpoint.json",
+    "evidence": "training-experiments/literal-product-operand-placement-development.json",
     "performance_observations": 0,
     "holdout_used": false
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Current compiler experiment: no performance observations"
+  "new_performance_observations_scope": "Current compiler experiment: training probe plus formal observations; not lifetime total"
 }
