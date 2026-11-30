@@ -262,37 +262,6 @@ fn emit_from_views_inner(
 
 /// Shared checked map DAG emission from current admitted views. The optional
 /// destination is caller-owned scratch, never an additional mutable root loan.
-pub(super) fn emit_region(
-    b: &mut FunctionBuilder<'_>,
-    region: &crate::native_artifact::program::prepare::numeric_maps::Region,
-    plan: &Plan,
-    first: Value,
-    count: Value,
-    matrices: &[[Value; 4]],
-    captures: &BTreeMap<u32, Value>,
-    typed_folds: bool,
-    ordered_dots: bool,
-    affine_cells: bool,
-    output: Option<(Value, Value)>,
-    miss: Block,
-) -> Result<Value, NativeCompileError> {
-    emit_region_with_selection(
-        b,
-        region,
-        plan,
-        first,
-        count,
-        matrices,
-        captures,
-        typed_folds,
-        ordered_dots,
-        affine_cells,
-        output,
-        None,
-        None,
-        miss,
-    )
-}
 pub(super) fn emit_region_with_selection(
     b: &mut FunctionBuilder<'_>,
     region: &crate::native_artifact::program::prepare::numeric_maps::Region,

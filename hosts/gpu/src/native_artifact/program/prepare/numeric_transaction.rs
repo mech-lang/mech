@@ -33,6 +33,7 @@ pub(in crate::native_artifact) struct RootBound {
 impl RootBound {
     /// The caller supplies the sealed input word only for `Capture`.
     /// Overflow declines the optimization before any private mutation.
+    #[cfg(test)]
     pub fn checked_maximum(&self, capture: u64) -> Option<u64> {
         let limit = match self.limit {
             RootLimit::Constant(limit) => limit,
