@@ -80,8 +80,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     PointwiseExpressions,
     /// Evaluate nonidentity matrix regions through the original checked scratch DAG.
     MaskedMatrixMaps,
-    /// Directly update source-proved exclusive involution pairs.
-    PairedInvolutionMaps,
     /// Omit identity-complement scratch copies only for selected same-bank publication.
     SelectiveScratchInitialization,
     /// Factor source-proved identity complements into intersected axis domains.

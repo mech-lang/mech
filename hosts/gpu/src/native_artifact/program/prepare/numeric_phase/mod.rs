@@ -25,8 +25,6 @@ pub(in crate::native_artifact) mod map_banks;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod masks;
 pub(in crate::native_artifact) mod matrix_maps;
-#[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) mod paired_maps;
 mod reductions;
 mod schedule;
 pub(in crate::native_artifact) use reductions::{Fold, FoldBudget, Reduction};

@@ -38,7 +38,6 @@ pub(super) fn emit(
     typed_folds: bool,
     ordered_dots: bool,
     affine_cells: bool,
-    paired_maps: bool,
     miss: Block,
 ) -> Result<MapEmission, NativeCompileError> {
     let source = &replacement.source;
@@ -92,25 +91,6 @@ pub(super) fn emit(
         .and_then(|n| u32::try_from(n).ok())
         .filter(|&n| n > 0 && n <= 65536)
         .ok_or_else(|| backend("phase map lost finite scratch geometry"))?;
-    // Runtime authority remains with the existing checked map. Any paired
-    // admission miss enters the complete original scratch implementation.
-    let paired = paired_maps.then(|| {
-        crate::native_artifact::program::prepare::numeric_phase::paired_maps::Recipe::derive(
-            plan, proof, replacement,
-        )
-    }).flatten();
-    let paired_done = if let Some(recipe) = paired.as_ref() {
-        let fallback = b.create_block();
-        let done = b.create_block();
-        super::numeric_paired_maps::emit(
-            b, words, shadow, proof, replacement, recipe, first, bytes, fallback,
-        )?;
-        b.ins().jump(done, &[]);
-        b.switch_to_block(fallback);
-        Some(done)
-    } else {
-        None
-    };
     let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
     let scratch = b.ins().stack_addr(types::I64, slot, 0);
     let capacity = b.ins().iconst(types::I64, i64::from(bytes));
@@ -258,10 +238,6 @@ pub(super) fn emit(
         words.write(b, view, base);
         let one = b.ins().iconst(types::I64, 1);
         words.write(b, shadow + proof.private_flag(target), one);
-    }
-    if let Some(done) = paired_done {
-        b.ins().jump(done, &[]);
-        b.switch_to_block(done);
     }
     Ok(MapEmission {
         source_selector: mask
