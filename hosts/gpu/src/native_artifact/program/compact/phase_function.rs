@@ -3,6 +3,8 @@ use super::super::profile_inputs::SelectedProfiles;
 use super::super::{
     arrays::ArrayImports,
     checked_region_discovery, checked_traversals,
+    compile_jobs::{Pool, Ticket},
+    function_unit::{DefinedFunction, MachineFunction, ReadyFunction},
     phase_bodies::{PhaseBodies, define_body, define_prepared_body, prepare_body},
     phase_layout,
 };
@@ -59,12 +61,43 @@ type FinishReport = Box<
     ) -> Result<serde_json::Value, NativeCompileError>,
 >;
 
-pub(super) struct Prepared {
+struct BuiltPhaseIr {
     context: Context,
+    report: numeric_compact::Report,
+}
+
+struct PhaseReportFacts {
+    pack_sites: Vec<(usize, usize, u8)>,
+    read_guards: Vec<(usize, usize, u32)>,
+    write_guards: Vec<(usize, usize, u32)>,
+    reused_reads: Vec<(usize, usize, usize)>,
+    reused_operands: Vec<(usize, usize, usize, usize)>,
+    changed_writes: Vec<(usize, usize, u32, u32, u8)>,
+    private_writes: Vec<(usize, usize, u8)>,
+}
+
+impl BuiltPhaseIr {
+    fn into_ready(self, function: FuncId) -> (ReadyFunction, PhaseReportFacts) {
+        let facts = PhaseReportFacts {
+            pack_sites: self.report.read_pack_sites,
+            read_guards: self.report.proven_scalar_read_guards,
+            write_guards: self.report.proven_scalar_write_guards,
+            reused_reads: self.report.reused_scalar_reads,
+            reused_operands: self.report.reused_scalar_operands,
+            changed_writes: self.report.proven_changed_writes,
+            private_writes: self.report.private_write_sites,
+        };
+        (ReadyFunction::new(function, self.context), facts)
+    }
+}
+
+pub(super) struct Prepared {
+    ready: ReadyFunction,
     details: Details,
+    #[cfg(test)]
+    snapshot_alive: Option<mpsc::Sender<()>>,
 }
 struct Details {
-    function: FuncId,
     entry_bounds: Vec<(usize, u64, bool)>,
     entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
     entry_halfwords: Vec<usize>,
@@ -76,7 +109,7 @@ struct Details {
     vcode_path: Option<std::path::PathBuf>,
 }
 pub(super) struct Pending {
-    ticket: super::super::compile_jobs::Ticket,
+    ticket: Ticket<MachineFunction>,
     details: Details,
 }
 pub(super) enum General {
@@ -84,41 +117,56 @@ pub(super) enum General {
     Deferred(DeferredGeneral),
 }
 pub(super) struct DeferredGeneral {
-    context: Context,
+    function: FuncId,
+    built: BuiltPhaseIr,
     controls: CompilationControls,
-    report: std::sync::Arc<numeric_compact::Report>,
     private: bool,
     input: SummaryInput,
 }
 pub(super) struct GeneralPending {
     job: GeneralJob,
-    prepared_ir: Option<mpsc::Receiver<ir::Function>>,
+    prepared_ir: Option<mpsc::Receiver<PreparedIr>>,
+}
+struct PreparedIr {
+    function: ir::Function,
+    #[cfg(test)]
+    _alive: Option<mpsc::Sender<()>>,
 }
 enum GeneralJob {
     Ready(Pending),
     Deferred {
-        ticket: super::super::compile_jobs::Ticket<(Context, PhaseCleanup)>,
-        report: std::sync::Arc<numeric_compact::Report>,
+        ticket: Ticket<DeferredMachine>,
         input: SummaryInput,
     },
 }
-pub(super) enum VectorCompilation {
-    Equivalent(Prepared),
+struct DeferredMachine {
+    machine: MachineFunction,
+    facts: PhaseReportFacts,
+    cleanup: PhaseCleanup,
+}
+
+pub(super) struct VectorCompilation(VectorJob);
+
+enum VectorJob {
+    Equivalent { function: FuncId, details: Details },
     Pending(Pending),
 }
+
 impl General {
     pub(super) fn function(&self) -> FuncId {
         match self {
-            Self::Ready(ready) => ready.details.function,
-            Self::Deferred(ready) => ready.input.function,
+            Self::Ready(ready) => ready.ready.function(),
+            Self::Deferred(ready) => ready.function,
         }
     }
+
     pub(super) fn entry_bounds(&self) -> &[(usize, u64, bool)] {
         match self {
             Self::Ready(ready) => ready.entry_bounds(),
             Self::Deferred(ready) => &ready.input.entry_bounds,
         }
     }
+
     pub(super) fn define<M: Module>(
         self,
         module: &mut M,
@@ -129,9 +177,10 @@ impl General {
             Self::Deferred(ready) => ready.optimize(module.isa())?.define(module, bodies),
         }
     }
+
     pub(super) fn start(
         self,
-        pool: &super::super::compile_jobs::Pool,
+        pool: &Pool,
         compare_vector_ir: bool,
     ) -> Result<GeneralPending, NativeCompileError> {
         let (sender, prepared_ir) = if compare_vector_ir {
@@ -143,30 +192,32 @@ impl General {
         let job = match self {
             Self::Ready(ready) => {
                 if let Some(sender) = sender
-                    && !ready.context.want_disasm
+                    && let Some(function) = ready.ready.comparison_ir()
                 {
-                    let _ = sender.send(ready.context.func.clone());
+                    let _ = sender.send(PreparedIr {
+                        function: function.clone(),
+                        #[cfg(test)]
+                        _alive: ready.snapshot_alive.clone(),
+                    });
                 }
                 GeneralJob::Ready(ready.start(pool)?)
             }
             Self::Deferred(ready) => {
                 let DeferredGeneral {
-                    mut context,
+                    function,
+                    mut built,
                     controls,
-                    report,
                     private,
                     input,
                 } = ready;
-                let worker_report = report.clone();
                 let symbol = input.symbol.clone();
                 let input_words = input.input_words;
                 let output_words = input.output_words;
                 let ticket = pool.submit_work(move |isa| {
-                    let cleanup = optimize_phase(
-                        &mut context,
+                    let mut cleanup = optimize_phase(
+                        &mut built,
                         &controls,
                         isa,
-                        &worker_report,
                         &symbol,
                         input_words,
                         output_words,
@@ -175,32 +226,37 @@ impl General {
                         None,
                         true,
                     )?;
-                    prepare_body(controls.inputs(), isa, &mut context)?;
-                    // Send the input before lowering so different vector bodies can still
-                    // start machine compilation while the general job is running.
+                    prepare_body(controls.inputs(), isa, &mut built.context)?;
+                    // Supply the optional comparison before machine lowering.
                     if let Some(sender) = sender {
-                        let _ = sender.send(context.func.clone());
+                        let _ = sender.send(PreparedIr {
+                            function: built.context.func.clone(),
+                            #[cfg(test)]
+                            _alive: None,
+                        });
                     }
-                    let context = super::super::compile_jobs::compile(context, isa)?;
-                    Ok((context, cleanup))
+                    cleanup.append_previous = None;
+                    let (ready, facts) = built.into_ready(function);
+                    let machine = ready.compile(isa)?;
+                    Ok(DeferredMachine {
+                        machine,
+                        facts,
+                        cleanup,
+                    })
                 })?;
-                GeneralJob::Deferred {
-                    ticket,
-                    report,
-                    input,
-                }
+                GeneralJob::Deferred { ticket, input }
             }
         };
         Ok(GeneralPending { job, prepared_ir })
     }
 }
+
 impl DeferredGeneral {
     fn optimize(mut self, isa: &dyn TargetIsa) -> Result<Prepared, NativeCompileError> {
         let cleanup = optimize_phase(
-            &mut self.context,
+            &mut self.built,
             &self.controls,
             isa,
-            &self.report,
             &self.input.symbol,
             self.input.input_words,
             self.input.output_words,
@@ -209,64 +265,71 @@ impl DeferredGeneral {
             None,
             true,
         )?;
-        prepare_body(self.controls.inputs(), isa, &mut self.context)?;
-        Ok(finish_preparation(
-            self.context,
-            &self.report,
-            cleanup,
-            self.input,
-            Vec::new(),
-            None,
-            None,
-            None,
-            None,
-        ))
+        prepare_body(self.controls.inputs(), isa, &mut self.built.context)?;
+        let (ready, facts) = self.built.into_ready(self.function);
+        Ok(Prepared {
+            ready,
+            details: finish_details(
+                facts,
+                cleanup,
+                self.input,
+                Vec::new(),
+                None,
+                None,
+                None,
+                None,
+            ),
+            #[cfg(test)]
+            snapshot_alive: None,
+        })
     }
 }
+
 impl GeneralPending {
     pub(super) fn start_vector(
         &mut self,
         vector: Prepared,
-        pool: &super::super::compile_jobs::Pool,
+        pool: &Pool,
     ) -> Result<VectorCompilation, NativeCompileError> {
-        // Compare the whole function, including its signature, effects, source locations,
-        // external names, and target layout hints. Both jobs use the same ISA and control plane.
-        if !vector.context.want_disasm
+        // Compare the whole prepared function under the same ISA and control plane.
+        if let Some(vector_ir) = vector.ready.comparison_ir()
             && let Some(receiver) = self.prepared_ir.take()
             && receiver
                 .recv()
-                .is_ok_and(|general| general == vector.context.func)
+                .is_ok_and(|general| &general.function == vector_ir)
         {
-            return Ok(VectorCompilation::Equivalent(vector));
+            let Prepared { ready, details, .. } = vector;
+            let function = ready.function();
+            drop(ready);
+            return Ok(VectorCompilation(VectorJob::Equivalent {
+                function,
+                details,
+            }));
         }
-        vector.start(pool).map(VectorCompilation::Pending)
+        vector
+            .start(pool)
+            .map(|pending| VectorCompilation(VectorJob::Pending(pending)))
     }
 
     pub(super) fn finish<M: Module>(
         self,
         module: &mut M,
-    ) -> Result<(Compiled, Context), NativeCompileError> {
+    ) -> Result<(Compiled, DefinedFunction), NativeCompileError> {
         match self.job {
-            GeneralJob::Ready(pending) => pending.finish_with_context(module),
-            GeneralJob::Deferred {
-                ticket,
-                report,
-                input,
-            } => {
-                let (context, cleanup) = ticket.wait()?;
-                let Prepared { context, details } = finish_preparation(
-                    context,
-                    &report,
+            GeneralJob::Ready(pending) => pending.finish_with_definition(module),
+            GeneralJob::Deferred { ticket, input } => {
+                let DeferredMachine {
+                    machine,
+                    facts,
                     cleanup,
-                    input,
-                    Vec::new(),
-                    None,
-                    None,
-                    None,
-                    None,
-                );
-                super::super::compile_jobs::publish(module, details.function, &context)?;
-                Ok((details.finish(&context)?, context))
+                } = ticket.wait()?;
+                let details =
+                    finish_details(facts, cleanup, input, Vec::new(), None, None, None, None);
+                let definition = machine.publish(module)?;
+                Ok((
+                    details.finish(definition.function(), &definition)?,
+                    definition,
+                ))
             }
         }
     }
@@ -276,17 +339,17 @@ impl VectorCompilation {
     pub(super) fn finish<M: Module>(
         self,
         module: &mut M,
-        general: &Context,
+        general: &DefinedFunction,
     ) -> Result<Compiled, NativeCompileError> {
-        match self {
-            Self::Equivalent(vector) => {
-                // Keep the vector's own guard and cleanup metadata. Its declaration was
-                // replayed for stable IDs, and the identical body will never be selected.
-                let compiled = vector.details.finish(general)?;
+        match self.0 {
+            VectorJob::Equivalent { function, details } => {
+                // The replayed vector declaration retains its own guards and report.
+                // Its identical body will never be selected or defined.
+                let compiled = details.finish(function, general)?;
                 eprintln!("compact vector code reused: {}", compiled.summary["symbol"]);
                 Ok(compiled)
             }
-            Self::Pending(pending) => pending.finish(module),
+            VectorJob::Pending(pending) => pending.finish(module),
         }
     }
 }
@@ -295,6 +358,7 @@ impl Prepared {
     pub(super) fn entry_bounds(&self) -> &[(usize, u64, bool)] {
         &self.details.entry_bounds
     }
+
     pub(super) fn has_dense_composition(&self) -> bool {
         self.details
             .composed
@@ -307,57 +371,56 @@ impl Prepared {
     }
 
     pub(super) fn define<M: Module>(
-        mut self,
+        self,
         module: &mut M,
         bodies: Option<&mut PhaseBodies>,
     ) -> Result<Compiled, NativeCompileError> {
         let symbol = module
             .declarations()
-            .get_function_decl(self.details.function)
+            .get_function_decl(self.ready.function())
             .name
             .clone()
             .ok_or_else(|| backend("compact numeric phase lacks a symbol"))?;
-        let (function, target) = define_prepared_body(
-            module,
-            self.details.function,
-            &symbol,
-            &mut self.context,
-            bodies,
-        )?;
-        self.details.function = function;
-        let mut compiled = self.details.finish(&self.context)?;
+        let (definition, target) = define_prepared_body(module, self.ready, &symbol, bodies)?;
+        let mut compiled = self.details.finish(definition.function(), &definition)?;
         compiled.summary["symbol"] = serde_json::json!(target);
         Ok(compiled)
     }
-    pub(super) fn start(
-        self,
-        pool: &super::super::compile_jobs::Pool,
-    ) -> Result<Pending, NativeCompileError> {
+
+    pub(super) fn start(self, pool: &Pool) -> Result<Pending, NativeCompileError> {
         Ok(Pending {
-            ticket: pool.submit(self.context)?,
+            ticket: pool.submit(self.ready)?,
             details: self.details,
         })
     }
 }
+
 impl Pending {
     pub(super) fn finish<M: Module>(self, module: &mut M) -> Result<Compiled, NativeCompileError> {
-        self.finish_with_context(module)
+        self.finish_with_definition(module)
             .map(|(compiled, _)| compiled)
     }
 
-    fn finish_with_context<M: Module>(
+    fn finish_with_definition<M: Module>(
         self,
         module: &mut M,
-    ) -> Result<(Compiled, Context), NativeCompileError> {
-        let context = self.ticket.wait()?;
-        super::super::compile_jobs::publish(module, self.details.function, &context)?;
-        Ok((self.details.finish(&context)?, context))
+    ) -> Result<(Compiled, DefinedFunction), NativeCompileError> {
+        let definition = self.ticket.wait()?.publish(module)?;
+        Ok((
+            self.details.finish(definition.function(), &definition)?,
+            definition,
+        ))
     }
 }
+
 impl Details {
-    fn finish(self, context: &Context) -> Result<Compiled, NativeCompileError> {
-        let compiled = context
-            .compiled_code()
+    fn finish(
+        self,
+        function: FuncId,
+        definition: &DefinedFunction,
+    ) -> Result<Compiled, NativeCompileError> {
+        let compiled = definition
+            .code()
             .ok_or_else(|| backend("compact numeric phase lacks code"))?;
         if let Some(path) = self.vcode_path {
             let text = compiled
@@ -372,7 +435,7 @@ impl Details {
             summary["packed_input_words"] = serde_json::json!(words);
         }
         Ok(Compiled {
-            function: self.function,
+            function,
             summary,
             code: compiled.buffer.data().to_vec(),
             composed: self.composed,
@@ -744,7 +807,7 @@ fn prepare_impl<M: Module>(
             .with_route_recorder(route_work.map(|work| work.register(&symbol)));
     let signature = phase_signature(module);
     let error_origin_base = bodies.is_some().then_some(header);
-    let (mut context, mut report) = phase_ir(
+    let mut built = phase_ir(
         module,
         code,
         region,
@@ -758,15 +821,15 @@ fn prepare_impl<M: Module>(
         false,
         error_origin_base,
     )?;
-    phase_layout::apply_comparison_options(compiler_inputs, &mut context, &symbol);
+    phase_layout::apply_comparison_options(compiler_inputs, &mut built.context, &symbol);
     let function = declare_phase(module, &symbol, &signature)?;
-    if let Err(error) = context.verify(module.isa()) {
+    if let Err(error) = built.context.verify(module.isa()) {
         if let Some(path) = compiler_inputs.var_os("MECH_COMPACT_FAILURE_DIR") {
             let root = std::path::PathBuf::from(path);
             std::fs::create_dir_all(&root).map_err(backend)?;
             std::fs::write(
                 root.join(format!("{symbol}.clif")),
-                context.func.display().to_string(),
+                built.context.func.display().to_string(),
             )
             .map_err(backend)?;
             std::fs::write(root.join(format!("{symbol}.proof")), format!("{proof:#?}"))
@@ -874,8 +937,7 @@ fn prepare_impl<M: Module>(
         && !possible_histogram
     {
         let input = SummaryInput {
-            function,
-            entry_bounds: entry_bounds(proof, &report.phase_entry_bounds),
+            entry_bounds: entry_bounds(proof, &built.report.phase_entry_bounds),
             header,
             exit: region.tail.exit(),
             symbol,
@@ -894,18 +956,17 @@ fn prepare_impl<M: Module>(
             seeded: None,
         };
         return Ok(General::Deferred(DeferredGeneral {
-            context,
+            function,
+            built,
             controls,
-            report: std::sync::Arc::new(report),
             private: private.is_some(),
             input,
         }));
     }
     let phase_cleanup = optimize_phase(
-        &mut context,
+        &mut built,
         &controls,
         module.isa(),
-        &report,
         &symbol,
         input_words,
         output_words,
@@ -914,6 +975,7 @@ fn prepare_impl<M: Module>(
         no_growth,
         true,
     )?;
+    let BuiltPhaseIr { context, report } = &mut built;
     let cleanup = &phase_cleanup.cleanup;
     let pack_halfwords = cfg!(target_arch = "aarch64")
         && module.isa().endianness() == cranelift_codegen::ir::Endianness::Little
@@ -1253,7 +1315,7 @@ fn prepare_impl<M: Module>(
         bounded_histogram::prepare(
             compiler_inputs,
             module,
-            &mut context,
+            context,
             proof,
             region,
             report.machine_header,
@@ -1265,7 +1327,7 @@ fn prepare_impl<M: Module>(
     } else {
         None
     };
-    let word_loops = &report;
+    let word_loops = &*report;
     let mut histogram = None;
     let mut seeded = None;
     if compiler_inputs
@@ -1315,7 +1377,7 @@ fn prepare_impl<M: Module>(
                 && !pack_input
             {
                 seeded = cfg_cleanup::grouped_histogram::seeded::prepare(
-                    &mut context,
+                    context,
                     word_loops.machine_header,
                     &loads,
                     &nodes,
@@ -1396,16 +1458,16 @@ fn prepare_impl<M: Module>(
                     std::fs::write(clif, grouped.func.display().to_string()).map_err(backend)?;
                     grouped.set_disasm(true);
                 }
-                let (grouped_id, target) = define_body(
+                let (definition, target) = define_body(
                     compiler_inputs,
                     module,
                     grouped_id,
                     &name,
-                    &mut grouped,
+                    grouped,
                     bodies.as_deref_mut(),
                 )?;
-                let machine = grouped
-                    .compiled_code()
+                let machine = definition
+                    .code()
                     .ok_or_else(|| backend("grouped phase lacks code"))?;
                 if let Some(path) = inspection {
                     let vcode = machine
@@ -1423,7 +1485,7 @@ fn prepare_impl<M: Module>(
                         "stack_bytes": compiled_stack_bytes(&machine.buffer)?,
                     }),
                 ));
-                let fast = module.declare_func_in_func(grouped_id, &mut context.func);
+                let fast = module.declare_func_in_func(definition.function(), &mut context.func);
                 let single = if module.isa().name() == "aarch64"
                     && compiler_inputs
                         .var_os("MECH_GROUP_PACKED_HISTOGRAM_MIXED_DISPATCH")
@@ -1458,15 +1520,16 @@ fn prepare_impl<M: Module>(
                         let id = module
                             .declare_function(&name, Linkage::Local, &signature)
                             .map_err(backend)?;
-                        let (id, _) = define_body(
+                        let (definition, _) = define_body(
                             compiler_inputs,
                             module,
                             id,
                             &name,
-                            &mut scalar,
+                            scalar,
                             bodies.as_deref_mut(),
                         )?;
-                        let single = module.declare_func_in_func(id, &mut context.func);
+                        let single =
+                            module.declare_func_in_func(definition.function(), &mut context.func);
                         eprintln!("{symbol} admitted separate literal tally");
                         Some((single, sample))
                     } else {
@@ -1477,7 +1540,7 @@ fn prepare_impl<M: Module>(
                 };
                 cfg_cleanup::grouped_histogram::guard_entry(
                     compiler_inputs,
-                    &mut context,
+                    context,
                     admission,
                     fast,
                     single,
@@ -1538,7 +1601,7 @@ fn prepare_impl<M: Module>(
                     && !word_loops.reduction_completions.is_empty()
                     && compiler_inputs.var_os("MECH_REDUCTION_COUNTDOWN").is_some()
                 {
-                    let (mut fast, fast_report) = phase_ir(
+                    let mut fast = phase_ir(
                         module,
                         code,
                         region,
@@ -1556,7 +1619,6 @@ fn prepare_impl<M: Module>(
                         &mut fast,
                         &controls,
                         module.isa(),
-                        &fast_report,
                         &symbol,
                         input_words,
                         output_words,
@@ -1565,6 +1627,10 @@ fn prepare_impl<M: Module>(
                         no_growth,
                         false,
                     )?;
+                    let BuiltPhaseIr {
+                        context: mut fast,
+                        report: fast_report,
+                    } = fast;
                     if let Some(loads) = phase_storage::input_word_loads(&fast.func, input_words) {
                         let fast_capture = Capture {
                             packet_loads: &loads,
@@ -1855,16 +1921,16 @@ fn prepare_impl<M: Module>(
                     std::fs::write(clif, candidate.func.display().to_string()).map_err(backend)?;
                     candidate.set_disasm(true);
                 }
-                let (id, target) = define_body(
+                let (definition, target) = define_body(
                     compiler_inputs,
                     module,
                     id,
                     &name,
-                    &mut candidate,
+                    candidate,
                     bodies.as_deref_mut(),
                 )?;
-                let machine = candidate
-                    .compiled_code()
+                let machine = definition
+                    .code()
                     .ok_or_else(|| backend("composed phase lacks code"))?;
                 if let Some(path) = inspect_path {
                     let vcode = machine
@@ -1874,7 +1940,7 @@ fn prepare_impl<M: Module>(
                     std::fs::write(path.with_extension("vcode"), vcode).map_err(backend)?;
                 }
                 composed = Some(Composed {
-                    function: id,
+                    function: definition.function(),
                     admission,
                     summary: serde_json::json!({"symbol":target,"admission":admission,
                         "code_bytes":machine.code_info().total_size,
@@ -1910,7 +1976,7 @@ fn prepare_impl<M: Module>(
                 .is_some())
     {
         let removed = unsigned_guard_facts::optimize_with_ranges(
-            &mut context,
+            context,
             &[],
             controls.enabled(OptimizationPass::ModularUnsignedRanges),
             extrema,
@@ -1936,7 +2002,7 @@ fn prepare_impl<M: Module>(
     {
         let (reused, _) = reuse_phase_compared_reads(
             compiler_inputs,
-            &mut context,
+            context,
             proof,
             region,
             private,
@@ -1979,7 +2045,7 @@ fn prepare_impl<M: Module>(
             .is_some();
         let (folded, immutable) = cfg_cleanup::defaulted_loads::fold_immutable(
             module,
-            &mut context,
+            context,
             &loads,
             &views,
             rematerialize,
@@ -1992,7 +2058,7 @@ fn prepare_impl<M: Module>(
             .var_os("MECH_COMPACT_SELECT_PHASE_DEFAULTED_LOADS")
             .is_some_and(|target| target == "all" || target == symbol.as_str())
     {
-        let folded = cfg_cleanup::defaulted_loads::fold(module, &mut context)?;
+        let folded = cfg_cleanup::defaulted_loads::fold(module, context)?;
         eprintln!("{symbol} defaulted loads folded: {folded}");
     }
     if !observe
@@ -2031,7 +2097,7 @@ fn prepare_impl<M: Module>(
             })
             .collect();
         entry_spans = cfg_cleanup::admitted_spans::fold(
-            &mut context,
+            context,
             &loads,
             &lengths,
             compiler_inputs
@@ -2090,14 +2156,9 @@ fn prepare_impl<M: Module>(
             .var_os("MECH_COMPACT_DELAY_IMMUTABLE_WORDS")
             .is_some()
         {
-            cfg_cleanup::immutable_word_reads::schedule_delayed(
-                module,
-                &mut context,
-                &loads,
-                &views,
-            )?
+            cfg_cleanup::immutable_word_reads::schedule_delayed(module, context, &loads, &views)?
         } else {
-            cfg_cleanup::immutable_word_reads::schedule(module, &mut context, &loads, &views)?
+            cfg_cleanup::immutable_word_reads::schedule(module, context, &loads, &views)?
         };
         if moved != 0
             && compiler_inputs
@@ -2106,7 +2167,7 @@ fn prepare_impl<M: Module>(
             && !entry_spans.is_empty()
         {
             let windows =
-                cfg_cleanup::admitted_spans::refine_windows(&mut context, &loads, &mut entry_spans);
+                cfg_cleanup::admitted_spans::refine_windows(context, &loads, &mut entry_spans);
             let lengths = if compiler_inputs
                 .var_os("MECH_REUSE_ADMITTED_INPUT_WORD_LENGTHS")
                 .is_some()
@@ -2173,7 +2234,7 @@ fn prepare_impl<M: Module>(
             .is_some_and(|scope| scope == "vector" || scope == "all")
     {
         let removed =
-            cfg_cleanup::coalesce_identical_join_arguments(&controls, &mut context, module.isa())?;
+            cfg_cleanup::coalesce_identical_join_arguments(&controls, context, module.isa())?;
         eprintln!("{symbol} coalesced identical arguments: {removed}");
         if removed != 0
             && let Ok(mode) = compiler_inputs.var("MECH_COMPACT_REFINE_COALESCED_ARGUMENTS")
@@ -2190,13 +2251,13 @@ fn prepare_impl<M: Module>(
                 }
             }
             let predicates = if matches!(mode.as_str(), "predicates" | "all") {
-                cfg_cleanup::refine_current_predicates(&controls, &mut context, module.isa())?
+                cfg_cleanup::refine_current_predicates(&controls, context, module.isa())?
                     .removed_branches
             } else {
                 0
             };
             let widths = if matches!(mode.as_str(), "widths" | "all") {
-                cfg_cleanup::fold_proved_widths(&controls, &mut context, module.isa())?
+                cfg_cleanup::fold_proved_widths(&controls, context, module.isa())?
             } else {
                 0
             };
@@ -2225,7 +2286,7 @@ fn prepare_impl<M: Module>(
                     .is_some_and(|target| target == "all" || target == symbol.as_str())
             {
                 let ranges =
-                    cfg_cleanup::fold_selected_value_ranges(&controls, &mut context, module.isa())?;
+                    cfg_cleanup::fold_selected_value_ranges(&controls, context, module.isa())?;
                 eprintln!("{symbol} selected value guards folded: {ranges}");
             }
         }
@@ -2253,7 +2314,7 @@ fn prepare_impl<M: Module>(
             let isa = module.isa();
             let mut sequence = cfg_cleanup::RouteSequence::new(
                 &controls,
-                &mut context,
+                context,
                 isa,
                 cfg_cleanup::RouteCleanup::Ordered,
             );
@@ -2294,8 +2355,7 @@ fn prepare_impl<M: Module>(
             .var_os("MECH_COMPACT_REFINE_PHASE_PREDICATES")
             .is_some_and(|target| target == "all" || target == symbol.as_str())
         {
-            let report =
-                cfg_cleanup::refine_current_predicates(&controls, &mut context, module.isa())?;
+            let report = cfg_cleanup::refine_current_predicates(&controls, context, module.isa())?;
             if compiler_inputs
                 .var_os("MECH_INSPECT_OPTIMIZED_PHASE_CLIF")
                 .is_some()
@@ -2314,11 +2374,10 @@ fn prepare_impl<M: Module>(
                 .map_or((selection.as_str(), false), |target| (target, true));
             if target == "all" || target == symbol.as_str() {
                 let isa = module.isa();
-                let joins = cfg_cleanup::carry_branch_outcomes(&mut context, isa, thread)?;
+                let joins = cfg_cleanup::carry_branch_outcomes(context, isa, thread)?;
                 context.func.aarch64_branch_on_negated_disjunction = true;
                 let routes = if thread && joins != 0 {
-                    cfg_cleanup::forward_identity_routes(&controls, &mut context, isa)?
-                        .threaded_edges
+                    cfg_cleanup::forward_identity_routes(&controls, context, isa)?.threaded_edges
                 } else {
                     0
                 };
@@ -2359,7 +2418,7 @@ fn prepare_impl<M: Module>(
     {
         let (forwarded, reversed) = reuse_phase_compared_reads(
             compiler_inputs,
-            &mut context,
+            context,
             proof,
             region,
             private,
@@ -2421,7 +2480,7 @@ fn prepare_impl<M: Module>(
             })
             .collect();
         if let Some(span) =
-            cfg_cleanup::admitted_spans::fold_decreasing_indices(&mut context, &loads, &lengths)
+            cfg_cleanup::admitted_spans::fold_decreasing_indices(context, &loads, &lengths)
         {
             context
                 .compute_flowgraph_cleanup_and_verify(module.isa())
@@ -2468,14 +2527,14 @@ fn prepare_impl<M: Module>(
     {
         // Only the already-admitted tail is eligible for specialization.
         let isa = module.isa();
-        let tails = cfg_cleanup::specialize_tagged_store_tails(&mut context, isa)?;
+        let tails = cfg_cleanup::specialize_tagged_store_tails(context, isa)?;
         let routes = if tails != 0
             && phase_selected(
                 compiler_inputs,
                 "MECH_COMPACT_FORWARD_PHASE_ROUTES",
                 &symbol,
             ) {
-            cfg_cleanup::forward_identity_routes_from(&controls, &mut context, isa, None, true)?
+            cfg_cleanup::forward_identity_routes_from(&controls, context, isa, None, true)?
                 .threaded_edges
         } else {
             0
@@ -2660,10 +2719,10 @@ fn prepare_impl<M: Module>(
     }
     if !observe && vectors.is_some() && module.isa().name() == "aarch64" {
         if private.is_some() {
-            phase_layout::apply_fp_spill_cache(compiler_inputs, &mut context, &symbol)
+            phase_layout::apply_fp_spill_cache(compiler_inputs, context, &symbol)
                 .map_err(backend)?;
         }
-        phase_layout::apply(compiler_inputs, selected_profiles, &mut context, &symbol)
+        phase_layout::apply(compiler_inputs, selected_profiles, context, &symbol)
             .map_err(backend)?;
     }
     if !observe
@@ -2691,15 +2750,10 @@ fn prepare_impl<M: Module>(
             );
         }
     }
-    prepare_body(compiler_inputs, module.isa(), &mut context)?;
+    prepare_body(compiler_inputs, module.isa(), context)?;
     if !observe && vectors.is_some() {
-        phase_layout::apply_register_weights(
-            compiler_inputs,
-            selected_profiles,
-            &mut context,
-            &symbol,
-        )
-        .map_err(backend)?;
+        phase_layout::apply_register_weights(compiler_inputs, selected_profiles, context, &symbol)
+            .map_err(backend)?;
     }
     // Inspect the actual prepared body without requesting the general observed
     // pipeline or changing disassembly, compilation sharing, or admission.
@@ -2711,12 +2765,11 @@ fn prepare_impl<M: Module>(
         std::fs::write(path, context.func.display().to_string()).map_err(backend)?;
     }
     let entry_bounds = entry_bounds(proof, &report.phase_entry_bounds);
-    Ok(General::Ready(finish_preparation(
-        context,
-        &report,
+    let (ready, facts) = built.into_ready(function);
+    let details = finish_details(
+        facts,
         phase_cleanup,
         SummaryInput {
-            function,
             entry_bounds,
             header,
             exit: region.tail.exit(),
@@ -2740,11 +2793,16 @@ fn prepare_impl<M: Module>(
         bounded_histogram,
         composed,
         vcode_path,
-    )))
+    );
+    Ok(General::Ready(Prepared {
+        ready,
+        details,
+        #[cfg(test)]
+        snapshot_alive: None,
+    }))
 }
 
-pub(super) struct SummaryInput {
-    function: FuncId,
+struct SummaryInput {
     entry_bounds: Vec<(usize, u64, bool)>,
     header: usize,
     exit: u32,
@@ -2764,9 +2822,8 @@ pub(super) struct SummaryInput {
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
 }
 
-fn finish_preparation(
-    context: Context,
-    report: &numeric_compact::Report,
+fn finish_details(
+    facts: PhaseReportFacts,
     phase_cleanup: PhaseCleanup,
     input: SummaryInput,
     future_write_hints: Vec<cfg_cleanup::future_store::Hint>,
@@ -2777,9 +2834,8 @@ fn finish_preparation(
     )>,
     composed: Option<Composed>,
     vcode_path: Option<std::path::PathBuf>,
-) -> Prepared {
+) -> Details {
     let SummaryInput {
-        function,
         entry_bounds,
         header,
         exit,
@@ -2808,13 +2864,15 @@ fn finish_preparation(
         window_bounds,
         append_previous: _,
     } = phase_cleanup;
-    let pack_sites = report.read_pack_sites.clone();
-    let read_guards = report.proven_scalar_read_guards.clone();
-    let write_guards = report.proven_scalar_write_guards.clone();
-    let reused_reads = report.reused_scalar_reads.clone();
-    let reused_operands = report.reused_scalar_operands.clone();
-    let changed_writes = report.proven_changed_writes.clone();
-    let private_writes = report.private_write_sites.clone();
+    let PhaseReportFacts {
+        pack_sites,
+        read_guards,
+        write_guards,
+        reused_reads,
+        reused_operands,
+        changed_writes,
+        private_writes,
+    } = facts;
     let span_summary = (!entry_spans.is_empty()).then(|| serde_json::json!(entry_spans));
     let halfword_summary =
         (!entry_halfwords.is_empty()).then(|| serde_json::json!(entry_halfwords));
@@ -2908,20 +2966,16 @@ fn finish_preparation(
 
         Ok(summary)
     });
-    Prepared {
-        context,
-        details: Details {
-            function,
-            entry_bounds,
-            entry_spans,
-            entry_halfwords,
-            histogram: histogram_shape,
-            seeded,
-            finish_report,
-            composed,
-            packed_input,
-            vcode_path,
-        },
+    Details {
+        entry_bounds,
+        entry_spans,
+        entry_halfwords,
+        histogram: histogram_shape,
+        seeded,
+        finish_report,
+        composed,
+        packed_input,
+        vcode_path,
     }
 }
 
@@ -2942,7 +2996,7 @@ fn phase_ir<M: Module>(
     selected_output: Option<&BTreeSet<usize>>,
     countdown: bool,
     error_origin_base: Option<usize>,
-) -> Result<(Context, numeric_compact::Report), NativeCompileError> {
+) -> Result<BuiltPhaseIr, NativeCompileError> {
     let report;
     let mut context = module.make_context();
     context.func.signature = signature.clone();
@@ -2987,7 +3041,7 @@ fn phase_ir<M: Module>(
         b.seal_all_blocks();
         b.finalize();
     }
-    Ok((context, report))
+    Ok(BuiltPhaseIr { context, report })
 }
 
 pub(super) struct PhaseCleanup {
@@ -3002,10 +3056,9 @@ pub(super) struct PhaseCleanup {
 }
 
 fn optimize_phase(
-    context: &mut Context,
+    built: &mut BuiltPhaseIr,
     controls: &CompilationControls,
     isa: &dyn TargetIsa,
-    report: &numeric_compact::Report,
     symbol: &str,
     input_words: usize,
     output_words: usize,
@@ -3014,6 +3067,7 @@ fn optimize_phase(
     no_growth: Option<&NoGrowth>,
     report_diagnostics: bool,
 ) -> Result<PhaseCleanup, NativeCompileError> {
+    let BuiltPhaseIr { context, report } = built;
     let compiler_inputs = controls.inputs();
     let selected = |option| {
         compiler_inputs.var_os(option).is_some_and(|selection| {
@@ -3343,4 +3397,172 @@ fn optimize_phase(
         window_bounds,
         append_previous,
     })
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::super::super::{
+        compile_jobs::tests::{body, module},
+        object::DirectRuntimeCalls,
+    };
+    use super::super::PhaseFamily;
+    use super::*;
+    use cranelift_module::DataDescription;
+
+    fn observed_phase<M: Module>(
+        module: &mut M,
+        name: &'static str,
+        linkage: Linkage,
+        context: Context,
+        bounds: Vec<(usize, u64, bool)>,
+    ) -> (Prepared, mpsc::Receiver<()>, mpsc::Receiver<()>) {
+        let function = module
+            .declare_function(name, linkage, &context.func.signature)
+            .unwrap();
+        let mut ready = ReadyFunction::new(function, context);
+        let ir_released = ready.observe_ir_drop();
+        let (snapshot_alive, snapshot_released) = mpsc::channel();
+        let details = Details {
+            entry_bounds: bounds,
+            entry_spans: Vec::new(),
+            entry_halfwords: Vec::new(),
+            histogram: None,
+            seeded: None,
+            finish_report: Box::new(move |_, bounds| {
+                Ok(serde_json::json!({"symbol": name, "phase_entry_bounds": bounds}))
+            }),
+            composed: None,
+            packed_input: None,
+            vcode_path: None,
+        };
+        (
+            Prepared {
+                ready,
+                details,
+                snapshot_alive: Some(snapshot_alive),
+            },
+            ir_released,
+            snapshot_released,
+        )
+    }
+
+    #[test]
+    fn completed_and_failed_families_release_owned_ir_and_snapshot() {
+        for (equivalent, fail_general) in [(true, false), (false, false), (false, true)] {
+            let (mut module, isa) = module();
+            let pool = Pool::new(isa, 1, DirectRuntimeCalls::default(), false).unwrap();
+            let mut context = body(&mut module, false);
+            if fail_general {
+                // A signature/return mismatch is rejected by the machine verifier.
+                context.func.signature.returns.clear();
+            }
+            let reference = fail_general.then(|| Context::for_function(context.func.clone()));
+            let (general, general_released, snapshot_released) = observed_phase(
+                &mut module,
+                "general",
+                Linkage::Local,
+                context,
+                vec![(0, 16, true)],
+            );
+            let expected_error = reference.map(|mut context| {
+                backend(
+                    module
+                        .define_function(general.ready.function(), &mut context)
+                        .unwrap_err(),
+                )
+            });
+            let mut family = PhaseFamily {
+                general: Some(General::Ready(general)),
+                dense: None,
+            };
+            let mut vector_lifetime = None;
+            let mut vector_id = None;
+            let result = family.finish_parallel(&mut module, &pool, true, |recorded| {
+                let mut context = body(recorded, !equivalent);
+                // Leave the general snapshot unread on the failure route.
+                context.set_disasm(fail_general);
+                let (vector, ir_released, _) = observed_phase(
+                    recorded,
+                    "vector",
+                    Linkage::Local,
+                    context,
+                    vec![(1, 32, false)],
+                );
+                vector_lifetime = Some(ir_released);
+                vector_id = Some(vector.ready.function());
+                Ok(vector)
+            });
+            assert_eq!(
+                snapshot_released.try_recv(),
+                Err(mpsc::TryRecvError::Disconnected)
+            );
+            // An early error discards the later ticket. Pool teardown joins
+            // its work and releases the last context before returning.
+            drop(pool);
+            assert_eq!(
+                general_released.try_recv(),
+                Err(mpsc::TryRecvError::Disconnected)
+            );
+            assert_eq!(
+                vector_lifetime.unwrap().try_recv(),
+                Err(mpsc::TryRecvError::Disconnected),
+            );
+
+            if let Some(expected) = expected_error {
+                assert_eq!(result.err().unwrap(), expected);
+            } else {
+                let (general, vector) = result.unwrap();
+                assert_eq!(general.code == vector.code, equivalent);
+                assert_eq!(vector.summary["symbol"], "vector");
+                assert_eq!(
+                    vector.summary["phase_entry_bounds"],
+                    serde_json::json!([[1, 32, false]])
+                );
+                assert_eq!(vector.function, vector_id.unwrap());
+                let mut context = body(&mut module, !equivalent);
+                // Equivalence replays the declaration but omits its definition.
+                assert_eq!(
+                    module
+                        .define_function(vector.function, &mut context)
+                        .is_ok(),
+                    equivalent
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_rejected_dense_candidate_discards_its_module_events_and_ir() {
+        let (mut module, isa) = module();
+        let pool = Pool::new(isa, 1, DirectRuntimeCalls::default(), false).unwrap();
+        let mut recorded = pool.record(&module).unwrap();
+        let data = recorded.declare_anonymous_data(false, false).unwrap();
+        // This description would panic if its rejected event were replayed.
+        recorded.define_data(data, &DataDescription::new()).unwrap();
+        let context = body(&mut recorded, false);
+        let general = recorded
+            .declare_anonymous_function(&context.func.signature)
+            .unwrap();
+        let (candidate, released, _) = observed_phase(
+            &mut recorded,
+            "dense",
+            Linkage::Local,
+            context,
+            vec![(0, 16, true)],
+        );
+        let contract = NoGrowth {
+            array: 0,
+            countdown: 0,
+            append_value_forwarding: false,
+        };
+        let mut family = PhaseFamily::default();
+        assert!(
+            !family
+                .admit_dense(&mut module, recorded, (general, contract, candidate))
+                .unwrap()
+        );
+        assert!(family.dense.is_none());
+        assert_eq!(released.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+        assert_eq!(module.declare_anonymous_data(false, false).unwrap(), data);
+    }
 }

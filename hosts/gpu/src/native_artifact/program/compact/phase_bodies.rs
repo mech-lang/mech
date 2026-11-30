@@ -1,9 +1,12 @@
 //! Retain one definition for identical local direct-call numeric bodies.
-use super::body_relocations::matching_relocations;
+use super::{
+    body_relocations::matching_relocations,
+    function_unit::{DefinedFunction, ReadyFunction},
+};
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
-use cranelift_codegen::{Context, control::ControlPlane, ir::Signature};
-use cranelift_module::{FuncId, Module, ModuleError, ModuleReloc};
+use cranelift_codegen::{Context, ir::Signature};
+use cranelift_module::{FuncId, Module, ModuleReloc};
 use std::collections::BTreeMap;
 
 struct PhaseBody {
@@ -33,12 +36,17 @@ pub(super) fn define_body<M: Module>(
     module: &mut M,
     function: FuncId,
     symbol: &str,
-    context: &mut Context,
+    mut context: Context,
     bodies: Option<&mut PhaseBodies>,
-) -> Result<(FuncId, String), NativeCompileError> {
-    super::phase_layout::apply_comparison_options(compiler_inputs, context, symbol);
-    prepare_body(compiler_inputs, module.isa(), context)?;
-    define_prepared_body(module, function, symbol, context, bodies)
+) -> Result<(DefinedFunction, String), NativeCompileError> {
+    super::phase_layout::apply_comparison_options(compiler_inputs, &mut context, symbol);
+    prepare_body(compiler_inputs, module.isa(), &mut context)?;
+    define_prepared_body(
+        module,
+        ReadyFunction::new(function, context),
+        symbol,
+        bodies,
+    )
 }
 
 pub(super) fn prepare_body(
@@ -61,56 +69,54 @@ pub(super) fn prepare_body(
 
 pub(super) fn define_prepared_body<M: Module>(
     module: &mut M,
-    function: FuncId,
+    ready: ReadyFunction,
     symbol: &str,
-    context: &mut Context,
     bodies: Option<&mut PhaseBodies>,
-) -> Result<(FuncId, String), NativeCompileError> {
+) -> Result<(DefinedFunction, String), NativeCompileError> {
     let Some(bodies) = bodies else {
-        module.define_function(function, context).map_err(backend)?;
-        return Ok((function, symbol.into()));
+        return Ok((ready.define(module)?, symbol.into()));
     };
 
-    context
-        .compile(module.isa(), &mut ControlPlane::default())
-        .map_err(ModuleError::from)
-        .map_err(backend)?;
-    let buffer = &context.compiled_code().unwrap().buffer;
+    let machine = ready.compile(module.isa())?;
+    let function = machine.function();
+    let buffer = &machine.code().buffer;
     let bytes = buffer.data();
-    let alignment = buffer.alignment;
-    let relocs = buffer
-        .relocs()
-        .iter()
-        .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, function))
-        .collect::<Vec<_>>();
-    let candidates = (relocs.is_empty() || bodies.share_relocations)
-        .then(|| bodies.by_size.entry((alignment, bytes.len())).or_default());
+    let relocs = machine.relocations();
+    let candidates = (relocs.is_empty() || bodies.share_relocations).then(|| {
+        bodies
+            .by_size
+            .entry((buffer.alignment, bytes.len()))
+            .or_default()
+    });
     // Phase addresses are used only as direct call targets. Relative branch
     // targets within each body can be compared by offset. External targets
     // must refer to exactly the same function or data.
     if let Some(retained) = candidates.as_ref().and_then(|candidates| {
         candidates.iter().find(|candidate| {
-            candidate.signature == context.func.signature
+            &candidate.signature == machine.signature()
                 && candidate.code.as_ref() == bytes
-                && matching_relocations(candidate.function, &candidate.relocs, function, &relocs)
+                && matching_relocations(candidate.function, &candidate.relocs, function, relocs)
         })
     }) {
-        return Ok((retained.function, retained.symbol.clone()));
+        return Ok((machine.reuse(retained.function), retained.symbol.clone()));
     }
 
-    module
-        .define_function_bytes(function, alignment.into(), bytes, &relocs)
-        .map_err(backend)?;
+    let (defined, signature, relocs) = machine.publish_with_body_identity(module)?;
     if let Some(candidates) = candidates {
         candidates.push(PhaseBody {
-            signature: context.func.signature.clone(),
-            code: bytes.into(),
+            signature,
+            code: defined
+                .code()
+                .expect("published machine code")
+                .buffer
+                .data()
+                .into(),
             relocs,
             function,
             symbol: symbol.into(),
         });
     }
-    Ok((function, symbol.into()))
+    Ok((defined, symbol.into()))
 }
 
 #[cfg(test)]

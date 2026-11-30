@@ -3,8 +3,13 @@
 //! is shared. Real unit append growth uses the existing concrete array helper.
 use super::profile_inputs::SelectedProfiles;
 use super::{
-    arrays::Arrays, immutable_arrays::LiteralViews, layout::Layout, owner_flow::OwnerFlow,
-    phase_bodies::PhaseBodies, phase_storage, vector_guard_facts,
+    arrays::Arrays,
+    compile_jobs::{Pool, RecordedModule},
+    immutable_arrays::LiteralViews,
+    layout::Layout,
+    owner_flow::OwnerFlow,
+    phase_bodies::PhaseBodies,
+    phase_storage, vector_guard_facts,
 };
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::codegen::route_work::RouteWorkCollector;
@@ -1017,6 +1022,60 @@ impl Phase {
         Ok(())
     }
 }
+// Each loop iteration owns one family. The optional dense candidate never
+// overlaps its primary general/vector pair.
+#[derive(Default)]
+struct PhaseFamily {
+    general: Option<function::General>,
+    dense: Option<(FuncId, NoGrowth, function::Prepared)>,
+}
+
+impl PhaseFamily {
+    fn admit_dense<M: Module>(
+        &mut self,
+        module: &mut M,
+        recorded: RecordedModule,
+        candidate: (FuncId, NoGrowth, function::Prepared),
+    ) -> Result<bool, NativeCompileError> {
+        let (_, contract, prepared) = &candidate;
+        if !prepared.has_dense_composition()
+            || !prepared
+                .entry_bounds()
+                .iter()
+                .any(|&(array, _, row)| array == contract.array && row)
+        {
+            return Ok(false);
+        }
+        recorded.replay(module)?;
+        self.dense = Some(candidate);
+        Ok(true)
+    }
+
+    fn finish_parallel<M: Module>(
+        &mut self,
+        module: &mut M,
+        pool: &Pool,
+        compare_ir: bool,
+        prepare_vector: impl FnOnce(
+            &mut RecordedModule,
+        ) -> Result<function::Prepared, NativeCompileError>,
+    ) -> Result<(function::Compiled, function::Compiled), NativeCompileError> {
+        let mut general = self
+            .general
+            .take()
+            .expect("a compared phase needs its general body")
+            .start(pool, compare_ir)?;
+        let mut recorded = pool.record(module)?;
+        let vector =
+            prepare_vector(&mut recorded).and_then(|ready| general.start_vector(ready, pool));
+        // Finish the earlier report and replay every later event before
+        // inspecting the saved vector result.
+        let (general, definition) = general.finish(module)?;
+        recorded.replay(module)?;
+        Ok((general, vector?.finish(module, &definition)?))
+    }
+}
+
 pub(super) fn define<M: Module>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
@@ -1353,7 +1412,7 @@ pub(super) fn define<M: Module>(
             && compiler_inputs
                 .var_os("MECH_COMPACT_DENSE_NO_GROWTH_ONLY")
                 .is_some();
-        let mut chosen = None;
+        let mut family = PhaseFamily::default();
         if unobserved_growth
             && !omit_general
             && private.is_none()
@@ -1396,15 +1455,9 @@ pub(super) fn define<M: Module>(
                     "_no_growth",
                 );
                 if let Ok(fast) = fast
-                    && fast.has_dense_composition()
-                    && fast
-                        .entry_bounds()
-                        .iter()
-                        .any(|&(array, _, row)| array == contract.array && row)
+                    && family.admit_dense(module, recorded, (general, contract, fast))?
                 {
-                    recorded.replay(module)?;
                     dense_tables = tables;
-                    chosen = Some((general, contract, fast));
                 }
             }
         }
@@ -1450,13 +1503,13 @@ pub(super) fn define<M: Module>(
             || source_admission
                 .as_ref()
                 .is_some_and(|(_, contract)| contract.extend_bounds);
-        let (ready, general_declaration, mut entry_bounds, vector_contract) =
-            if let Some((general, _, fast)) = &chosen {
-                (None, *general, fast.entry_bounds().to_vec(), None)
+        let (general_declaration, mut entry_bounds, vector_contract) =
+            if let Some((general, _, fast)) = &family.dense {
+                (*general, fast.entry_bounds().to_vec(), None)
             } else if let Some((bounds, contract)) = source_admission.or(vector_only) {
                 let declaration =
                     function::declare_refused_general(compiler_inputs, module, header)?;
-                (None, declaration, bounds, Some(contract))
+                (declaration, bounds, Some(contract))
             } else {
                 let ready = function::prepare_general(
                     module,
@@ -1487,20 +1540,21 @@ pub(super) fn define<M: Module>(
                 } else {
                     None
                 };
-                (Some(ready), declaration, bounds, contract)
+                family.general = Some(ready);
+                (declaration, bounds, contract)
             };
         let pack_input = compact_packet
             && refuse_general.contains(&header)
             && compiler_inputs
                 .var_os("MECH_COMPACT_PACK_PHASE_INPUTS")
                 .is_some();
-        let (general, fast) = if chosen.is_some() {
+        let (general, fast) = if family.dense.is_some() {
             (None, None)
         } else if omit_general && let Some(contract) = vector_contract.as_ref() {
-            let skipped_general_ssa = ready.is_none();
+            let skipped_general_ssa = family.general.is_none();
             // The source proof or the verified general IR supplied the same
             // bounds. No general code or cleanup result is needed here.
-            drop(ready);
+            drop(family.general.take());
             let fast = function::prepare(
                 module,
                 compiler_inputs,
@@ -1536,40 +1590,39 @@ pub(super) fn define<M: Module>(
             };
             (None, Some(fast))
         } else if let (Some(pool), Some(contract)) = (pool, vector_contract.as_ref()) {
-            let mut general = ready
-                .expect("a compared phase needs its general body")
-                .start(pool, compare_vector_ir && !pack_input)?;
-            let mut recorded = pool.record(module)?;
-            let fast = function::prepare(
-                &mut recorded,
-                compiler_inputs,
-                selected_profiles,
-                route_work,
-                prepared,
-                id,
-                observe,
-                input_words,
-                output_words,
-                fixed_count,
-                selected_output.as_ref(),
-                pack_input,
-                Some(contract),
-                private.as_ref(),
-                None,
-                &BTreeMap::new(),
-                &mut dense_tables,
-                bodies.as_deref_mut(),
-                "_vector",
-            )
-            .and_then(|ready| general.start_vector(ready, pool));
-            // Complete and publish the earlier function before replaying ANY
-            // later declaration/data/function event, including an error.
-            let (general, context) = general.finish(module)?;
-            recorded.replay(module)?;
-            let fast = fast?.finish(module, &context)?;
+            let (general, fast) = family.finish_parallel(
+                module,
+                pool,
+                compare_vector_ir && !pack_input,
+                |recorded| {
+                    function::prepare(
+                        recorded,
+                        compiler_inputs,
+                        selected_profiles,
+                        route_work,
+                        prepared,
+                        id,
+                        observe,
+                        input_words,
+                        output_words,
+                        fixed_count,
+                        selected_output.as_ref(),
+                        pack_input,
+                        Some(contract),
+                        private.as_ref(),
+                        None,
+                        &BTreeMap::new(),
+                        &mut dense_tables,
+                        bodies.as_deref_mut(),
+                        "_vector",
+                    )
+                },
+            )?;
             (Some(general), Some(fast))
         } else {
-            let general = ready
+            let general = family
+                .general
+                .take()
                 .expect("a retained phase needs its general body")
                 .define(module, bodies.as_deref_mut())?;
             let fast = if let Some(contract) = vector_contract.as_ref() {
@@ -1609,7 +1662,7 @@ pub(super) fn define<M: Module>(
                     "symbol": format!("mech_compact_numeric_{header}"),
                     "phase_entry_bounds": entry_bounds,
                     "code_bytes": 0, "stack_bytes": 0,
-                    "compilation": if chosen.is_some() {
+                    "compilation": if family.dense.is_some() {
                         "omitted: admitted dense scorer uses checked continuation"
                     } else {
                         "omitted: geometry uses checked continuation"
@@ -1688,7 +1741,9 @@ pub(super) fn define<M: Module>(
         if refuse_general_vector {
             summary["general_geometry_uses_checked_continuation"] = serde_json::json!(true);
         }
-        let planned = chosen
+        let planned = family
+            .dense
+            .take()
             .map(|(_, contract, ready)| (contract, Some(ready)))
             .or_else(|| {
                 if compiler_inputs

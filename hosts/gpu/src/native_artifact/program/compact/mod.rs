@@ -27,6 +27,7 @@ mod early_regions;
 mod early_units;
 mod emit;
 mod flow;
+mod function_unit;
 mod histogram;
 mod immutable_arrays;
 mod indexed_stores;

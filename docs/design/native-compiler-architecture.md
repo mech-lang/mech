@@ -54,9 +54,41 @@ order and block layout. The kernels can still rewrite argument storage and
 aliases. Identity forwarding resolves aliases and builds a fresh use inventory
 from the current function.
 
-The next architectural boundary is bounded IR-unit construction with explicit
-stage and proof ownership. The existing checked plans, Cranelift IR and
-artifact containers serve their current roles.
+## Compact compilation units
+
+The numeric phase builder produces a `BuiltPhaseIr` containing its Cranelift
+context and the analysis report derived while building it. Phase optimization
+borrows that owner. Preparing a `ReadyFunction` binds the declared function
+ID and leaves only the report fields needed for publication. A worker
+converts relocations while it can still resolve the function's references,
+moves the compiled code into a `MachineFunction`, and drops the context
+before sending the result. The coordinator consumes it at the ordered
+publication point and receives a read-only `DefinedFunction`. Body sharing
+compares the signature, alignment, bytes and relocations before selecting a
+retained target. The compact root and serial phases call the module's direct
+definition adapter before extracting their defined machine result.
+
+Each iteration owns one phase family with at most two primary context-bearing
+variants, general and vector. A single worker can run the general job with the
+vector queued. The pool retains its existing bounded queue and four-worker
+cap. The optional general prepared-function snapshot lives until vector
+comparison or family cleanup. The coordinator completes publication and
+reporting for the general variant, replays the vector's recorded module
+events, and then observes the vector result. Reuse requires whole prepared
+function equality and keeps the vector's own report. Dense-first speculation
+keeps its module events and table state together until admission.
+
+Nested histogram, literal-tally and composed-read variants keep their own
+copies until admission or definition. A countdown candidate rebuilds its
+own IR and facts. Short-continuation inlining holds its local bodies and
+a root copy through replacement verification. The prepared Object adapter
+keeps its root inlining candidates until it selects or discards them. Its inline-body
+cache retains up to 24 functions, each admitted with at most 12,000 values
+and 2,048 compiled bytes, for the checked root's inlining searches.
+`PhaseBodies` retains code bytes, signatures and relocations for deduplication.
+These scopes bound the primary unit lifetimes. Total compiler memory also
+includes temporary nested candidates, checked Program facts and retained
+machine output.
 
 ## Checked preparation
 
