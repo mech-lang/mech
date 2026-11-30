@@ -91,10 +91,11 @@ fn cell(
     offset: Value,
     at: Value,
     vector: bool,
+    literal_dots: (bool, bool),
 ) {
     let left = streams[0].stream(b, Some(at), vector);
     let right = streams[1].stream(b, Some(at), vector);
-    let result = numeric_dot_core::emit_literal_or_loop(b, &[left], right, inner_count, vector, context.literal_dots)[0];
+    let result = numeric_dot_core::emit_literal_or_loop(b, &[left], right, inner_count, vector, literal_dots)[0];
     super::super::numeric_product_epilogues::finite(b, result, vector, context.slow);
     let ordinal = b.ins().iadd(offset, at);
     let bytes = b.ins().imul_imm(ordinal, 8);
@@ -110,6 +111,7 @@ pub(super) fn emit(
     start: Value,
     count: Value,
     output: Value,
+    literal_dots: (bool, bool),
 ) -> Result<(), NativeCompileError> {
     // Partial fast results may be overwritten by original replay. Prove the
     // entire output is disjoint from every source, including forged views.
@@ -179,12 +181,12 @@ pub(super) fn emit(
         let two = b.ins().band(two, packed);
         b.ins().brif(two, pair, &[], single, &[]);
         b.switch_to_block(pair);
-        cell(b, context, &streams, inner_count, output, offset, at, true);
+        cell(b, context, &streams, inner_count, output, offset, at, true, literal_dots);
         let next = b.ins().iadd_imm(at, 2);
         b.def_var(cursor, next);
         b.ins().jump(head, &[]);
         b.switch_to_block(single);
-        cell(b, context, &streams, inner_count, output, offset, at, false);
+        cell(b, context, &streams, inner_count, output, offset, at, false, literal_dots);
         let next = b.ins().iadd_imm(at, 1);
         b.def_var(cursor, next);
         b.ins().jump(head, &[]);

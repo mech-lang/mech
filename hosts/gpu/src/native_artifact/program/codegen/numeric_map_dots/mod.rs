@@ -31,7 +31,6 @@ struct Context<'a> {
     captures: &'a BTreeMap<u32, Value>,
     slow: Block,
     arithmetic: Block,
-    literal_dots: (bool, bool),
 }
 impl Context<'_> {
     fn word(&self, b: &mut FunctionBuilder<'_>, id: u32) -> Result<Value, NativeCompileError> {
@@ -87,7 +86,6 @@ pub(super) fn emit(
         captures,
         slow,
         arithmetic,
-        literal_dots,
     };
     let empty = b.ins().icmp_imm(IntCC::Equal, count, 0);
     let work = b.create_block();
@@ -117,7 +115,7 @@ pub(super) fn emit(
         b.ins()
             .store(MemFlags::new(), word, frame, offset_of!(Frame, fold) as i32);
     } else if let Some(batch) = batch {
-        batch::emit(b, &context, &batch, region, matrices, start, count, output)?;
+        batch::emit(b, &context, &batch, region, matrices, start, count, output, literal_dots)?;
     }
     b.ins().jump(done, &[]);
     b.switch_to_block(done);
