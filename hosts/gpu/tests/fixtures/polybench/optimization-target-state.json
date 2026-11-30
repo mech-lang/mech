@@ -11,8 +11,8 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 975,
-  "latest_experiment": "training-experiments/scalar-power-words-formal.json",
+  "new_performance_observations": 1050,
+  "latest_experiment": "training-experiments/relative-tile-rows-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-11-30T22:57:46.782686+00:00",
   "latest_training_diagnostic_scope": "315 contemporaneous working, candidate and C kernel observations on fixed optimization15",
   "latest_source_candidate": "training-experiments/relative-tile-rows-qualification.json",
-  "latest_source_candidate_status": "Selected on the complete fresh optimization set for independent formal comparison against the current accepted binary.",
-  "working_compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+  "latest_source_candidate_status": "Retained as the working compiler. The five-block optimization confirmation versus accepted round 70 improved its point estimate, with an interval spanning 1. Round 70 remains the formal incumbent.",
+  "working_compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,20 +147,19 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Fresh optimization screen improved total runtime and equal-weight ratio against retained round72. Independent confirmation against freshly rerun accepted is next.",
-    "source_plan": "training-experiments/relative-tile-rows-plan.json",
+    "status": "Diagnose the largest working-to-candidate optimization-screen decline in a program whose generated machine code changed. Keep the working gains while investigating.",
+    "source_plan": "training-experiments/relative-tile-rows-screen.json",
     "cases": [
-      "3mm",
-      "covariance"
+      "doitgen"
     ],
     "holdout_used": false,
     "working_gain_retained": true,
     "performance_observations": 525,
-    "raw_O15_speedup": 0.9928128884552192,
+    "raw_O15_speedup": 1.0135254550436772,
     "total_runtime_ratios": {
-      "previous_mech_over_c": 4.268337167504177,
-      "new_mech_over_c": 3.7982419049209923,
-      "speedup_percent": 12.376654103419016
+      "previous_mech_over_c": 4.128211928004285,
+      "new_mech_over_c": 3.6980335402162083,
+      "speedup_percent": 11.632625369939898
     },
     "training_comparison": {
       "total_runtime": {
@@ -177,11 +176,17 @@
         "working_at_or_below_C": [],
         "candidate_at_or_below_C": []
       }
-    }
+    },
+    "equal_weight_ratios": {
+      "previous_mech_over_c": 6.632564672698193,
+      "new_mech_over_c": 6.544053372998279,
+      "speedup_percent": 1.3525455043677415
+    },
+    "working_at_or_below_C": []
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Independent formal round 72 completed with 525 optimization observations and 450 holdout observations. The preceding 210-observation optimization screen has its own record.",
+  "new_performance_observations_scope": "Formal round 73 includes 525 optimization and 525 reporting-only holdout observations with freshly interleaved incumbent, original Mech and C controls.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -270,8 +275,104 @@
     }
   },
   "latest_diagnostic_findings": "Shared row-relative addressing removes 23904 executed integer arithmetic or shift instructions on 3mm and 18816 on covariance. Both retain their exact floating instruction totals.",
-  "next_source_question": "Can the compiler share the first-row element address across adjacent row accumulators while retaining ordered floating arithmetic and prior optimization-set gains?",
-  "latest_formal_audit": "round-72-audit.json",
+  "next_source_question": "Which part of the changed matrix product or surrounding checked invocation accounts for the repeated Doitgen loss while allowing existing gains to accumulate?",
+  "latest_formal_audit": "round-73-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
-  "latest_report_only_holdout": "round-72-paired-holdout-comparison.json"
+  "latest_report_only_holdout": "round-72-paired-holdout-comparison.json",
+  "working_cases_by_margin": {
+    "receipt": "round-73-optimization.json",
+    "baseline": "Fresh accepted round 70 in the same campaign",
+    "cases": [
+      {
+        "program": "durbin",
+        "previous_mech_over_c": 18.054247179357212,
+        "new_mech_over_c": 21.994946716140653,
+        "speedup_percent": -17.916385921006206
+      },
+      {
+        "program": "mvt",
+        "previous_mech_over_c": 12.659933942760778,
+        "new_mech_over_c": 12.402729737075694,
+        "speedup_percent": 2.0737709450865394
+      },
+      {
+        "program": "bicg",
+        "previous_mech_over_c": 12.548321827150613,
+        "new_mech_over_c": 11.286003738158595,
+        "speedup_percent": 11.184810126582278
+      },
+      {
+        "program": "gramschmidt",
+        "previous_mech_over_c": 11.832020308335075,
+        "new_mech_over_c": 10.785194928638395,
+        "speedup_percent": 9.706133144770511
+      },
+      {
+        "program": "atax",
+        "previous_mech_over_c": 9.697268338985475,
+        "new_mech_over_c": 9.89762016536313,
+        "speedup_percent": -2.0242424242424284
+      },
+      {
+        "program": "2mm",
+        "previous_mech_over_c": 7.876773976711691,
+        "new_mech_over_c": 8.459905307305077,
+        "speedup_percent": -6.892882478127205
+      },
+      {
+        "program": "correlation",
+        "previous_mech_over_c": 8.093531336683418,
+        "new_mech_over_c": 8.33204274995221,
+        "speedup_percent": -2.8625802870509864
+      },
+      {
+        "program": "nussinov",
+        "previous_mech_over_c": 6.241455103582107,
+        "new_mech_over_c": 6.172625067336368,
+        "speedup_percent": 1.1150853242321013
+      },
+      {
+        "program": "3mm",
+        "previous_mech_over_c": 5.5614926638527145,
+        "new_mech_over_c": 5.688550705024705,
+        "speedup_percent": -2.2335749079244294
+      },
+      {
+        "program": "cholesky",
+        "previous_mech_over_c": 5.422511703657064,
+        "new_mech_over_c": 5.633778393409938,
+        "speedup_percent": -3.75000000000002
+      },
+      {
+        "program": "covariance",
+        "previous_mech_over_c": 4.448925542191495,
+        "new_mech_over_c": 4.9319517439151435,
+        "speedup_percent": -9.79381443298969
+      },
+      {
+        "program": "doitgen",
+        "previous_mech_over_c": 3.489660928,
+        "new_mech_over_c": 4.160203967479675,
+        "speedup_percent": -16.11803278688525
+      },
+      {
+        "program": "deriche",
+        "previous_mech_over_c": 6.658325918290308,
+        "new_mech_over_c": 3.5944587491788904,
+        "speedup_percent": 85.23862375138734
+      },
+      {
+        "program": "gemm",
+        "previous_mech_over_c": 3.155616478038138,
+        "new_mech_over_c": 3.1280959268796393,
+        "speedup_percent": 0.8797860360360232
+      },
+      {
+        "program": "seidel-2d",
+        "previous_mech_over_c": 1.6415942487376083,
+        "new_mech_over_c": 1.6350386865683832,
+        "speedup_percent": 0.40094232773071337
+      }
+    ]
+  }
 }

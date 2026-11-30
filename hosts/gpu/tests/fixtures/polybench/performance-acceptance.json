@@ -13,8 +13,8 @@
     "controls": "Retain Mech/C distance to C and raw/reference/C drift; promote using the contemporaneous incumbent, not a historical clock.",
     "historical_decisions": "All decisions through70 remain exact under their original declared policies."
   },
-  "history_sha256": "b78bf4edecc55d503cdca8476ade5f9ab9b8a93f3b4c58d2f56506ceea753ad5",
-  "history_entries": 73,
+  "history_sha256": "6be29c59ad624a1d71ba9deda51c565a2b99e10a4add5fcb5723c32fad27f562",
+  "history_entries": 74,
   "entries": [
     {
       "history_index": 0,
@@ -1512,6 +1512,37 @@
         0.9632655329525592,
         1.0231472575316432
       ],
+      "accepted_index_after_run": 70
+    },
+    {
+      "history_index": 73,
+      "label": "round-73-relative-tile-rows",
+      "source_commit": "5f01a8042878bca02fcfa632b64a4b3303ac0337",
+      "history_entry_sha256": "b0faad2b4080ae4841475a51bdbae011ddc1ca239c60f19abb9a1a10ee0fef4f",
+      "scores": {
+        "optimization": 6.544053372998279,
+        "holdout": 20.25003910933964
+      },
+      "previous_measured_index": 72,
+      "run_outcome": "mixed_or_tied",
+      "compared_to_accepted_index": 70,
+      "multipliers_vs_accepted": {
+        "optimization": 0.9866550415913388,
+        "holdout": 1.0272279290334223
+      },
+      "performance_gate": "not_promoted",
+      "selection_partition": "optimization",
+      "selection_outcome": "inconclusive",
+      "holdout_use": "reported_only",
+      "selection_policy": "matched-confirmation-v5",
+      "geomean_incumbent_over_candidate_kernel": 1.0135254550436772,
+      "matched_effect_interval": [
+        0.9602108352881701,
+        1.0650088459715708
+      ],
+      "run_outcome_metric": "total_mech_over_c_kernel",
+      "comparison_basis": "incumbent and candidate measured in the same campaign",
+      "reporting_protocol_sha256": "f00c178ed06cb4f4a4b77723d19f0ee14fd65a47a1ef46f8c0d142777cf6c0e2",
       "accepted_index_after_run": 70
     }
   ],
