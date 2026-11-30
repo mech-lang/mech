@@ -1,0 +1,1867 @@
+{
+  "schema": "mech.polybench.retained-gain-runtime-costs-evidence.v1",
+  "created_at": "2026-11-30T17:36:08.552423+00:00",
+  "complete": true,
+  "plan": "training-experiments/retained-gain-runtime-costs-plan.json",
+  "analysis": {
+    "schema": "mech.polybench.retained-gain-runtime-costs.v1",
+    "complete": true,
+    "workspace_fingerprint": "0b634c4c7a500221eef43bf4bbc74ae7b41bc63a219f6c2700ff215f789c6ba5",
+    "cases": [
+      "doitgen",
+      "atax"
+    ],
+    "mech": {
+      "accepted70": {
+        "doitgen": {
+          "execution_samples": 1755,
+          "self_time_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 1037,
+              "percent": 59.08831908831909
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 319,
+              "percent": 18.17663817663818
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 118,
+              "percent": 6.7236467236467234
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 105,
+              "percent": 5.982905982905983
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 90,
+              "percent": 5.128205128205129
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 86,
+              "percent": 4.9002849002849
+            }
+          ],
+          "generated_samples_by_offset": {
+            "0x3c": 3,
+            "0x5c": 2,
+            "0x80": 2,
+            "0x84": 1,
+            "0xa8": 1,
+            "0xe0": 1,
+            "0x120": 1,
+            "0x184": 3,
+            "0x224": 3,
+            "0x22c": 1,
+            "0x270": 5,
+            "0x4b0": 2,
+            "0x4b4": 10,
+            "0x4bc": 43,
+            "0x4c4": 13,
+            "0x4c8": 6,
+            "0x5a4": 2,
+            "0x5b8": 472,
+            "0x5d4": 4,
+            "0x5fc": 9,
+            "0x600": 20,
+            "0x624": 23,
+            "0x64c": 11,
+            "0x6e4": 1,
+            "0x760": 1,
+            "0x798": 37,
+            "0x79c": 23,
+            "0x7a4": 81,
+            "0x7b0": 91,
+            "0x7bc": 82,
+            "0x7c8": 83
+          },
+          "transpose_loop_self_samples": null,
+          "transpose_loop_percent_execution": null,
+          "native_code_bytes": 2256,
+          "binding_receipt_sha256": "2b7e97d1cc7163d98cf14114d3caff125dbd31a7726b68f2bc6e758e28c0975f",
+          "caution": "Warm CPU sample attribution; no retired-instruction counts, official latency or regression causality."
+        },
+        "atax": {
+          "execution_samples": 2288,
+          "self_time_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 1156,
+              "percent": 50.52447552447553
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 511,
+              "percent": 22.333916083916083
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 207,
+              "percent": 9.047202797202797
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 186,
+              "percent": 8.12937062937063
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 144,
+              "percent": 6.293706293706293
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 84,
+              "percent": 3.6713286713286712
+            }
+          ],
+          "generated_samples_by_offset": {
+            "0x3c": 4,
+            "0x6c": 1,
+            "0x7c": 1,
+            "0x80": 2,
+            "0x88": 1,
+            "0x12c": 1,
+            "0x24c": 1,
+            "0x348": 390,
+            "0x36c": 1,
+            "0x41c": 1,
+            "0x448": 1,
+            "0x494": 1,
+            "0x4a0": 4,
+            "0x5b0": 6,
+            "0x5b8": 1,
+            "0x6e8": 1,
+            "0x708": 98,
+            "0x71c": 2,
+            "0x73c": 1,
+            "0x760": 1,
+            "0x77c": 3,
+            "0x78c": 4,
+            "0x794": 1,
+            "0x79c": 30,
+            "0x7a0": 1,
+            "0x7b8": 22,
+            "0x964": 1,
+            "0x9b4": 3,
+            "0xa0c": 2,
+            "0xaf0": 1,
+            "0xb1c": 9,
+            "0xb60": 1,
+            "0xc54": 2,
+            "0xc74": 100,
+            "0xcb0": 4,
+            "0xcc4": 1,
+            "0xcd8": 2,
+            "0xce8": 1,
+            "0xcf8": 1,
+            "0xd08": 23,
+            "0xd0c": 3,
+            "0xd24": 15,
+            "0xfe8": 136,
+            "0xfec": 256,
+            "0xff0": 15
+          },
+          "transpose_loop_self_samples": 797,
+          "transpose_loop_percent_execution": 34.83391608391609,
+          "native_code_bytes": 4372,
+          "binding_receipt_sha256": "2b7e97d1cc7163d98cf14114d3caff125dbd31a7726b68f2bc6e758e28c0975f",
+          "caution": "Warm CPU sample attribution; no retired-instruction counts, official latency or regression causality."
+        }
+      },
+      "retained156": {
+        "doitgen": {
+          "execution_samples": 1733,
+          "self_time_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 960,
+              "percent": 55.39526832083093
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 340,
+              "percent": 19.619157530294288
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 130,
+              "percent": 7.501442585112522
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 113,
+              "percent": 6.520484708597808
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 111,
+              "percent": 6.405077899596076
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 79,
+              "percent": 4.558568955568378
+            }
+          ],
+          "generated_samples_by_offset": {
+            "0x3c": 2,
+            "0x4c": 2,
+            "0x7c": 2,
+            "0x80": 2,
+            "0x88": 1,
+            "0xf0": 2,
+            "0x148": 1,
+            "0x224": 4,
+            "0x22c": 2,
+            "0x24c": 1,
+            "0x270": 4,
+            "0x4b4": 6,
+            "0x4bc": 37,
+            "0x4c4": 11,
+            "0x4c8": 2,
+            "0x5a4": 3,
+            "0x5b8": 427,
+            "0x5d4": 9,
+            "0x5fc": 7,
+            "0x600": 13,
+            "0x624": 21,
+            "0x64c": 23,
+            "0x750": 1,
+            "0x758": 1,
+            "0x77c": 1,
+            "0x798": 50,
+            "0x79c": 19,
+            "0x7a4": 60,
+            "0x7b0": 105,
+            "0x7bc": 74,
+            "0x7c8": 67
+          },
+          "transpose_loop_self_samples": null,
+          "transpose_loop_percent_execution": null,
+          "native_code_bytes": 2256,
+          "binding_receipt_sha256": "1eb39fe193a4f3b02c03118eae9cbc68a0c104749ee915b8d60a643ea212126b",
+          "caution": "Warm CPU sample attribution; no retired-instruction counts, official latency or regression causality."
+        },
+        "atax": {
+          "execution_samples": 1749,
+          "self_time_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 857,
+              "percent": 48.99942824471126
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 384,
+              "percent": 21.955403087478558
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 165,
+              "percent": 9.433962264150944
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 161,
+              "percent": 9.205260148656375
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 119,
+              "percent": 6.803887935963408
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 63,
+              "percent": 3.6020583190394513
+            }
+          ],
+          "generated_samples_by_offset": {
+            "0x1c": 1,
+            "0x3c": 1,
+            "0x7c": 1,
+            "0x84": 1,
+            "0x8c": 2,
+            "0xdc": 1,
+            "0x2f0": 1,
+            "0x348": 315,
+            "0x350": 2,
+            "0x36c": 1,
+            "0x448": 2,
+            "0x468": 1,
+            "0x4a0": 1,
+            "0x5b0": 9,
+            "0x6d4": 2,
+            "0x6d8": 1,
+            "0x708": 75,
+            "0x71c": 1,
+            "0x760": 1,
+            "0x76c": 1,
+            "0x77c": 1,
+            "0x78c": 1,
+            "0x790": 1,
+            "0x794": 1,
+            "0x79c": 26,
+            "0x7b8": 14,
+            "0x964": 1,
+            "0x9b4": 1,
+            "0xb1c": 9,
+            "0xc40": 2,
+            "0xc54": 1,
+            "0xc74": 48,
+            "0xc7c": 1,
+            "0xc88": 2,
+            "0xcb0": 1,
+            "0xccc": 1,
+            "0xcd8": 1,
+            "0xd00": 1,
+            "0xd08": 26,
+            "0xd0c": 1,
+            "0xd24": 16,
+            "0xd28": 3,
+            "0xee0": 2,
+            "0xfe8": 101,
+            "0xfec": 166,
+            "0xff0": 9
+          },
+          "transpose_loop_self_samples": 591,
+          "transpose_loop_percent_execution": 33.79073756432247,
+          "native_code_bytes": 4372,
+          "binding_receipt_sha256": "1eb39fe193a4f3b02c03118eae9cbc68a0c104749ee915b8d60a643ea212126b",
+          "caution": "Warm CPU sample attribution; no retired-instruction counts, official latency or regression causality."
+        }
+      }
+    },
+    "C": {
+      "doitgen": {
+        "pid": 38390,
+        "all_thread_samples": 2336,
+        "kernel_bytes": 436,
+        "same_pid_complete_kernel_exact_original": true,
+        "diagnostic_iterations": 12000000,
+        "stdout_archive_sha256": "b9b4e785c2e4f7e52e2c853a97190dd2e3d7a3564c6e174e023e54cb3722dca2",
+        "scope": "Includes time outside kernel such as timer/cache-free driver loops and output. Diagnostic clocks excluded from official latency and selection.",
+        "sample_rows_for_main": [
+          {
+            "samples_inclusive": 2249,
+            "visible_pcs": [
+              "0x1028a5cf0"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "2249 main  (in doitgen-c-residence) + 1028  [0x1028a5cf0]"
+          },
+          {
+            "samples_inclusive": 2239,
+            "visible_pcs": [
+              "0x1028a5ebc",
+              "0x1028a5dfc"
+            ],
+            "visible_pcs_inside_bound_kernel": [
+              "0x12c",
+              "0x6c"
+            ],
+            "ellipsis": true,
+            "collapsed": true,
+            "line": "+ 2239 main  (in doitgen-c-residence) + 1488,1296,...  [0x1028a5ebc,0x1028a5dfc,...]"
+          },
+          {
+            "samples_inclusive": 64,
+            "visible_pcs": [
+              "0x1028a5c68"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "64 main  (in doitgen-c-residence) + 892  [0x1028a5c68]"
+          },
+          {
+            "samples_inclusive": 15,
+            "visible_pcs": [
+              "0x1028a5f50"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "15 main  (in doitgen-c-residence) + 1636  [0x1028a5f50]"
+          },
+          {
+            "samples_inclusive": 8,
+            "visible_pcs": [
+              "0x1028a5c90"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "8 main  (in doitgen-c-residence) + 932  [0x1028a5c90]"
+          }
+        ],
+        "actual_kernel_PC_visible_in_same_PID_sample": true,
+        "exact_kernel_sample_fraction_available": false,
+        "reason": "macOS sample coalesces multiple instruction addresses and truncates address lists with ellipses. The common parser does not resolve such rows; its zero exact-PC subtotal is not a zero kernel cost. Preserve raw rows and visible actual-kernel PCs without allocating collapsed samples to individual PCs.",
+        "caution": "No kernel/whole-call latency inferred from sample counts."
+      },
+      "atax": {
+        "pid": 38444,
+        "all_thread_samples": 2333,
+        "kernel_bytes": 1412,
+        "same_pid_complete_kernel_exact_original": true,
+        "diagnostic_iterations": 12000000,
+        "stdout_archive_sha256": "3cf0749fb83c15d0100524e19223a92ac38403117466a2382faa4dd8830390db",
+        "scope": "Includes time outside kernel such as timer/cache-free driver loops and output. Diagnostic clocks excluded from official latency and selection.",
+        "sample_rows_for_main": [
+          {
+            "samples_inclusive": 1936,
+            "visible_pcs": [
+              "0x10444ee64"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "1936 main  (in atax-c-residence) + 2600  [0x10444ee64]"
+          },
+          {
+            "samples_inclusive": 1904,
+            "visible_pcs": [
+              "0x10444f464",
+              "0x10444f0f8"
+            ],
+            "visible_pcs_inside_bound_kernel": [
+              "0x538",
+              "0x1cc"
+            ],
+            "ellipsis": true,
+            "collapsed": true,
+            "line": "+ 1904 main  (in atax-c-residence) + 4136,3260,...  [0x10444f464,0x10444f0f8,...]"
+          },
+          {
+            "samples_inclusive": 309,
+            "visible_pcs": [
+              "0x10444edcc"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "309 main  (in atax-c-residence) + 2448  [0x10444edcc]"
+          },
+          {
+            "samples_inclusive": 1,
+            "visible_pcs": [
+              "0x10444edcc"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "+ 1 main  (in atax-c-residence) + 2448  [0x10444edcc]"
+          },
+          {
+            "samples_inclusive": 61,
+            "visible_pcs": [
+              "0x10444ed88"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "61 main  (in atax-c-residence) + 2380  [0x10444ed88]"
+          },
+          {
+            "samples_inclusive": 2,
+            "visible_pcs": [
+              "0x10444edbc"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "+ 2 main  (in atax-c-residence) + 2432  [0x10444edbc]"
+          },
+          {
+            "samples_inclusive": 10,
+            "visible_pcs": [
+              "0x10444edfc"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "10 main  (in atax-c-residence) + 2496  [0x10444edfc]"
+          },
+          {
+            "samples_inclusive": 2,
+            "visible_pcs": [
+              "0x10444edfc"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "+ 2 main  (in atax-c-residence) + 2496  [0x10444edfc]"
+          },
+          {
+            "samples_inclusive": 9,
+            "visible_pcs": [
+              "0x10444edec"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "9 main  (in atax-c-residence) + 2480  [0x10444edec]"
+          },
+          {
+            "samples_inclusive": 8,
+            "visible_pcs": [
+              "0x10444eddc"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "8 main  (in atax-c-residence) + 2464  [0x10444eddc]"
+          },
+          {
+            "samples_inclusive": 2,
+            "visible_pcs": [
+              "0x10444eddc"
+            ],
+            "visible_pcs_inside_bound_kernel": [],
+            "ellipsis": false,
+            "collapsed": false,
+            "line": "2 main  (in atax-c-residence) + 2464  [0x10444eddc]"
+          }
+        ],
+        "actual_kernel_PC_visible_in_same_PID_sample": true,
+        "exact_kernel_sample_fraction_available": false,
+        "reason": "macOS sample coalesces multiple instruction addresses and truncates address lists with ellipses. The common parser does not resolve such rows; its zero exact-PC subtotal is not a zero kernel cost. Preserve raw rows and visible actual-kernel PCs without allocating collapsed samples to individual PCs.",
+        "caution": "No kernel/whole-call latency inferred from sample counts."
+      }
+    },
+    "allocation_analysis_sha256": "a06d59ca8bcc6e29b1edd4f46141462e3d1e0667dd8625d45d3ec18254094648",
+    "observations": {
+      "new_official_latency": 0,
+      "holdout": 0
+    },
+    "findings": [
+      "Both sampled production actors execute byte-identical native code for these two cases. Complete-call allocation counts and requested bytes match exactly. These facts do not explain or dismiss the R156 cold-probe collateral.",
+      "ATAX retains a full 1596-cell physical transpose with two scalar divides per copied element. C performs row-local dot products and immediately updates its contiguous output vector, avoiding a transpose.",
+      "Doitgen already executes four independent output rows with two SIMD columns. C actual inlined kernel uses unrolled scalar dot products, so wider SIMD is not the identified difference.",
+      "Architectural transpose-plus-two-products removal was previously implemented in R135 and gained 1.1125x on ATAX but was automatically restored after aggregate loss. Recovering that component would be integration work, not a new concept."
+    ],
+    "causal_limit": "Warm residency and sample0 allocator witnesses do not establish the cause of cold fresh-process timing regressions. No extra timing observations collected.",
+    "analysis_correction": "Version1 used a single-address parser on collapsed C sample rows. That zero subtotal was unavailable attribution, not zero kernel samples. Version2 preserves collapsed rows and declines an exact fraction; no profiles or timings rerun."
+  },
+  "allocation_analysis": {
+    "schema": "mech.polybench.r157.allocation-analysis.v1",
+    "complete": true,
+    "cases": {
+      "doitgen": {
+        "accepted70": {
+          "pid": 38820,
+          "operation_counts": {
+            "alloc": 16,
+            "dealloc": 12,
+            "realloc": 0,
+            "zeroed": 2
+          },
+          "requested_bytes": 9584,
+          "full_report_exact_accepted70": true,
+          "finite_C_validation": {
+            "count": 960,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "Object_bound_live_functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2256,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "all_shims_restored": true,
+          "scope": "Complete production sample0 call; requested allocation bytes, not peak live memory or RSS."
+        },
+        "retained156": {
+          "pid": 38849,
+          "operation_counts": {
+            "alloc": 16,
+            "dealloc": 12,
+            "realloc": 0,
+            "zeroed": 2
+          },
+          "requested_bytes": 9584,
+          "full_report_exact_accepted70": true,
+          "finite_C_validation": {
+            "count": 960,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "Object_bound_live_functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2256,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "all_shims_restored": true,
+          "scope": "Complete production sample0 call; requested allocation bytes, not peak live memory or RSS."
+        }
+      },
+      "atax": {
+        "accepted70": {
+          "pid": 38878,
+          "operation_counts": {
+            "alloc": 28,
+            "dealloc": 28,
+            "realloc": 0,
+            "zeroed": 6
+          },
+          "requested_bytes": 17216,
+          "full_report_exact_accepted70": true,
+          "finite_C_validation": {
+            "count": 42,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "Object_bound_live_functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 4372,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "all_shims_restored": true,
+          "scope": "Complete production sample0 call; requested allocation bytes, not peak live memory or RSS."
+        },
+        "retained156": {
+          "pid": 38886,
+          "operation_counts": {
+            "alloc": 28,
+            "dealloc": 28,
+            "realloc": 0,
+            "zeroed": 6
+          },
+          "requested_bytes": 17216,
+          "full_report_exact_accepted70": true,
+          "finite_C_validation": {
+            "count": 42,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "Object_bound_live_functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 4372,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "all_shims_restored": true,
+          "scope": "Complete production sample0 call; requested allocation bytes, not peak live memory or RSS."
+        }
+      }
+    },
+    "new_allocations_in_these_two_cases": false,
+    "official_performance_observations": 0
+  },
+  "archives": {
+    "allocation-analysis.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocation-analysis.json.gz",
+      "bytes": 3428,
+      "sha256": "a06d59ca8bcc6e29b1edd4f46141462e3d1e0667dd8625d45d3ec18254094648",
+      "compressed_sha256": "636b7f3b6ba84b859b389ccddb5d43d10bf0cda460c6f1784aec58c4391506e1"
+    },
+    "allocations/accepted70-symbols.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/accepted70-symbols.txt.gz",
+      "bytes": 115236422,
+      "sha256": "9c73ac49d6059f09bad70300373ef7356c7f6e257f9dd5fd8d44e5652e5080d9",
+      "compressed_sha256": "f8c1c71adfbe3e7e82281c6e37dea086e75538dfa0c081b8d254aed3228615cc"
+    },
+    "allocations/allocation-census-exit.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/allocation-census-exit.json.gz",
+      "bytes": 302,
+      "sha256": "a49916402822c3fe049bf36d96f36df9b9e890698f76dd4a6aeddc5e3018584e",
+      "compressed_sha256": "129d62067680732857ff6fe61a50c97c0afb3d146d23d07de1a51780bf965afc"
+    },
+    "allocations/allocation-census.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/allocation-census.json.gz",
+      "bytes": 776766,
+      "sha256": "d440da3c8eb508250a83e74255012af4d592defcc59d2de3d3e79b00c2af270c",
+      "compressed_sha256": "8c14f48d4e08102820fa3e45d81214ab993268fd3e5f089bcf2b0869e89f1839"
+    },
+    "allocations/allocation-census.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/allocation-census.log.gz",
+      "bytes": 2995,
+      "sha256": "32ed5e7fb9ba341ee52134b1f6ac87fd1e6c6dd130337290c6c37bacdf57d63a",
+      "compressed_sha256": "4f83cabd41227dddebd8febaf9f4f39389645202b4f3b30f0430934eab71f7d9"
+    },
+    "allocations/atax-inputs.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/atax-inputs.json.gz",
+      "bytes": 43444,
+      "sha256": "7fe07963b30e68ffe7ed86dee64ebc9e404ed264703680ba7f341815dd9300cb",
+      "compressed_sha256": "bad0b3739cc9dcd5910f4eeb62e37389bb38759c322be7f22248ef49435e0cba"
+    },
+    "allocations/doitgen-inputs.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/doitgen-inputs.json.gz",
+      "bytes": 23243,
+      "sha256": "6f6c233f541bb809c3daaef615884c2b868b5f25d399f8ed113d8fbea7fd993a",
+      "compressed_sha256": "248848cd22a20ba8f0533633cbd433e7547268b1b8c35953a1a925de1f237d1f"
+    },
+    "allocations/plan.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/plan.json.gz",
+      "bytes": 5287,
+      "sha256": "03c4e96a5da8d7091b8d36df866d0a155c26cdf050add05453f5fe89f037d1b7",
+      "compressed_sha256": "d3a53557c7620d4e2427cd3d492e378775d71553cd9ca49532286851ae13e631"
+    },
+    "allocations/retained156-symbols.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/retained156-symbols.txt.gz",
+      "bytes": 115324953,
+      "sha256": "6d0e1291c0165306b01dcc825fcdde0133aef3a2f0a5ff165122d39355332f90",
+      "compressed_sha256": "1d0b4d8d16b36581b7ca864f795d5fd86c4751c15a1d0fc71fcb85a5045eaf13"
+    },
+    "allocations/run-census.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/run-census.py.gz",
+      "bytes": 747,
+      "sha256": "9b21f91f706e13170b113aa9d45e767c9994fac88aa56330468e1f8b03ba3148",
+      "compressed_sha256": "d06c5866c142bec0332da9cea98512fb2f3ca6c4c202c47eaeab17d5be4eca11"
+    },
+    "allocations/trace/atax/accepted70/driver.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/accepted70/driver.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "allocations/trace/atax/accepted70/driver.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/accepted70/driver.stdout.gz",
+      "bytes": 1581,
+      "sha256": "752030d2a88a574747151ca792a8ab36f5a805a1a9df614773b72e75717b88c2",
+      "compressed_sha256": "ac23bd3ee32e042372604e25e3b5f76918382aa29a8af377c124ccb6c9eba077"
+    },
+    "allocations/trace/atax/accepted70/events.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/accepted70/events.json.gz",
+      "bytes": 220467,
+      "sha256": "4031acd8e3bfe335794fd1d4f9cf32daf3466ade97d275f741c76a621b7e5098",
+      "compressed_sha256": "2b2fe9a747bbc6a7b6a3b2c054f3c2af8df0ff91d18d6a7ae87bfb4249733ab8"
+    },
+    "allocations/trace/atax/accepted70/jit-code.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/accepted70/jit-code.json.gz",
+      "bytes": 498,
+      "sha256": "85a0093bae2798a887b713d7449d88417dff687644453d8cd649088adc7c92dc",
+      "compressed_sha256": "ec2ce0c6cfa1881e549390058539e1111e1308528a2de816c6b1f218fbc65797"
+    },
+    "allocations/trace/atax/accepted70/jit.perf.map": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/accepted70/jit.perf.map.gz",
+      "bytes": 47,
+      "sha256": "de4c64143fb09bc614f6fed1bea98ef59b378155396cf98c9b567a46ccabe91c",
+      "compressed_sha256": "1265ebdeff953061bbde4089d654371a304377ee58978f0517d3a7f657a00464"
+    },
+    "allocations/trace/atax/accepted70/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/accepted70/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 4372,
+      "sha256": "eda2f752486dd48349961b05d1f47304a66723f2d91832e434387c108cb34cf1",
+      "compressed_sha256": "5c0f80776d25abc02e974a6df09113b19dc5be60d616220ba7b321aac49d8ee7"
+    },
+    "allocations/trace/atax/accepted70/object-relocations.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/accepted70/object-relocations.txt.gz",
+      "bytes": 796,
+      "sha256": "332f8b07acc4d7d44374660480f798d0505fbc954c422d476a8581f1299b4b0a",
+      "compressed_sha256": "d130ea29c8658897d2ab112df6e7b23c46957f22630798ee66c147c6e720187d"
+    },
+    "allocations/trace/atax/retained156/driver.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/retained156/driver.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "allocations/trace/atax/retained156/driver.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/retained156/driver.stdout.gz",
+      "bytes": 1581,
+      "sha256": "6fb4cee2de61430994db189e92477dd2196d6aaed1653fb30dbf59af48bdd108",
+      "compressed_sha256": "e41efd6f8d47a9088b59ccb8fc986c8f0f473cab1f150b994ae01bf39d44d321"
+    },
+    "allocations/trace/atax/retained156/events.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/retained156/events.json.gz",
+      "bytes": 239054,
+      "sha256": "4a9aa0b1a7ccd62b83788dd5a9ba16787acc2e6876e59a1ac8c8d8cc0a5662a9",
+      "compressed_sha256": "f16928619eb2cd8d7bca395239995a86175de7e47e23554bb1d22e600b0f89af"
+    },
+    "allocations/trace/atax/retained156/jit-code.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/retained156/jit-code.json.gz",
+      "bytes": 499,
+      "sha256": "db23b486f4ef175afc704e3362aabd61f2e4502b50bae46e9811a49372f2f4d6",
+      "compressed_sha256": "761e109638187bcd10dc1370cec5746471207e84ac257f88f22286dcc94e9a88"
+    },
+    "allocations/trace/atax/retained156/jit.perf.map": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/retained156/jit.perf.map.gz",
+      "bytes": 47,
+      "sha256": "1789febfce8eb326f1e7d46ad7ab20af3a5483bd8624ab3af600b9787508579c",
+      "compressed_sha256": "c72dc2fee686bc32e2f0302407575e3d629603e92fc364c7d4c53867ce908df1"
+    },
+    "allocations/trace/atax/retained156/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/retained156/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 4372,
+      "sha256": "eda2f752486dd48349961b05d1f47304a66723f2d91832e434387c108cb34cf1",
+      "compressed_sha256": "5c0f80776d25abc02e974a6df09113b19dc5be60d616220ba7b321aac49d8ee7"
+    },
+    "allocations/trace/atax/retained156/object-relocations.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/atax/retained156/object-relocations.txt.gz",
+      "bytes": 797,
+      "sha256": "29bfa9a4ad6a2d76d8573bfdca00090907cabeb631356f7c166b57604fbc13a9",
+      "compressed_sha256": "80681f5fc61cbf9a9d3783c18d41eb1da78a689fddd5afc602e6ec77e627e805"
+    },
+    "allocations/trace/doitgen/accepted70/driver.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/accepted70/driver.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "allocations/trace/doitgen/accepted70/driver.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/accepted70/driver.stdout.gz",
+      "bytes": 14956,
+      "sha256": "85d62e66299a6c51ef3fa250bd29afd9a719e02231a2d43a960d98641fab62df",
+      "compressed_sha256": "059bbc0ea1040d6bc58a2a16f1dc769ee884fb970b0c72bee0764c878240d3b9"
+    },
+    "allocations/trace/doitgen/accepted70/events.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/accepted70/events.json.gz",
+      "bytes": 98805,
+      "sha256": "231437a1a18ce70c6a9b9c881086988ec90b0536116ad9ef53938f9eacb3b9ff",
+      "compressed_sha256": "b9fbcad452a47c9c7c360451655308cffea5378b59ddc1cd252c8982347ce72a"
+    },
+    "allocations/trace/doitgen/accepted70/jit-code.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/accepted70/jit-code.json.gz",
+      "bytes": 501,
+      "sha256": "44417725f37fa5ad02751a9ca23ac3891ceebefed7aa1b7679e2bb36ea8b6c8f",
+      "compressed_sha256": "4968ae58120cc2a8443045ab9b47d49ac179252c0f28a5f330173ef177a7e208"
+    },
+    "allocations/trace/doitgen/accepted70/jit.perf.map": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/accepted70/jit.perf.map.gz",
+      "bytes": 46,
+      "sha256": "585bf171707c74e20562cefcde7f30f0d2151745847ebb7a8e0c1cb834caba57",
+      "compressed_sha256": "dba339f401eb6430efb1bbb003dbcb2837799dcee4ae877585a83c667568af5a"
+    },
+    "allocations/trace/doitgen/accepted70/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/accepted70/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 2256,
+      "sha256": "7f146ebd9c347a45f9274a3ffc5c66bc17fe874bc2bf850b5e7597beccbd27bb",
+      "compressed_sha256": "6e20f3ae732fff27a09a90eecf99e107767b39153ed8812c6a9831d68bc5c27a"
+    },
+    "allocations/trace/doitgen/accepted70/object-relocations.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/accepted70/object-relocations.txt.gz",
+      "bytes": 799,
+      "sha256": "170efbcfe142ac84683e6626e35d0c2481d1f8c6d293c36c1c5f8bb07c72c20e",
+      "compressed_sha256": "764aaa1fb69f9199685114bf42089cccf0291c4706d40b4b9936a6a3377cf096"
+    },
+    "allocations/trace/doitgen/retained156/driver.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/retained156/driver.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "allocations/trace/doitgen/retained156/driver.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/retained156/driver.stdout.gz",
+      "bytes": 14958,
+      "sha256": "f7591ec7c4f4ed3537d784a22adf5cfc23c43f44a5f8b7e7a4947a4057d9b7ee",
+      "compressed_sha256": "8fe1d080588ed1cda35e9db1e9fae001ef2e7f7ad3fb1bb4b5b8fccc1f6ec13e"
+    },
+    "allocations/trace/doitgen/retained156/events.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/retained156/events.json.gz",
+      "bytes": 107193,
+      "sha256": "5f2432d5f373d4225b35d1d4abccf77e19b64a93d7fd819dc3728ba01e055def",
+      "compressed_sha256": "d385dcab8351b2736a167ff63de475dc2133fb9d2886edeed43b0ee5f8927a73"
+    },
+    "allocations/trace/doitgen/retained156/jit-code.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/retained156/jit-code.json.gz",
+      "bytes": 502,
+      "sha256": "bc8838a6453d69f5cd0b69d3eefa5e8f864709dfb4c992476c7120eceb08e1eb",
+      "compressed_sha256": "3eb5995669d61daadba11b300d0436b39d1dc4326a1a118a55592094f37dfa60"
+    },
+    "allocations/trace/doitgen/retained156/jit.perf.map": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/retained156/jit.perf.map.gz",
+      "bytes": 46,
+      "sha256": "3db2bdd988aa9276b5b8b769f177c2956473914c8a3d1d283ef865a4b8559839",
+      "compressed_sha256": "7e2ece48041ee1b22aa110d0531e829bc2b61dc00b95f201786e5e0ef3bcd720"
+    },
+    "allocations/trace/doitgen/retained156/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/retained156/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 2256,
+      "sha256": "7f146ebd9c347a45f9274a3ffc5c66bc17fe874bc2bf850b5e7597beccbd27bb",
+      "compressed_sha256": "6e20f3ae732fff27a09a90eecf99e107767b39153ed8812c6a9831d68bc5c27a"
+    },
+    "allocations/trace/doitgen/retained156/object-relocations.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace/doitgen/retained156/object-relocations.txt.gz",
+      "bytes": 800,
+      "sha256": "8179ab1e6939a096ea07cd9ae000c1f4334d41ce70a8dcec73c63297eb7c40a4",
+      "compressed_sha256": "f5f67806fabd9568f131376a95afaf8b9f1636f05a8f24470e5f494b5b517e77"
+    },
+    "allocations/trace_allocations_owned.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/allocations/trace_allocations_owned.py.gz",
+      "bytes": 7618,
+      "sha256": "b2b2df3c340f0ccfa24a9d0016c93cade85e992511a53b2ebe426f362302d221",
+      "compressed_sha256": "84ffa3ff04c59fa75e93ee0b5fd4892e7c00cd9e06bee635519f64a903d23309"
+    },
+    "analysis-v1.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/analysis-v1.json.gz",
+      "bytes": 11772,
+      "sha256": "1b66ff4c51935e2b3881ac8093ab6d65125c8c7ad1b00fef348256849b3bbcfc",
+      "compressed_sha256": "126bac096f4a0f8a6280d6bb29df526faae0612ad64e0139d3ab8056daeb1a74"
+    },
+    "analysis.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/analysis.json.gz",
+      "bytes": 17937,
+      "sha256": "aa07547ecb806f7488e694470e378a58f7401d27a2a6eacaef0b4a550d7d7326",
+      "compressed_sha256": "d53cd8b8ffff299d3e3aaf4afe0f4140c09e323582f68984aca86796b2edf48a"
+    },
+    "analyze-v1.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/analyze-v1.py.gz",
+      "bytes": 7054,
+      "sha256": "2c344b15b5c34e4611a57686df9fe5f404b0368b53c5107dec4768189eb133f8",
+      "compressed_sha256": "18fd6a421cb4c5a9c7d2999d285020c270baa7426e2f78951678e404c56a84c8"
+    },
+    "c-atax/c.sample.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/c.sample.txt.gz",
+      "bytes": 10895,
+      "sha256": "4a26206b3781cb359071f68e29704da65af2c174a043b0915a89653e04720dc1",
+      "compressed_sha256": "8f798b2e47a60e66803d0bd3ed60211c18d2655e8da5f388e3ea8822b9c56edf"
+    },
+    "c-atax/c.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/c.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "c-atax/c.stdout.gz": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/c.stdout.gz.gz",
+      "bytes": 5304083,
+      "sha256": "3cf0749fb83c15d0100524e19223a92ac38403117466a2382faa4dd8830390db",
+      "compressed_sha256": "c848bf5064da6533b0ab775b265ff68e0f9829dfb44c66092e65db0edb0dad84"
+    },
+    "c-atax/cache-only-patch.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/cache-only-patch.disasm.txt.gz",
+      "bytes": 651,
+      "sha256": "d4ccf9560046c3ca5b0960a82f88bc85b3b9b832d5ece7ebdf55599ba1de583e",
+      "compressed_sha256": "5e35b572466ebbd5a46f00275dbc554a4177e712c4ad1988eec3643b68b52d2b"
+    },
+    "c-atax/codesign.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/codesign.log.gz",
+      "bytes": 133,
+      "sha256": "e58e31c7e02f9fc9d2f3e755659cb67a61c6b07a0d25c10d545e05f8009124a3",
+      "compressed_sha256": "277728e160f6fcc4c8d99c21e07537350eddebcabf9609412889e9fa40d06531"
+    },
+    "c-atax/collect.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/collect.py.gz",
+      "bytes": 2454,
+      "sha256": "21f80403f8afedb7baaa75288e79c51ab86f018b172a207b8726cb97ebe883e4",
+      "compressed_sha256": "851e06017b95f7f64f12dd352a734e1e05549ec0b082afdbf8f19949f73c98c4"
+    },
+    "c-atax/collection-exit.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/collection-exit.json.gz",
+      "bytes": 365,
+      "sha256": "a61d584a4b8c2c038523f888e208a4566dcb5c780c1c9b16657a9f2df354f164",
+      "compressed_sha256": "cd6f65f83f6ef5378d692c43780e37c7a54616ba9d96d82a5b36c062aaffc65b"
+    },
+    "c-atax/collector.runner.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/collector.runner.log.gz",
+      "bytes": 1181,
+      "sha256": "d22e74e6c70c0042e86c662349cd370a646b451013a298784b83052c6e08d77a",
+      "compressed_sha256": "407c8ed5f24588041f0c9af7fccbc7f6140e521d14e5562668464dd23a78893e"
+    },
+    "c-atax/live-kernel.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/live-kernel.bin.gz",
+      "bytes": 1412,
+      "sha256": "51d6118911281da090d51f62ae5c5800009c74924974b7df14284bf1d719281e",
+      "compressed_sha256": "2badde34a1e3c0f7c982a88c68140b242c26598ae31b119aee8637d48b0c1f9f"
+    },
+    "c-atax/live-outs.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/live-outs.json.gz",
+      "bytes": 1543,
+      "sha256": "74e60132fe818c2839a6665a3ba2df4b7a4a7eb0c683f93c8affb22dcbc35666",
+      "compressed_sha256": "ef7b29dafc218089940401263f50b628ccdb614130c18dc03b27c0f5af27dfb2"
+    },
+    "c-atax/lldb.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/lldb.log.gz",
+      "bytes": 703,
+      "sha256": "3b5ef779e5075bb97f87abde5088c63d61ffe32882d55b8e16d02b858a767303",
+      "compressed_sha256": "3c2d25e8eedb5df59e86a72d405c230aebe2e69bb00a9675201bc53b3fe3ca1d"
+    },
+    "c-atax/original-kernel.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/original-kernel.bin.gz",
+      "bytes": 1412,
+      "sha256": "51d6118911281da090d51f62ae5c5800009c74924974b7df14284bf1d719281e",
+      "compressed_sha256": "2badde34a1e3c0f7c982a88c68140b242c26598ae31b119aee8637d48b0c1f9f"
+    },
+    "c-atax/original-kernel.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/original-kernel.disasm.txt.gz",
+      "bytes": 12615,
+      "sha256": "bc35da9663ea84450bdc1577bf28630efce9c94b33bc8a315978c052a3b3de95",
+      "compressed_sha256": "8cec3e6749b79b3c5267f29e4744aa343a4b9162b2d2f4ee5894c0309cd41f5d"
+    },
+    "c-atax/original-symbols.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/original-symbols.txt.gz",
+      "bytes": 1419,
+      "sha256": "80280f627e1508fb6708a13fda6151d624d6e9a3638e84d3765534c1a132a14b",
+      "compressed_sha256": "f6dccaba042e161a2d7d5d419a95e89895cbabc9793d034f6e304537eca1ff99"
+    },
+    "c-atax/original.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/original.disasm.txt.gz",
+      "bytes": 87574,
+      "sha256": "fda75b5405abba56596b53e6f7ad304df754029f1c1e4012f20663853b7f43dc",
+      "compressed_sha256": "a1c27d9b81e41337507c536235b61abe217c2522f726d50c9ae83678b0fa299a"
+    },
+    "c-atax/plan.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/plan.json.gz",
+      "bytes": 2079,
+      "sha256": "9215d69ced9d7e56b352f196e4f4739593ef560b290dbf3ad2586177acdc5248",
+      "compressed_sha256": "e3100059624dfcab029eccc85d19bd3dcf5f2b7b7493363842c8c433b1f54e8d"
+    },
+    "c-atax/process.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/process.json.gz",
+      "bytes": 466,
+      "sha256": "a637f4690f2b30dc3a2fe714fbc9ab7e360b03293e9f21887e5c7b82a35a00e4",
+      "compressed_sha256": "0873530d6f99f53bf602da1cd55aff77b716a44c75ca4a736abcda9892bd3b88"
+    },
+    "c-atax/profile_owned.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/profile_owned.py.gz",
+      "bytes": 2782,
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "compressed_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f"
+    },
+    "c-atax/sample.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-atax/sample.log.gz",
+      "bytes": 274,
+      "sha256": "8d63e2af240618de46e428c2acac87439dc8f573b17dee1897b7bebd55fc71ce",
+      "compressed_sha256": "35fc501c2409591d4c8215ad89655bddae77b277c0c7e8b9a433632eaa367312"
+    },
+    "c-doitgen/c.sample.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/c.sample.txt.gz",
+      "bytes": 9515,
+      "sha256": "99253bb601735c5ae476380ec0c49b603ee664cf91c651c8b06273d4a456acae",
+      "compressed_sha256": "c0ae711987352a2ed8fbe6bf91be50f3d479c861adb35bb08c7d7ffccaa1d23d"
+    },
+    "c-doitgen/c.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/c.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "c-doitgen/c.stdout.gz": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/c.stdout.gz.gz",
+      "bytes": 7795552,
+      "sha256": "b9b4e785c2e4f7e52e2c853a97190dd2e3d7a3564c6e174e023e54cb3722dca2",
+      "compressed_sha256": "0a4a8f34e9c097ecf459f00cf09d56b8241952643577f76a15124196744abe21"
+    },
+    "c-doitgen/cache-only-patch.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/cache-only-patch.disasm.txt.gz",
+      "bytes": 651,
+      "sha256": "ef32222f97507d479ced728f454e705dd286a2bf83ab5517ed549ba71471b755",
+      "compressed_sha256": "05a8cf1d8ba977fdaddbb4be556991db567fa18d2551994e706b171aa8346cdb"
+    },
+    "c-doitgen/codesign.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/codesign.log.gz",
+      "bytes": 139,
+      "sha256": "fe02feae2683a5d9b2f9da2e23eedc674f2a5838a5cf14807f0e1f0aad35ed99",
+      "compressed_sha256": "a1e76036730d2f9df48d91fb14afb4d8c751a88786babd754e5aee2f44fba6fe"
+    },
+    "c-doitgen/collect.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/collect.py.gz",
+      "bytes": 2454,
+      "sha256": "21f80403f8afedb7baaa75288e79c51ab86f018b172a207b8726cb97ebe883e4",
+      "compressed_sha256": "851e06017b95f7f64f12dd352a734e1e05549ec0b082afdbf8f19949f73c98c4"
+    },
+    "c-doitgen/collection-exit.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/collection-exit.json.gz",
+      "bytes": 368,
+      "sha256": "44da2bcedb883b5a2f8d5d6c148b7993664a2d077a6406619004c824fdf7f9b2",
+      "compressed_sha256": "75523f6185a66789f4409e6213c13ed9d5d7e0e4521b3cfda8e777ba5af860b6"
+    },
+    "c-doitgen/collector.runner.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/collector.runner.log.gz",
+      "bytes": 1228,
+      "sha256": "da4ad41e8e218e9f2d87917d28d7c6731e389ec3b8fc9fdc00f58c65c3ec4e4e",
+      "compressed_sha256": "ec887027a42178709696774c18d27e784b6ea584a2e939daf1eb0288b7801a97"
+    },
+    "c-doitgen/live-kernel.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/live-kernel.bin.gz",
+      "bytes": 436,
+      "sha256": "ce3056c9082a63bbe91b78e2add312dd1d4def7e864d6c69058ccda9e5394a25",
+      "compressed_sha256": "80857ce968e1166c80818f266e041df7166198bf8a7b5c77425f486d8483b04f"
+    },
+    "c-doitgen/live-outs.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/live-outs.json.gz",
+      "bytes": 19326,
+      "sha256": "55d9210d3eee8e3841cd744cfe8dfbc502170352b07c3976292028c6ff1b32c3",
+      "compressed_sha256": "ebed862fb71d8bb7e4ac31a6cfecc04155e60808c50bd439b7e69bf53d112f0c"
+    },
+    "c-doitgen/lldb.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/lldb.log.gz",
+      "bytes": 714,
+      "sha256": "a6b8a8c14e1c4a672f9fae6f2291889c1b8da10108068ca34e49684c79cedccd",
+      "compressed_sha256": "533a0809d5eff9002331456ed5fcda562fd65edfdbdd8ba811449c56c42d269f"
+    },
+    "c-doitgen/original-kernel.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/original-kernel.bin.gz",
+      "bytes": 436,
+      "sha256": "ce3056c9082a63bbe91b78e2add312dd1d4def7e864d6c69058ccda9e5394a25",
+      "compressed_sha256": "80857ce968e1166c80818f266e041df7166198bf8a7b5c77425f486d8483b04f"
+    },
+    "c-doitgen/original-kernel.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/original-kernel.disasm.txt.gz",
+      "bytes": 3871,
+      "sha256": "70732b2000b2a71e5b296179425cefa69d73707abe97cb6c726867d46bd3f93c",
+      "compressed_sha256": "22df3b17a4543e39ec92eb43c5bafc7b169fd1f133b45ad72733aa061b0b404e"
+    },
+    "c-doitgen/original-symbols.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/original-symbols.txt.gz",
+      "bytes": 1485,
+      "sha256": "64951d34143b85196881fd8fc5642eda9a636f54c5481fb12e6fdf3095d2cedd",
+      "compressed_sha256": "86d3b93fba31f01ccfd77f5ff8097fee7ba530a86c18491358d22f655e682e06"
+    },
+    "c-doitgen/original.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/original.disasm.txt.gz",
+      "bytes": 298188,
+      "sha256": "2c93caec0abf995d74f88831458dbf2634f41559cab7cfab1ad1e6d232cef7cb",
+      "compressed_sha256": "0e434161860a0d3190227a3625ca1aef9f124395aee877d228db7c91dc31866a"
+    },
+    "c-doitgen/plan.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/plan.json.gz",
+      "bytes": 2090,
+      "sha256": "e4ca3c586d940c051f29fe673cc67eabdff82526de0b8176da43d13ce1198168",
+      "compressed_sha256": "4d7e961deebd06d9536912ecdc04ecf14048f8060868447cc4fbdd2ad94d7559"
+    },
+    "c-doitgen/process.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/process.json.gz",
+      "bytes": 468,
+      "sha256": "df95214b8c64c1a3eeff143b9b4315bd0c49c4442794477bbc86eaf253cf50e0",
+      "compressed_sha256": "22e16ef3bf6f4341ce9fe1897ca3695839dda1da8c2855ddf2d91759ae6a1ea1"
+    },
+    "c-doitgen/profile_owned.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/profile_owned.py.gz",
+      "bytes": 2782,
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "compressed_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f"
+    },
+    "c-doitgen/sample.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-doitgen/sample.log.gz",
+      "bytes": 277,
+      "sha256": "4b41f032e0a912ed7e9629dd66f73ae13f961de49c2366c3e463b596f32375f9",
+      "compressed_sha256": "25670179e275583ad832ca8488fd4a990cb744bdba80a41f2e8d6b8826c35f8b"
+    },
+    "c-preparation.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-preparation.json.gz",
+      "bytes": 360,
+      "sha256": "b78090dd259cfdb4f6b4ca063f90c1d4bd515842f2cef8ef7dbef5434f1a2c75",
+      "compressed_sha256": "46d694db32787944248dfb2aae98730b55fd57c18b65c61c1119eabf10cdbf52"
+    },
+    "c-profile-results.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-profile-results.json.gz",
+      "bytes": 492,
+      "sha256": "bc1ceadca0caaf5cbf41c609f8df96f3198a40b6caec7c25e1c83777a441417b",
+      "compressed_sha256": "8687b55af2f7181197ba439559f5903e251cc75fb2b5849b7d245422ab93b333"
+    },
+    "c-profile-stage.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/c-profile-stage.json.gz",
+      "bytes": 85,
+      "sha256": "173bb794d126a7e56f9b36f534960c9291639630211ae2a870259089b820cba5",
+      "compressed_sha256": "21c210e8d26300d5d23978294aa1b37014df0c820d4512a5420c3f57bb4fdf0a"
+    },
+    "correct-c-analysis-v2.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/correct-c-analysis-v2.py.gz",
+      "bytes": 2292,
+      "sha256": "af81ce1ff8c92b529ccc28d9cd1c296febd74cf600f824e1a0eb8465501ae7e7",
+      "compressed_sha256": "6be6e316fc37582af21ceb812094f6cf85cab97a1621bcc7adc89b9ba8865e97"
+    },
+    "mech-accepted70/atax-cpu.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/atax-cpu.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-cpu.stdout.gz",
+      "bytes": 3136,
+      "sha256": "134b2039c519bd20084b4c7853a5c5878eaf7975b691cf766a2b2d4f64412d4f",
+      "compressed_sha256": "061bccc5f0c75c24994256e29ea776c51da123ba6f37893be176b61bee32d526"
+    },
+    "mech-accepted70/atax-inputs.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-inputs.json.gz",
+      "bytes": 43444,
+      "sha256": "7fe07963b30e68ffe7ed86dee64ebc9e404ed264703680ba7f341815dd9300cb",
+      "compressed_sha256": "bad0b3739cc9dcd5910f4eeb62e37389bb38759c322be7f22248ef49435e0cba"
+    },
+    "mech-accepted70/atax-object-relocations.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-object-relocations.txt.gz",
+      "bytes": 796,
+      "sha256": "332f8b07acc4d7d44374660480f798d0505fbc954c422d476a8581f1299b4b0a",
+      "compressed_sha256": "d130ea29c8658897d2ab112df6e7b23c46957f22630798ee66c147c6e720187d"
+    },
+    "mech-accepted70/atax-object.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/atax-object.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-object.stdout.gz",
+      "bytes": 295,
+      "sha256": "32f17a92b0f7966e82655a7d6f21b3e19429cf2323e927a8cfdfb721bf42d4f9",
+      "compressed_sha256": "1698ad37733ab30ba90b8c7813e11da280d5d41f38d083ff4cb4df7acfead8e4"
+    },
+    "mech-accepted70/atax-residence.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-residence.disasm.txt.gz",
+      "bytes": 41455,
+      "sha256": "1336fecc37ac22f162d6d602391657bedbbcda02acddfdbd62ef04f708bf7a58",
+      "compressed_sha256": "28ce36890b6359733e0a95cbe797e06091c429cd5ae8ed9722ef842ff9ce9815"
+    },
+    "mech-accepted70/atax-residence.metadata.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-residence.metadata.json.gz",
+      "bytes": 4950,
+      "sha256": "255aaf4c4dd06324941f049d31a39cb2e70260103eae5bcc32ea616d91a28fd4",
+      "compressed_sha256": "8e14ca2ee48cddc7fbe3a57f04dbebf194de737c04fe1ceba76a2ec2a7549db1"
+    },
+    "mech-accepted70/atax-residence.o": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-residence.o.gz",
+      "bytes": 19232,
+      "sha256": "ebfabc30c3b82a4f5d22fd197200e18dd4772489cb023eb673b692fad97cbe65",
+      "compressed_sha256": "4e2bb029be5420548a9f42a0b99ffd086a649e0c415785ad6d807c18f6d6397b"
+    },
+    "mech-accepted70/atax-sample.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax-sample.log.gz",
+      "bytes": 286,
+      "sha256": "48f3ad82636521377fc67907939b39b548641048ec95524fc3a8d5f95749381c",
+      "compressed_sha256": "dcfa159bb543858b07945bef62b6a17d7d1c7552b70673b531c75536d533eacc"
+    },
+    "mech-accepted70/atax.perf.map": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax.perf.map.gz",
+      "bytes": 47,
+      "sha256": "b31502e85e14135fdd3941018fc807c74a9323293096137b9c640d402a9ac3f6",
+      "compressed_sha256": "a3b33afb0226fabd8cea1c44d88ce3694448d0406cf284cd2816da03a810c120"
+    },
+    "mech-accepted70/atax.sample.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/atax.sample.txt.gz",
+      "bytes": 238021,
+      "sha256": "7ba4f641b322b3d910ac16ecc4d2ce4f82e450afdc3dfbf7be000bda525c7b14",
+      "compressed_sha256": "6ef51062c8a0fa4c09d45fe5799f4a27dbf06985c35f7ec8152c3e7dcc3ebe22"
+    },
+    "mech-accepted70/bind-call-relocations.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/bind-call-relocations.py.gz",
+      "bytes": 3302,
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61"
+    },
+    "mech-accepted70/bind-call-relocations.py.runner.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/bind-call-relocations.py.runner.log.gz",
+      "bytes": 157,
+      "sha256": "2ad503611964228b3ed2e4d713666870126b6cfdcaa3e996d8118968437df885",
+      "compressed_sha256": "c4d4cf506e676957bf95c565098206c987c2cd707a3c4c590eaa673dc6b98584"
+    },
+    "mech-accepted70/collect.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/collect.py.gz",
+      "bytes": 4065,
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9"
+    },
+    "mech-accepted70/collect.py.runner.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/collect.py.runner.log.gz",
+      "bytes": 5694,
+      "sha256": "dbde9a9b81d8d1c1814c6781cfe3838e7bf654a732f0996ee772b3e88c7edea8",
+      "compressed_sha256": "e9a83112728ebb2c67772ced1e2b6d41bf15dab710d52f5ad39146f51282fd3c"
+    },
+    "mech-accepted70/collection-exit.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/collection-exit.json.gz",
+      "bytes": 389,
+      "sha256": "0104dd7852093d6b6f4b079ca6f4ea963e4dda2cb7ff5915a74b50f55367c5d4",
+      "compressed_sha256": "d47a3cc1f3f331e6e4d025ff3ac4ef7f007b6da0fd91efa5c8d284d15c00abae"
+    },
+    "mech-accepted70/cpu-analysis.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/cpu-analysis.json.gz",
+      "bytes": 59425,
+      "sha256": "fb5c6a26a44ecfbc91df8ef76773a9003bc0647d5706fc76855edb3127b2e509",
+      "compressed_sha256": "c06aefc7f1f810c53fd5fa4d94e9fe3eeb65e6dad4ba504fcf8b9ac926dc5348"
+    },
+    "mech-accepted70/cpu-analyzer.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/cpu-analyzer.log.gz",
+      "bytes": 379,
+      "sha256": "b0312e5c41f7598326acabd1c2dc01df56bb05b37659f73bb238689de0ddb940",
+      "compressed_sha256": "823c4c032f143404fce17961529928108e092e3d0a1c5b9e4919b0539583c42d"
+    },
+    "mech-accepted70/cpu-processes.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/cpu-processes.json.gz",
+      "bytes": 2531,
+      "sha256": "e0b026d4e6671be684a29dec1271223e5b922ce9bb32bcee6a914f653a6e7bf2",
+      "compressed_sha256": "fcc7f9c4bbb5ddcd3e0c1844c431c5c80e9ec87dc5b2034262d6a097972878f7"
+    },
+    "mech-accepted70/doitgen-cpu.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/doitgen-cpu.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-cpu.stdout.gz",
+      "bytes": 29891,
+      "sha256": "87908b7a3ab17bf66f272720539d8c097b81afcb4fcb039d64a4bb304fef2aa6",
+      "compressed_sha256": "993c815baf05214320a2654e6fb27c619b2eb81cb35dd4b6a40f958f8532ff8a"
+    },
+    "mech-accepted70/doitgen-inputs.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-inputs.json.gz",
+      "bytes": 23243,
+      "sha256": "6f6c233f541bb809c3daaef615884c2b868b5f25d399f8ed113d8fbea7fd993a",
+      "compressed_sha256": "248848cd22a20ba8f0533633cbd433e7547268b1b8c35953a1a925de1f237d1f"
+    },
+    "mech-accepted70/doitgen-object-relocations.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-object-relocations.txt.gz",
+      "bytes": 799,
+      "sha256": "170efbcfe142ac84683e6626e35d0c2481d1f8c6d293c36c1c5f8bb07c72c20e",
+      "compressed_sha256": "764aaa1fb69f9199685114bf42089cccf0291c4706d40b4b9936a6a3377cf096"
+    },
+    "mech-accepted70/doitgen-object.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-accepted70/doitgen-object.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-object.stdout.gz",
+      "bytes": 301,
+      "sha256": "d2ad23b5ca5473fe23b853a6e427e94fed8a828d326b0a330dc801e8399297f5",
+      "compressed_sha256": "e25dbcb1bd3707bef1cd60a14a59b033b80e16dbbea7e6fb5b0d02c69f6ee0e0"
+    },
+    "mech-accepted70/doitgen-residence.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-residence.disasm.txt.gz",
+      "bytes": 21450,
+      "sha256": "fa608a084c0987594a217b6343419ba4da54cfee12440b8fe49644cfdde39dc6",
+      "compressed_sha256": "e7484c3e104e884e2235d7b4ada6170a6a020364d77b1980029f8573714ac2cc"
+    },
+    "mech-accepted70/doitgen-residence.metadata.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-residence.metadata.json.gz",
+      "bytes": 4944,
+      "sha256": "7ab18c3a7c0092bd258ed1a9d6032d16ed778ec64f80bc12e1d5d4fec62aec1e",
+      "compressed_sha256": "806d93d889b7d451df010b949969ca6f39b4caf443798e62825f17731220dff0"
+    },
+    "mech-accepted70/doitgen-residence.o": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-residence.o.gz",
+      "bytes": 13792,
+      "sha256": "32be0296405b75039cc228dedd621e5a6d2880d9fde115338eb5db760f2fb29f",
+      "compressed_sha256": "5a6c7300b47fad02b79896f596667d2630848654ea907ff98a8508cd2520e241"
+    },
+    "mech-accepted70/doitgen-sample.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen-sample.log.gz",
+      "bytes": 289,
+      "sha256": "8361e8b98eab3dfbbfbc3273595f1309737a5d42d3013492d7f8b5c46461d9f5",
+      "compressed_sha256": "3d1423653aac2817da362c5680d7e806d1f6607383880144a5462fe6ee54a020"
+    },
+    "mech-accepted70/doitgen.perf.map": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen.perf.map.gz",
+      "bytes": 46,
+      "sha256": "11f984a0710fce486257b2e73b12b43f713e72cc8d144cf84e5c400ae2c06f37",
+      "compressed_sha256": "c4d151adb76167d21aa969361b08fe7c86aed2c5668b6a67ba3df55bc2b73668"
+    },
+    "mech-accepted70/doitgen.sample.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/doitgen.sample.txt.gz",
+      "bytes": 154320,
+      "sha256": "58c6b183063edaa8a67dd8ee675850fc60c05609f112b12c0f5f508cda57cf4a",
+      "compressed_sha256": "c2cf0d168abb569fd29aa7c8f7e562d273a3beae14e44ab8f6962de7deb1399b"
+    },
+    "mech-accepted70/instruction-binding.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/instruction-binding.json.gz",
+      "bytes": 1057,
+      "sha256": "2b7e97d1cc7163d98cf14114d3caff125dbd31a7726b68f2bc6e758e28c0975f",
+      "compressed_sha256": "cbca0f97cd4acac352475aa016b8c006aa214983adcbea6c5ca124602bdd5c52"
+    },
+    "mech-accepted70/jit-object-verification.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/jit-object-verification.json.gz",
+      "bytes": 156198,
+      "sha256": "322b365eddfa42536f9103f2baf9d6350a92f3c76ef3a978dabb567c0c5c7f1d",
+      "compressed_sha256": "3ef9e105b1e7b9f71e80eb8c0459401dbb3a0fba08d01598bf8aba82f50488ba"
+    },
+    "mech-accepted70/live-code/atax/jit-code.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/live-code/atax/jit-code.json.gz",
+      "bytes": 537,
+      "sha256": "119cc19c213dd09516b82e0a96ec80c15007302e26b60177f4bfa951633baa76",
+      "compressed_sha256": "98936b6634dc64b00b9228cb714d1698ce68ef916890efd37d98b546d38d04f4"
+    },
+    "mech-accepted70/live-code/atax/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/live-code/atax/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 4372,
+      "sha256": "eda2f752486dd48349961b05d1f47304a66723f2d91832e434387c108cb34cf1",
+      "compressed_sha256": "5c0f80776d25abc02e974a6df09113b19dc5be60d616220ba7b321aac49d8ee7"
+    },
+    "mech-accepted70/live-code/doitgen/jit-code.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/live-code/doitgen/jit-code.json.gz",
+      "bytes": 540,
+      "sha256": "f2ad12341a4b569a29a95de41f362024e7fd96350e3ae9db96ce2a3bf6d90fef",
+      "compressed_sha256": "275a731c9d90a4fbf592cc958c527bdc1ab4546c5cfc7111ff88aa30fc1a257a"
+    },
+    "mech-accepted70/live-code/doitgen/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/live-code/doitgen/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 2256,
+      "sha256": "7f146ebd9c347a45f9274a3ffc5c66bc17fe874bc2bf850b5e7597beccbd27bb",
+      "compressed_sha256": "6e20f3ae732fff27a09a90eecf99e107767b39153ed8812c6a9831d68bc5c27a"
+    },
+    "mech-accepted70/lldb-collection.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/lldb-collection.log.gz",
+      "bytes": 1237,
+      "sha256": "237ad53c5a4d53475dd3b0f4d7c5215e4929263828ee4964877c9116e942d484",
+      "compressed_sha256": "259b57679d35abe8a36ef86ee5183b965606434f869a7906b66c124537f0972c"
+    },
+    "mech-accepted70/plan.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/plan.json.gz",
+      "bytes": 2023,
+      "sha256": "3ee9cbd7c0840ef8bdcdbc4b48f5fd2c53d3be66158bc186b90a45f1e1a8e6db",
+      "compressed_sha256": "bcd9df8246d814441954abdbdf2a882d17eef876df22d1591891a692b403d189"
+    },
+    "mech-accepted70/profile-census.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/profile-census.json.gz",
+      "bytes": 3195,
+      "sha256": "b09e9b81289bbaee870e0f425c56fde78466bbe682715d9f653303d09fd11a74",
+      "compressed_sha256": "6d49bb5588a2b7ca8ebc41b02edf3568e7bb79e71f0ee0021d900cdbc3d29ea3"
+    },
+    "mech-accepted70/profile-config.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/profile-config.json.gz",
+      "bytes": 728,
+      "sha256": "2f1ed83dfcc84dc2f046e3381d922467080593160ae28d4b965477fe0aa71534",
+      "compressed_sha256": "51f5ea9999a85fa8e3d9821f24966e5f395c4af5c4a918bf658cae11297c5c9b"
+    },
+    "mech-accepted70/profile-result.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/profile-result.json.gz",
+      "bytes": 67582,
+      "sha256": "9df207b3a520fafa117646e17d6489f90bf03758a52122d4eed9c075f59855e4",
+      "compressed_sha256": "07cfb52a498bf2d9b163259ff8f1d3156a58c4ed6dd5a997bd44c959dc2fb7c8"
+    },
+    "mech-accepted70/profile_owned.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/profile_owned.py.gz",
+      "bytes": 5639,
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88"
+    },
+    "mech-accepted70/residence-build.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/residence-build.json.gz",
+      "bytes": 753,
+      "sha256": "cfb991396f84e499fce0f0cc6acf7570b17bda4cf111f89892042586e3f029b5",
+      "compressed_sha256": "7143e0a24aefce9a5c30adb38404a581bda41c35a4293a5440fa051bbe1b000b"
+    },
+    "mech-accepted70/verify-and-annotate.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/verify-and-annotate.py.gz",
+      "bytes": 4282,
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294"
+    },
+    "mech-accepted70/verify-and-annotate.py.runner.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-accepted70/verify-and-annotate.py.runner.log.gz",
+      "bytes": 11451,
+      "sha256": "ddef6ebdd0fd30ea35a15a2b8f362f83a8c6b0681a206360485c1852ae34ff28",
+      "compressed_sha256": "a40eeb9dec0bdd337f3a17632a90f5eecf9cce8e9d980f60ff6ddb254bb1e97a"
+    },
+    "mech-preparation.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-preparation.json.gz",
+      "bytes": 303,
+      "sha256": "35456697cea8f6fe79edc9cc42b0b0b50791e9db114ac7a1c5a53df2ef8c3c18",
+      "compressed_sha256": "9d1adf3d115023f2f8ed96024851bd5200db296df0eeae696b4b57e7b31223a9"
+    },
+    "mech-profile-results.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-profile-results.json.gz",
+      "bytes": 1333,
+      "sha256": "c50a1bfc6c275861e0ee5415a3b79a39a5f95ec49c640d12c9a4105b4804e61d",
+      "compressed_sha256": "9d56d09bd16437ef65f573725428c75fac93ad64cbe55f232734ee5cc8c004e2"
+    },
+    "mech-profile-stage.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-profile-stage.json.gz",
+      "bytes": 180,
+      "sha256": "4e67e190c181afd7ee2ddfbab186932be1c6577743aadf21ca84be83024e8a2e",
+      "compressed_sha256": "8cae591b4f22420a61ec10112d81f8edcfc8a6716b5f4401326b20acab76ee15"
+    },
+    "mech-retained156/atax-cpu.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained156/atax-cpu.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-cpu.stdout.gz",
+      "bytes": 3135,
+      "sha256": "46821c2a550013b3d6389bee19c3891714ea85dc36b0b7f0fd0b4d1b1cc23822",
+      "compressed_sha256": "c1bc98feec3a8fe12f6b7cc02a593dd7cbd43379a620095f74bf4bd29f0fa1a1"
+    },
+    "mech-retained156/atax-inputs.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-inputs.json.gz",
+      "bytes": 43444,
+      "sha256": "7fe07963b30e68ffe7ed86dee64ebc9e404ed264703680ba7f341815dd9300cb",
+      "compressed_sha256": "bad0b3739cc9dcd5910f4eeb62e37389bb38759c322be7f22248ef49435e0cba"
+    },
+    "mech-retained156/atax-object-relocations.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-object-relocations.txt.gz",
+      "bytes": 797,
+      "sha256": "29bfa9a4ad6a2d76d8573bfdca00090907cabeb631356f7c166b57604fbc13a9",
+      "compressed_sha256": "80681f5fc61cbf9a9d3783c18d41eb1da78a689fddd5afc602e6ec77e627e805"
+    },
+    "mech-retained156/atax-object.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained156/atax-object.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-object.stdout.gz",
+      "bytes": 297,
+      "sha256": "409ecf545b5fab13ebf7b35f898f66241ae1dcf9d98aba4e754c30bc79313567",
+      "compressed_sha256": "b7a8b2cfaac1c24259ca4caa33aa44ac36375d791a2def056001573e1be4e4e5"
+    },
+    "mech-retained156/atax-residence.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-residence.disasm.txt.gz",
+      "bytes": 41456,
+      "sha256": "76d19b4fd2191c7b4db7092c7b14f847555b2653918522ac930c35f2ff5c726f",
+      "compressed_sha256": "1e502f58da87d973b064e8033d996db3e1bb78afdfa90feaef85b5ca0ba966a2"
+    },
+    "mech-retained156/atax-residence.metadata.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-residence.metadata.json.gz",
+      "bytes": 4950,
+      "sha256": "db6962f9fa8e56134f4eaa7151af4b39be3f8a233a82706fdf3dae21e74e3ae0",
+      "compressed_sha256": "7e2bb3bdd081ffe6a41707f83cdf851801dba0ae849c2a0b31eafbbec5130dc1"
+    },
+    "mech-retained156/atax-residence.o": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-residence.o.gz",
+      "bytes": 19232,
+      "sha256": "f7f19077b2280aeed1fedfabbc8d04b9df82e95ea293d46bc2c220534473d9fa",
+      "compressed_sha256": "81589cdb174cf221e3719398104ff70b8ce7d2b3b7555e5c00aa3ebc2b14063e"
+    },
+    "mech-retained156/atax-sample.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax-sample.log.gz",
+      "bytes": 287,
+      "sha256": "6971c38c513b186013120ed89c16923f4c60eb4216ebb24a94951d926b02e3d2",
+      "compressed_sha256": "6f0b6b2a6faa3ef3a1e9f1000737fe619a390eecb968b8b771ca4b1df55be02a"
+    },
+    "mech-retained156/atax.perf.map": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax.perf.map.gz",
+      "bytes": 47,
+      "sha256": "2eab769fc193c6592cafb3620acdb64991319bf3f39a48a2fe979d37c7749143",
+      "compressed_sha256": "f3ebd5fd9a2ff885ef45d97766a78baae400ef91ebe7c7fe0df77c14cb42f8e8"
+    },
+    "mech-retained156/atax.sample.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/atax.sample.txt.gz",
+      "bytes": 213162,
+      "sha256": "b8e1b030b954459fa4f9c8b4b4762a5db30df8b7a4e82823c62985312030ff05",
+      "compressed_sha256": "e5fcdc5c9adc8943515c103542c28b872230f5511fcc96a20b0ed6b7b1abae6d"
+    },
+    "mech-retained156/bind-call-relocations.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/bind-call-relocations.py.gz",
+      "bytes": 3302,
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61"
+    },
+    "mech-retained156/bind-call-relocations.py.runner.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/bind-call-relocations.py.runner.log.gz",
+      "bytes": 157,
+      "sha256": "2ad503611964228b3ed2e4d713666870126b6cfdcaa3e996d8118968437df885",
+      "compressed_sha256": "c4d4cf506e676957bf95c565098206c987c2cd707a3c4c590eaa673dc6b98584"
+    },
+    "mech-retained156/build-prospective-command.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/build-prospective-command.json.gz",
+      "bytes": 4607,
+      "sha256": "8f563d4fe0f6c046e61d732461868e0b257a8cf56ae8cff0afa65cbe143cf0da",
+      "compressed_sha256": "1d8c39528d0b6f77746eb5c837e501e1d40aca635edceacbd41e47fafa78a03f"
+    },
+    "mech-retained156/build-result.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/build-result.json.gz",
+      "bytes": 1352,
+      "sha256": "cee2e92e3362f94cf42446e2fe2b080da67a91c15e7127286a8051db360e77af",
+      "compressed_sha256": "e7908ceaed549ee2430b30aa44e8a6efef0d136d126341d082ea42ad070f68cc"
+    },
+    "mech-retained156/build.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/build.log.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained156/collect.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/collect.py.gz",
+      "bytes": 4065,
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9"
+    },
+    "mech-retained156/collect.py.runner.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/collect.py.runner.log.gz",
+      "bytes": 5912,
+      "sha256": "7eed2fa251bfdd3024b6f51f2f59623266d87019b2b3d25e870722c0477878c9",
+      "compressed_sha256": "650f0cafef6f5e45022013d12b53e20e51d990e32e43907761f08355e42d7364"
+    },
+    "mech-retained156/collection-exit.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/collection-exit.json.gz",
+      "bytes": 390,
+      "sha256": "8fb0ffaf0e8037b0ebd343c682a85cb03c0c1265db6d33920cf25d5ebb180631",
+      "compressed_sha256": "778052385bac5da79f4e3bfb18f6e1cd1b53b2d190674e66e5b83ce6c325e49b"
+    },
+    "mech-retained156/cpu-analysis.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/cpu-analysis.json.gz",
+      "bytes": 58466,
+      "sha256": "7678eed53175f17e1854aab08285c0bfe1dfcf4424d2eb3366dd070fbd74dee2",
+      "compressed_sha256": "64b8b43d5b9f74a16a2770991bf3875caf6233223d08e536c7e71aa6eb3f20ee"
+    },
+    "mech-retained156/cpu-analyzer.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/cpu-analyzer.log.gz",
+      "bytes": 311,
+      "sha256": "99642eb631eb576ac5b680cb23f47d813edcbf555a1f2de6a1e477e660074b4f",
+      "compressed_sha256": "903bc3a0170bb899b4cb75b5341a48baf6d4bf2aebf9359c1a5113951eccae62"
+    },
+    "mech-retained156/cpu-processes.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/cpu-processes.json.gz",
+      "bytes": 2533,
+      "sha256": "5a848a3dacfb3da826557d9b3c436d2e7661a74515378aef341a80c191f758b8",
+      "compressed_sha256": "5c88e32b39a0c9ae47ad423a062a37425280edf3ca7a112260c52109fdc576d1"
+    },
+    "mech-retained156/doitgen-cpu.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-cpu.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained156/doitgen-cpu.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-cpu.stdout.gz",
+      "bytes": 29894,
+      "sha256": "9c0952d7c6bec3bcda5b918e3b08c8561686f6e4dfc30b51b2636eed04c17f1f",
+      "compressed_sha256": "0b453a96c40886dc1a79148ba00e77900e749acd26579251317642a19b094c55"
+    },
+    "mech-retained156/doitgen-inputs.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-inputs.json.gz",
+      "bytes": 23243,
+      "sha256": "6f6c233f541bb809c3daaef615884c2b868b5f25d399f8ed113d8fbea7fd993a",
+      "compressed_sha256": "248848cd22a20ba8f0533633cbd433e7547268b1b8c35953a1a925de1f237d1f"
+    },
+    "mech-retained156/doitgen-object-relocations.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-object-relocations.txt.gz",
+      "bytes": 800,
+      "sha256": "8179ab1e6939a096ea07cd9ae000c1f4334d41ce70a8dcec73c63297eb7c40a4",
+      "compressed_sha256": "f5f67806fabd9568f131376a95afaf8b9f1636f05a8f24470e5f494b5b517e77"
+    },
+    "mech-retained156/doitgen-object.stderr": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-object.stderr.gz",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "mech-retained156/doitgen-object.stdout": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-object.stdout.gz",
+      "bytes": 303,
+      "sha256": "273d764cf1323c92cec738e9497f40ca9dfab48f7b4652fb592b060160e04e25",
+      "compressed_sha256": "f2e6e452cecf7accadd27b8661752f8b4b597b8a2645d2673b847e3d9b7db39f"
+    },
+    "mech-retained156/doitgen-residence.disasm.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-residence.disasm.txt.gz",
+      "bytes": 21451,
+      "sha256": "988e9af8aa96a9b98400665538363f8cd1efc77b3abb78fcadb69a3219ee27f2",
+      "compressed_sha256": "bd57bb4c0010e8efdc64925019bcdce571cc8d290e8f939b0fab906008ec4ee3"
+    },
+    "mech-retained156/doitgen-residence.metadata.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-residence.metadata.json.gz",
+      "bytes": 4944,
+      "sha256": "54dba5771e0217cd9a490d57ab973b79b80563440cbdc6743a717b06f7c078b6",
+      "compressed_sha256": "8da335745c9d4ce62691f8af690ca899d3cdf5b36b87c36a83941e2e188a3856"
+    },
+    "mech-retained156/doitgen-residence.o": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-residence.o.gz",
+      "bytes": 13792,
+      "sha256": "519f17a696d2ab3d093d07e8d161d57d3f686e1e7dcfa199c7f48a49f6fa1c91",
+      "compressed_sha256": "06a0aef036332cfbbf6b8f2f650d0f5f2044bb82d77d193334ea4ce6c2710a15"
+    },
+    "mech-retained156/doitgen-sample.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen-sample.log.gz",
+      "bytes": 290,
+      "sha256": "233f0e867541641eabd87116f6f93bd6f809c5ae7d18a01ebef9bc02ee2fa406",
+      "compressed_sha256": "83b425042290eabde2dcfbd0393544cd194f579464b92dc8a76acfedd86862f0"
+    },
+    "mech-retained156/doitgen.perf.map": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen.perf.map.gz",
+      "bytes": 46,
+      "sha256": "d71e655384b0e660150fc8f5ab12eb8f1fe6fa46e4a68f0f7720026db12cde0a",
+      "compressed_sha256": "af208fe7e560bb4bbd1617edd9f026ec07cde30cfd175f2e54863f4777ec906f"
+    },
+    "mech-retained156/doitgen.sample.txt": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/doitgen.sample.txt.gz",
+      "bytes": 153474,
+      "sha256": "671e3290d7f05b7b0719ff46e34b98fe61fc983827a8517660dd2c0111c7a9ca",
+      "compressed_sha256": "432acbfa5efa1b8f0c8a1cecae7e75927cdc7d323c747cd1714fca5293bf9342"
+    },
+    "mech-retained156/frozen-runtime-libraries.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/frozen-runtime-libraries.json.gz",
+      "bytes": 3159,
+      "sha256": "78ae79c97eeda9955afbc243274982e15122e01c26e195195757d51dd1452a3f",
+      "compressed_sha256": "17abe5397ee366f2030c4c47bba2fadc11450822c08ec780d7006755857a1fc8"
+    },
+    "mech-retained156/instruction-binding.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/instruction-binding.json.gz",
+      "bytes": 1057,
+      "sha256": "1eb39fe193a4f3b02c03118eae9cbc68a0c104749ee915b8d60a643ea212126b",
+      "compressed_sha256": "d15f5c1254dcc8264d25cf1059b0d2ed3deb754b8d8a62b8ee5a98324c5b954a"
+    },
+    "mech-retained156/jit-object-verification.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/jit-object-verification.json.gz",
+      "bytes": 155872,
+      "sha256": "02d96f81b05080b3fd326386dadbe015e063577cf553a3442fc9c11716d8091e",
+      "compressed_sha256": "7dd7e6ac0bfb527ade53afc817707515c071cc7df7621d8acb887eb40795452d"
+    },
+    "mech-retained156/live-code/atax/jit-code.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/live-code/atax/jit-code.json.gz",
+      "bytes": 538,
+      "sha256": "52675b07d459ea8e67601e38586288b311b29d056134bdee52381536a04d440b",
+      "compressed_sha256": "2c7e50a15e10896da7db43593b1d5cd3891410aabc98af0d3d57066a7a2ea719"
+    },
+    "mech-retained156/live-code/atax/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/live-code/atax/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 4372,
+      "sha256": "eda2f752486dd48349961b05d1f47304a66723f2d91832e434387c108cb34cf1",
+      "compressed_sha256": "5c0f80776d25abc02e974a6df09113b19dc5be60d616220ba7b321aac49d8ee7"
+    },
+    "mech-retained156/live-code/doitgen/jit-code.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/live-code/doitgen/jit-code.json.gz",
+      "bytes": 541,
+      "sha256": "0076fb68cdbd2d58bb07a51561101c6d4d161273052940f7b8d8ccaba914cc42",
+      "compressed_sha256": "5f8e2d29a78ae9d29cb55f096ffc814ff415ea5fe58fcc37a4d764ea3b09d253"
+    },
+    "mech-retained156/live-code/doitgen/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/live-code/doitgen/mech_canonical_program_entry_v1.bin.gz",
+      "bytes": 2256,
+      "sha256": "7f146ebd9c347a45f9274a3ffc5c66bc17fe874bc2bf850b5e7597beccbd27bb",
+      "compressed_sha256": "6e20f3ae732fff27a09a90eecf99e107767b39153ed8812c6a9831d68bc5c27a"
+    },
+    "mech-retained156/lldb-collection.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/lldb-collection.log.gz",
+      "bytes": 1372,
+      "sha256": "4793ec65402bfdceea88c9514fdcf77a9f48e2ab9c2da0ec3b32c6d8cb70db84",
+      "compressed_sha256": "0c14195bede2eb5eec047430811af96eefb3f90daaf84b4782717f97b48f0ec5"
+    },
+    "mech-retained156/plan.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/plan.json.gz",
+      "bytes": 2025,
+      "sha256": "7dc96cecd51fb81c465f09c645f8f855e573d3bf078b947d199e44f5096c2b1a",
+      "compressed_sha256": "b2fe4e6f6f2dea235cd23cf31e6e47cdb2a1582da41a25bcf6193ea7c884049e"
+    },
+    "mech-retained156/profile-census.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/profile-census.json.gz",
+      "bytes": 10028,
+      "sha256": "520ddc5d2b1e1e9cf09b4f9e091165a9583d3e30e5b97d670f7e79a3a8dacdc3",
+      "compressed_sha256": "aeaca57293acf930dc773deabeac74d2fa5d2bdf626e45094139e3c94131c87a"
+    },
+    "mech-retained156/profile-config.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/profile-config.json.gz",
+      "bytes": 730,
+      "sha256": "1ac5bd6aa6f4adf2720c223397249d5ca21d159786982566ba1e44f5bcf72c81",
+      "compressed_sha256": "15ef5f794435ec46ca8cceb2c3cb71bdd8a16311d5aab5fc525466ad3b46ba0e"
+    },
+    "mech-retained156/profile-result.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/profile-result.json.gz",
+      "bytes": 66581,
+      "sha256": "3d6217131242c1caab822b3f41577c56e8b7fb1a14a04747353e2daba23435df",
+      "compressed_sha256": "30f1e2282f6e8cc8c515d218997096e719fddbcf998e0a416c111290c7793918"
+    },
+    "mech-retained156/profile_owned.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/profile_owned.py.gz",
+      "bytes": 5639,
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88"
+    },
+    "mech-retained156/residence-build.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/residence-build.json.gz",
+      "bytes": 786,
+      "sha256": "6c41852528a219c7ecd8875b2bdd0ea60c79fe5336818fa9c57352848578d2f7",
+      "compressed_sha256": "39a598f36d7b3737367636037befac4da2e861471aadb3fa30e1b390f078e4ad"
+    },
+    "mech-retained156/residence.rs": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/residence.rs.gz",
+      "bytes": 10892,
+      "sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "compressed_sha256": "49a1bdb6a5d86947b132be290e5b7255bfdd355ab95aadf66cb8ecb9730f4daf"
+    },
+    "mech-retained156/verify-and-annotate.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/verify-and-annotate.py.gz",
+      "bytes": 4282,
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294"
+    },
+    "mech-retained156/verify-and-annotate.py.runner.log": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/mech-retained156/verify-and-annotate.py.runner.log.gz",
+      "bytes": 11451,
+      "sha256": "5b9377906a6ba6a1aa9af07af04beb48f2d26ff40ac830cdf60b2c8864daab46",
+      "compressed_sha256": "de606768ce4960136da691e15260289b72ad424465e7c214c5642c8bec978928"
+    },
+    "plan.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/plan.json.gz",
+      "bytes": 5133,
+      "sha256": "9dc4168a59deed8740b6aaf6cc312fd45c3e100a3b749f9e48525421278d9598",
+      "compressed_sha256": "090da142a7be95fe396290d39ff34bb8331b4e4c656c63b84cc248d03e4f4009"
+    },
+    "prepare-allocations-v1.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/prepare-allocations-v1.py.gz",
+      "bytes": 2956,
+      "sha256": "bb3c63e6cc75a374b3368a8bb879b0c10cbce3453defacaa3415207143f7151c",
+      "compressed_sha256": "4fcc7fc26c9ca06a398a6118c5f1855d04d8d4e36a679c3e141474ddb3866f6b"
+    },
+    "prepare-c-v1.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/prepare-c-v1.py.gz",
+      "bytes": 5923,
+      "sha256": "9cdb2ad6117568d1c711f4ee2044fb32ea6cba1960462dd8cb2717601d2b3b72",
+      "compressed_sha256": "e0c99ef2bdf3a1cf34e1e49592171ffc02ad75fd759daeb4f3ab3040cfc1edb2"
+    },
+    "prepare-mech-v1.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/prepare-mech-v1.py.gz",
+      "bytes": 5833,
+      "sha256": "a4d5ee6c48d6f4894a7ea32ae6cf15d0673add9a3cfeae23e1635b2b945c3823",
+      "compressed_sha256": "62e9bbc33b88ea18a2714789a481de3bff55dbd2c7ef2015cef72724b8f1c440"
+    },
+    "preregister-v1.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/preregister-v1.py.gz",
+      "bytes": 6777,
+      "sha256": "6910d897f506891737ac4979a5dea9f990173e2b72c563a424a7ee0fb3958ef8",
+      "compressed_sha256": "49a6f06005cb13b6ec619a52689800d09fa626c03800464253b8d1bb6432c891"
+    },
+    "preregistration-pushed.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/preregistration-pushed.json.gz",
+      "bytes": 343,
+      "sha256": "36779575b3cb664d9e526e6f51f0011a52145e8222585daea7f4a5e6a32999a0",
+      "compressed_sha256": "14c8abd1c8f9214105f71e8288866c7fc195382cd0ea441ea4b7c011607bbae5"
+    },
+    "preserve-v1.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/preserve-v1.py.gz",
+      "bytes": 3831,
+      "sha256": "093942f84996d7f6aefb4406313ccc1ec24acb5deaa3c747b52cd7c7fa6bada9",
+      "compressed_sha256": "c41e885a846ed64bd65673b0d8383a203cd50ca134dc51f6f0619cf7f5d896b6"
+    },
+    "run-c-profiles-v1.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/run-c-profiles-v1.py.gz",
+      "bytes": 1883,
+      "sha256": "72681d1ea83253c05c93cfabfa9c661b46ad74e1e83beb4cfad04e3733e16998",
+      "compressed_sha256": "49e0b675e1273e0c21ae5fbcda054c41cfcb82fc78e47e779aafaf9898e0da5d"
+    },
+    "run-mech-profiles-v1.py": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/run-mech-profiles-v1.py.gz",
+      "bytes": 2055,
+      "sha256": "e0b6cf008e39168020b4fac410b9784603e8f39eb97ca0df0cd01ce21da8cd05",
+      "compressed_sha256": "e8c8865ae57e42ffbf18235a37242dda5b98fe9c54e231548deb6f78529af905"
+    },
+    "round-number-correction.json": {
+      "path": "qualification/round-157-retained-gain-runtime-costs/round-number-correction.json.gz",
+      "sha256": "6593fa35fb24834d2f0ff10b06a4a71e36f6d833b85a18905638b224e0f27d7d",
+      "compressed_sha256": "2e3be69d2330d4db5d0fa8a062557a4a8036de1bfd448d3a23bd9840a592caae",
+      "bytes": 813
+    }
+  },
+  "archives_verified": 196,
+  "excluded_executables": [
+    "c-atax/atax-c-residence",
+    "c-doitgen/doitgen-c-residence",
+    "mech-retained156/residence-driver"
+  ],
+  "official_performance_observations": 0,
+  "holdout_observations": 0,
+  "accepted70_unchanged": true,
+  "R156_working_gain_retained": true,
+  "analysis_correction": {
+    "schema": "mech.polybench.diagnostic-correction.v1",
+    "field": "analysis.findings[3]",
+    "before": "Architectural transpose-plus-two-products removal was previously implemented in R134 and gained 1.1125x on ATAX but was automatically restored after aggregate loss. Recovering that component would be integration work, not a new concept.",
+    "after": "Architectural transpose-plus-two-products removal was previously implemented in R135 and gained 1.1125x on ATAX but was automatically restored after aggregate loss. Recovering that component would be integration work, not a new concept.",
+    "proof": "Archived two-product-regions-probe.json uses qualification/round-135-two-product-regions and fingerprint35fa50ebf453922a720e2145d4ae3b687474679203d59b83d80ffa9fc67585ed.",
+    "observations_changed": false
+  }
+}

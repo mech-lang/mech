@@ -1,0 +1,25 @@
+{
+  "schema": "mech.polybench.training-selection.v4",
+  "created_at": "2026-11-29T23:21:14.636403+00:00",
+  "compiler_fingerprint": "0bdf025246ee9be3c300504021118fd82a925a6444f26eece7408ec2bf68fd66",
+  "driver_sha256": "ee2965b14fccb9305ba2ab576eb3c5e54f1def2b346c1bbee04194cda02b9cad",
+  "selected": true,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted68": 1.0056929506401646,
+    "regressions_over_five_percent": 1,
+    "all_counters_match": true,
+    "all_work_not_reduced": true,
+    "all_other_counters_match": true,
+    "chosen_case_raw_speedups": {
+      "durbin": 1.0293363002656615
+    },
+    "selected": true
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "formal_gate": "If selected freeze/push exact qualified source/driver,then sole900-observation formal69. Promote iff O15 kernel Mech/C<6.551108104336314. Report H independently;never choose/profile/diagnose/tune/veto/rollback/retry from H.",
+  "decision": "Selected solely raw O15 aggregate>1;freeze before formal69.",
+  "accepted_round": 68,
+  "history_entries": 69
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "mech.polybench.measurement-repair-result.v1",
+  "created_at": "2026-11-30T04:54:25.395660+00:00",
+  "compiler_fingerprint_unchanged": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "functional_changes": [
+    "Frozen current accepted executable identity alongside candidate and original reference",
+    "Balanced four-actor O-kernel blocks;exactly975formal observations,75extra,none onholdout",
+    "Independent deterministic matched paired-block confirmation and three research outcomes",
+    "Prospective formal promotion from history71 by resolved matched O effect;Mech/C andH still reported",
+    "Completed observations preserved before subsequent failures"
+  ],
+  "verification": {
+    "python_tests_passed": 17,
+    "synthetic_observations_only": 975,
+    "historical_decisions_preserved": 71,
+    "history_sha256_unchanged": "b83dee8b8b919606fe9ef0125e3bd343fb90478186bd77b476a8f5946ae9bac8",
+    "production_performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "test_log_sha256": "2a6ff2139e73fc3bb0f0b0c4f3265e33d7c9f6b07c92cc27f61ad4cc377a7baf",
+  "test_log": "qualification/round-142-controlled-confirmation/python-tests.log.gz"
+}

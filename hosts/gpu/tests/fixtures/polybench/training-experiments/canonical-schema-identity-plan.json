@@ -1,0 +1,63 @@
+{
+  "schema": "mech.polybench.canonical-schema-identity-plan.v1",
+  "created_at": "2026-11-29T15:20:45.569094+00:00",
+  "name": "Canonical schema identity at validated construction",
+  "source_parent": "87dadd87dc09c34284cae21f3b4e7eca776b8a1a",
+  "source_paths": [
+    "src/core/src/schema/mod.rs",
+    "src/core/src/schema/encoding.rs",
+    "src/core/src/schema/validation.rs",
+    "src/core/src/schema/table.rs",
+    "src/core/src/schema/encoding_reference_tests.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "accepted_source_sha256": {
+    "src/core/src/schema/mod.rs": "3632a3a279a989644fbff655e68731932dc47aef8793128c4b77fc7c4a261d04",
+    "src/core/src/schema/encoding.rs": "e3087d073ccc1df19d405b1b6261dac1016048c416fffe78be43c7be1914c7a5",
+    "src/core/src/schema/validation.rs": "3cca1e2cb6952b1f3b45d326318acb1dc5e7d44180968c69ebb4b176f99cf786",
+    "src/core/src/schema/table.rs": "d8c54287781fd355ce21548be49abf71426f67ed45f19ab76add778f8247ec4d",
+    "src/core/src/schema/encoding_reference_tests.rs": "7a09924ee9153c07e3bfbd38e03b82a50c925ab2db0ff329413056e4e10f476e",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "a0b0daf158bcd120dd069bf2d0e7985c746318a9665a59b32859a70ff5eba6a3"
+  },
+  "accepted_history_index": 65,
+  "accepted_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-120/native-unary-expressions/native-unary-expressions-complete-driver",
+  "accepted_driver_sha256": "cdc85a9639f417578fcaf81ec95fba6e33836156bb632694c42044a13d43da6b",
+  "accepted_scores": {
+    "optimization": 7.507034995378501,
+    "holdout": 21.59965503756393
+  },
+  "formal_history_entries": 66,
+  "formal_history_next_index": 66,
+  "versions": {
+    "ir": 464,
+    "work": 157,
+    "abi": 48
+  },
+  "policy": "optimization-target-policy-v4.json",
+  "fixed_protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+  "diagnosis": "R121/R123 actual accepted65 MVT:376/1687samples(22.28809percent inclusive)in Core Schema::key;274through product preparation and100through tuple publication. Allocation22.11025percent self overlaps key encoding. MVT generated numeric self11.02549percent. Remove complete repeated canonical encoding/hash/allocation unit,not another local arithmetic loop.",
+  "transformation": "Derive a private canonical SchemaKey once after complete Core Schema finalization/normalization. Immutable Schema::key returns that value for every caller;clones carry it. Keep field absent from serde/canonical bytes and recompute on all deserialize/finalize paths. Move existing SchemaEntry key storage into its owned Schema and delegate entry.key to schema.key,avoiding a second32B key in every table entry. Preserve full canonical-byte collision checks and deterministic schema IDs/order;builder can reuse the validated key instead of rehashing bytes.",
+  "prior_work_check": "R34 added a private32B key only to NativeProgramType;R46 reused native metadata type slots. Those historical failures stay rejected and are not reclassified. This changes Core immutable identity ownership for all validation,shape binding,constructor,solver and native callers,not a NativeProgramType-only field/slot retry. R36 per-operator grouped banks did not eliminate per-operator passes/escaped publication and are not copied. R122 actual5instruction scan repair failedO0.99361188x and is restored;do not include it.",
+  "invariants": [
+    "No benchmark-name/fixedshape/data-value rule or source-port rewrite. Inputs/Cflags/binaries/tolerances/caps/split/weights/cache/timer unchanged.",
+    "All current schema/key/owner/shape/frame/epoch/capacity checks remain. Only immutable validated schema identity is prederived;no invocation-data cache,global memo table,untrusted stored key,interpretation or per-op dispatch/allocation.",
+    "Canonical bytes,hash algorithm/domain,wire fields,semantic equality,SchemaIds/table order and collision rejection unchanged. Every public construction/deserialize path finalizes and recomputes identity.",
+    "SchemaEntry retained allocation bounds continue counting actual size_of headers;extra standalone Schema cache footprint reported. No weaker managed-memory/resource accounting or suppression of clone/allocation bounds. Sourcework/comparison may conservatively increase for actually larger headers,never decrease;other reports/visits exact unless independent proof adopted before timing.",
+    "Cranelift sole Mech generator,direct Bool/U64/I64/F64 paths and exactR62Seidel lowering maintained. No Rust edits while owned build/test/profile/timing is live."
+  ],
+  "physical_gate": "Check actual optimized Core key getter contains no encoding/hash/allocation path. Independent old canonical encoder/hash corpus,clones,serde/forged omitted-key fields,dimension normalization and table collision tests must match. Measure actual Schema/SchemaEntry sizes versus accepted Core;table-entry header must not gain duplicate key storage. Count warmed checked-call allocations and peak requested live memory on O cases with exact current reports before any timing. Do not infer runtime speedup from counts.",
+  "qualification": "Core schema/shape/table/snapshot/type/storage tests,Core serde/no_std builds,maintained native focused30 and full broad source/scalar/numeric/matrix/compression/type/image/protocol suite/fourGPUfeatures,all30original/decoded/restored C. Genuine O Objects/code/stack,17002finite O outputs,and sourcefee/visit/accounting gate against accepted65. Retain all attempts and failures.",
+  "training_probe": {
+    "actors": [
+      "accepted65",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "One fully qualified prospective raw equal-weight O15 GM accepted65/candidate median runtimes>1;all samples/regressions retained,no retries/exclusions,H or individual-case veto."
+  },
+  "formal_acceptance": "If selected,commit/push/freeze exact source+driver before sole900-observation formal66. Strict O15 Mech/C<7.507034995378501;H independent reportonly. No historical score reinterpretation.",
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.optimization-target-policy.v7",
+  "status": "active",
+  "adopted_at": "2026-11-29T19:40:24.269375+00:00",
+  "supersedes": "optimization-target-policy-v6.json",
+  "interpretation": "Prospective accepted68 comparator rollover;fixed O-only selection and timing contract unchanged.",
+  "accepted_history_index": 68,
+  "accepted_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "accepted_scores": {
+    "optimization": 6.551108104336314,
+    "holdout": 20.14119163922744
+  },
+  "policy": {
+    "choose_work": "Actual source/profile-confirmed costs on any fixed O program/shared family;no exclusive target lock. Prefer complete repeated units;local counts alone are not latency evidence. Check prior failed work.",
+    "training_selection": "One interleaved fresh-process O15 probe;select raw equal-weight GM accepted68/candidate medians>1. No case veto,retry,exclusion;retain every observation/regression.",
+    "formal_promotion": "Strict O15 kernel Mech/C<6.551108104336314. H independently reported;cannot select/veto/tune/diagnose/rollback/retry. One run,all observations retained.",
+    "holdout_use": "Never choose work,profile,diagnose,tune,select,veto,trigger rollback or retry from H. Aggregate H remains final below1.0x C goal.",
+    "invariants": "Original30 ports/inputs/C flags/binaries/tolerances/caps/split/weights/cache/timer unchanged. General compiler facts;Cranelift sole Mech generator,direct scalar paths,strict arithmetic/ownership/errors/resources and exactR62Seidel lowering. No source-specific names/MINI/value cases or new runtime data caches. No Rust edits while owned builds/profiles/timings live.",
+    "reporting": "Both complete O/H Mech/C aggregates,raw runtimes,reference/C drift,selected target speedup,physical/code/stack effects and all regressions. No whole-compiler raw speedup claim from ratio drift."
+  },
+  "performance_observations": 0,
+  "historical_decisions_changed": false,
+  "measurement_boundary_changes": false
+}

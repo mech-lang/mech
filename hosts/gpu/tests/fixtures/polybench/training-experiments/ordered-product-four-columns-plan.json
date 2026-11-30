@@ -1,0 +1,80 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-30T07:26:13.821755+00:00",
+  "plan": {
+    "schema": "mech.polybench.ordered-product-four-columns-prospective-plan.v1",
+    "status": "Prospective before compiler edits, new builds or performance observations; root must preregister and push before implementation.",
+    "name": "ordered-product-four-columns",
+    "source_parent": "6bc863ac9793cc8db2290d9a135ec3841bac2fa6",
+    "accepted_history_index": 70,
+    "formal_history_entries": 71,
+    "next_formal_history_index": 71,
+    "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+    "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+    "target_policy": "optimization-target-policy-v9.json",
+    "selection_policy": "performance-selection-policy-v5.json",
+    "confirmation_protocol": "optimization-confirmation-v1.json",
+    "hypothesis": "For a source-admitted four-row tile with at least four output columns, emit two independent two-lane RHS bands in one ordered K loop. Reuse the same four LHS loads and splats across both bands, with eight independent two-lane accumulators and one K header/backedge. Keep the existing four-row by two-column path and 2/1-row and 2/1-column tails. The opportunity is shared LHS and loop control; no latency improvement is assumed.",
+    "evidence_and_projected_geometry": {
+      "scope": "Existing optimization-only source and C comparison; these case names are evidence, not compiler predicates.",
+      "2mm": "Projected reached K-body iterations 1656 to 872 and 3136 fewer LHS loads for the current geometry, conditional on the intended tile and path actually executing.",
+      "3mm": "Projected reached K-body iterations 2832 to 1672 and 4640 fewer LHS loads across row tiles for the current geometry, conditional on the intended tile and path actually executing.",
+      "limits": "These are prospective operation counts, not measured effects, a performance prediction or a selection rule. Verify actual current geometry, routes and machine code before any probe."
+    },
+    "source_paths": [
+      "hosts/gpu/src/native_artifact/codegen/options.rs",
+      "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_four_columns.rs",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs"
+    ],
+    "scope_note": "The new test file is prospective. No prepare/schema helper is included. O vector schemas have parameterized axes, so an actual single-column invocation does not prove a compile-time one-column schema: the runtime columns>=4 guard preserves its ordinary execution path, but emitted code size, layout or guard costs may still change. Census every O Object and report all collateral; do not require vector cases to be byte-identical. The emitter-only ProductFourColumns ablation must preserve old behavior when disabled.",
+    "versions": {
+      "typed_ir": 475,
+      "work_policy": 157,
+      "abi": 48
+    },
+    "invariants": [
+      "No benchmark names, dimensions or values in compiler rules; preserve all 30 programs and inputs, C binaries and flags, tolerance, limits, split, weights, cache and timer boundaries.",
+      "Each output cell starts at the original +0 and consumes its K terms in exactly the original order with separate multiply and add. No FMA, reassociation, split reductions, horizontal reduction, two-K-term packing or pointer-induction rewrite.",
+      "Use the wider path only with a valid four-row tile and at least four remaining columns. Preserve old 4x2 and 2/1-row and 2/1-column paths, including empty and odd geometry; no load or store outside the admitted source envelope.",
+      "Retain strict IEEE behavior, source work and comparison fees, visits, resource caps, owners, geometry, aliases, first errors, cancellation and replay, publication atomicity, cleanup and retry semantics. No change to helpers, loans, runtime, banks or buffers.",
+      "Cranelift remains the sole native Mech generator; direct scalar and compression paths remain. No Rust edits while owned builds, tests, profiles or timings are active. Preserve all attempts and observations."
+    ],
+    "qualification_before_probe": [
+      "Focused shared dot/product tests and actual machine-code witnesses for two RHS bands, four shared LHS loads, eight independent ordered accumulators, existing fallbacks and disabled-pass behavior.",
+      "Exercise zero/empty and odd extents, 4/2/1 row and column tails, asymmetric shapes, signed zeros, subnormals, infinities, NaNs and payloads where relevant, source error ordering, bounds/caps, aliasing, loan cancellation/replay, publication atomicity, cleanup and retry.",
+      "Current original, decoded and restored paths, maintained numeric/scalar/compression/image/source coverage, all 30 finite-C correctness cases and four native feature configurations. Exact accepted70 O15 execution reports and counters, all 17002 finite optimization liveouts."
+    ],
+    "physical_gate_before_probe": "Bind genuine candidate and accepted70 Objects and actual same-PID executable code. Prove an executed four-row/four-column K body uses eight independent ordered accumulators, both RHS bands share the four LHS loads and one K loop, and the hot loop has no spills. Verify no new FMA across O15. Report actual code/stack growth, collateral guards and all replacement costs, including parameterized vector Objects whose wide path is not entered. Census all O15 changed functions with source-general admission, establish byte identity for functions actually unaffected, and retain exact Seidel 16392-byte code/288-byte stack. If the complete claimed physical reuse or any correctness/resource condition fails, stop before performance observation.",
+    "measurement": {
+      "training_probe": "At most one qualified fresh-process O15 probe: seven observations per actor per case, 210 total, fixed alternating order. Select only raw equal-weight geometric mean of accepted70/candidate case medians > 1. Retain all observations and regressions; no retry, exclusion or per-case veto.",
+      "formal": "Only after selection, commit and push the exact qualified source/driver and freeze before one independent 975-observation confirmation: 525 O including 75 incumbent kernel controls and 450 H, five blocks. Promote only if the O15 matched paired-block lower 95% interval is > 1 under performance-selection-policy-v5 and optimization-confirmation-v1.",
+      "holdout": "H is report-only: never profile, diagnose, select, veto, tune, roll back or retry from H. Mech/C is distance to C, not the promotion metric. Preserve immutable prior history."
+    },
+    "prior_work": "The accepted four-row ancestor already shares one RHS band across four independent rows. R93 single-term pointer induction and R61 paired K work were unselected and are not repeated. This prospective candidate shares LHS loads and one K loop across two independent output-column bands; no exact previously observed fingerprint is retimed. R143 and R145 source are absent from the accepted70 baseline.",
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "candidate_selected": false
+  },
+  "private_plan_sha256": "5be7cd46dde24cd4c672c6beeb0229782bab6176dde79140210512e6ce5a8322",
+  "registration_script_sha256": "44a5da794b2a78e0019da236edee85254bf6470fb272f91bedd632d12b7aba5f",
+  "policy_sha256": {
+    "optimization-target-policy-v9.json": "416a42e135346e9ab294fcd3429fde13ecd0786253b1994c30fdce9bb25c89f8",
+    "performance-selection-policy-v5.json": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf",
+    "optimization-confirmation-v1.json": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "optimization-protocol.json": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  },
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

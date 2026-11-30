@@ -505,3 +505,54 @@ fn canonical_encoding_preserves_table_order_duplicate_handles_and_keys() {
         assert_eq!(entry.key(), original_key(&expected));
     }
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn canonical_identity_survives_clones_and_is_rederived_from_schema_wire() {
+    for schema in schemas() {
+        let bytes = original_bytes(&schema);
+        let key = original_key(&bytes);
+        assert_eq!(schema.clone().key(), key);
+        assert!(serde_json::to_value(&schema)
+            .unwrap()
+            .get("canonical_key")
+            .is_none());
+        // Only drafts can be deserialized; finalization validates and seals
+        // every dimension/body before deriving the durable schema identity.
+        let draft = SchemaDraft {
+            dimension_parameters: schema
+                .dimension_parameters()
+                .iter()
+                .enumerate()
+                .map(|(index, parameter)| DimensionParameterDeclaration {
+                    id: DimensionParameterId::new(index as u32),
+                    origin: DimensionParameterOrigin::Inferred,
+                    lifetime: parameter.lifetime(),
+                    lower_bound: parameter.lower_bound().clone(),
+                    upper_bound: parameter.upper_bound().cloned(),
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+            body: schema.body().clone(),
+        };
+        let wire = serde_json::to_value(&draft).unwrap();
+        let restored = serde_json::from_value::<SchemaDraft>(wire.clone())
+            .unwrap()
+            .finalize()
+            .unwrap();
+        assert_eq!(restored.canonical_bytes(), bytes);
+        assert_eq!(restored.key(), key);
+        assert_eq!(restored, schema);
+
+        // Unknown data may be rejected or ignored, but never supply identity.
+        let mut forged = wire;
+        forged["canonical_key"] =
+            serde_json::to_value(crate::SchemaKey::from_bytes([0xa5; 32])).unwrap();
+        if let Ok(draft) = serde_json::from_value::<SchemaDraft>(forged) {
+            let restored = draft.finalize().unwrap();
+            assert_eq!(restored.canonical_bytes(), bytes);
+            assert_eq!(restored.key(), key);
+            assert_eq!(restored, schema);
+        }
+    }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "mech.polybench.selection-policy-amendment.v2",
+  "adopted_at": "2026-11-30T04:49:59.099184+00:00",
+  "effective_from_history_index": 71,
+  "legacy_through_history_index": 70,
+  "supersedes": "performance-selection-policy-v4.json",
+  "user_directive": "Carry the accepted binary through confirmation; use independently confirmed contemporaneous accepted-versus-candidate runtime to decide improvement; retain Mech/C as distance from C. Preserve history and use holdout only for reporting.",
+  "policy": {
+    "metric": "geomean_incumbent_over_candidate_kernel",
+    "selection_partition": "optimization",
+    "promotion": "A prospectively selected candidate is promoted only when the independent fixed formal optimization comparison is a supported improvement under optimization-confirmation-v1. Correctness and frozen-source qualification remain prerequisites.",
+    "failed_run": "Not promoted is an official gate outcome; supported regression and inconclusive are distinct research conclusions.",
+    "comparison_threshold": "Strictly positive resolved matched effect: lower 95 percent interval >1; no retries, per-case veto, exclusions or historical reclassification.",
+    "holdout_use": "Report both full aggregate sets and below1.0x C holdout goal. Never select, veto, tune, diagnose, roll back or retry from holdout.",
+    "controls": "Retain Mech/C distance to C and raw/reference/C drift; promote using the contemporaneous incumbent, not a historical clock.",
+    "historical_decisions": "All decisions through70 remain exact under their original declared policies."
+  },
+  "confirmation_protocol": "optimization-confirmation-v1.json",
+  "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+  "previous_ledger": {
+    "path": "qualification/selection-policy-v5/previous-performance-acceptance.json.gz",
+    "sha256": "1e396f3d191c29e5d6f24651d7c8186e306d34dc0aaa86287a8ad673e6ef64e1",
+    "compressed_sha256": "e7422045a70d2cfda76c0b1e33eb5945ac84de56f399aa8f9463a3a485883d00"
+  },
+  "previous_recorder": {
+    "path": "qualification/selection-policy-v5/previous-record-polybench-acceptance.py.gz",
+    "sha256": "48a2750ad85550e46e7f1f9c6f037f4a0562c577f8bdeca6e5f0ba8cb7ce152b",
+    "compressed_sha256": "a177708a91aae446da7ad0c0b52384eccee264d13dd9d799981b81807eb628be"
+  },
+  "previous_runner": {
+    "path": "qualification/selection-policy-v5/previous-benchmark-polybench.py.gz",
+    "sha256": "71c7f2e0dc32b5bf0a2b61fff11ec253828634b1933dd4bb308a14ab537963dc",
+    "compressed_sha256": "e386776d67c94b276542efb6f917d4be684c678c6913dfebd58d455d1b869dc7"
+  },
+  "history_sha256_unchanged": "b83dee8b8b919606fe9ef0125e3bd343fb90478186bd77b476a8f5946ae9bac8",
+  "new_observations": 0,
+  "measurement_boundary_changes": false
+}

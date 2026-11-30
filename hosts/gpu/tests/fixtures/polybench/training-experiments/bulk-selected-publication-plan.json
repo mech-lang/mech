@@ -1,0 +1,118 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 65,
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "reporting": "O/target raw speedups and every regression; formal O/H separately only if selected. Allocation counts/requested bytes are diagnostic not RSS or total peak memory. Native static instruction/code/stack does not claim hardware retired instructions. Accepted remains7.852513/23.989162 until strict formal promotion.",
+  "formal_acceptance": "After one selected O-only210-observation probe and frozen pushed source/driver,run exactly900 prospective formal observations at history65 with unchanged protocol/weights/C flags. Promote iff O geometric mean Mech/C <7.852513248471486. H independently report-only and cannot select,tune,veto,retry or trigger rollback.",
+  "name": "bulk-selected-publication",
+  "created_at": "2026-11-29T09:24:33.570126+00:00",
+  "source_commit": "865993e487fec7d4779ea16aacfe96adf9f0cdcf",
+  "versions": {
+    "ir": 456,
+    "work": 157,
+    "abi": 48
+  },
+  "status": "Prospective before compiler edits or timing",
+  "performance_observations": 0,
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_outlined.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_selection.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/bulk_map_publication.rs",
+    "src/engine/src/resident/numeric/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_region_outlined.rs"
+  ],
+  "foundation_source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "e508e45403a9ad40d4ebfcf0f617fb5b9f1bd531b1effe9abfc7ae25488e9fc1",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "aec43fa7bfcc14b85fba19325d3eeb8f171d40dc53d03cd01c13d1f84bd9a72f",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs": "95d05fb135638556b523fd4603084ff6f05e14e0040c2ce9806fabd9d16277a0",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_outlined.rs": "aa1a294d140bd2390ce3ee765a00c772625dfcd13c4c36f4597900dab71ce126",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_selection.rs": "5fac1cb7a16062386cc2811de576382f63b7747466659a8b0f743bf0af41d645",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "2acd275951c7454702e7c53690afcdd7684f7e20e0fbad0087295db9199909bb",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy.rs": null,
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy_tests.rs": null,
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/bulk_map_publication.rs": null,
+    "src/engine/src/resident/numeric/mod.rs": "cf665d7d1bcd628431ecc82046d805fda5e07810694c3b25326f48133233b43b",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_region_outlined.rs": "8b4fa7f78675339659d47d945516c4eea6f332182714f2a6c25cc8a9922a5f0d"
+  },
+  "previous_goal_turn": "Progress:R111 implemented/qualified952 broad+163 focused/four features/all30/restored;proved literal code exact and12 fewer allocation calls plus1 realloc;single210 probe O1.0169628102631187,Durb0.9822896168538026,target gate failed. All956 archives verified/pushed865993e487;accepted59 then exactR62 restored. No H/formal. Do not retry its unchanged source/driver.",
+  "profiling_basis": {
+    "actual_C": "R101 original frozen Durbin kernel424B/same-PID bytes:publishes completed prefix through libc memcpy,545/2341 diagnostic residence samples in prefix copy. No new C timing or source change.",
+    "actual_Mech": "R107 exactR62 sampled numeric helper8688B:publication head+0x159c84/1760 samples4.77percent;source publish_selected walks one cell at a time with coordinate reconstruction. Sample fractions are active PCs,not causal ns.",
+    "source_audit": "Selected scratch initialization already omitted when destination==identity (accepted49). Rejected55 row spans used inline I8x16 copies;R94 coordinates,R99 reverse SIMD andR104 dispatch were different unpromoted transformations. Do not repeat them. Existing compact native arrays already import memmove;shared JIT/Object builders already use default libc libcall names."
+  },
+  "transformation": "After every checked map cell succeeds and the original destination/identity/span/initialization guards pass, lower each proved contiguous selected span to a direct Cranelift libc memcpy call. Reuse exact clipped interval facts;support flat selections,full-column row bands,and a single selected row (or one physical row). Keep noncontiguous selections and complete-publication paths unchanged. Emit no call for empty spans. Thread the actual module TargetFrontendConfig through existing emitters;use default libcall ABI/resolution already shared with compact arrays. Add an emission ablation and descriptive selected-site/span diagnostics. No runtime Rust copy helper,interpreter,allocation,data buffer,frame,resource or floating arithmetic change.",
+  "new_physical_unit": "One complete nonfallible publication span becomes a platform bulk-copy operation,eliminating its per-cell generated header/coordinate/load/store loop. This is different from rejected inline packed spans:calling convention/register liveness and native bulk implementation now matter and must be measured. Record possible code/stack/spill cost;do not forecast a gain.",
+  "invariants": [
+    "All30 source programs,inputs,C flags/binaries,caps/tolerances/split/timers/cache/weights fixed. General source geometry only;no benchmark names,MINI extents or input-value rules in compiler. Active slowest O target Durbin20.321357519826964x C. H report-only,never selection/veto/diagnosis/retry.",
+    "Cranelift sole Mech generator;reuse shared module target config/libcall resolver and source interval facts. Maintain efficient direct Bool/U64/I64/F64 scalar entry,arithmetic/errors/resources. No Rust evaluation or generic per-operation dispatch/allocation.",
+    "The old map body/evaluation order,rounding/NaN bits,checked errors,simultaneous old reads and scratch initialization certificate remain. Publication starts only after successful whole checked evaluation. Source/base complete spans and exclusive owner guards remain;source scratch and destination disjoint at every emitted memcpy. Prove this explicitly,including distinct-destination fallback.",
+    "Intervals are exact disjoint clipped selected sets. A bulk call may read/write only initialized selected bytes;never complement,holes,padding or empty/null spans. Flat intervals coalesce;full columns form row bands;singleton row uses exact column intervals. Other rectangles retain scalar publication. No fallible source operation/callback/resource renewal after first store.",
+    "Keep exact all original source work/comparison/visit/resource/retirement bills and ABI48/work157. No lifetime/cache/arena/constant import changes. R111 storage candidate absent. Retain exactR62 Seidel native functions16392B/288B and matrix preflight. Minor existing scalar-feature cfg gates retained where needed,with no full-program native change.",
+    "No Rust edits while owned build/test/profile/timing live. Preserve all attempts. IR456. Qualify real emitter/native bulk calls and source original/decoded/restored/ablation,partial scratch holes,all widths1/2/4/8,odd/empty/extreme masks,split intervals,unaligned/canaries,NaN/signedzero exactness,failed maps/caps/aliases/cleanup/retry. Full scalar/compression/all30/four features and O17002 finite C values/exact counters before timing.",
+    "Require genuine checked Object memcpy relocation on active Durbin and absence of its old publication loop;inspect code/stack/spills and exact Seidel bytes. Bind at least one actual selected memcpy call in an owned checked Durbin process to sampled/captured JIT code and libc target,validate final40 C values/counters,natural exit0. Diagnostic clock observations discarded,no latency ratio.",
+    "One fully qualified materially changed210-observation fresh-process O probe,select iff raw O GM>1 AND Durbin>1,counters exact/Seidel retained. Commit/push qualified source first. If selected freeze/push exact source/driver before one900 formal65;promote solely O/C<7.852513248471486,H independently reported. No retries/exclusions. Rejection preserves all evidence and restores accepted59 then exactR62."
+  ],
+  "qualification": "Exact production emitter tests across all admitted widths and clipping,empty/split/contiguous/noncontiguous selections,canaries/poisoned holes/source immutability. Compare source-enabled/ablation in original/decoded/restored helpers,with finite/nonfinite values and checked failure/alias/resource/retry. Genuine Objects and actual JIT activation binding;all30 C cases/scalar/compression/four features,exact O counters. Static instruction or sample changes never substitute for the single timing gate.",
+  "prospective_refinements": [
+    {
+      "created_at": "2026-11-29T09:41:28.233162+00:00",
+      "prior_unobserved_fingerprint": "a069ab0f42a6f13042439b73a9640ea3827cf9784fc48d0629eeb038d1c687da",
+      "reason": "First owned native build terminated101 before tests:secondary numeric_region_outlined called readonly_numeric::emit_entry through super::emit_entry and missed actual module target config. Forward module.target_config through this third existing caller;extend source inventory. No timing observations.",
+      "performance_observations": 0
+    },
+    {
+      "created_at": "2026-11-29T09:45:26.364712+00:00",
+      "prior_unobserved_fingerprint": "c3cbc5f01f5bc084ea585045ae979ff5d8950aff558bd98f60020d79dbe81a6a",
+      "reason": "Focused direct native-copy test passed,9 tests passed/15 source tests failed at the existing structural no-general-call check. Extend that check only for sealed exact emitted memcpy instruction IDs,callee/signature/arguments and source maximum span;keep generic helpers rejected and expose actual bulk calls separately. No source fees/caps weakened;no timing.",
+      "performance_observations": 0
+    }
+  ]
+}

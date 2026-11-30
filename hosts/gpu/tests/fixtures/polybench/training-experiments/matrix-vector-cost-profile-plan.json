@@ -1,0 +1,168 @@
+{
+  "schema": "mech.polybench.matrix-vector-cost-profile-plan.v1",
+  "created_at": "2026-11-30T01:31:02.705469+00:00",
+  "source_parent": "a39cdfe4defe049b465aa8167e08baef3de4f207",
+  "compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "accepted_history_index": 68,
+  "formal_history_entries": 70,
+  "cases": [
+    "mvt",
+    "bicg"
+  ],
+  "partition": "optimization",
+  "target_policy": "optimization-target-policy-v7.json",
+  "previous_experiment": {
+    "name": "two-product-regions",
+    "probe_O_raw_speedup": 0.9821388624067989,
+    "target_atax_raw_speedup": 1.112494375281236,
+    "selected": false,
+    "restored_exact_accepted68": true,
+    "pushed_restoration": "a39cdfe4defe049b465aa8167e08baef3de4f207",
+    "holdout_observations": 0
+  },
+  "purpose": "Compare accepted68 MVT/BiCG complete checked calls and unchanged C kernels before selecting a new independent-output SIMD rule. Both already have source-closed transposed products;current row tiles use scalar reduction arithmetic on a remaining single output column. For a transposed left view,adjacent output rows are contiguous original matrix columns,so existing strict dot-core vector input can potentially serve two independent outputs without gather,term reassociation or new host state. Test actual current CPU costs rather than predict latency from counts.",
+  "Mech": {
+    "method": "Reuse frozen exact accepted68 residence host and validated production build. One30s owned warm checked-call residence and one3s1ms CPU sample per O case. Capture every named executable JIT function in same sampled PID,bind every byte to genuine accepted68 Objects including actual BL26 destinations,validate warm/final outputs and exact counters. No diagnostic call clocks or throughput score.",
+    "driver": "/private/tmp/mech-polybench-optimization/round-131/accepted68-cost-decomposition/mech/residence-driver",
+    "driver_sha256": "9b7fc3623e3d330e5b3aec2908fef9e467884f15100ae0da16f9ce81becbdb02",
+    "accepted_production_driver": "/private/tmp/mech-polybench-optimization/round-129/row-broadcast-kernels/row-broadcast-kernels-complete-driver",
+    "accepted_production_driver_sha256": "c56883c123dffb6f5a0524c18f0ba6800ae5d71f01988748c24a936f428e87f1",
+    "original_build_receipt": "/private/tmp/mech-polybench-optimization/round-131/accepted68-cost-decomposition/mech/residence-build.json",
+    "sample_seconds": 3,
+    "seconds_per_process": 30
+  },
+  "C": {
+    "kernels": {
+      "mvt": {
+        "binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt",
+        "sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+        "compile_manifest": {
+          "arrays": {
+            "A": [
+              "n",
+              "n"
+            ],
+            "x1": [
+              "n"
+            ],
+            "x2": [
+              "n"
+            ],
+            "y_1": [
+              "n"
+            ],
+            "y_2": [
+              "n"
+            ]
+          },
+          "array_types": {
+            "A": "DATA_TYPE",
+            "x1": "DATA_TYPE",
+            "x2": "DATA_TYPE",
+            "y_1": "DATA_TYPE",
+            "y_2": "DATA_TYPE"
+          },
+          "outputs": [
+            "x1",
+            "x2"
+          ],
+          "source": "linear-algebra/kernels/mvt/mvt.c",
+          "source_sha256": "201dfe26e1119f3901b11f4c802e970dc48c7f6a0e64dca71854292d0c689465",
+          "compile_command": [
+            "clang",
+            "-DDATA_TYPE_IS_DOUBLE",
+            "-O3",
+            "-ffp-contract=off",
+            "-fno-fast-math",
+            "-DMINI_DATASET",
+            "-DPOLYBENCH_TIME",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/mvt",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt.c",
+            "-lm",
+            "-o",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt"
+          ],
+          "binary_sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+          "validation_count": 80,
+          "status": "ok"
+        }
+      },
+      "bicg": {
+        "binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/bicg",
+        "sha256": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+        "compile_manifest": {
+          "arrays": {
+            "A": [
+              "n",
+              "m"
+            ],
+            "s": [
+              "m"
+            ],
+            "q": [
+              "n"
+            ],
+            "p": [
+              "m"
+            ],
+            "r": [
+              "n"
+            ]
+          },
+          "array_types": {
+            "A": "DATA_TYPE",
+            "s": "DATA_TYPE",
+            "q": "DATA_TYPE",
+            "p": "DATA_TYPE",
+            "r": "DATA_TYPE"
+          },
+          "outputs": [
+            "s",
+            "q"
+          ],
+          "source": "linear-algebra/kernels/bicg/bicg.c",
+          "source_sha256": "540a0f5864bc443857a5fa5ac473c7302980f32294a33c8dc10f49ddf8612115",
+          "compile_command": [
+            "clang",
+            "-DDATA_TYPE_IS_DOUBLE",
+            "-O3",
+            "-ffp-contract=off",
+            "-fno-fast-math",
+            "-DMINI_DATASET",
+            "-DPOLYBENCH_TIME",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/bicg",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/bicg.c",
+            "-lm",
+            "-o",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/bicg"
+          ],
+          "binary_sha256": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+          "validation_count": 80,
+          "status": "ok"
+        }
+      }
+    },
+    "method": "One owned original-kernel diagnostic per case. Preserve original binaries/source/flags. A disposable signed copy skips only the pre-timer eviction sequence,with every instruction of the entire timed inlined kernel unchanged and captured in that same sampled process. One3s1ms sample;natural exit and finite liveouts checked. Diagnostic clocks discarded before analysis. MVT original timed kernel contains independent-output SIMD and long ordered unrolling;BiCG original timed loop interleaves its two ordered products and is scalar. Neither static code size nor sample counts are latency ratios."
+  },
+  "prior_work_to_distinguish": [
+    "Accepted51/53 group independent rows in separate scalar or column-SIMD accumulators;they do not vectorize across rows for the single-column tail.",
+    "Rejected102 vectorized consecutive reduction terms then extracted and added them sequentially. Proposed independent-output lanes keep every original output recurrence intact and are a different geometry.",
+    "Rejected99 reverse affine cell SIMD and rejected93 dot-core pointer induction remain rejected. No retry or reclassification.",
+    "R135 removed real transpose/publication work and sped up ATAX,but failed O aggregate. This diagnostic uses exact accepted68,does not retime R135 or use H."
+  ],
+  "limits": [
+    "Warm CPU samples are not formal cache-flushed latency shares;retain disjoint phases and separate overlapping inclusive counts.",
+    "R132 already measured exact formal eviction for Durbin/GS;do not repeat or infer that its shares apply to these cases.",
+    "C wrapper reset/clock work differs from a Mech checked call;never compare sample counts or diagnostic clocks as throughput/latency ratios.",
+    "No H profiling/diagnosis/choice,no Rust edits while owned builds/profiles/timing processes live. All source/code/sample/error evidence retained."
+  ],
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

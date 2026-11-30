@@ -1,0 +1,29 @@
+{
+  "schema": "mech.polybench.checked-call-allocation-diagnostic.v1",
+  "created_at": "2026-11-29T04:28:09.805289+00:00",
+  "case": "durbin",
+  "compiler_fingerprint": "b72108600349d778c4774e7bf48dae69af6cf1f25e0fde0dd7599cd3191da8bc",
+  "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "workspace_source_commit": "71af1ec5909fe8484d4447748915cc4ceee8bf89",
+  "profiled_driver": "/private/tmp/mech-polybench-optimization/round-104/map-loop-dispatch/map-loop-dispatch-complete-driver",
+  "profiled_driver_sha256": "47566aab65692e449efcb6adfb5069ff269f31add7f7b55fc89331ed2ab58290",
+  "runtime_library_manifest_sha256": "4cf0cd3e0449e77e87da0a1c2c41067f227b57deef3f1ff19e2305c9262ce2f0",
+  "object_census": "/private/tmp/mech-polybench-optimization/round-104/map-loop-dispatch/emission-census.json",
+  "counter_gate": "/private/tmp/mech-polybench-optimization/round-104/map-loop-dispatch/untimed-counter-gate.json",
+  "typed_ir_version": 451,
+  "purpose": "Both C-inspired kernel candidates were correct but failed O/target gates. Byte-bound R103 profile shows36.38percent generated self versus63.62percent runtime;setup21.42percent inclusive,destructor7.51percent inclusive. Identify actual complete per-call allocation/ownership/storage constructions before choosing the next larger compiler optimization. PriorR96/R98 constant imports must not simply be retried. C actual kernel operates on prepared raw arrays and stack scratch. No H diagnosis.",
+  "method": "External Rust diagnostic host links ONLY exact frozenR104 libraries from target example Cargo dependency fingerprints;no Cargo/repository source rebuild. Cranelift still generates Mech. Require exact qualified IR451 Object before collection. Warm normally,clear outputs outside trace just as checked-call benchmark,then trace exactlyONE complete evaluate_into call. Global allocator delegates every request to System;fixed-capacity nonallocating event/pointer tables and raw backtrace PCs observe Rust GlobalAlloc allocation/free/reallocation. Record self thread only;capture recursion/overflow and require none for completeness. Disable tracing before JSON/symbolization/output extraction. Validate40 finite outputs and exact source counters. No timing/throughput scores or source/benchmark/cache-boundary changes.",
+  "telemetry_limits": "Requested Rust allocation sizes/counts and maximum simultaneous requested bytes attributable to allocations made DURING the call. Excludes preexisting/JIT/inputs,stack,allocator rounding/internal arenas,RSS and direct foreign malloc. Preexisting frees recorded separately and never subtracted from traced live bytes. Thus peak additional live requested bytes is NOT total process/kernel peak memory. Backtrace/symbolization diagnostic overhead cannot become latency evidence.",
+  "trace_capacity": 8192,
+  "stack_depth": 24,
+  "official_performance_observations": 0,
+  "holdout_observations": 0,
+  "formal_history_entries": 65,
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "target_policy": "optimization-target-policy-v2.json",
+  "previous_goal_turn_classification": "progress:qualified787+31 checks,proved39vs780 mode checks with780 scalar updates,completed sole210 O probe,rejected/preserved880 archives,restoredaccepted59 andexactR62;current next action is actual host allocation attribution,not another small native cleanup."
+}

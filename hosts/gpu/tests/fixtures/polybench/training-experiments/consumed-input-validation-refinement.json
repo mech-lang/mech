@@ -1,0 +1,96 @@
+{
+  "created_at": "2026-11-29T16:56:38.805643+00:00",
+  "finding": "The additional last-result check only needs to reject NaN. The accepted compiler permits an infinite final result;retaining that route avoids new cancellation/replay for final infinity or overflow. Existing product and consumed-intermediate finite checks remain unchanged.",
+  "refinement": "After the owned focused build terminates,replace the new final finite check with a NaN-only Cranelift check. Add direct final-infinity/no-cancellation coverage. No input-data cache or semantic/arithmetic/resource relaxation.",
+  "source_edits_while_build_live": false,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "applied_before_performance": true,
+  "preceding_focused_result": {
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "-p",
+      "mech-gpu",
+      "--no-default-features",
+      "--features",
+      "canonical-native-program",
+      "--lib",
+      "--",
+      "numeric_unary",
+      "numeric_binary",
+      "numeric_product_epilogues",
+      "numeric_product_views",
+      "numeric_product_rows",
+      "numeric_product_quartets",
+      "numeric_reduction_producers",
+      "--test-threads=1"
+    ],
+    "exit_code": 0,
+    "compiler_fingerprint": "92fd3dc489504ae9ac560f9d89bea994e1ac59383718b772885929ebb937d8e8",
+    "source_unchanged": true,
+    "wall_seconds_build_and_tests_only": 318.7184503339231,
+    "passed_tests": [
+      51
+    ],
+    "source_hashes": {
+      "hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs": "104b811db65d6574d4002e2190105215e609b750bc4b8bc7c0e3d768d90c63ab",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "4808567f02773f25b2e6fdaf9e5e68e9c0f8d6f4edf02916c566cf405afc3720",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": "1175ec08e57f3ad811021136d3fe53dcc776214857bf05d7d6f89c9a2deef770",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": "3e65b5e47e21b9698751fe30997ec7de83445c0d61722eb8c50ca783354f1945",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_epilogues.rs": "bb4138d868bc2d8c0ce8dd86f15c5e60dbf38e3627c69fdbd28a229dcb818b5d",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs": "9ee8585997bcdffcdc539bb34f659fa9adcf9f466ee9c396b27b8a4cbd7a258e"
+    },
+    "attempt": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/focused-attempts/attempt-02",
+    "performance_observations": 0
+  },
+  "source_states": [
+    "Scan",
+    "Consumed",
+    "ConsumedWithFinalNanGuard"
+  ],
+  "extra_final_nan_guard_only_for_unchecked_matrix_leaf": true,
+  "existing_finite_guards_unchanged": true,
+  "profile_attribution_correction": {
+    "created_at": "2026-11-29T17:09:19.914013+00:00",
+    "before_any_performance_observation": true,
+    "original_claim": {
+      "case": "mvt",
+      "profile_source": "qualification/round-124-canonical-schema-identity/development/execution-profile/mvt.sample.txt.gz",
+      "execution_samples": 1298,
+      "scalar_nan_scan_self_samples": 163,
+      "fraction": 0.12557781201849,
+      "actual_helper_binary": "/private/tmp/mech-polybench-optimization/round-124/canonical-schema-identity/execution-profile/residence-driver",
+      "actual_helper_binary_sha256": "976d95e63d9df9fdb36d76232845ed5d4038ddd25afdf8d0beff787c44df79e2",
+      "function_offsets": [
+        4972,
+        4980,
+        4988,
+        4992
+      ],
+      "instruction_unit": "Separate scalar full-input NaN traversal before every fused product;actual optimized cmp/branch/load/add/fcmp/branch. C direct product loops have no separate NaN prepass. Generated product already checks product and consumed intermediate results."
+    },
+    "corrected_diagnosis": {
+      "case": "mvt",
+      "profile_source": "qualification/round-124-canonical-schema-identity/development/execution-profile/mvt.sample.txt.gz",
+      "execution_samples": 1298,
+      "actual_helper_binary": "/private/tmp/mech-polybench-optimization/round-124/canonical-schema-identity/execution-profile/residence-driver",
+      "actual_helper_binary_sha256": "976d95e63d9df9fdb36d76232845ed5d4038ddd25afdf8d0beff787c44df79e2",
+      "function_offsets": [
+        4972,
+        4980,
+        4988,
+        4992
+      ],
+      "instruction_unit": "Separate scalar full-input NaN traversal before every fused product;actual optimized cmp/branch/load/add/fcmp/branch. C direct product loops have no separate NaN prepass. Generated product already checks product and consumed intermediate results.",
+      "coalesced_helper_leaf_stack_samples": 163,
+      "known_scan_pcs": [
+        4972,
+        4980
+      ],
+      "attribution_limit": "The163-sample helper leaf stack coalesces several PCs and prints4972,4980,... . Those leading PCs map to the NaN loop,but the text does not provide a per-PC census;163/1298is not an established exclusive NaN-scan cost share. Use this as hotspot/pass evidence only,not a quantitative gain forecast."
+    },
+    "impact": "Candidate mechanism,source/correctness/resource gates,one210Oprobe,strictformalOthreshold,Hreport-only policy unchanged. No measured performance observations or historical outcomes changed."
+  }
+}

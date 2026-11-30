@@ -1,0 +1,25 @@
+{
+  "schema": "mech.polybench.optimization-target-policy.v3",
+  "status": "active",
+  "adopted_at": "2026-11-29T13:30:37.269873+00:00",
+  "supersedes": "optimization-target-policy-v2.json",
+  "user_directive": "You don\u2019t have to concentrate just on Durban now you failed to get a speed up on it",
+  "additional_user_feedback": "Recent ideas have repeatedly failed and the optimization aggregate still needs about8x to reach C. Establish an actual end-to-end cost model and remove a complete recurring unit.",
+  "accepted_history_index": 59,
+  "aggregate_promotion_policy": "performance-selection-policy-v4.json",
+  "aggregate_promotion_policy_sha256": "9c3cda614649612594e8729cd55f8f91f9f930e4e971437d8e4ed43a7f071e36",
+  "policy": {
+    "selection_partition": "optimization",
+    "choose_work": "No exclusive benchmark lock. Choose source/profile-confirmed work on any of the fixed15 optimization programs,prioritizing general compiler/runtime changes that remove a complete allocation/validation/traversal/publication unit across multiple cases. The largest Mech/C ratio is evidence,not a mandatory target veto.",
+    "research_gate": "Before implementation,identify actual executing path and concrete repeated work;check previous rejected attempts. Quantify physical unit removed and added work. Static instruction/allocation counts alone do not predict latency. No unsupported multiplicative speedup forecast.",
+    "training_selection": "Keep one fully qualified prospective210-observation optimization-only probe per materially changed fingerprint and every observation/regression. Select iff raw equal-weight GM accepted59/candidate median runtimes>1 and all source/correctness/resource requirements pass. The former Durbin-specific veto is removed because the user releases exclusive Durbin focus. Report chosen cases separately;no single-case speedup is substituted for aggregate success.",
+    "formal_promotion": "Unchanged strict optimization15 geometric mean Mech/C below the last accepted score,currently7.852513248471486,after source/driver freeze and one900-observation formal65. Maintain attained parity wins;preserve exactR62 Seidel lowering. No historical outcome reclassification.",
+    "holdout_use": "Report independently. Never choose work,profile,diagnose,tune,select,veto,trigger rollback or retry from holdout.",
+    "measurement_discipline": "Unchanged30 programs, inputs, C binaries/flags, tolerances, limits, split, timer/cache boundaries and equal weights. Keep every attempt/sample, one probe/frozen formal per fingerprint, immutable history, exact source bills or independently proved physical reductions. No Rust edits while an owned build/profile/timing is alive.",
+    "compiler_scope": "General shared compiler/runtime facts;Cranelift only,direct maintained scalar/SIMD paths,exact source arithmetic/ownership/errors/resources. Fixed30 programs/inputs/C flags/binaries/caps/tolerances/split/timers/cache/weights. No benchmark-name/fixedMINI/inputvalue rules.",
+    "reporting": "Report target raw runtime speedup and Mech/C, optimization raw runtime speedup and Mech/C, holdout aggregate independently, controls, native code/stack/storage effects and all regressions. Sort per-case tables by Mech/C ratio."
+  },
+  "performance_observations": 0,
+  "historical_decisions_changed": false,
+  "measurement_boundary_changes": false
+}

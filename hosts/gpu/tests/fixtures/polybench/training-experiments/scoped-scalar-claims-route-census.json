@@ -1,0 +1,5019 @@
+{
+  "schema": "mech.polybench.scoped-scalar-claims-static-telemetry.v1",
+  "scope": "Optimization15 genuine checked Object export/static instructions, code/stack/metadata size and unchanged source recipes. No Object execution/timing, hardware retired counts, traffic or RSS claims. Complete checked-call scoped scalar constants; all source recipes/fees remain exact accepted59;every native function stays byte-exact retainedR62,including Seidel.",
+  "compiler_fingerprint": "1e3340f4498a00cb6b3ca329ea624acf95968de70e9f4e236bab956d4b266151",
+  "driver_sha256": "e18e386c8b8f5204617753f0b677a6ef93da8cdd0e9573de03b5f36d9396cf1f",
+  "cases": {
+    "2mm": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 9768,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 20026,
+          "object_file_bytes": 31400,
+          "static_instruction_count": 2442,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 2442,
+              "disassembly_sha256": "fb20ced0e7263f8d8bd2159349221c70aa75e34a5de7a6bbe881e72b0bd1d33a"
+            }
+          },
+          "object_sha256": "0de0c2958e25386ef0c6141d429272df1c41b319bf63e1f446d40c71547b2b5f",
+          "metadata_sha256": "ff9a8e7847042938c473fba3498c52677ef995021fcefdf48810db888d54902e",
+          "disassembly_sha256": "839f0bfc7b6c2045be9f83d92672af5556f0c13d4b411f5f507480bfc5a16619",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                6
+              ],
+              "end": 3,
+              "entry": 2,
+              "external": [
+                0,
+                1,
+                4
+              ],
+              "operators": [
+                2,
+                3
+              ],
+              "parent": null,
+              "resume": 4,
+              "sites": [
+                2,
+                3
+              ]
+            },
+            {
+              "elided_values": [
+                8,
+                9
+              ],
+              "end": 6,
+              "entry": 4,
+              "external": [
+                7,
+                2,
+                5,
+                3
+              ],
+              "operators": [
+                4,
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                4,
+                5,
+                6
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 9768,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 20026,
+          "object_file_bytes": 31400,
+          "static_instruction_count": 2442,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 2442,
+              "disassembly_sha256": "fb20ced0e7263f8d8bd2159349221c70aa75e34a5de7a6bbe881e72b0bd1d33a"
+            }
+          },
+          "object_sha256": "8f66dc0f266cf5a42f856847ee5e98dfbf08485c4d54f21c3b868e9b54b2e143",
+          "metadata_sha256": "fc1ec71ef135b0d75f55b0dfd8c662ff2a862c0675221c82b11c0ef2207a2372",
+          "disassembly_sha256": "5694b529173bd41f14316b45365ecfd3b07942b689d388bd788001dd6d69e4b2",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                6
+              ],
+              "end": 3,
+              "entry": 2,
+              "external": [
+                0,
+                1,
+                4
+              ],
+              "operators": [
+                2,
+                3
+              ],
+              "parent": null,
+              "resume": 4,
+              "sites": [
+                2,
+                3
+              ]
+            },
+            {
+              "elided_values": [
+                8,
+                9
+              ],
+              "end": 6,
+              "entry": 4,
+              "external": [
+                7,
+                2,
+                5,
+                3
+              ],
+              "operators": [
+                4,
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                4,
+                5,
+                6
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "3mm": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 4256,
+          "reported_native_stack_bytes": 96,
+          "metadata_bound_bytes": 13310,
+          "object_file_bytes": 19168,
+          "static_instruction_count": 1064,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 1064,
+              "disassembly_sha256": "76df42accc90d8e5ea1702a498ee441e2ce2f45dd30911178d6ae1e8fa8bd164"
+            }
+          },
+          "object_sha256": "ba65565b504f2ec588560a75f0fcf580b68f448ff5cd2d0067e86d40c3729d90",
+          "metadata_sha256": "5acfcff79cb8a003828a000466d828b67d5132d9da61e2bf274ae1505234d49e",
+          "disassembly_sha256": "e5270fc02e0afa46b73f0caa5ba26cdfe6a968e2fff206a0f13ed8943764ac96",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 4256,
+          "reported_native_stack_bytes": 96,
+          "metadata_bound_bytes": 13310,
+          "object_file_bytes": 19168,
+          "static_instruction_count": 1064,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 1064,
+              "disassembly_sha256": "76df42accc90d8e5ea1702a498ee441e2ce2f45dd30911178d6ae1e8fa8bd164"
+            }
+          },
+          "object_sha256": "6af1f266e0a06219e0cedf6c44f2bfa3d0fe3293bceb92ca5ebe524d15867a87",
+          "metadata_sha256": "24845fbfbf6ab7c5a43316d7a7dc92751318c49cff46a617fc904752646a40f0",
+          "disassembly_sha256": "5f23101e5eaabadcdd53f9b3a0fa11187e768222e98bc8beb1636ac27cb1fea5",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "atax": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 3732,
+          "reported_native_stack_bytes": 96,
+          "metadata_bound_bytes": 13253,
+          "object_file_bytes": 18592,
+          "static_instruction_count": 933,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 933,
+              "disassembly_sha256": "dee1b4e0d69404cb923e0a3413cfe32236f05d9527f5b11522be1c68f49c607e"
+            }
+          },
+          "object_sha256": "2a28bbedb2a4a18b81ad3960ac6c293a7c7a252acff7058f2166c6b59e4a8c0e",
+          "metadata_sha256": "7f0340880539b08552dfee4cd862dcff9a928fa2d33b7c5cd2898d46a9e6ec1a",
+          "disassembly_sha256": "6874b560829703578178b69d53f7f9b8b4378b05b4f0538c7655b7a814b78677",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 3732,
+          "reported_native_stack_bytes": 96,
+          "metadata_bound_bytes": 13253,
+          "object_file_bytes": 18592,
+          "static_instruction_count": 933,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 933,
+              "disassembly_sha256": "dee1b4e0d69404cb923e0a3413cfe32236f05d9527f5b11522be1c68f49c607e"
+            }
+          },
+          "object_sha256": "91becc5dd82864b9b58587dbb03bb3764bcd055f1e7a30855f8edfe51054d201",
+          "metadata_sha256": "1b6ba715d3fc1895ebf2f886bbde0279394c1d60628955dfd0c2b112cb04de8d",
+          "disassembly_sha256": "2411ce72ee57bd52c0bf1a9dce7c2e723200f53690f3a32a514c0d8077c74581",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "bicg": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 5232,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 20339,
+          "object_file_bytes": 27176,
+          "static_instruction_count": 1308,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 1308,
+              "disassembly_sha256": "fae62c36acceb39f9fd772b617565302f3b72cf0150275650deff64c61de2430"
+            }
+          },
+          "object_sha256": "8a7dd696deb3d29edb7252e69721116967b8c60f5e38e0f45e4b77b148b244e2",
+          "metadata_sha256": "eedd12f6bae1cdb75914d0bce02570a9e5ab5a9851bd5244fddf28ca1a4cc615",
+          "disassembly_sha256": "9f7c43cb0302baabd5cb6f9521d942c5b7c0ccd38ca0a91d5c955eb0b22b9750",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                3
+              ],
+              "end": 3,
+              "entry": 2,
+              "external": [
+                0,
+                1
+              ],
+              "operators": [
+                2,
+                3
+              ],
+              "parent": null,
+              "resume": 4,
+              "sites": [
+                2,
+                3
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 5232,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 20339,
+          "object_file_bytes": 27176,
+          "static_instruction_count": 1308,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 1308,
+              "disassembly_sha256": "fae62c36acceb39f9fd772b617565302f3b72cf0150275650deff64c61de2430"
+            }
+          },
+          "object_sha256": "8b243e577fd1d3bf5c9d3234c08de101287f04856ef977cf7b2b3966d17e6d5a",
+          "metadata_sha256": "202e55255b50a11466aac93aba8c8c56514ca785bbaffd2a54188b8eeebf3a2e",
+          "disassembly_sha256": "c6ef1bcf97802b34104ae2bf62969330d2c5d840e3dfbb321fc2ce700e27cfd6",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                3
+              ],
+              "end": 3,
+              "entry": 2,
+              "external": [
+                0,
+                1
+              ],
+              "operators": [
+                2,
+                3
+              ],
+              "parent": null,
+              "resume": 4,
+              "sites": [
+                2,
+                3
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "cholesky": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 21672,
+          "reported_native_stack_bytes": 1696,
+          "metadata_bound_bytes": 112746,
+          "object_file_bytes": 136144,
+          "static_instruction_count": 5418,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_5": {
+              "instructions": 1939,
+              "disassembly_sha256": "63b1c05eafafa9d27fcd76d7f3f5f1a40a8b7c4d4c53b7deb831929d9a3497ba"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 3479,
+              "disassembly_sha256": "291b88f31109ad5d31d9242c4f7c9e8b8d5963519feed095cd468306d831e28f"
+            }
+          },
+          "object_sha256": "e01e19c65ab048fc672ff7fce615d86d68f214bc18564c3393d96275a9fef3b5",
+          "metadata_sha256": "221cc6fed27d6a759080b69b832771eca6f7214c8159def1f6aecf807f9fed50",
+          "disassembly_sha256": "a711dbcf04265b305f8bcbd7c5e5f7bf4aa87f2cb592102a6bb9051c8b248c85",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 21692,
+          "reported_native_stack_bytes": 1696,
+          "metadata_bound_bytes": 112746,
+          "object_file_bytes": 136144,
+          "static_instruction_count": 5423,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_5": {
+              "instructions": 1944,
+              "disassembly_sha256": "8b63711db9d379eae007fae942641faffa4ad1dab526f87aae260bc527e4ccca"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 3479,
+              "disassembly_sha256": "291b88f31109ad5d31d9242c4f7c9e8b8d5963519feed095cd468306d831e28f"
+            }
+          },
+          "object_sha256": "02a6928e3824d2298fb94f6e29adb677fa6b85be3651f8ab84331485116217fe",
+          "metadata_sha256": "c838ec5ccba85e62d53f2d7af61a16d9b039684949f3d6421158b5435fa1fe83",
+          "disassembly_sha256": "8cd90e5994f68e6de9a102f0a0d11ae529e771148df3e3ec025fbfe9f415178e",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [
+            [
+              29,
+              55,
+              2,
+              1
+            ]
+          ],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": false,
+      "code_bytes_match": false,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "correlation": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 17400,
+          "reported_native_stack_bytes": 192,
+          "metadata_bound_bytes": 67263,
+          "object_file_bytes": 86264,
+          "static_instruction_count": 4350,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 4350,
+              "disassembly_sha256": "2eccb9b9bd24ba8f9e2d2f4938b904a8449adace79e8d6f8e39237889bf77795"
+            }
+          },
+          "object_sha256": "778b7841e73a2deac3da4d9ec0e4d5f563094c643f5702e44a301fbb86ace5fe",
+          "metadata_sha256": "df7941c411c4c65cf41dcf0092deb567f1fd3f071dd0209205461920bfc44dd6",
+          "disassembly_sha256": "63ce2ac15ea7110831bb65f79da5b67e2c7f867a7aba958c73ee8e666871b9b0",
+          "object_executed": false,
+          "packed_f64_subtractions": 4,
+          "packed_f64_divisions": 12,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [
+                [
+                  1,
+                  "numeric generator source end is not fixed"
+                ]
+              ],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                22
+              ],
+              "end": 32,
+              "entry": 31,
+              "external": [
+                21
+              ],
+              "operators": [
+                31,
+                32
+              ],
+              "parent": null,
+              "resume": 33,
+              "sites": [
+                31,
+                32
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [
+            {
+              "axis": 0,
+              "elided_values": [
+                11
+              ],
+              "end": 6,
+              "entry": 5,
+              "external": [
+                10
+              ],
+              "operators": [
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                5,
+                6
+              ]
+            }
+          ],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 17400,
+          "reported_native_stack_bytes": 192,
+          "metadata_bound_bytes": 67263,
+          "object_file_bytes": 86264,
+          "static_instruction_count": 4350,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 4350,
+              "disassembly_sha256": "2eccb9b9bd24ba8f9e2d2f4938b904a8449adace79e8d6f8e39237889bf77795"
+            }
+          },
+          "object_sha256": "02dbb89bb16d1b03ce7164577c4c0c707c7301839142d6ccdc8c8463795608c7",
+          "metadata_sha256": "43199ce5c113cb3980dfffc3927d54aac8d3b5ab06aa77ba739b6e29b90a309a",
+          "disassembly_sha256": "b63cd828d5de81d956b8050914af5adc832235514608ba3c741d6ec9bdfdab6d",
+          "object_executed": false,
+          "packed_f64_subtractions": 4,
+          "packed_f64_divisions": 12,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [
+                [
+                  1,
+                  "numeric generator source end is not fixed"
+                ]
+              ],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                22
+              ],
+              "end": 32,
+              "entry": 31,
+              "external": [
+                21
+              ],
+              "operators": [
+                31,
+                32
+              ],
+              "parent": null,
+              "resume": 33,
+              "sites": [
+                31,
+                32
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [
+            {
+              "axis": 0,
+              "elided_values": [
+                11
+              ],
+              "end": 6,
+              "entry": 5,
+              "external": [
+                10
+              ],
+              "operators": [
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                5,
+                6
+              ]
+            }
+          ],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "covariance": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 7040,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 23888,
+          "object_file_bytes": 32528,
+          "static_instruction_count": 1760,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 1760,
+              "disassembly_sha256": "b0ec4e28f7d6e722d52bfe969104bbd718f772a2986e9821559ca9e5bba821f6"
+            }
+          },
+          "object_sha256": "bf4a3b8ed0d321bce42414966bcb9674a8b793f81acd58a4ee588bdff604599f",
+          "metadata_sha256": "9708eb6d7e42ee3a8e52b4f47081470f9f4d7fe086ec9b9ee1ce306edd55d057",
+          "disassembly_sha256": "7f66d092dce64310707fa29af02bb1c577e4144fa0bd46a59c2f77628c705d3d",
+          "object_executed": false,
+          "packed_f64_subtractions": 4,
+          "packed_f64_divisions": 8,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                6
+              ],
+              "end": 6,
+              "entry": 5,
+              "external": [
+                5
+              ],
+              "operators": [
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                5,
+                6
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 7040,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 23888,
+          "object_file_bytes": 32528,
+          "static_instruction_count": 1760,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 1760,
+              "disassembly_sha256": "b0ec4e28f7d6e722d52bfe969104bbd718f772a2986e9821559ca9e5bba821f6"
+            }
+          },
+          "object_sha256": "1e973cdf6806cc760fb2df231426069593798d8817012d0b056f763b9df45e65",
+          "metadata_sha256": "ec1fe5fd9da4ee60025ba05ab238fa2bbf1153e3250f67b365c7c50808babbed",
+          "disassembly_sha256": "ea840e6bd3f33e00457a80a6b64c99c1957db8fa483c0ee18cae1f2f435e7c2f",
+          "object_executed": false,
+          "packed_f64_subtractions": 4,
+          "packed_f64_divisions": 8,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                6
+              ],
+              "end": 6,
+              "entry": 5,
+              "external": [
+                5
+              ],
+              "operators": [
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                5,
+                6
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "deriche": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 64568,
+          "reported_native_stack_bytes": 528,
+          "metadata_bound_bytes": 340388,
+          "object_file_bytes": 407096,
+          "static_instruction_count": 16142,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_67": {
+              "instructions": 753,
+              "disassembly_sha256": "43eeb7e601883de4a122e9dffc990d16c0e904e4b62d27e4a3aac76a898ef7d7"
+            },
+            "mech_canonical_program_entry_v1_numeric_142": {
+              "instructions": 686,
+              "disassembly_sha256": "bdb47c88ea6ac69eaaea413dabe351ffd84d54f1bdff9b9005d9b56803888377"
+            },
+            "mech_canonical_program_entry_v1_numeric_232": {
+              "instructions": 753,
+              "disassembly_sha256": "e4b73c5d0ca237be83d186898521ad2c33313c5ffb37bf3170937787b85e00d7"
+            },
+            "mech_canonical_program_entry_v1_numeric_307": {
+              "instructions": 686,
+              "disassembly_sha256": "c86e3ef2a4bb56abf2553fbba813eb0df88aee9072ac3a3ec1bfff09c5e941ff"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 13264,
+              "disassembly_sha256": "f45e770b917eef51ef44ac9eb43b01b05a3f34f4ec12b35a98a8a28df2da8542"
+            }
+          },
+          "object_sha256": "60fb29291dc76776b6cca1b3a95e04ae499e46769663d436841fd63a4c49f247",
+          "metadata_sha256": "1fac81ade4395eec386f0dbc16545598629325e898ffccaf7f028597c090c2cd",
+          "disassembly_sha256": "b72bd88975caa9b84bf6c4cf99c3771bbf408e2536d63ec9403f3502f6eb99fc",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": [
+                {
+                  "banks": {
+                    "banks": [
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 0
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 64
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 128
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 192
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 256
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 320
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 384
+                      }
+                    ],
+                    "children": [
+                      [
+                        0,
+                        0,
+                        4
+                      ],
+                      [
+                        1,
+                        0,
+                        5
+                      ]
+                    ],
+                    "elements": 448,
+                    "inputs": [
+                      {
+                        "extents": [
+                          64,
+                          64
+                        ],
+                        "value": 1
+                      }
+                    ],
+                    "loops": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6
+                    ],
+                    "values": {
+                      "131": 6,
+                      "42": 0,
+                      "46": 0,
+                      "47": 1,
+                      "50": 1,
+                      "86": 2,
+                      "90": 2,
+                      "91": 3,
+                      "94": 3
+                    }
+                  },
+                  "budget": {
+                    "cloned": 6369418009344,
+                    "comparison": 6555815468248,
+                    "compute": 156727524395880,
+                    "elements": 4096,
+                    "maximum": [
+                      65,
+                      4160,
+                      4160,
+                      4288,
+                      4160,
+                      4160,
+                      4224,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "native": 578687225856,
+                    "native_per_visit": 1162240,
+                    "nodes": 31275012,
+                    "output": 263949056,
+                    "replay": 391566811079424,
+                    "setup": 21643578752,
+                    "temporary": 1352129560
+                  },
+                  "region": {
+                    "block_extents": [
+                      64,
+                      1
+                    ],
+                    "captures": [
+                      1,
+                      24,
+                      27,
+                      30,
+                      34,
+                      35,
+                      38
+                    ],
+                    "children": [
+                      {
+                        "region": 0,
+                        "trips": {
+                          "field": 1,
+                          "guard": 95,
+                          "iteration": 3,
+                          "maximum": 67,
+                          "tag": 0
+                        }
+                      },
+                      {
+                        "region": 1,
+                        "trips": {
+                          "field": 1,
+                          "guard": 170,
+                          "iteration": 6,
+                          "maximum": 66,
+                          "tag": 0
+                        }
+                      }
+                    ],
+                    "collection": 0,
+                    "count": 64,
+                    "element": 41,
+                    "exit": 192,
+                    "extents": [
+                      64,
+                      64
+                    ],
+                    "header": 35,
+                    "iteration": 0,
+                    "local_values": [
+                      41,
+                      42,
+                      44,
+                      45,
+                      46,
+                      47,
+                      49,
+                      50,
+                      51,
+                      52,
+                      53,
+                      54,
+                      55,
+                      56,
+                      57,
+                      58,
+                      59,
+                      60,
+                      61,
+                      62,
+                      63,
+                      64,
+                      65,
+                      66,
+                      67,
+                      68,
+                      69,
+                      70,
+                      71,
+                      72,
+                      73,
+                      74,
+                      75,
+                      76,
+                      77,
+                      78,
+                      79,
+                      80,
+                      81,
+                      82,
+                      83,
+                      84,
+                      85,
+                      86,
+                      88,
+                      89,
+                      90,
+                      91,
+                      93,
+                      94,
+                      95,
+                      96,
+                      97,
+                      98,
+                      99,
+                      100,
+                      101,
+                      102,
+                      103,
+                      104,
+                      105,
+                      106,
+                      107,
+                      108,
+                      109,
+                      110,
+                      111,
+                      112,
+                      113,
+                      114,
+                      115,
+                      116,
+                      117,
+                      118,
+                      119,
+                      120,
+                      121,
+                      122,
+                      123,
+                      124,
+                      125,
+                      126,
+                      127,
+                      128,
+                      129,
+                      130,
+                      131
+                    ],
+                    "map_bridges": [
+                      [
+                        50
+                      ],
+                      [
+                        62
+                      ],
+                      [
+                        125
+                      ],
+                      [
+                        137
+                      ]
+                    ],
+                    "maps": [
+                      {
+                        "after": 52,
+                        "completion": [
+                          40,
+                          51
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 39,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 46,
+                        "prefix": [
+                          39,
+                          41,
+                          42,
+                          43
+                        ],
+                        "region": {
+                          "body": [
+                            45,
+                            47,
+                            48,
+                            49
+                          ],
+                          "captures": [
+                            41
+                          ],
+                          "collection": 1,
+                          "element": 44,
+                          "exit": 50,
+                          "header": 44,
+                          "input_width": 8,
+                          "iteration": 1,
+                          "matrices": [
+                            {
+                              "value": 1,
+                              "width": 8,
+                              "witness": 48
+                            }
+                          ],
+                          "nested": [],
+                          "output": 42,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [
+                            {
+                              "indices": [
+                                41,
+                                44
+                              ],
+                              "matrix": 0,
+                              "output": 45,
+                              "site": 48
+                            }
+                          ],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 45,
+                          "sites": [
+                            44,
+                            45,
+                            46,
+                            47,
+                            48,
+                            49
+                          ],
+                          "source": 43,
+                          "steps": [
+                            48
+                          ],
+                          "transpose": {
+                            "continuation": [
+                              51
+                            ],
+                            "elided_values": [
+                              42
+                            ],
+                            "finish": 40,
+                            "output": 46,
+                            "transpose": 51
+                          }
+                        }
+                      },
+                      {
+                        "after": 64,
+                        "completion": [
+                          53,
+                          63
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 52,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 50,
+                        "prefix": [
+                          52,
+                          54,
+                          55,
+                          56
+                        ],
+                        "region": {
+                          "body": [
+                            58,
+                            60,
+                            61
+                          ],
+                          "captures": [
+                            7
+                          ],
+                          "collection": 2,
+                          "element": 49,
+                          "exit": 62,
+                          "header": 57,
+                          "input_width": 8,
+                          "iteration": 2,
+                          "matrices": [],
+                          "nested": [],
+                          "output": 47,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 7,
+                          "sites": [
+                            57,
+                            58,
+                            59,
+                            60,
+                            61
+                          ],
+                          "source": 48,
+                          "steps": [],
+                          "transpose": {
+                            "continuation": [
+                              63
+                            ],
+                            "elided_values": [
+                              47
+                            ],
+                            "finish": 53,
+                            "output": 50,
+                            "transpose": 63
+                          }
+                        }
+                      },
+                      {
+                        "after": 127,
+                        "completion": [
+                          115,
+                          126
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 114,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 90,
+                        "prefix": [
+                          114,
+                          116,
+                          117,
+                          118
+                        ],
+                        "region": {
+                          "body": [
+                            120,
+                            122,
+                            123,
+                            124
+                          ],
+                          "captures": [
+                            41
+                          ],
+                          "collection": 3,
+                          "element": 88,
+                          "exit": 125,
+                          "header": 119,
+                          "input_width": 8,
+                          "iteration": 4,
+                          "matrices": [
+                            {
+                              "value": 1,
+                              "width": 8,
+                              "witness": 123
+                            }
+                          ],
+                          "nested": [],
+                          "output": 86,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [
+                            {
+                              "indices": [
+                                41,
+                                88
+                              ],
+                              "matrix": 0,
+                              "output": 89,
+                              "site": 123
+                            }
+                          ],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 89,
+                          "sites": [
+                            119,
+                            120,
+                            121,
+                            122,
+                            123,
+                            124
+                          ],
+                          "source": 87,
+                          "steps": [
+                            123
+                          ],
+                          "transpose": {
+                            "continuation": [
+                              126
+                            ],
+                            "elided_values": [
+                              86
+                            ],
+                            "finish": 115,
+                            "output": 90,
+                            "transpose": 126
+                          }
+                        }
+                      },
+                      {
+                        "after": 139,
+                        "completion": [
+                          128,
+                          138
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 127,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 94,
+                        "prefix": [
+                          127,
+                          129,
+                          130,
+                          131
+                        ],
+                        "region": {
+                          "body": [
+                            133,
+                            135,
+                            136
+                          ],
+                          "captures": [
+                            7
+                          ],
+                          "collection": 4,
+                          "element": 93,
+                          "exit": 137,
+                          "header": 132,
+                          "input_width": 8,
+                          "iteration": 5,
+                          "matrices": [],
+                          "nested": [],
+                          "output": 91,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 7,
+                          "sites": [
+                            132,
+                            133,
+                            134,
+                            135,
+                            136
+                          ],
+                          "source": 92,
+                          "steps": [],
+                          "transpose": {
+                            "continuation": [
+                              138
+                            ],
+                            "elided_values": [
+                              91
+                            ],
+                            "finish": 128,
+                            "output": 94,
+                            "transpose": 138
+                          }
+                        }
+                      }
+                    ],
+                    "maximum_visits": 497900,
+                    "order": [
+                      35,
+                      36,
+                      38,
+                      39,
+                      52,
+                      64,
+                      65,
+                      66,
+                      113,
+                      114,
+                      127,
+                      139,
+                      140,
+                      141,
+                      189,
+                      190,
+                      191,
+                      37
+                    ],
+                    "output": 39,
+                    "result": 131,
+                    "sites": [
+                      35,
+                      36,
+                      37,
+                      38,
+                      39,
+                      40,
+                      41,
+                      42,
+                      43,
+                      44,
+                      45,
+                      46,
+                      47,
+                      48,
+                      49,
+                      50,
+                      51,
+                      52,
+                      53,
+                      54,
+                      55,
+                      56,
+                      57,
+                      58,
+                      59,
+                      60,
+                      61,
+                      62,
+                      63,
+                      64,
+                      65,
+                      66,
+                      67,
+                      68,
+                      69,
+                      70,
+                      71,
+                      72,
+                      73,
+                      74,
+                      75,
+                      76,
+                      77,
+                      78,
+                      79,
+                      80,
+                      81,
+                      82,
+                      83,
+                      84,
+                      85,
+                      86,
+                      87,
+                      88,
+                      89,
+                      90,
+                      91,
+                      92,
+                      93,
+                      94,
+                      95,
+                      96,
+                      97,
+                      98,
+                      99,
+                      100,
+                      101,
+                      102,
+                      103,
+                      104,
+                      105,
+                      106,
+                      107,
+                      108,
+                      109,
+                      110,
+                      111,
+                      112,
+                      113,
+                      114,
+                      115,
+                      116,
+                      117,
+                      118,
+                      119,
+                      120,
+                      121,
+                      122,
+                      123,
+                      124,
+                      125,
+                      126,
+                      127,
+                      128,
+                      129,
+                      130,
+                      131,
+                      132,
+                      133,
+                      134,
+                      135,
+                      136,
+                      137,
+                      138,
+                      139,
+                      140,
+                      141,
+                      142,
+                      143,
+                      144,
+                      145,
+                      146,
+                      147,
+                      148,
+                      149,
+                      150,
+                      151,
+                      152,
+                      153,
+                      154,
+                      155,
+                      156,
+                      157,
+                      158,
+                      159,
+                      160,
+                      161,
+                      162,
+                      163,
+                      164,
+                      165,
+                      166,
+                      167,
+                      168,
+                      169,
+                      170,
+                      171,
+                      172,
+                      173,
+                      174,
+                      175,
+                      176,
+                      177,
+                      178,
+                      179,
+                      180,
+                      181,
+                      182,
+                      183,
+                      184,
+                      185,
+                      186,
+                      187,
+                      188,
+                      189,
+                      190,
+                      191
+                    ],
+                    "start": 1
+                  }
+                },
+                {
+                  "banks": {
+                    "banks": [
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 0
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 64
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 128
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 192
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 256
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 320
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 384
+                      }
+                    ],
+                    "children": [
+                      [
+                        2,
+                        0,
+                        4
+                      ],
+                      [
+                        3,
+                        0,
+                        5
+                      ]
+                    ],
+                    "elements": 448,
+                    "inputs": [
+                      {
+                        "extents": [
+                          64,
+                          64
+                        ],
+                        "value": 133
+                      }
+                    ],
+                    "loops": [
+                      7,
+                      8,
+                      9,
+                      10,
+                      11,
+                      12,
+                      13
+                    ],
+                    "values": {
+                      "137": 0,
+                      "141": 0,
+                      "142": 1,
+                      "145": 1,
+                      "181": 2,
+                      "185": 2,
+                      "186": 3,
+                      "189": 3,
+                      "226": 6
+                    }
+                  },
+                  "budget": {
+                    "cloned": 6369418009344,
+                    "comparison": 6555815468248,
+                    "compute": 156727524395880,
+                    "elements": 4096,
+                    "maximum": [
+                      65,
+                      4160,
+                      4160,
+                      4288,
+                      4160,
+                      4160,
+                      4224,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "native": 578687225856,
+                    "native_per_visit": 1162240,
+                    "nodes": 31275012,
+                    "output": 263949056,
+                    "replay": 391566811079424,
+                    "setup": 21643578752,
+                    "temporary": 1352129560
+                  },
+                  "region": {
+                    "block_extents": [
+                      64,
+                      1
+                    ],
+                    "captures": [
+                      24,
+                      27,
+                      30,
+                      34,
+                      35,
+                      38,
+                      133
+                    ],
+                    "children": [
+                      {
+                        "region": 2,
+                        "trips": {
+                          "field": 1,
+                          "guard": 260,
+                          "iteration": 10,
+                          "maximum": 67,
+                          "tag": 0
+                        }
+                      },
+                      {
+                        "region": 3,
+                        "trips": {
+                          "field": 1,
+                          "guard": 335,
+                          "iteration": 13,
+                          "maximum": 66,
+                          "tag": 0
+                        }
+                      }
+                    ],
+                    "collection": 5,
+                    "count": 64,
+                    "element": 136,
+                    "exit": 357,
+                    "extents": [
+                      64,
+                      64
+                    ],
+                    "header": 200,
+                    "iteration": 7,
+                    "local_values": [
+                      136,
+                      137,
+                      139,
+                      140,
+                      141,
+                      142,
+                      144,
+                      145,
+                      146,
+                      147,
+                      148,
+                      149,
+                      150,
+                      151,
+                      152,
+                      153,
+                      154,
+                      155,
+                      156,
+                      157,
+                      158,
+                      159,
+                      160,
+                      161,
+                      162,
+                      163,
+                      164,
+                      165,
+                      166,
+                      167,
+                      168,
+                      169,
+                      170,
+                      171,
+                      172,
+                      173,
+                      174,
+                      175,
+                      176,
+                      177,
+                      178,
+                      179,
+                      180,
+                      181,
+                      183,
+                      184,
+                      185,
+                      186,
+                      188,
+                      189,
+                      190,
+                      191,
+                      192,
+                      193,
+                      194,
+                      195,
+                      196,
+                      197,
+                      198,
+                      199,
+                      200,
+                      201,
+                      202,
+                      203,
+                      204,
+                      205,
+                      206,
+                      207,
+                      208,
+                      209,
+                      210,
+                      211,
+                      212,
+                      213,
+                      214,
+                      215,
+                      216,
+                      217,
+                      218,
+                      219,
+                      220,
+                      221,
+                      222,
+                      223,
+                      224,
+                      225,
+                      226
+                    ],
+                    "map_bridges": [
+                      [
+                        215
+                      ],
+                      [
+                        227
+                      ],
+                      [
+                        290
+                      ],
+                      [
+                        302
+                      ]
+                    ],
+                    "maps": [
+                      {
+                        "after": 217,
+                        "completion": [
+                          205,
+                          216
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 204,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 141,
+                        "prefix": [
+                          204,
+                          206,
+                          207,
+                          208
+                        ],
+                        "region": {
+                          "body": [
+                            210,
+                            212,
+                            213,
+                            214
+                          ],
+                          "captures": [
+                            136
+                          ],
+                          "collection": 6,
+                          "element": 139,
+                          "exit": 215,
+                          "header": 209,
+                          "input_width": 8,
+                          "iteration": 8,
+                          "matrices": [
+                            {
+                              "value": 133,
+                              "width": 8,
+                              "witness": 213
+                            }
+                          ],
+                          "nested": [],
+                          "output": 137,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [
+                            {
+                              "indices": [
+                                136,
+                                139
+                              ],
+                              "matrix": 0,
+                              "output": 140,
+                              "site": 213
+                            }
+                          ],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 140,
+                          "sites": [
+                            209,
+                            210,
+                            211,
+                            212,
+                            213,
+                            214
+                          ],
+                          "source": 138,
+                          "steps": [
+                            213
+                          ],
+                          "transpose": {
+                            "continuation": [
+                              216
+                            ],
+                            "elided_values": [
+                              137
+                            ],
+                            "finish": 205,
+                            "output": 141,
+                            "transpose": 216
+                          }
+                        }
+                      },
+                      {
+                        "after": 229,
+                        "completion": [
+                          218,
+                          228
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 217,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 145,
+                        "prefix": [
+                          217,
+                          219,
+                          220,
+                          221
+                        ],
+                        "region": {
+                          "body": [
+                            223,
+                            225,
+                            226
+                          ],
+                          "captures": [
+                            7
+                          ],
+                          "collection": 7,
+                          "element": 144,
+                          "exit": 227,
+                          "header": 222,
+                          "input_width": 8,
+                          "iteration": 9,
+                          "matrices": [],
+                          "nested": [],
+                          "output": 142,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 7,
+                          "sites": [
+                            222,
+                            223,
+                            224,
+                            225,
+                            226
+                          ],
+                          "source": 143,
+                          "steps": [],
+                          "transpose": {
+                            "continuation": [
+                              228
+                            ],
+                            "elided_values": [
+                              142
+                            ],
+                            "finish": 218,
+                            "output": 145,
+                            "transpose": 228
+                          }
+                        }
+                      },
+                      {
+                        "after": 292,
+                        "completion": [
+                          280,
+                          291
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 279,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 185,
+                        "prefix": [
+                          279,
+                          281,
+                          282,
+                          283
+                        ],
+                        "region": {
+                          "body": [
+                            285,
+                            287,
+                            288,
+                            289
+                          ],
+                          "captures": [
+                            136
+                          ],
+                          "collection": 8,
+                          "element": 183,
+                          "exit": 290,
+                          "header": 284,
+                          "input_width": 8,
+                          "iteration": 11,
+                          "matrices": [
+                            {
+                              "value": 133,
+                              "width": 8,
+                              "witness": 288
+                            }
+                          ],
+                          "nested": [],
+                          "output": 181,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [
+                            {
+                              "indices": [
+                                136,
+                                183
+                              ],
+                              "matrix": 0,
+                              "output": 184,
+                              "site": 288
+                            }
+                          ],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 184,
+                          "sites": [
+                            284,
+                            285,
+                            286,
+                            287,
+                            288,
+                            289
+                          ],
+                          "source": 182,
+                          "steps": [
+                            288
+                          ],
+                          "transpose": {
+                            "continuation": [
+                              291
+                            ],
+                            "elided_values": [
+                              181
+                            ],
+                            "finish": 280,
+                            "output": 185,
+                            "transpose": 291
+                          }
+                        }
+                      },
+                      {
+                        "after": 304,
+                        "completion": [
+                          293,
+                          303
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 292,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 189,
+                        "prefix": [
+                          292,
+                          294,
+                          295,
+                          296
+                        ],
+                        "region": {
+                          "body": [
+                            298,
+                            300,
+                            301
+                          ],
+                          "captures": [
+                            7
+                          ],
+                          "collection": 9,
+                          "element": 188,
+                          "exit": 302,
+                          "header": 297,
+                          "input_width": 8,
+                          "iteration": 12,
+                          "matrices": [],
+                          "nested": [],
+                          "output": 186,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 7,
+                          "sites": [
+                            297,
+                            298,
+                            299,
+                            300,
+                            301
+                          ],
+                          "source": 187,
+                          "steps": [],
+                          "transpose": {
+                            "continuation": [
+                              303
+                            ],
+                            "elided_values": [
+                              186
+                            ],
+                            "finish": 293,
+                            "output": 189,
+                            "transpose": 303
+                          }
+                        }
+                      }
+                    ],
+                    "maximum_visits": 497900,
+                    "order": [
+                      200,
+                      201,
+                      203,
+                      204,
+                      217,
+                      229,
+                      230,
+                      231,
+                      278,
+                      279,
+                      292,
+                      304,
+                      305,
+                      306,
+                      354,
+                      355,
+                      356,
+                      202
+                    ],
+                    "output": 134,
+                    "result": 226,
+                    "sites": [
+                      200,
+                      201,
+                      202,
+                      203,
+                      204,
+                      205,
+                      206,
+                      207,
+                      208,
+                      209,
+                      210,
+                      211,
+                      212,
+                      213,
+                      214,
+                      215,
+                      216,
+                      217,
+                      218,
+                      219,
+                      220,
+                      221,
+                      222,
+                      223,
+                      224,
+                      225,
+                      226,
+                      227,
+                      228,
+                      229,
+                      230,
+                      231,
+                      232,
+                      233,
+                      234,
+                      235,
+                      236,
+                      237,
+                      238,
+                      239,
+                      240,
+                      241,
+                      242,
+                      243,
+                      244,
+                      245,
+                      246,
+                      247,
+                      248,
+                      249,
+                      250,
+                      251,
+                      252,
+                      253,
+                      254,
+                      255,
+                      256,
+                      257,
+                      258,
+                      259,
+                      260,
+                      261,
+                      262,
+                      263,
+                      264,
+                      265,
+                      266,
+                      267,
+                      268,
+                      269,
+                      270,
+                      271,
+                      272,
+                      273,
+                      274,
+                      275,
+                      276,
+                      277,
+                      278,
+                      279,
+                      280,
+                      281,
+                      282,
+                      283,
+                      284,
+                      285,
+                      286,
+                      287,
+                      288,
+                      289,
+                      290,
+                      291,
+                      292,
+                      293,
+                      294,
+                      295,
+                      296,
+                      297,
+                      298,
+                      299,
+                      300,
+                      301,
+                      302,
+                      303,
+                      304,
+                      305,
+                      306,
+                      307,
+                      308,
+                      309,
+                      310,
+                      311,
+                      312,
+                      313,
+                      314,
+                      315,
+                      316,
+                      317,
+                      318,
+                      319,
+                      320,
+                      321,
+                      322,
+                      323,
+                      324,
+                      325,
+                      326,
+                      327,
+                      328,
+                      329,
+                      330,
+                      331,
+                      332,
+                      333,
+                      334,
+                      335,
+                      336,
+                      337,
+                      338,
+                      339,
+                      340,
+                      341,
+                      342,
+                      343,
+                      344,
+                      345,
+                      346,
+                      347,
+                      348,
+                      349,
+                      350,
+                      351,
+                      352,
+                      353,
+                      354,
+                      355,
+                      356
+                    ],
+                    "start": 1
+                  }
+                }
+              ]
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": true
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 64568,
+          "reported_native_stack_bytes": 528,
+          "metadata_bound_bytes": 340388,
+          "object_file_bytes": 407096,
+          "static_instruction_count": 16142,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_67": {
+              "instructions": 753,
+              "disassembly_sha256": "43eeb7e601883de4a122e9dffc990d16c0e904e4b62d27e4a3aac76a898ef7d7"
+            },
+            "mech_canonical_program_entry_v1_numeric_142": {
+              "instructions": 686,
+              "disassembly_sha256": "bdb47c88ea6ac69eaaea413dabe351ffd84d54f1bdff9b9005d9b56803888377"
+            },
+            "mech_canonical_program_entry_v1_numeric_232": {
+              "instructions": 753,
+              "disassembly_sha256": "e4b73c5d0ca237be83d186898521ad2c33313c5ffb37bf3170937787b85e00d7"
+            },
+            "mech_canonical_program_entry_v1_numeric_307": {
+              "instructions": 686,
+              "disassembly_sha256": "c86e3ef2a4bb56abf2553fbba813eb0df88aee9072ac3a3ec1bfff09c5e941ff"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 13264,
+              "disassembly_sha256": "f45e770b917eef51ef44ac9eb43b01b05a3f34f4ec12b35a98a8a28df2da8542"
+            }
+          },
+          "object_sha256": "93fb8bfec3d9c602d9a4ec719f93cd145f98a15e1e62f6705eed0201dec9cbd6",
+          "metadata_sha256": "109816e8f15e9bae989bb39e7fb5550eb953de6f64cf4b5e73284540a2b3fc9a",
+          "disassembly_sha256": "b3a6e1d952cff537d625074d6f6261f45da7f0b62c9504cf1ebb474036b9f8f8",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": [
+                {
+                  "banks": {
+                    "banks": [
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 0
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 64
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 128
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 192
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 256
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 320
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 384
+                      }
+                    ],
+                    "children": [
+                      [
+                        0,
+                        0,
+                        4
+                      ],
+                      [
+                        1,
+                        0,
+                        5
+                      ]
+                    ],
+                    "elements": 448,
+                    "inputs": [
+                      {
+                        "extents": [
+                          64,
+                          64
+                        ],
+                        "value": 1
+                      }
+                    ],
+                    "loops": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6
+                    ],
+                    "values": {
+                      "131": 6,
+                      "42": 0,
+                      "46": 0,
+                      "47": 1,
+                      "50": 1,
+                      "86": 2,
+                      "90": 2,
+                      "91": 3,
+                      "94": 3
+                    }
+                  },
+                  "budget": {
+                    "cloned": 6369418009344,
+                    "comparison": 6555815468248,
+                    "compute": 156727524395880,
+                    "elements": 4096,
+                    "maximum": [
+                      65,
+                      4160,
+                      4160,
+                      4288,
+                      4160,
+                      4160,
+                      4224,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "native": 578687225856,
+                    "native_per_visit": 1162240,
+                    "nodes": 31275012,
+                    "output": 263949056,
+                    "replay": 391566811079424,
+                    "setup": 21643578752,
+                    "temporary": 1352129560
+                  },
+                  "region": {
+                    "block_extents": [
+                      64,
+                      1
+                    ],
+                    "captures": [
+                      1,
+                      24,
+                      27,
+                      30,
+                      34,
+                      35,
+                      38
+                    ],
+                    "children": [
+                      {
+                        "region": 0,
+                        "trips": {
+                          "field": 1,
+                          "guard": 95,
+                          "iteration": 3,
+                          "maximum": 67,
+                          "tag": 0
+                        }
+                      },
+                      {
+                        "region": 1,
+                        "trips": {
+                          "field": 1,
+                          "guard": 170,
+                          "iteration": 6,
+                          "maximum": 66,
+                          "tag": 0
+                        }
+                      }
+                    ],
+                    "collection": 0,
+                    "count": 64,
+                    "element": 41,
+                    "exit": 192,
+                    "extents": [
+                      64,
+                      64
+                    ],
+                    "header": 35,
+                    "iteration": 0,
+                    "local_values": [
+                      41,
+                      42,
+                      44,
+                      45,
+                      46,
+                      47,
+                      49,
+                      50,
+                      51,
+                      52,
+                      53,
+                      54,
+                      55,
+                      56,
+                      57,
+                      58,
+                      59,
+                      60,
+                      61,
+                      62,
+                      63,
+                      64,
+                      65,
+                      66,
+                      67,
+                      68,
+                      69,
+                      70,
+                      71,
+                      72,
+                      73,
+                      74,
+                      75,
+                      76,
+                      77,
+                      78,
+                      79,
+                      80,
+                      81,
+                      82,
+                      83,
+                      84,
+                      85,
+                      86,
+                      88,
+                      89,
+                      90,
+                      91,
+                      93,
+                      94,
+                      95,
+                      96,
+                      97,
+                      98,
+                      99,
+                      100,
+                      101,
+                      102,
+                      103,
+                      104,
+                      105,
+                      106,
+                      107,
+                      108,
+                      109,
+                      110,
+                      111,
+                      112,
+                      113,
+                      114,
+                      115,
+                      116,
+                      117,
+                      118,
+                      119,
+                      120,
+                      121,
+                      122,
+                      123,
+                      124,
+                      125,
+                      126,
+                      127,
+                      128,
+                      129,
+                      130,
+                      131
+                    ],
+                    "map_bridges": [
+                      [
+                        50
+                      ],
+                      [
+                        62
+                      ],
+                      [
+                        125
+                      ],
+                      [
+                        137
+                      ]
+                    ],
+                    "maps": [
+                      {
+                        "after": 52,
+                        "completion": [
+                          40,
+                          51
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 39,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 46,
+                        "prefix": [
+                          39,
+                          41,
+                          42,
+                          43
+                        ],
+                        "region": {
+                          "body": [
+                            45,
+                            47,
+                            48,
+                            49
+                          ],
+                          "captures": [
+                            41
+                          ],
+                          "collection": 1,
+                          "element": 44,
+                          "exit": 50,
+                          "header": 44,
+                          "input_width": 8,
+                          "iteration": 1,
+                          "matrices": [
+                            {
+                              "value": 1,
+                              "width": 8,
+                              "witness": 48
+                            }
+                          ],
+                          "nested": [],
+                          "output": 42,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [
+                            {
+                              "indices": [
+                                41,
+                                44
+                              ],
+                              "matrix": 0,
+                              "output": 45,
+                              "site": 48
+                            }
+                          ],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 45,
+                          "sites": [
+                            44,
+                            45,
+                            46,
+                            47,
+                            48,
+                            49
+                          ],
+                          "source": 43,
+                          "steps": [
+                            48
+                          ],
+                          "transpose": {
+                            "continuation": [
+                              51
+                            ],
+                            "elided_values": [
+                              42
+                            ],
+                            "finish": 40,
+                            "output": 46,
+                            "transpose": 51
+                          }
+                        }
+                      },
+                      {
+                        "after": 64,
+                        "completion": [
+                          53,
+                          63
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 52,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 50,
+                        "prefix": [
+                          52,
+                          54,
+                          55,
+                          56
+                        ],
+                        "region": {
+                          "body": [
+                            58,
+                            60,
+                            61
+                          ],
+                          "captures": [
+                            7
+                          ],
+                          "collection": 2,
+                          "element": 49,
+                          "exit": 62,
+                          "header": 57,
+                          "input_width": 8,
+                          "iteration": 2,
+                          "matrices": [],
+                          "nested": [],
+                          "output": 47,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 7,
+                          "sites": [
+                            57,
+                            58,
+                            59,
+                            60,
+                            61
+                          ],
+                          "source": 48,
+                          "steps": [],
+                          "transpose": {
+                            "continuation": [
+                              63
+                            ],
+                            "elided_values": [
+                              47
+                            ],
+                            "finish": 53,
+                            "output": 50,
+                            "transpose": 63
+                          }
+                        }
+                      },
+                      {
+                        "after": 127,
+                        "completion": [
+                          115,
+                          126
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 114,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 90,
+                        "prefix": [
+                          114,
+                          116,
+                          117,
+                          118
+                        ],
+                        "region": {
+                          "body": [
+                            120,
+                            122,
+                            123,
+                            124
+                          ],
+                          "captures": [
+                            41
+                          ],
+                          "collection": 3,
+                          "element": 88,
+                          "exit": 125,
+                          "header": 119,
+                          "input_width": 8,
+                          "iteration": 4,
+                          "matrices": [
+                            {
+                              "value": 1,
+                              "width": 8,
+                              "witness": 123
+                            }
+                          ],
+                          "nested": [],
+                          "output": 86,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [
+                            {
+                              "indices": [
+                                41,
+                                88
+                              ],
+                              "matrix": 0,
+                              "output": 89,
+                              "site": 123
+                            }
+                          ],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 89,
+                          "sites": [
+                            119,
+                            120,
+                            121,
+                            122,
+                            123,
+                            124
+                          ],
+                          "source": 87,
+                          "steps": [
+                            123
+                          ],
+                          "transpose": {
+                            "continuation": [
+                              126
+                            ],
+                            "elided_values": [
+                              86
+                            ],
+                            "finish": 115,
+                            "output": 90,
+                            "transpose": 126
+                          }
+                        }
+                      },
+                      {
+                        "after": 139,
+                        "completion": [
+                          128,
+                          138
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 127,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 94,
+                        "prefix": [
+                          127,
+                          129,
+                          130,
+                          131
+                        ],
+                        "region": {
+                          "body": [
+                            133,
+                            135,
+                            136
+                          ],
+                          "captures": [
+                            7
+                          ],
+                          "collection": 4,
+                          "element": 93,
+                          "exit": 137,
+                          "header": 132,
+                          "input_width": 8,
+                          "iteration": 5,
+                          "matrices": [],
+                          "nested": [],
+                          "output": 91,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 7,
+                          "sites": [
+                            132,
+                            133,
+                            134,
+                            135,
+                            136
+                          ],
+                          "source": 92,
+                          "steps": [],
+                          "transpose": {
+                            "continuation": [
+                              138
+                            ],
+                            "elided_values": [
+                              91
+                            ],
+                            "finish": 128,
+                            "output": 94,
+                            "transpose": 138
+                          }
+                        }
+                      }
+                    ],
+                    "maximum_visits": 497900,
+                    "order": [
+                      35,
+                      36,
+                      38,
+                      39,
+                      52,
+                      64,
+                      65,
+                      66,
+                      113,
+                      114,
+                      127,
+                      139,
+                      140,
+                      141,
+                      189,
+                      190,
+                      191,
+                      37
+                    ],
+                    "output": 39,
+                    "result": 131,
+                    "sites": [
+                      35,
+                      36,
+                      37,
+                      38,
+                      39,
+                      40,
+                      41,
+                      42,
+                      43,
+                      44,
+                      45,
+                      46,
+                      47,
+                      48,
+                      49,
+                      50,
+                      51,
+                      52,
+                      53,
+                      54,
+                      55,
+                      56,
+                      57,
+                      58,
+                      59,
+                      60,
+                      61,
+                      62,
+                      63,
+                      64,
+                      65,
+                      66,
+                      67,
+                      68,
+                      69,
+                      70,
+                      71,
+                      72,
+                      73,
+                      74,
+                      75,
+                      76,
+                      77,
+                      78,
+                      79,
+                      80,
+                      81,
+                      82,
+                      83,
+                      84,
+                      85,
+                      86,
+                      87,
+                      88,
+                      89,
+                      90,
+                      91,
+                      92,
+                      93,
+                      94,
+                      95,
+                      96,
+                      97,
+                      98,
+                      99,
+                      100,
+                      101,
+                      102,
+                      103,
+                      104,
+                      105,
+                      106,
+                      107,
+                      108,
+                      109,
+                      110,
+                      111,
+                      112,
+                      113,
+                      114,
+                      115,
+                      116,
+                      117,
+                      118,
+                      119,
+                      120,
+                      121,
+                      122,
+                      123,
+                      124,
+                      125,
+                      126,
+                      127,
+                      128,
+                      129,
+                      130,
+                      131,
+                      132,
+                      133,
+                      134,
+                      135,
+                      136,
+                      137,
+                      138,
+                      139,
+                      140,
+                      141,
+                      142,
+                      143,
+                      144,
+                      145,
+                      146,
+                      147,
+                      148,
+                      149,
+                      150,
+                      151,
+                      152,
+                      153,
+                      154,
+                      155,
+                      156,
+                      157,
+                      158,
+                      159,
+                      160,
+                      161,
+                      162,
+                      163,
+                      164,
+                      165,
+                      166,
+                      167,
+                      168,
+                      169,
+                      170,
+                      171,
+                      172,
+                      173,
+                      174,
+                      175,
+                      176,
+                      177,
+                      178,
+                      179,
+                      180,
+                      181,
+                      182,
+                      183,
+                      184,
+                      185,
+                      186,
+                      187,
+                      188,
+                      189,
+                      190,
+                      191
+                    ],
+                    "start": 1
+                  }
+                },
+                {
+                  "banks": {
+                    "banks": [
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 0
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 64
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 128
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 192
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 256
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 320
+                      },
+                      {
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "offset": 384
+                      }
+                    ],
+                    "children": [
+                      [
+                        2,
+                        0,
+                        4
+                      ],
+                      [
+                        3,
+                        0,
+                        5
+                      ]
+                    ],
+                    "elements": 448,
+                    "inputs": [
+                      {
+                        "extents": [
+                          64,
+                          64
+                        ],
+                        "value": 133
+                      }
+                    ],
+                    "loops": [
+                      7,
+                      8,
+                      9,
+                      10,
+                      11,
+                      12,
+                      13
+                    ],
+                    "values": {
+                      "137": 0,
+                      "141": 0,
+                      "142": 1,
+                      "145": 1,
+                      "181": 2,
+                      "185": 2,
+                      "186": 3,
+                      "189": 3,
+                      "226": 6
+                    }
+                  },
+                  "budget": {
+                    "cloned": 6369418009344,
+                    "comparison": 6555815468248,
+                    "compute": 156727524395880,
+                    "elements": 4096,
+                    "maximum": [
+                      65,
+                      4160,
+                      4160,
+                      4288,
+                      4160,
+                      4160,
+                      4224,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "native": 578687225856,
+                    "native_per_visit": 1162240,
+                    "nodes": 31275012,
+                    "output": 263949056,
+                    "replay": 391566811079424,
+                    "setup": 21643578752,
+                    "temporary": 1352129560
+                  },
+                  "region": {
+                    "block_extents": [
+                      64,
+                      1
+                    ],
+                    "captures": [
+                      24,
+                      27,
+                      30,
+                      34,
+                      35,
+                      38,
+                      133
+                    ],
+                    "children": [
+                      {
+                        "region": 2,
+                        "trips": {
+                          "field": 1,
+                          "guard": 260,
+                          "iteration": 10,
+                          "maximum": 67,
+                          "tag": 0
+                        }
+                      },
+                      {
+                        "region": 3,
+                        "trips": {
+                          "field": 1,
+                          "guard": 335,
+                          "iteration": 13,
+                          "maximum": 66,
+                          "tag": 0
+                        }
+                      }
+                    ],
+                    "collection": 5,
+                    "count": 64,
+                    "element": 136,
+                    "exit": 357,
+                    "extents": [
+                      64,
+                      64
+                    ],
+                    "header": 200,
+                    "iteration": 7,
+                    "local_values": [
+                      136,
+                      137,
+                      139,
+                      140,
+                      141,
+                      142,
+                      144,
+                      145,
+                      146,
+                      147,
+                      148,
+                      149,
+                      150,
+                      151,
+                      152,
+                      153,
+                      154,
+                      155,
+                      156,
+                      157,
+                      158,
+                      159,
+                      160,
+                      161,
+                      162,
+                      163,
+                      164,
+                      165,
+                      166,
+                      167,
+                      168,
+                      169,
+                      170,
+                      171,
+                      172,
+                      173,
+                      174,
+                      175,
+                      176,
+                      177,
+                      178,
+                      179,
+                      180,
+                      181,
+                      183,
+                      184,
+                      185,
+                      186,
+                      188,
+                      189,
+                      190,
+                      191,
+                      192,
+                      193,
+                      194,
+                      195,
+                      196,
+                      197,
+                      198,
+                      199,
+                      200,
+                      201,
+                      202,
+                      203,
+                      204,
+                      205,
+                      206,
+                      207,
+                      208,
+                      209,
+                      210,
+                      211,
+                      212,
+                      213,
+                      214,
+                      215,
+                      216,
+                      217,
+                      218,
+                      219,
+                      220,
+                      221,
+                      222,
+                      223,
+                      224,
+                      225,
+                      226
+                    ],
+                    "map_bridges": [
+                      [
+                        215
+                      ],
+                      [
+                        227
+                      ],
+                      [
+                        290
+                      ],
+                      [
+                        302
+                      ]
+                    ],
+                    "maps": [
+                      {
+                        "after": 217,
+                        "completion": [
+                          205,
+                          216
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 204,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 141,
+                        "prefix": [
+                          204,
+                          206,
+                          207,
+                          208
+                        ],
+                        "region": {
+                          "body": [
+                            210,
+                            212,
+                            213,
+                            214
+                          ],
+                          "captures": [
+                            136
+                          ],
+                          "collection": 6,
+                          "element": 139,
+                          "exit": 215,
+                          "header": 209,
+                          "input_width": 8,
+                          "iteration": 8,
+                          "matrices": [
+                            {
+                              "value": 133,
+                              "width": 8,
+                              "witness": 213
+                            }
+                          ],
+                          "nested": [],
+                          "output": 137,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [
+                            {
+                              "indices": [
+                                136,
+                                139
+                              ],
+                              "matrix": 0,
+                              "output": 140,
+                              "site": 213
+                            }
+                          ],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 140,
+                          "sites": [
+                            209,
+                            210,
+                            211,
+                            212,
+                            213,
+                            214
+                          ],
+                          "source": 138,
+                          "steps": [
+                            213
+                          ],
+                          "transpose": {
+                            "continuation": [
+                              216
+                            ],
+                            "elided_values": [
+                              137
+                            ],
+                            "finish": 205,
+                            "output": 141,
+                            "transpose": 216
+                          }
+                        }
+                      },
+                      {
+                        "after": 229,
+                        "completion": [
+                          218,
+                          228
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 217,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 145,
+                        "prefix": [
+                          217,
+                          219,
+                          220,
+                          221
+                        ],
+                        "region": {
+                          "body": [
+                            223,
+                            225,
+                            226
+                          ],
+                          "captures": [
+                            7
+                          ],
+                          "collection": 7,
+                          "element": 144,
+                          "exit": 227,
+                          "header": 222,
+                          "input_width": 8,
+                          "iteration": 9,
+                          "matrices": [],
+                          "nested": [],
+                          "output": 142,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 7,
+                          "sites": [
+                            222,
+                            223,
+                            224,
+                            225,
+                            226
+                          ],
+                          "source": 143,
+                          "steps": [],
+                          "transpose": {
+                            "continuation": [
+                              228
+                            ],
+                            "elided_values": [
+                              142
+                            ],
+                            "finish": 218,
+                            "output": 145,
+                            "transpose": 228
+                          }
+                        }
+                      },
+                      {
+                        "after": 292,
+                        "completion": [
+                          280,
+                          291
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 279,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 185,
+                        "prefix": [
+                          279,
+                          281,
+                          282,
+                          283
+                        ],
+                        "region": {
+                          "body": [
+                            285,
+                            287,
+                            288,
+                            289
+                          ],
+                          "captures": [
+                            136
+                          ],
+                          "collection": 8,
+                          "element": 183,
+                          "exit": 290,
+                          "header": 284,
+                          "input_width": 8,
+                          "iteration": 11,
+                          "matrices": [
+                            {
+                              "value": 133,
+                              "width": 8,
+                              "witness": 288
+                            }
+                          ],
+                          "nested": [],
+                          "output": 181,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [
+                            {
+                              "indices": [
+                                136,
+                                183
+                              ],
+                              "matrix": 0,
+                              "output": 184,
+                              "site": 288
+                            }
+                          ],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 184,
+                          "sites": [
+                            284,
+                            285,
+                            286,
+                            287,
+                            288,
+                            289
+                          ],
+                          "source": 182,
+                          "steps": [
+                            288
+                          ],
+                          "transpose": {
+                            "continuation": [
+                              291
+                            ],
+                            "elided_values": [
+                              181
+                            ],
+                            "finish": 280,
+                            "output": 185,
+                            "transpose": 291
+                          }
+                        }
+                      },
+                      {
+                        "after": 304,
+                        "completion": [
+                          293,
+                          303
+                        ],
+                        "count": 64,
+                        "elements": 64,
+                        "entry": 292,
+                        "extents": [
+                          64,
+                          1
+                        ],
+                        "first": 3,
+                        "inclusive": true,
+                        "last": 4,
+                        "output": 189,
+                        "prefix": [
+                          292,
+                          294,
+                          295,
+                          296
+                        ],
+                        "region": {
+                          "body": [
+                            298,
+                            300,
+                            301
+                          ],
+                          "captures": [
+                            7
+                          ],
+                          "collection": 9,
+                          "element": 188,
+                          "exit": 302,
+                          "header": 297,
+                          "input_width": 8,
+                          "iteration": 12,
+                          "matrices": [],
+                          "nested": [],
+                          "output": 186,
+                          "output_width": 8,
+                          "range": true,
+                          "reads": [],
+                          "rectangle": null,
+                          "reduction": null,
+                          "result": 7,
+                          "sites": [
+                            297,
+                            298,
+                            299,
+                            300,
+                            301
+                          ],
+                          "source": 187,
+                          "steps": [],
+                          "transpose": {
+                            "continuation": [
+                              303
+                            ],
+                            "elided_values": [
+                              186
+                            ],
+                            "finish": 293,
+                            "output": 189,
+                            "transpose": 303
+                          }
+                        }
+                      }
+                    ],
+                    "maximum_visits": 497900,
+                    "order": [
+                      200,
+                      201,
+                      203,
+                      204,
+                      217,
+                      229,
+                      230,
+                      231,
+                      278,
+                      279,
+                      292,
+                      304,
+                      305,
+                      306,
+                      354,
+                      355,
+                      356,
+                      202
+                    ],
+                    "output": 134,
+                    "result": 226,
+                    "sites": [
+                      200,
+                      201,
+                      202,
+                      203,
+                      204,
+                      205,
+                      206,
+                      207,
+                      208,
+                      209,
+                      210,
+                      211,
+                      212,
+                      213,
+                      214,
+                      215,
+                      216,
+                      217,
+                      218,
+                      219,
+                      220,
+                      221,
+                      222,
+                      223,
+                      224,
+                      225,
+                      226,
+                      227,
+                      228,
+                      229,
+                      230,
+                      231,
+                      232,
+                      233,
+                      234,
+                      235,
+                      236,
+                      237,
+                      238,
+                      239,
+                      240,
+                      241,
+                      242,
+                      243,
+                      244,
+                      245,
+                      246,
+                      247,
+                      248,
+                      249,
+                      250,
+                      251,
+                      252,
+                      253,
+                      254,
+                      255,
+                      256,
+                      257,
+                      258,
+                      259,
+                      260,
+                      261,
+                      262,
+                      263,
+                      264,
+                      265,
+                      266,
+                      267,
+                      268,
+                      269,
+                      270,
+                      271,
+                      272,
+                      273,
+                      274,
+                      275,
+                      276,
+                      277,
+                      278,
+                      279,
+                      280,
+                      281,
+                      282,
+                      283,
+                      284,
+                      285,
+                      286,
+                      287,
+                      288,
+                      289,
+                      290,
+                      291,
+                      292,
+                      293,
+                      294,
+                      295,
+                      296,
+                      297,
+                      298,
+                      299,
+                      300,
+                      301,
+                      302,
+                      303,
+                      304,
+                      305,
+                      306,
+                      307,
+                      308,
+                      309,
+                      310,
+                      311,
+                      312,
+                      313,
+                      314,
+                      315,
+                      316,
+                      317,
+                      318,
+                      319,
+                      320,
+                      321,
+                      322,
+                      323,
+                      324,
+                      325,
+                      326,
+                      327,
+                      328,
+                      329,
+                      330,
+                      331,
+                      332,
+                      333,
+                      334,
+                      335,
+                      336,
+                      337,
+                      338,
+                      339,
+                      340,
+                      341,
+                      342,
+                      343,
+                      344,
+                      345,
+                      346,
+                      347,
+                      348,
+                      349,
+                      350,
+                      351,
+                      352,
+                      353,
+                      354,
+                      355,
+                      356
+                    ],
+                    "start": 1
+                  }
+                }
+              ]
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": true
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "doitgen": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 1948,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 9934,
+          "object_file_bytes": 13488,
+          "static_instruction_count": 487,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 487,
+              "disassembly_sha256": "042e139b30bfc43eb1101ed5f4334ac1682447988b049b54c1301c4396da1b19"
+            }
+          },
+          "object_sha256": "02bc2809322706aa1bd20fa6ab3e0702b56b5cdea681d72e1529713d879c6fac",
+          "metadata_sha256": "a5296c4027aed7c2e2856da6807beb8e72a94c8d2d9017f7724b97044983cf2f",
+          "disassembly_sha256": "61f38d860449fcb923aa66fdd7f400027e1097c9b81a43fd6f5d7945dc087da7",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 1948,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 9934,
+          "object_file_bytes": 13488,
+          "static_instruction_count": 487,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 487,
+              "disassembly_sha256": "042e139b30bfc43eb1101ed5f4334ac1682447988b049b54c1301c4396da1b19"
+            }
+          },
+          "object_sha256": "be15873b36b164165162ed8a738bf68b72e4204659618df693d9da5b1fc6d9d1",
+          "metadata_sha256": "6052515bc7d27ce1d9d328f86e721afadcae2b7db867cf70b56d2b17fe6a4c79",
+          "disassembly_sha256": "e9074f758bb3d743a1ffd9a772e20c2767b7b879416678d026c8881c8b8efc12",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "durbin": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 24252,
+          "reported_native_stack_bytes": 2192,
+          "metadata_bound_bytes": 122089,
+          "object_file_bytes": 148032,
+          "static_instruction_count": 6063,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_4": {
+              "instructions": 2172,
+              "disassembly_sha256": "aed80f2431d2d729c9502d400988a6527a5bb05a2e1159d0fddd83181ecfa4a6"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 3891,
+              "disassembly_sha256": "6ac5dcf5f7cdb72860ec82f584c2088b64c6270beb6719e819dbb69d84c3394d"
+            }
+          },
+          "object_sha256": "acdd4515a9c88b13631bab04caf0bc4f2216bd01633936599e73b91af12b1c89",
+          "metadata_sha256": "0ed0f679f6b56e97e8bc32844704ff201233c1ef7c1ef5b79af27bd830673b2f",
+          "disassembly_sha256": "413c58563e8acf8e0b040e12b63ed1452757be2f776d5e28345f2ee8c2711943",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [
+            [
+              53,
+              58,
+              320
+            ]
+          ],
+          "compound_matrix_maps": [
+            [
+              53,
+              0,
+              [
+                [
+                  0,
+                  31,
+                  3
+                ]
+              ]
+            ]
+          ]
+        },
+        "candidate": {
+          "code_bytes": 24252,
+          "reported_native_stack_bytes": 2192,
+          "metadata_bound_bytes": 122089,
+          "object_file_bytes": 148032,
+          "static_instruction_count": 6063,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_4": {
+              "instructions": 2172,
+              "disassembly_sha256": "aed80f2431d2d729c9502d400988a6527a5bb05a2e1159d0fddd83181ecfa4a6"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 3891,
+              "disassembly_sha256": "6ac5dcf5f7cdb72860ec82f584c2088b64c6270beb6719e819dbb69d84c3394d"
+            }
+          },
+          "object_sha256": "3095581911db118d7d9d52c8c2bbbb37d700dccc592dd241d4c4d7bc3d71b8be",
+          "metadata_sha256": "619776c1071e4a7b56527e4b0bd2561b713a36727c08d97167cd7a214a5953c6",
+          "disassembly_sha256": "6220caed83cdb730f216d9653d55642b504453130dce86c8f78792975d85102a",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [
+            [
+              53,
+              58,
+              320
+            ]
+          ],
+          "compound_matrix_maps": [
+            [
+              53,
+              0,
+              [
+                [
+                  0,
+                  31,
+                  3
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "gemm": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 7360,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 18337,
+          "object_file_bytes": 27304,
+          "static_instruction_count": 1840,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 1840,
+              "disassembly_sha256": "9de588143b8e5af40b4ee43e4fdc796cacb74ba4d1c5595aa5e9783c49e55b1f"
+            }
+          },
+          "object_sha256": "9613bf32d2cd964500206e28ff0c4b5c5571821eabb2cef439f007f7e397b7f6",
+          "metadata_sha256": "47bb000e0684c941e9be3c5f2a298bb80917b48bfe9236f880e93b3b8919c086",
+          "disassembly_sha256": "722916383c5e04b7957bcec6c4b9e8805978bf4c3017b9aa82143f142677e6eb",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                5,
+                6,
+                7
+              ],
+              "end": 5,
+              "entry": 2,
+              "external": [
+                0,
+                1,
+                3,
+                4,
+                2
+              ],
+              "operators": [
+                2,
+                3,
+                4,
+                5
+              ],
+              "parent": null,
+              "resume": 6,
+              "sites": [
+                2,
+                3,
+                4,
+                5
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 7360,
+          "reported_native_stack_bytes": 112,
+          "metadata_bound_bytes": 18337,
+          "object_file_bytes": 27304,
+          "static_instruction_count": 1840,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 1840,
+              "disassembly_sha256": "9de588143b8e5af40b4ee43e4fdc796cacb74ba4d1c5595aa5e9783c49e55b1f"
+            }
+          },
+          "object_sha256": "ef85c80fa4ffda970e1806a55f664748c07f5ccf566981bc0cd725e62a6b2f5b",
+          "metadata_sha256": "17959c337a6788f0c7d92e0387c58d21d659e8ba2298402f9dfafaa6816c99d6",
+          "disassembly_sha256": "2343e9fef2ba3817e09bbf29c596dd91b690cdd37f8bb8e9df2842978ef7473b",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                5,
+                6,
+                7
+              ],
+              "end": 5,
+              "entry": 2,
+              "external": [
+                0,
+                1,
+                3,
+                4,
+                2
+              ],
+              "operators": [
+                2,
+                3,
+                4,
+                5
+              ],
+              "parent": null,
+              "resume": 6,
+              "sites": [
+                2,
+                3,
+                4,
+                5
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "gramschmidt": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 64448,
+          "reported_native_stack_bytes": 23552,
+          "metadata_bound_bytes": 215124,
+          "object_file_bytes": 281368,
+          "static_instruction_count": 16112,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_5": {
+              "instructions": 6049,
+              "disassembly_sha256": "777a84ca30bb3be15b2c0f75c3b8cf67e1b498309331970c7260c59ce0ff1f89"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 10063,
+              "disassembly_sha256": "2d4c0cc56a2ef60b81f8bc8111244e1f8d4c7de9582437a3be0d637604a0ff6d"
+            }
+          },
+          "object_sha256": "f39207aaef817e777e2ca54200f2c546d28f925d8331f782427734e98c036e02",
+          "metadata_sha256": "09816f6e4f116f4b464b3d2d1fb83dd3170829ec85e8895c8cae77db0ceee13b",
+          "disassembly_sha256": "a032a7c9f846b630991292e3167b31c77c829c4c026495ddadfd37dd3f875a06",
+          "object_executed": false,
+          "packed_f64_subtractions": 2,
+          "packed_f64_divisions": 2,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [
+                [
+                  4,
+                  "numeric generator has no complete numeric FSM children"
+                ],
+                [
+                  6,
+                  "numeric generator has no complete numeric FSM children"
+                ],
+                [
+                  8,
+                  "numeric generator has no complete numeric FSM children"
+                ]
+              ],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [
+            [
+              84,
+              103,
+              1
+            ],
+            [
+              118,
+              137,
+              0
+            ],
+            [
+              171,
+              190,
+              1
+            ]
+          ],
+          "guarded_map_initializations": [
+            [
+              84,
+              103,
+              4800
+            ],
+            [
+              118,
+              137,
+              7200
+            ],
+            [
+              171,
+              190,
+              4800
+            ]
+          ],
+          "compound_matrix_maps": [
+            [
+              118,
+              1,
+              [
+                [
+                  0,
+                  22,
+                  2
+                ],
+                [
+                  1,
+                  22,
+                  6
+                ]
+              ]
+            ]
+          ]
+        },
+        "candidate": {
+          "code_bytes": 64448,
+          "reported_native_stack_bytes": 23552,
+          "metadata_bound_bytes": 215124,
+          "object_file_bytes": 281368,
+          "static_instruction_count": 16112,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_5": {
+              "instructions": 6049,
+              "disassembly_sha256": "777a84ca30bb3be15b2c0f75c3b8cf67e1b498309331970c7260c59ce0ff1f89"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 10063,
+              "disassembly_sha256": "2d4c0cc56a2ef60b81f8bc8111244e1f8d4c7de9582437a3be0d637604a0ff6d"
+            }
+          },
+          "object_sha256": "883d6d0889e82f09a2d3122e247871290dcff4d33c01d26569df1843aa3d3e84",
+          "metadata_sha256": "fb4de2ae52c3756dee63488a0044b256d982dc6fee8c6fd1d8f0cfab1c62037b",
+          "disassembly_sha256": "3d91d77ca97d558fa5451e22bbf3b69af1cdbf6a17fed58112b21ff2d4068fa8",
+          "object_executed": false,
+          "packed_f64_subtractions": 2,
+          "packed_f64_divisions": 2,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [
+                [
+                  4,
+                  "numeric generator has no complete numeric FSM children"
+                ],
+                [
+                  6,
+                  "numeric generator has no complete numeric FSM children"
+                ],
+                [
+                  8,
+                  "numeric generator has no complete numeric FSM children"
+                ]
+              ],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [
+            [
+              84,
+              103,
+              1
+            ],
+            [
+              118,
+              137,
+              0
+            ],
+            [
+              171,
+              190,
+              1
+            ]
+          ],
+          "guarded_map_initializations": [
+            [
+              84,
+              103,
+              4800
+            ],
+            [
+              118,
+              137,
+              7200
+            ],
+            [
+              171,
+              190,
+              4800
+            ]
+          ],
+          "compound_matrix_maps": [
+            [
+              118,
+              1,
+              [
+                [
+                  0,
+                  22,
+                  2
+                ],
+                [
+                  1,
+                  22,
+                  6
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "mvt": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 12688,
+          "reported_native_stack_bytes": 128,
+          "metadata_bound_bytes": 25699,
+          "object_file_bytes": 39992,
+          "static_instruction_count": 3172,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 3172,
+              "disassembly_sha256": "29caa0eefd919d0ea4be0c8b643974f29401f7ddde47fc55247f1b0e2c111629"
+            }
+          },
+          "object_sha256": "6ca6b2c7e40467bdd88ae05de94c858e040dd0bd23e52a8ba1dfcb12462aa052",
+          "metadata_sha256": "261174fb75bf1a10abc0d08c24f313c12dce22a907aa2277d9a7d0352beaf605",
+          "disassembly_sha256": "60b7c6e43b07f3fd4434176c7f0f97b38ea3fbb4e916c2502edaa1826368b166",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                5
+              ],
+              "end": 3,
+              "entry": 2,
+              "external": [
+                0,
+                2,
+                1
+              ],
+              "operators": [
+                2,
+                3
+              ],
+              "parent": null,
+              "resume": 4,
+              "sites": [
+                2,
+                3
+              ]
+            },
+            {
+              "elided_values": [
+                7,
+                8
+              ],
+              "end": 6,
+              "entry": 4,
+              "external": [
+                0,
+                4,
+                3
+              ],
+              "operators": [
+                4,
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                4,
+                5,
+                6
+              ]
+            },
+            {
+              "elided_values": [
+                8
+              ],
+              "end": 6,
+              "entry": 5,
+              "external": [
+                7,
+                4,
+                3
+              ],
+              "operators": [
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                5,
+                6
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 12688,
+          "reported_native_stack_bytes": 128,
+          "metadata_bound_bytes": 25699,
+          "object_file_bytes": 39992,
+          "static_instruction_count": 3172,
+          "functions": {
+            "mech_canonical_program_entry_v1": {
+              "instructions": 3172,
+              "disassembly_sha256": "29caa0eefd919d0ea4be0c8b643974f29401f7ddde47fc55247f1b0e2c111629"
+            }
+          },
+          "object_sha256": "a71818911c8fe307df7bfa479b2d52f4fd34881913aea3e4fe2ba106ad5a7d93",
+          "metadata_sha256": "98ba89e987cfa22fc2928c4734d3aa8ed408271b8c6eceda4566382c298059c9",
+          "disassembly_sha256": "529c67e9ce9ae77f4e465dde69f0337a87748f96f39a44269047d766cd0e3337",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [
+            {
+              "elided_values": [
+                5
+              ],
+              "end": 3,
+              "entry": 2,
+              "external": [
+                0,
+                2,
+                1
+              ],
+              "operators": [
+                2,
+                3
+              ],
+              "parent": null,
+              "resume": 4,
+              "sites": [
+                2,
+                3
+              ]
+            },
+            {
+              "elided_values": [
+                7,
+                8
+              ],
+              "end": 6,
+              "entry": 4,
+              "external": [
+                0,
+                4,
+                3
+              ],
+              "operators": [
+                4,
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                4,
+                5,
+                6
+              ]
+            },
+            {
+              "elided_values": [
+                8
+              ],
+              "end": 6,
+              "entry": 5,
+              "external": [
+                7,
+                4,
+                3
+              ],
+              "operators": [
+                5,
+                6
+              ],
+              "parent": null,
+              "resume": 7,
+              "sites": [
+                5,
+                6
+              ]
+            }
+          ],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": true,
+      "code_bytes_match": true,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "nussinov": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 19360,
+          "reported_native_stack_bytes": 320,
+          "metadata_bound_bytes": 147460,
+          "object_file_bytes": 168504,
+          "static_instruction_count": 4840,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_6": {
+              "instructions": 1404,
+              "disassembly_sha256": "69a65ef77034e41c21855600e37ad1a1ed5542af435714c80807164f186b1fd1"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 3436,
+              "disassembly_sha256": "e8590c0bb2ada954353ffab86dcc8efb4f4d7ab701f7b7355f21224c32fb09f8"
+            }
+          },
+          "object_sha256": "533585c32b828170155a4a0eedd1446caf5e81277c8faab685fabfbba2a76529",
+          "metadata_sha256": "ef43464df47ca7a6cf8733dfd05eacc499b709b7464fe3d840e474cd3dd9570b",
+          "disassembly_sha256": "bfd5504fb8a7bde2ff04933f861749b9bda638d0574afe581e40fddfcf65877d",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 19508,
+          "reported_native_stack_bytes": 320,
+          "metadata_bound_bytes": 147460,
+          "object_file_bytes": 168760,
+          "static_instruction_count": 4877,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_6": {
+              "instructions": 1441,
+              "disassembly_sha256": "e8304bfc39bae7729aacd946874bfa34dea8e22a830d8c1bb01831070e0c7b16"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 3436,
+              "disassembly_sha256": "3c9f8678321df4f336fa1121363c82e3492e0cd83d5fa3fc388d4ee12d1e19b9"
+            }
+          },
+          "object_sha256": "68f90c8d14c1e90b587c247425c1b96ddd07a45d2df43f5d49ac081c3dbdab5a",
+          "metadata_sha256": "fe2355b0c341738ecad8a7327a0fe6db085946dd85c7134c8fcc59a61ead0c9d",
+          "disassembly_sha256": "7b8bcc79147a5b66714e0e3bc93abd7a0fe7b1d18bf66877383e0fa9ecebbfaa",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [
+            [
+              104,
+              109,
+              2,
+              2
+            ]
+          ],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": false,
+      "code_bytes_match": false,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    },
+    "seidel-2d": {
+      "actors": {
+        "accepted59": {
+          "code_bytes": 16104,
+          "reported_native_stack_bytes": 288,
+          "metadata_bound_bytes": 109395,
+          "object_file_bytes": 127208,
+          "static_instruction_count": 4026,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_5": {
+              "instructions": 1367,
+              "disassembly_sha256": "b881d96c445951b9c5141d6aa34ec1bd54ba1489d97892bf40b9eb08155dbc06"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 2659,
+              "disassembly_sha256": "5ee674816ab19dde0c4c2bdb9ff54544edeb3e8894aa946757c6cb212ed9d2e4"
+            }
+          },
+          "object_sha256": "b7f2c1e5857b39c61e5dd2d5e8dea100ff578dd752082623e08ec700486050ff",
+          "metadata_sha256": "4aa6ba78d792d01c4badb8496e4ab81c3d2563e4dbfc2594d5423b0f92b51c12",
+          "disassembly_sha256": "f7e26195f90823c262c4a66de7b3814f806b6325a6531dcfaff78de9e6257f7a",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        },
+        "candidate": {
+          "code_bytes": 16392,
+          "reported_native_stack_bytes": 288,
+          "metadata_bound_bytes": 109395,
+          "object_file_bytes": 127464,
+          "static_instruction_count": 4099,
+          "functions": {
+            "mech_canonical_program_entry_v1_numeric_5": {
+              "instructions": 1440,
+              "disassembly_sha256": "69c0a4b9cc11e864bf0d29701fcef358bab8e37e03b62302359306240f81f71c"
+            },
+            "mech_canonical_program_entry_v1": {
+              "instructions": 2659,
+              "disassembly_sha256": "1961539adc6047abb251d01917956d5c58915895d154f19739ed81eac929851a"
+            }
+          },
+          "object_sha256": "e357f97aff88804d1d60be3a32571e3f36415bcbb6a230d95992d4f8a1e861bb",
+          "metadata_sha256": "973bda760e37569707f21776971bbc28176e15ca66c2cb13e5dbcd589a2d4b24",
+          "disassembly_sha256": "c7f4643e659d72860e8af9fa60f2f81e25a2cd190a2cc5609875601c9f3049a2",
+          "object_executed": false,
+          "packed_f64_subtractions": 0,
+          "packed_f64_divisions": 0,
+          "fused_multiply_add_instructions": 0,
+          "cell_expression_prefixes": [
+            [
+              56,
+              86,
+              9,
+              1
+            ]
+          ],
+          "numeric_generator_candidates": {
+            "inventory": {
+              "declined": [],
+              "regions": []
+            },
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": false
+          },
+          "compiled_product_epilogues": [],
+          "compiled_reduction_producers": [],
+          "masked_matrix_maps": [],
+          "guarded_map_initializations": [],
+          "compound_matrix_maps": []
+        }
+      },
+      "functions_match": false,
+      "code_bytes_match": false,
+      "source_recipes_unchanged": true,
+      "expected_visit_delta": 0
+    }
+  },
+  "complete": true,
+  "performance_observations": 0,
+  "native_code_changed_cases": [
+    "cholesky",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "no_new_fma": true,
+  "cell_prefixes_emitted": true,
+  "source_unchanged": true,
+  "seidel_lowering_retained": true,
+  "unproductive_prefixes_absent": true,
+  "host_preflight_reduced": true,
+  "host_preflight_retained_round62": true,
+  "matrix_resource_preflight_retained": true,
+  "all_native_functions_match_round62": true,
+  "durbin_codegen_unchanged": true,
+  "passed": true
+}

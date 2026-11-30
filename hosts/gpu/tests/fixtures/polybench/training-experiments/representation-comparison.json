@@ -1,0 +1,3565 @@
+{
+  "schema": "mech.polybench.checked-representation-comparison.v1",
+  "created_at": "2026-11-29T08:35:10.222524+00:00",
+  "complete": true,
+  "plan": {
+    "schema": "mech.polybench.checked-representation-comparison.v1",
+    "created_at": "2026-11-29T08:25:35.240696+00:00",
+    "cases": [
+      "covariance",
+      "doitgen"
+    ],
+    "actors": {
+      "round62": {
+        "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+        "profiled_driver": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/single-pass-matrix-preflight-complete-driver",
+        "profiled_driver_sha256": "a4124616f98754541862071cec15ca5cb7d9b4af95a8a4fc8d4077243f9bdc3d",
+        "object_census": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/emission-census.json",
+        "counter_gate": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/untimed-counter-gate.json",
+        "typed_ir_version": 437,
+        "reuse_driver": "/private/tmp/mech-polybench-optimization/round-92/slowest-first-durbin-profile/residence-driver",
+        "reuse_driver_sha256": "edcb8744748276146a73856970af8aa247c303c10652c273e58d9c7feeeb4df1"
+      },
+      "scalar_claims": {
+        "compiler_fingerprint": "7cadbc567ba20d7c04d63852911c05ae95aad0d704a00559bf869ab8824577df",
+        "profiled_driver": "/private/tmp/mech-polybench-optimization/round-109/unreified-scalar-constants/unreified-scalar-constants-complete-driver",
+        "profiled_driver_sha256": "eeb02848bdbcab26455972572d958f06276eac1379a55d6495feb8fde2d5cf87",
+        "object_census": "/private/tmp/mech-polybench-optimization/round-109/unreified-scalar-constants/emission-census.json",
+        "counter_gate": "/private/tmp/mech-polybench-optimization/round-109/unreified-scalar-constants/untimed-counter-gate.json",
+        "typed_ir_version": 454,
+        "runtime_library_manifest_sha256": "8ff24412576ad8c0f54115c101577db01995bff33363214bfa48d3c5a2ddd9db"
+      }
+    },
+    "C_diagnostics": {
+      "covariance": {
+        "schema": "mech.polybench.c-comparison-diagnostic.v1",
+        "created_at": "2026-11-29T08:25:35.200293+00:00",
+        "case": "covariance",
+        "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+        "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance",
+        "c_binary_sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+        "c_compile_manifest": {
+          "arrays": {
+            "data": [
+              "n",
+              "m"
+            ],
+            "cov": [
+              "m",
+              "m"
+            ],
+            "mean": [
+              "m"
+            ]
+          },
+          "array_types": {
+            "data": "DATA_TYPE",
+            "cov": "DATA_TYPE",
+            "mean": "DATA_TYPE"
+          },
+          "outputs": [
+            "cov"
+          ],
+          "source": "datamining/covariance/covariance.c",
+          "source_sha256": "a386edb7635c8d991413f38417b6c7cde8a2db75d95c3cf93f28440165cf710d",
+          "compile_command": [
+            "clang",
+            "-DDATA_TYPE_IS_DOUBLE",
+            "-O3",
+            "-ffp-contract=off",
+            "-fno-fast-math",
+            "-DMINI_DATASET",
+            "-DPOLYBENCH_TIME",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/datamining/covariance",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance.c",
+            "-lm",
+            "-o",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance"
+          ],
+          "binary_sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+          "validation_count": 784,
+          "status": "ok"
+        },
+        "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-110/representation-comparison/c-covariance/covariance-c-residence",
+        "c_residence_sha256": "78609ed5d34828c0692ee99e8d6490beeb091cdb2d04a378219603d1a414ef1f",
+        "diagnostic_iterations": 4000000,
+        "patch": {
+          "virtual_address": "0x100003560",
+          "branch_target": "0x100003598",
+          "bytes": 4,
+          "original_bytes": "00208052",
+          "replacement_bytes": "0e000014",
+          "purpose": "Skip the inlined cache flush OUTSIDE the timer, branch to original clock preparation. Only diagnostic copy re-signed. Original source, compile flags, binary, arithmetic and timer unchanged."
+        },
+        "byte_exact_kernel": {
+          "start": "0x100002858",
+          "end_exclusive": "0x10000302c",
+          "bytes": 2004,
+          "sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896"
+        },
+        "instruction_section_differences_confined_to_patch": true,
+        "method": "One owned process and one3s/1ms CPU sample after kernel readiness; capture same-PID kernel bytes, wait natural exit0 and validate all finite C live-outs. No timing observations retained or performance ratio inferred. Diagnostic timing-array memory is excluded from kernel memory claims.",
+        "performance_observations": 0,
+        "holdout_observations": 0
+      },
+      "doitgen": {
+        "schema": "mech.polybench.c-comparison-diagnostic.v1",
+        "created_at": "2026-11-29T08:25:35.240231+00:00",
+        "case": "doitgen",
+        "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+        "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+        "c_binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+        "c_compile_manifest": {
+          "arrays": {
+            "A": [
+              "nr",
+              "nq",
+              "np"
+            ],
+            "sum": [
+              "np"
+            ],
+            "C4": [
+              "np",
+              "np"
+            ]
+          },
+          "array_types": {
+            "A": "DATA_TYPE",
+            "sum": "DATA_TYPE",
+            "C4": "DATA_TYPE"
+          },
+          "outputs": [
+            "A"
+          ],
+          "source": "linear-algebra/kernels/doitgen/doitgen.c",
+          "source_sha256": "fb1aed52d0707a37eb557474703b9503b2b103fd9128cce6f125fbbabfe13a5e",
+          "compile_command": [
+            "clang",
+            "-DDATA_TYPE_IS_DOUBLE",
+            "-O3",
+            "-ffp-contract=off",
+            "-fno-fast-math",
+            "-DMINI_DATASET",
+            "-DPOLYBENCH_TIME",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/doitgen",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen.c",
+            "-lm",
+            "-o",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen"
+          ],
+          "binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+          "validation_count": 960,
+          "status": "ok"
+        },
+        "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-110/representation-comparison/c-doitgen/doitgen-c-residence",
+        "c_residence_sha256": "cccc305ef123340b2f383508e36e26052fec4dad5c499b706e6cfbad42d7cf4c",
+        "diagnostic_iterations": 4000000,
+        "patch": {
+          "virtual_address": "0x100001cac",
+          "branch_target": "0x100001ce4",
+          "bytes": 4,
+          "original_bytes": "00208052",
+          "replacement_bytes": "0e000014",
+          "purpose": "Skip the inlined cache flush OUTSIDE the timer, branch to original clock preparation. Only diagnostic copy re-signed. Original source, compile flags, binary, arithmetic and timer unchanged."
+        },
+        "byte_exact_kernel": {
+          "start": "0x100001d90",
+          "end_exclusive": "0x100001f44",
+          "bytes": 436,
+          "sha256": "ce3056c9082a63bbe91b78e2add312dd1d4def7e864d6c69058ccda9e5394a25"
+        },
+        "instruction_section_differences_confined_to_patch": true,
+        "method": "One owned process and one3s/1ms CPU sample after kernel readiness; capture same-PID kernel bytes, wait natural exit0 and validate all finite C live-outs. No timing observations retained or performance ratio inferred. Diagnostic timing-array memory is excluded from kernel memory claims.",
+        "performance_observations": 0,
+        "holdout_observations": 0
+      }
+    },
+    "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "workspace_source_commit": "7fb26add53aa39bcc9e79bccfa69542bf0323e06",
+    "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+    "method": "One owned30s checked-call residence per actor and case, one3s/1ms sample each, same-PID complete executable-byte binding. Diagnostic only; no timing score, throughput inference, retry, H diagnosis or production source changes.",
+    "question": "R109 removed14 constant-owner allocations and improved Durbin1.0465x, but O0.99496x failed with covariance0.93696x and doitgen0.90517x. Locate remaining work versus C and changed runtime work versus R62 before choosing a general correction. Global SnapshotSlot layout/tag handling is a hypothesis, not an established regression cause.",
+    "control": "Same programs,inputs,caps,host source,qualified generated numeric bytes. RetainedR62 host reused unchanged;scalar_claims links exact frozenR109 libraries. Each Object SHA must match qualified census; all warm/final C outputs and source reports checked. Workspace remains R62 and is separately identified from profiled runtime.",
+    "C_comparison": "Original Clang15 C flags and binaries retained. Covariance timed work calls original kernel;Doitgen inlines ordered arithmetic in main. Diagnostic copies bypass only cache flush before timer. Actual sampled kernel bytes must equal originals.",
+    "target_policy": "Durbin remains slowest accepted O target. Covariance/doitgen inspected only to understand/fix failed O regressions;no H diagnosis or selection. Existing actual C Durbin R101 and matched Durbin R107 profiles remain controls.",
+    "source_contract": "All30 Mech programs/inputs/Cflags/caps/tolerances/O-Hsplit/timing/cache/weights unchanged. Cranelift-only and efficient native Bool/U64/I64/F64 retained. No Cargo or repository Rust edits during owned profiles.",
+    "interpretation_limits": "Disjoint self categories/phase contexts identify active code;inclusive stacks overlap. Sample percentage changes are not causal time deltas. No throughput inference,retired-instruction counts,RSS claim or official timing from residence diagnostics. No timing retry of R109 unchanged binary.",
+    "formal_history_entries": 65,
+    "accepted_round": 59,
+    "accepted_scores": {
+      "optimization": 7.852513248471486,
+      "holdout": 23.989161547848273
+    },
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "comparisons": {
+    "covariance": {
+      "C_process": {
+        "pid": 62224,
+        "complete": true,
+        "sample_command": [
+          "/usr/bin/sample",
+          "62224",
+          "3",
+          "1",
+          "-file",
+          "/private/tmp/mech-polybench-optimization/round-110/representation-comparison/c-covariance/c.sample.txt"
+        ],
+        "sample_exit_code": 0,
+        "kernel_address": 4311263320,
+        "kernel_bytes": 2004,
+        "kernel_sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+        "same_pid_code_exact_original_C": true,
+        "exit_code": 0
+      },
+      "C_final_validation": {
+        "final_values": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0.11224489795918366,
+          0.22448979591836732,
+          0.336734693877551,
+          0.44897959183673464,
+          0.5612244897959184,
+          0.673469387755102,
+          0.7857142857142857,
+          0.8979591836734693,
+          1.0102040816326527,
+          1.1224489795918369,
+          1.2346938775510208,
+          1.346938775510204,
+          1.459183673469388,
+          1.5714285714285714,
+          1.6836734693877553,
+          1.7959183673469385,
+          1.9081632653061222,
+          2.0204081632653055,
+          2.1326530612244894,
+          2.2448979591836737,
+          2.3571428571428577,
+          2.4693877551020416,
+          2.581632653061224,
+          2.693877551020408,
+          2.806122448979592,
+          2.918367346938776,
+          3.0306122448979598,
+          0,
+          0.22448979591836732,
+          0.44897959183673464,
+          0.673469387755102,
+          0.8979591836734693,
+          1.1224489795918369,
+          1.346938775510204,
+          1.5714285714285714,
+          1.7959183673469385,
+          2.0204081632653055,
+          2.2448979591836737,
+          2.4693877551020416,
+          2.693877551020408,
+          2.918367346938776,
+          3.142857142857143,
+          3.3673469387755106,
+          3.591836734693877,
+          3.8163265306122445,
+          4.040816326530611,
+          4.265306122448979,
+          4.4897959183673475,
+          4.714285714285715,
+          4.938775510204083,
+          5.163265306122448,
+          5.387755102040816,
+          5.612244897959184,
+          5.836734693877552,
+          6.0612244897959195,
+          0,
+          0.336734693877551,
+          0.673469387755102,
+          1.0102040816326527,
+          1.346938775510204,
+          1.6836734693877553,
+          2.0204081632653055,
+          2.357142857142858,
+          2.693877551020408,
+          3.0306122448979598,
+          3.3673469387755106,
+          3.704081632653063,
+          4.040816326530611,
+          4.377551020408163,
+          4.714285714285716,
+          5.051020408163265,
+          5.387755102040816,
+          5.724489795918369,
+          6.0612244897959195,
+          6.3979591836734695,
+          6.734693877551021,
+          7.071428571428572,
+          7.408163265306126,
+          7.744897959183674,
+          8.081632653061222,
+          8.418367346938775,
+          8.755102040816325,
+          9.091836734693878,
+          0,
+          0.44897959183673464,
+          0.8979591836734693,
+          1.346938775510204,
+          1.7959183673469385,
+          2.2448979591836737,
+          2.693877551020408,
+          3.142857142857143,
+          3.591836734693877,
+          4.040816326530611,
+          4.4897959183673475,
+          4.938775510204083,
+          5.387755102040816,
+          5.836734693877552,
+          6.285714285714286,
+          6.734693877551021,
+          7.183673469387754,
+          7.632653061224489,
+          8.081632653061222,
+          8.530612244897958,
+          8.979591836734695,
+          9.42857142857143,
+          9.877551020408166,
+          10.326530612244897,
+          10.775510204081632,
+          11.224489795918368,
+          11.673469387755103,
+          12.122448979591839,
+          0,
+          0.5612244897959184,
+          1.1224489795918369,
+          1.6836734693877553,
+          2.2448979591836737,
+          2.806122448979592,
+          3.3673469387755106,
+          3.928571428571429,
+          4.4897959183673475,
+          5.051020408163264,
+          5.612244897959184,
+          6.173469387755102,
+          6.734693877551021,
+          7.295918367346939,
+          7.857142857142858,
+          8.418367346938776,
+          8.979591836734695,
+          9.540816326530614,
+          10.102040816326529,
+          10.663265306122447,
+          11.224489795918368,
+          11.785714285714285,
+          12.346938775510203,
+          12.908163265306118,
+          13.469387755102042,
+          14.030612244897956,
+          14.591836734693878,
+          15.153061224489795,
+          0,
+          0.673469387755102,
+          1.346938775510204,
+          2.0204081632653055,
+          2.693877551020408,
+          3.3673469387755106,
+          4.040816326530611,
+          4.714285714285716,
+          5.387755102040816,
+          6.0612244897959195,
+          6.734693877551021,
+          7.408163265306126,
+          8.081632653061222,
+          8.755102040816325,
+          9.428571428571432,
+          10.10204081632653,
+          10.775510204081632,
+          11.448979591836737,
+          12.122448979591839,
+          12.795918367346939,
+          13.469387755102042,
+          14.142857142857144,
+          14.816326530612251,
+          15.489795918367347,
+          16.163265306122444,
+          16.83673469387755,
+          17.51020408163265,
+          18.183673469387756,
+          0,
+          0.7857142857142857,
+          1.5714285714285714,
+          2.357142857142858,
+          3.142857142857143,
+          3.928571428571429,
+          4.714285714285716,
+          5.5,
+          6.285714285714286,
+          7.07142857142857,
+          7.857142857142858,
+          8.642857142857142,
+          9.428571428571432,
+          10.214285714285715,
+          11,
+          11.785714285714286,
+          12.571428571428571,
+          13.35714285714286,
+          14.14285714285714,
+          14.92857142857143,
+          15.714285714285715,
+          16.5,
+          17.285714285714285,
+          18.07142857142857,
+          18.857142857142865,
+          19.642857142857135,
+          20.42857142857143,
+          21.214285714285715,
+          0,
+          0.8979591836734693,
+          1.7959183673469385,
+          2.693877551020408,
+          3.591836734693877,
+          4.4897959183673475,
+          5.387755102040816,
+          6.285714285714286,
+          7.183673469387754,
+          8.081632653061222,
+          8.979591836734695,
+          9.877551020408166,
+          10.775510204081632,
+          11.673469387755103,
+          12.571428571428571,
+          13.469387755102042,
+          14.367346938775508,
+          15.265306122448978,
+          16.163265306122444,
+          17.061224489795915,
+          17.95918367346939,
+          18.85714285714286,
+          19.755102040816332,
+          20.653061224489793,
+          21.551020408163264,
+          22.448979591836736,
+          23.346938775510207,
+          24.244897959183678,
+          0,
+          1.0102040816326527,
+          2.0204081632653055,
+          3.0306122448979598,
+          4.040816326530611,
+          5.051020408163264,
+          6.0612244897959195,
+          7.07142857142857,
+          8.081632653061222,
+          9.091836734693878,
+          10.102040816326529,
+          11.112244897959183,
+          12.122448979591839,
+          13.132653061224495,
+          14.14285714285714,
+          15.153061224489795,
+          16.163265306122444,
+          17.173469387755105,
+          18.183673469387756,
+          19.19387755102041,
+          20.204081632653057,
+          21.214285714285715,
+          22.224489795918366,
+          23.234693877551013,
+          24.244897959183678,
+          25.255102040816332,
+          26.26530612244899,
+          27.275510204081634,
+          0,
+          1.1224489795918369,
+          2.2448979591836737,
+          3.3673469387755106,
+          4.4897959183673475,
+          5.612244897959184,
+          6.734693877551021,
+          7.857142857142858,
+          8.979591836734695,
+          10.102040816326529,
+          11.224489795918368,
+          12.346938775510203,
+          13.469387755102042,
+          14.591836734693878,
+          15.714285714285715,
+          16.836734693877553,
+          17.95918367346939,
+          19.081632653061227,
+          20.204081632653057,
+          21.326530612244895,
+          22.448979591836736,
+          23.57142857142857,
+          24.693877551020407,
+          25.816326530612237,
+          26.938775510204085,
+          28.06122448979591,
+          29.183673469387756,
+          30.30612244897959,
+          0,
+          1.2346938775510208,
+          2.4693877551020416,
+          3.704081632653063,
+          4.938775510204083,
+          6.173469387755102,
+          7.408163265306126,
+          8.642857142857142,
+          9.877551020408166,
+          11.112244897959183,
+          12.346938775510203,
+          13.581632653061225,
+          14.816326530612251,
+          16.051020408163264,
+          17.285714285714285,
+          18.52040816326531,
+          19.755102040816332,
+          20.989795918367353,
+          22.224489795918366,
+          23.45918367346939,
+          24.693877551020407,
+          25.92857142857143,
+          27.16326530612245,
+          28.39795918367348,
+          29.632653061224502,
+          30.86734693877551,
+          32.10204081632653,
+          33.33673469387755,
+          0,
+          1.346938775510204,
+          2.693877551020408,
+          4.040816326530611,
+          5.387755102040816,
+          6.734693877551021,
+          8.081632653061222,
+          9.428571428571432,
+          10.775510204081632,
+          12.122448979591839,
+          13.469387755102042,
+          14.816326530612251,
+          16.163265306122444,
+          17.51020408163265,
+          18.857142857142865,
+          20.20408163265306,
+          21.551020408163264,
+          22.897959183673475,
+          24.244897959183678,
+          25.591836734693878,
+          26.938775510204085,
+          28.28571428571429,
+          29.632653061224502,
+          30.979591836734695,
+          32.32653061224489,
+          33.6734693877551,
+          35.0204081632653,
+          36.36734693877551,
+          0,
+          1.459183673469388,
+          2.918367346938776,
+          4.377551020408163,
+          5.836734693877552,
+          7.295918367346939,
+          8.755102040816325,
+          10.214285714285715,
+          11.673469387755103,
+          13.132653061224495,
+          14.591836734693878,
+          16.051020408163264,
+          17.51020408163265,
+          18.969387755102044,
+          20.42857142857143,
+          21.887755102040817,
+          23.346938775510207,
+          24.806122448979593,
+          26.26530612244899,
+          27.724489795918366,
+          29.183673469387756,
+          30.642857142857142,
+          32.10204081632653,
+          33.56122448979592,
+          35.0204081632653,
+          36.4795918367347,
+          37.93877551020409,
+          39.39795918367347,
+          0,
+          1.5714285714285714,
+          3.142857142857143,
+          4.714285714285716,
+          6.285714285714286,
+          7.857142857142858,
+          9.428571428571432,
+          11,
+          12.571428571428571,
+          14.14285714285714,
+          15.714285714285715,
+          17.285714285714285,
+          18.857142857142865,
+          20.42857142857143,
+          22,
+          23.571428571428573,
+          25.142857142857142,
+          26.71428571428572,
+          28.28571428571428,
+          29.85714285714286,
+          31.42857142857143,
+          33,
+          34.57142857142857,
+          36.14285714285714,
+          37.71428571428573,
+          39.28571428571427,
+          40.85714285714286,
+          42.42857142857143,
+          0,
+          1.6836734693877553,
+          3.3673469387755106,
+          5.051020408163265,
+          6.734693877551021,
+          8.418367346938776,
+          10.10204081632653,
+          11.785714285714286,
+          13.469387755102042,
+          15.153061224489795,
+          16.836734693877553,
+          18.52040816326531,
+          20.20408163265306,
+          21.887755102040817,
+          23.571428571428573,
+          25.255102040816322,
+          26.938775510204085,
+          28.622448979591837,
+          30.30612244897959,
+          31.98979591836735,
+          33.673469387755105,
+          35.357142857142854,
+          37.04081632653062,
+          38.724489795918366,
+          40.40816326530612,
+          42.09183673469388,
+          43.775510204081634,
+          45.45918367346938,
+          0,
+          1.7959183673469385,
+          3.591836734693877,
+          5.387755102040816,
+          7.183673469387754,
+          8.979591836734695,
+          10.775510204081632,
+          12.571428571428571,
+          14.367346938775508,
+          16.163265306122444,
+          17.95918367346939,
+          19.755102040816332,
+          21.551020408163264,
+          23.346938775510207,
+          25.142857142857142,
+          26.938775510204085,
+          28.734693877551017,
+          30.530612244897956,
+          32.32653061224489,
+          34.12244897959183,
+          35.91836734693878,
+          37.71428571428572,
+          39.510204081632665,
+          41.306122448979586,
+          43.10204081632653,
+          44.89795918367347,
+          46.693877551020414,
+          48.489795918367356,
+          0,
+          1.9081632653061222,
+          3.8163265306122445,
+          5.724489795918369,
+          7.632653061224489,
+          9.540816326530614,
+          11.448979591836737,
+          13.35714285714286,
+          15.265306122448978,
+          17.173469387755105,
+          19.081632653061227,
+          20.989795918367353,
+          22.897959183673475,
+          24.806122448979593,
+          26.71428571428572,
+          28.622448979591837,
+          30.530612244897956,
+          32.43877551020408,
+          34.34693877551021,
+          36.25510204081633,
+          38.163265306122454,
+          40.07142857142857,
+          41.979591836734706,
+          43.887755102040806,
+          45.79591836734695,
+          47.70408163265305,
+          49.61224489795919,
+          51.5204081632653,
+          0,
+          2.0204081632653055,
+          4.040816326530611,
+          6.0612244897959195,
+          8.081632653061222,
+          10.102040816326529,
+          12.122448979591839,
+          14.14285714285714,
+          16.163265306122444,
+          18.183673469387756,
+          20.204081632653057,
+          22.224489795918366,
+          24.244897959183678,
+          26.26530612244899,
+          28.28571428571428,
+          30.30612244897959,
+          32.32653061224489,
+          34.34693877551021,
+          36.36734693877551,
+          38.38775510204082,
+          40.408163265306115,
+          42.42857142857143,
+          44.44897959183673,
+          46.46938775510203,
+          48.489795918367356,
+          50.510204081632665,
+          52.53061224489798,
+          54.55102040816327,
+          0,
+          2.1326530612244894,
+          4.265306122448979,
+          6.3979591836734695,
+          8.530612244897958,
+          10.663265306122447,
+          12.795918367346939,
+          14.92857142857143,
+          17.061224489795915,
+          19.19387755102041,
+          21.326530612244895,
+          23.45918367346939,
+          25.591836734693878,
+          27.724489795918366,
+          29.85714285714286,
+          31.98979591836735,
+          34.12244897959183,
+          36.25510204081633,
+          38.38775510204082,
+          40.52040816326531,
+          42.65306122448979,
+          44.78571428571428,
+          46.91836734693878,
+          49.05102040816327,
+          51.183673469387756,
+          53.316326530612244,
+          55.44897959183673,
+          57.58163265306122,
+          0,
+          2.2448979591836737,
+          4.4897959183673475,
+          6.734693877551021,
+          8.979591836734695,
+          11.224489795918368,
+          13.469387755102042,
+          15.714285714285715,
+          17.95918367346939,
+          20.204081632653057,
+          22.448979591836736,
+          24.693877551020407,
+          26.938775510204085,
+          29.183673469387756,
+          31.42857142857143,
+          33.673469387755105,
+          35.91836734693878,
+          38.163265306122454,
+          40.408163265306115,
+          42.65306122448979,
+          44.89795918367347,
+          47.14285714285714,
+          49.38775510204081,
+          51.632653061224474,
+          53.87755102040817,
+          56.12244897959182,
+          58.36734693877551,
+          60.61224489795918,
+          0,
+          2.3571428571428577,
+          4.714285714285715,
+          7.071428571428572,
+          9.42857142857143,
+          11.785714285714285,
+          14.142857142857144,
+          16.5,
+          18.85714285714286,
+          21.214285714285715,
+          23.57142857142857,
+          25.92857142857143,
+          28.28571428571429,
+          30.642857142857142,
+          33,
+          35.357142857142854,
+          37.71428571428572,
+          40.07142857142857,
+          42.42857142857143,
+          44.78571428571428,
+          47.14285714285714,
+          49.5,
+          51.85714285714286,
+          54.21428571428572,
+          56.57142857142858,
+          58.92857142857142,
+          61.285714285714285,
+          63.64285714285714,
+          0,
+          2.4693877551020416,
+          4.938775510204083,
+          7.408163265306126,
+          9.877551020408166,
+          12.346938775510203,
+          14.816326530612251,
+          17.285714285714285,
+          19.755102040816332,
+          22.224489795918366,
+          24.693877551020407,
+          27.16326530612245,
+          29.632653061224502,
+          32.10204081632653,
+          34.57142857142857,
+          37.04081632653062,
+          39.510204081632665,
+          41.979591836734706,
+          44.44897959183673,
+          46.91836734693878,
+          49.38775510204081,
+          51.85714285714286,
+          54.3265306122449,
+          56.79591836734696,
+          59.265306122449005,
+          61.73469387755102,
+          64.20408163265306,
+          66.6734693877551,
+          0,
+          2.581632653061224,
+          5.163265306122448,
+          7.744897959183674,
+          10.326530612244897,
+          12.908163265306118,
+          15.489795918367347,
+          18.07142857142857,
+          20.653061224489793,
+          23.234693877551013,
+          25.816326530612237,
+          28.39795918367348,
+          30.979591836734695,
+          33.56122448979592,
+          36.14285714285714,
+          38.724489795918366,
+          41.306122448979586,
+          43.887755102040806,
+          46.46938775510203,
+          49.05102040816327,
+          51.632653061224474,
+          54.21428571428572,
+          56.79591836734696,
+          59.37755102040818,
+          61.95918367346939,
+          64.5408163265306,
+          67.12244897959184,
+          69.70408163265306,
+          0,
+          2.693877551020408,
+          5.387755102040816,
+          8.081632653061222,
+          10.775510204081632,
+          13.469387755102042,
+          16.163265306122444,
+          18.857142857142865,
+          21.551020408163264,
+          24.244897959183678,
+          26.938775510204085,
+          29.632653061224502,
+          32.32653061224489,
+          35.0204081632653,
+          37.71428571428573,
+          40.40816326530612,
+          43.10204081632653,
+          45.79591836734695,
+          48.489795918367356,
+          51.183673469387756,
+          53.87755102040817,
+          56.57142857142858,
+          59.265306122449005,
+          61.95918367346939,
+          64.65306122448978,
+          67.3469387755102,
+          70.0408163265306,
+          72.73469387755102,
+          0,
+          2.806122448979592,
+          5.612244897959184,
+          8.418367346938775,
+          11.224489795918368,
+          14.030612244897956,
+          16.83673469387755,
+          19.642857142857135,
+          22.448979591836736,
+          25.255102040816332,
+          28.06122448979591,
+          30.86734693877551,
+          33.6734693877551,
+          36.4795918367347,
+          39.28571428571427,
+          42.09183673469388,
+          44.89795918367347,
+          47.70408163265305,
+          50.510204081632665,
+          53.316326530612244,
+          56.12244897959182,
+          58.92857142857142,
+          61.73469387755102,
+          64.5408163265306,
+          67.3469387755102,
+          70.15306122448979,
+          72.9591836734694,
+          75.76530612244896,
+          0,
+          2.918367346938776,
+          5.836734693877552,
+          8.755102040816325,
+          11.673469387755103,
+          14.591836734693878,
+          17.51020408163265,
+          20.42857142857143,
+          23.346938775510207,
+          26.26530612244899,
+          29.183673469387756,
+          32.10204081632653,
+          35.0204081632653,
+          37.93877551020409,
+          40.85714285714286,
+          43.775510204081634,
+          46.693877551020414,
+          49.61224489795919,
+          52.53061224489798,
+          55.44897959183673,
+          58.36734693877551,
+          61.285714285714285,
+          64.20408163265306,
+          67.12244897959184,
+          70.0408163265306,
+          72.9591836734694,
+          75.87755102040818,
+          78.79591836734694,
+          0,
+          3.0306122448979598,
+          6.0612244897959195,
+          9.091836734693878,
+          12.122448979591839,
+          15.153061224489795,
+          18.183673469387756,
+          21.214285714285715,
+          24.244897959183678,
+          27.275510204081634,
+          30.30612244897959,
+          33.33673469387755,
+          36.36734693877551,
+          39.39795918367347,
+          42.42857142857143,
+          45.45918367346938,
+          48.489795918367356,
+          51.5204081632653,
+          54.55102040816327,
+          57.58163265306122,
+          60.61224489795918,
+          63.64285714285714,
+          66.6734693877551,
+          69.70408163265306,
+          72.73469387755102,
+          75.76530612244896,
+          78.79591836734694,
+          81.82653061224491
+        ],
+        "validation": {
+          "count": 784,
+          "finite": true,
+          "max_absolute_error": 0
+        },
+        "stdout_bytes": 91919062,
+        "stdout_sha256": "88be972da67ca4b80a6f459b04a9dfa1997f8ae275e51fcb4a96aa7eb50092f1",
+        "diagnostic_clock_observations_discarded": true
+      },
+      "C_diagnostic_residence_samples": 2336,
+      "C_self_symbols": [
+        {
+          "name": "kernel_covariance",
+          "samples": 2236,
+          "percent": 95.71917808219177
+        },
+        {
+          "name": "_platform_memmove",
+          "samples": 73,
+          "percent": 3.125
+        },
+        {
+          "name": "mach_absolute_time",
+          "samples": 19,
+          "percent": 0.8133561643835616
+        },
+        {
+          "name": "main",
+          "samples": 7,
+          "percent": 0.2996575342465753
+        },
+        {
+          "name": "clock_gettime",
+          "samples": 1,
+          "percent": 0.04280821917808219
+        }
+      ],
+      "C_original_bound_code_bytes": 2004,
+      "C_bound_code_instruction_slots": 501,
+      "limits": "Warm diagnostic residence only;no C/Mech runtime ratio from sample counts or loop counts. Covariance has a separately named kernel. Doitgen arithmetic is inlined in main and sample collapses multiple PCs;main self includes caller instructions and is not an exact arithmetic percentage. Static code includes guards/control;Doitgen bound also includes a few clock conversions. No retired-instruction or peak-memory claim.",
+      "Mech": {
+        "round62": {
+          "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+          "driver_sha256": "edcb8744748276146a73856970af8aa247c303c10652c273e58d9c7feeeb4df1",
+          "execution_samples": 1774,
+          "self_time_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 808,
+              "percent": 45.5467869222097
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 466,
+              "percent": 26.268320180383313
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 233,
+              "percent": 13.134160090191656
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 156,
+              "percent": 8.793686583990981
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 72,
+              "percent": 4.058624577226607
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 39,
+              "percent": 2.1984216459977453
+            }
+          ],
+          "disjoint_phases": [
+            {
+              "name": "Generated phase calls and helpers",
+              "samples": 1623,
+              "percent": 91.4881623449831
+            },
+            {
+              "name": "Cleanup",
+              "samples": 74,
+              "percent": 4.1713641488162345
+            },
+            {
+              "name": "Setup",
+              "samples": 59,
+              "percent": 3.3258173618940248
+            },
+            {
+              "name": "Input import/publication and other execution",
+              "samples": 18,
+              "percent": 1.0146561443066517
+            }
+          ],
+          "disjoint_setup_subcontexts": [
+            {
+              "name": "Typed bank materialization",
+              "samples": 18,
+              "percent": 1.0146561443066517
+            },
+            {
+              "name": "Other setup checks and construction",
+              "samples": 18,
+              "percent": 1.0146561443066517
+            },
+            {
+              "name": "Canonical constant imports",
+              "samples": 14,
+              "percent": 0.7891770011273957
+            },
+            {
+              "name": "Prepared call cache metadata",
+              "samples": 4,
+              "percent": 0.2254791431792559
+            },
+            {
+              "name": "Value arena setup outside materialization",
+              "samples": 2,
+              "percent": 0.11273957158962795
+            },
+            {
+              "name": "Work budget setup",
+              "samples": 2,
+              "percent": 0.11273957158962795
+            },
+            {
+              "name": "Argument bank setup outside materialization",
+              "samples": 1,
+              "percent": 0.05636978579481398
+            }
+          ],
+          "selected_inclusive_contexts": [
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "samples": 562,
+              "percent": 31.679819616685457
+            },
+            {
+              "name": "<mech_core::schema::Schema>::key",
+              "samples": 189,
+              "percent": 10.653889515219841
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+              "samples": 173,
+              "percent": 9.75197294250282
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}",
+              "samples": 46,
+              "percent": 2.593010146561443
+            }
+          ],
+          "generated_code_bytes": 7040,
+          "same_PID_exact_qualified_Object": true,
+          "warmup_validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "final_validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "counters_exact": true
+        },
+        "scalar_claims": {
+          "compiler_fingerprint": "7cadbc567ba20d7c04d63852911c05ae95aad0d704a00559bf869ab8824577df",
+          "driver_sha256": "09ed2849d4e975eafeb30957e1632023f4d2aa7ec913df45d2dfd76913e3e6ac",
+          "execution_samples": 1618,
+          "self_time_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 763,
+              "percent": 47.156983930778736
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 401,
+              "percent": 24.783683559950557
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 208,
+              "percent": 12.855377008652658
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 126,
+              "percent": 7.787391841779975
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 67,
+              "percent": 4.140914709517923
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 53,
+              "percent": 3.275648949320148
+            }
+          ],
+          "disjoint_phases": [
+            {
+              "name": "Generated phase calls and helpers",
+              "samples": 1504,
+              "percent": 92.95426452410383
+            },
+            {
+              "name": "Cleanup",
+              "samples": 66,
+              "percent": 4.07911001236094
+            },
+            {
+              "name": "Setup",
+              "samples": 29,
+              "percent": 1.792336217552534
+            },
+            {
+              "name": "Input import/publication and other execution",
+              "samples": 19,
+              "percent": 1.1742892459826946
+            }
+          ],
+          "disjoint_setup_subcontexts": [
+            {
+              "name": "Typed bank materialization",
+              "samples": 8,
+              "percent": 0.49443757725587145
+            },
+            {
+              "name": "Other setup checks and construction",
+              "samples": 8,
+              "percent": 0.49443757725587145
+            },
+            {
+              "name": "Prepared call cache metadata",
+              "samples": 6,
+              "percent": 0.37082818294190356
+            },
+            {
+              "name": "Scalar resource-only constant claims",
+              "samples": 4,
+              "percent": 0.24721878862793573
+            },
+            {
+              "name": "Work budget setup",
+              "samples": 2,
+              "percent": 0.12360939431396786
+            },
+            {
+              "name": "Frame metadata/setup outside bank materialization",
+              "samples": 1,
+              "percent": 0.06180469715698393
+            }
+          ],
+          "selected_inclusive_contexts": [
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "samples": 490,
+              "percent": 30.284301606922128
+            },
+            {
+              "name": "<mech_core::schema::Schema>::key",
+              "samples": 161,
+              "percent": 9.950556242274413
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+              "samples": 159,
+              "percent": 9.826946847960444
+            },
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}",
+              "samples": 56,
+              "percent": 3.4610630407911
+            }
+          ],
+          "generated_code_bytes": 7040,
+          "same_PID_exact_qualified_Object": true,
+          "warmup_validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "final_validation": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "counters_exact": true
+        }
+      }
+    },
+    "doitgen": {
+      "C_process": {
+        "pid": 62244,
+        "complete": true,
+        "sample_command": [
+          "/usr/bin/sample",
+          "62244",
+          "3",
+          "1",
+          "-file",
+          "/private/tmp/mech-polybench-optimization/round-110/representation-comparison/c-doitgen/c.sample.txt"
+        ],
+        "sample_exit_code": 0,
+        "kernel_address": 4368653712,
+        "kernel_bytes": 436,
+        "kernel_sha256": "ce3056c9082a63bbe91b78e2add312dd1d4def7e864d6c69058ccda9e5394a25",
+        "same_pid_code_exact_original_C": true,
+        "exit_code": 0
+      },
+      "C_final_validation": {
+        "final_values": [
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.055555555555556,
+          2.361111111111111,
+          1.9999999999999998,
+          1.722222222222222,
+          2.6111111111111107,
+          1.25,
+          2.805555555555556,
+          1.9444444444444442,
+          2.25,
+          2.472222222222222,
+          2.361111111111111,
+          0,
+          2.680555555555556,
+          2.1111111111111116,
+          1.875,
+          1.7222222222222223,
+          2.9027777777777777,
+          1.5,
+          2.4305555555555554,
+          1.6111111111111112,
+          2.125,
+          2.5555555555555554,
+          2.6527777777777777,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.638888888888889,
+          1.9444444444444444,
+          1.7500000000000002,
+          2.4722222222222223,
+          2.8611111111111107,
+          0,
+          2.1805555555555554,
+          2.111111111111111,
+          2.3750000000000004,
+          1.7222222222222223,
+          2.736111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.1250000000000004,
+          2.222222222222222,
+          2.9861111111111107,
+          0,
+          2.0555555555555554,
+          2.361111111111111,
+          2,
+          1.7222222222222223,
+          2.2777777777777777,
+          1.25,
+          2.8055555555555554,
+          1.611111111111111,
+          2.2500000000000004,
+          1.8055555555555554,
+          3.0277777777777772,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          2.055555555555556,
+          2.3611111111111107,
+          1.9999999999999998,
+          1.722222222222222,
+          2.611111111111111,
+          1.25,
+          2.305555555555556,
+          1.9444444444444444,
+          1.75,
+          2.4722222222222223,
+          2.8611111111111116,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.680555555555556,
+          2.1111111111111116,
+          1.875,
+          1.7222222222222223,
+          2.9027777777777777,
+          1.5,
+          2.4305555555555554,
+          1.6111111111111112,
+          2.125,
+          2.5555555555555554,
+          2.6527777777777777,
+          0,
+          2.1805555555555554,
+          2.111111111111111,
+          2.3750000000000004,
+          1.7222222222222223,
+          2.736111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.1250000000000004,
+          2.222222222222222,
+          2.9861111111111107,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          2.180555555555556,
+          2.1111111111111107,
+          2.375,
+          1.7222222222222223,
+          2.402777777777778,
+          1.5,
+          2.4305555555555554,
+          1.611111111111111,
+          2.125,
+          2.5555555555555554,
+          2.652777777777778,
+          0,
+          2.6805555555555554,
+          2.1111111111111107,
+          1.875,
+          1.7222222222222219,
+          2.236111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.680555555555556,
+          2.1111111111111116,
+          1.875,
+          1.7222222222222223,
+          2.9027777777777777,
+          1.5,
+          2.4305555555555554,
+          1.6111111111111112,
+          2.125,
+          2.5555555555555554,
+          2.6527777777777777,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.638888888888889,
+          1.9444444444444444,
+          1.7500000000000002,
+          2.4722222222222223,
+          2.8611111111111107,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.138888888888889,
+          1.9444444444444446,
+          2.2499999999999996,
+          2.4722222222222223,
+          2.361111111111111,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.638888888888889,
+          1.9444444444444444,
+          1.7500000000000002,
+          2.4722222222222223,
+          2.8611111111111107,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.138888888888889,
+          1.9444444444444446,
+          2.2499999999999996,
+          2.4722222222222223,
+          2.361111111111111,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.1805555555555554,
+          2.111111111111111,
+          2.3750000000000004,
+          1.7222222222222223,
+          2.736111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.1250000000000004,
+          2.222222222222222,
+          2.9861111111111107,
+          0,
+          2.180555555555556,
+          2.1111111111111107,
+          2.375,
+          1.7222222222222223,
+          2.402777777777778,
+          1.5,
+          2.4305555555555554,
+          1.611111111111111,
+          2.125,
+          2.5555555555555554,
+          2.652777777777778,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.1805555555555554,
+          2.111111111111111,
+          2.3750000000000004,
+          1.7222222222222223,
+          2.736111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.1250000000000004,
+          2.222222222222222,
+          2.9861111111111107,
+          0,
+          2.180555555555556,
+          2.1111111111111107,
+          2.375,
+          1.7222222222222223,
+          2.402777777777778,
+          1.5,
+          2.4305555555555554,
+          1.611111111111111,
+          2.125,
+          2.5555555555555554,
+          2.652777777777778,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.1805555555555554,
+          2.111111111111111,
+          2.3750000000000004,
+          1.7222222222222223,
+          2.736111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.1250000000000004,
+          2.222222222222222,
+          2.9861111111111107,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.0555555555555554,
+          2.361111111111111,
+          2,
+          1.7222222222222223,
+          2.2777777777777777,
+          1.25,
+          2.8055555555555554,
+          1.611111111111111,
+          2.2500000000000004,
+          1.8055555555555554,
+          3.0277777777777772,
+          0,
+          2.6805555555555554,
+          2.1111111111111107,
+          1.875,
+          1.7222222222222219,
+          2.236111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.638888888888889,
+          1.9444444444444444,
+          1.7500000000000002,
+          2.4722222222222223,
+          2.8611111111111107,
+          0,
+          2.180555555555556,
+          2.1111111111111107,
+          2.375,
+          1.7222222222222223,
+          2.402777777777778,
+          1.5,
+          2.4305555555555554,
+          1.611111111111111,
+          2.125,
+          2.5555555555555554,
+          2.652777777777778,
+          0,
+          3.055555555555556,
+          2.361111111111111,
+          1.9999999999999998,
+          1.722222222222222,
+          2.6111111111111107,
+          1.25,
+          2.805555555555556,
+          1.9444444444444442,
+          2.25,
+          2.472222222222222,
+          2.361111111111111,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          3.055555555555556,
+          2.361111111111111,
+          2,
+          1.7222222222222223,
+          2.2777777777777777,
+          1.25,
+          2.3055555555555554,
+          1.6111111111111112,
+          1.7499999999999998,
+          1.8055555555555554,
+          1.527777777777778,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.055555555555556,
+          2.3611111111111107,
+          1.9999999999999998,
+          1.722222222222222,
+          2.611111111111111,
+          1.25,
+          2.305555555555556,
+          1.9444444444444444,
+          1.75,
+          2.4722222222222223,
+          2.8611111111111116,
+          0,
+          2.680555555555556,
+          2.1111111111111116,
+          1.875,
+          1.7222222222222223,
+          2.9027777777777777,
+          1.5,
+          2.4305555555555554,
+          1.6111111111111112,
+          2.125,
+          2.5555555555555554,
+          2.6527777777777777,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.138888888888889,
+          1.9444444444444446,
+          2.2499999999999996,
+          2.4722222222222223,
+          2.361111111111111,
+          0,
+          2.1805555555555554,
+          2.111111111111111,
+          2.3750000000000004,
+          1.7222222222222223,
+          2.736111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.1250000000000004,
+          2.222222222222222,
+          2.9861111111111107,
+          0,
+          3.055555555555556,
+          2.361111111111111,
+          2,
+          1.7222222222222223,
+          2.2777777777777777,
+          1.25,
+          2.3055555555555554,
+          1.6111111111111112,
+          1.7499999999999998,
+          1.8055555555555554,
+          1.527777777777778,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          3.055555555555556,
+          2.361111111111111,
+          1.9999999999999998,
+          1.722222222222222,
+          2.6111111111111107,
+          1.25,
+          2.805555555555556,
+          1.9444444444444442,
+          2.25,
+          2.472222222222222,
+          2.361111111111111,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.180555555555556,
+          2.1111111111111107,
+          2.375,
+          1.7222222222222223,
+          2.402777777777778,
+          1.5,
+          2.4305555555555554,
+          1.611111111111111,
+          2.125,
+          2.5555555555555554,
+          2.652777777777778,
+          0,
+          2.1805555555555554,
+          2.111111111111111,
+          2.3750000000000004,
+          1.7222222222222223,
+          2.736111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.1250000000000004,
+          2.222222222222222,
+          2.9861111111111107,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.180555555555556,
+          2.1111111111111107,
+          2.375,
+          1.7222222222222223,
+          2.402777777777778,
+          1.5,
+          2.4305555555555554,
+          1.611111111111111,
+          2.125,
+          2.5555555555555554,
+          2.652777777777778,
+          0,
+          2.1805555555555554,
+          2.111111111111111,
+          2.3750000000000004,
+          1.7222222222222223,
+          2.736111111111111,
+          1.5,
+          2.4305555555555554,
+          1.9444444444444444,
+          2.1250000000000004,
+          2.222222222222222,
+          2.9861111111111107,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.180555555555556,
+          2.1111111111111107,
+          2.375,
+          1.7222222222222223,
+          2.402777777777778,
+          1.5,
+          2.4305555555555554,
+          1.611111111111111,
+          2.125,
+          2.5555555555555554,
+          2.652777777777778,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.138888888888889,
+          1.9444444444444446,
+          2.2499999999999996,
+          2.4722222222222223,
+          2.361111111111111,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.638888888888889,
+          1.9444444444444444,
+          1.7500000000000002,
+          2.4722222222222223,
+          2.8611111111111107,
+          0,
+          3.513888888888889,
+          2.7777777777777777,
+          2.375,
+          2.0555555555555554,
+          2.736111111111111,
+          1.5,
+          2.7638888888888893,
+          1.9444444444444446,
+          2.125,
+          2.2222222222222223,
+          1.9861111111111112,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.138888888888889,
+          1.9444444444444446,
+          2.2499999999999996,
+          2.4722222222222223,
+          2.361111111111111,
+          0,
+          2.0138888888888893,
+          2.7777777777777777,
+          1.875,
+          2.0555555555555554,
+          2.236111111111111,
+          1.5,
+          2.763888888888889,
+          1.9444444444444446,
+          2.1249999999999996,
+          2.2222222222222228,
+          2.9861111111111107,
+          0,
+          2.388888888888889,
+          2.0277777777777777,
+          2,
+          2.0555555555555554,
+          2.611111111111111,
+          1.25,
+          2.638888888888889,
+          1.9444444444444444,
+          1.7500000000000002,
+          2.4722222222222223,
+          2.8611111111111107
+        ],
+        "validation": {
+          "count": 960,
+          "finite": true,
+          "max_absolute_error": 0
+        },
+        "stdout_bytes": 91881920,
+        "stdout_sha256": "9c53a676a950bc9380ab519728f9cf8bd6a9da36701932470cf0cbfe3651aed9",
+        "diagnostic_clock_observations_discarded": true
+      },
+      "C_diagnostic_residence_samples": 2331,
+      "C_self_symbols": [
+        {
+          "name": "main",
+          "samples": 2234,
+          "percent": 95.83869583869584
+        },
+        {
+          "name": "_platform_memmove",
+          "samples": 74,
+          "percent": 3.1746031746031744
+        },
+        {
+          "name": "mach_absolute_time",
+          "samples": 19,
+          "percent": 0.8151008151008151
+        },
+        {
+          "name": "clock_gettime_nsec_np",
+          "samples": 1,
+          "percent": 0.0429000429000429
+        },
+        {
+          "name": "DYLD-STUB$$clock_gettime",
+          "samples": 1,
+          "percent": 0.0429000429000429
+        },
+        {
+          "name": "clock_gettime",
+          "samples": 1,
+          "percent": 0.0429000429000429
+        },
+        {
+          "name": "DYLD-STUB$$memcpy",
+          "samples": 1,
+          "percent": 0.0429000429000429
+        }
+      ],
+      "C_original_bound_code_bytes": 436,
+      "C_bound_code_instruction_slots": 109,
+      "limits": "Warm diagnostic residence only;no C/Mech runtime ratio from sample counts or loop counts. Covariance has a separately named kernel. Doitgen arithmetic is inlined in main and sample collapses multiple PCs;main self includes caller instructions and is not an exact arithmetic percentage. Static code includes guards/control;Doitgen bound also includes a few clock conversions. No retired-instruction or peak-memory claim.",
+      "Mech": {
+        "round62": {
+          "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+          "driver_sha256": "edcb8744748276146a73856970af8aa247c303c10652c273e58d9c7feeeb4df1",
+          "execution_samples": 2255,
+          "self_time_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 1020,
+              "percent": 45.23281596452328
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 612,
+              "percent": 27.13968957871397
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 260,
+              "percent": 11.529933481152993
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 130,
+              "percent": 5.764966740576496
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 120,
+              "percent": 5.321507760532151
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 113,
+              "percent": 5.011086474501108
+            }
+          ],
+          "disjoint_phases": [
+            {
+              "name": "Generated phase calls and helpers",
+              "samples": 1962,
+              "percent": 87.00665188470066
+            },
+            {
+              "name": "Setup",
+              "samples": 143,
+              "percent": 6.341463414634147
+            },
+            {
+              "name": "Input import/publication and other execution",
+              "samples": 89,
+              "percent": 3.9467849223946785
+            },
+            {
+              "name": "Cleanup",
+              "samples": 61,
+              "percent": 2.70509977827051
+            }
+          ],
+          "disjoint_setup_subcontexts": [
+            {
+              "name": "Typed bank materialization",
+              "samples": 66,
+              "percent": 2.926829268292683
+            },
+            {
+              "name": "Other setup checks and construction",
+              "samples": 46,
+              "percent": 2.0399113082039912
+            },
+            {
+              "name": "Work budget setup",
+              "samples": 12,
+              "percent": 0.532150776053215
+            },
+            {
+              "name": "Prepared call cache metadata",
+              "samples": 11,
+              "percent": 0.4878048780487805
+            },
+            {
+              "name": "Value arena setup outside materialization",
+              "samples": 4,
+              "percent": 0.17738359201773837
+            },
+            {
+              "name": "Frame metadata/setup outside bank materialization",
+              "samples": 2,
+              "percent": 0.08869179600886919
+            },
+            {
+              "name": "Argument bank setup outside materialization",
+              "samples": 1,
+              "percent": 0.04434589800443459
+            },
+            {
+              "name": "Collection metadata",
+              "samples": 1,
+              "percent": 0.04434589800443459
+            }
+          ],
+          "selected_inclusive_contexts": [
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "samples": 730,
+              "percent": 32.37250554323725
+            },
+            {
+              "name": "<mech_core::schema::Schema>::key",
+              "samples": 185,
+              "percent": 8.203991130820398
+            }
+          ],
+          "generated_code_bytes": 1948,
+          "same_PID_exact_qualified_Object": true,
+          "warmup_validation": {
+            "count": 960,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "final_validation": {
+            "count": 960,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "counters_exact": true
+        },
+        "scalar_claims": {
+          "compiler_fingerprint": "7cadbc567ba20d7c04d63852911c05ae95aad0d704a00559bf869ab8824577df",
+          "driver_sha256": "09ed2849d4e975eafeb30957e1632023f4d2aa7ec913df45d2dfd76913e3e6ac",
+          "execution_samples": 2253,
+          "self_time_mechanisms": [
+            {
+              "name": "Generated code, resolved function",
+              "samples": 1011,
+              "percent": 44.87350199733688
+            },
+            {
+              "name": "Other runtime self time",
+              "samples": 602,
+              "percent": 26.719928983577454
+            },
+            {
+              "name": "Allocation and deallocation",
+              "samples": 275,
+              "percent": 12.20594762538837
+            },
+            {
+              "name": "Memory planning, schema and snapshot validation",
+              "samples": 129,
+              "percent": 5.725699067909454
+            },
+            {
+              "name": "Resource bookkeeping and locks",
+              "samples": 129,
+              "percent": 5.725699067909454
+            },
+            {
+              "name": "Byte copy and zeroing",
+              "samples": 107,
+              "percent": 4.749223257878384
+            }
+          ],
+          "disjoint_phases": [
+            {
+              "name": "Generated phase calls and helpers",
+              "samples": 1957,
+              "percent": 86.86196182867288
+            },
+            {
+              "name": "Setup",
+              "samples": 141,
+              "percent": 6.25832223701731
+            },
+            {
+              "name": "Input import/publication and other execution",
+              "samples": 86,
+              "percent": 3.817132711939636
+            },
+            {
+              "name": "Cleanup",
+              "samples": 69,
+              "percent": 3.062583222370173
+            }
+          ],
+          "disjoint_setup_subcontexts": [
+            {
+              "name": "Typed bank materialization",
+              "samples": 70,
+              "percent": 3.1069684864624945
+            },
+            {
+              "name": "Other setup checks and construction",
+              "samples": 34,
+              "percent": 1.5090989791389258
+            },
+            {
+              "name": "Prepared call cache metadata",
+              "samples": 16,
+              "percent": 0.7101642254771416
+            },
+            {
+              "name": "Value arena setup outside materialization",
+              "samples": 9,
+              "percent": 0.3994673768308921
+            },
+            {
+              "name": "Work budget setup",
+              "samples": 8,
+              "percent": 0.3550821127385708
+            },
+            {
+              "name": "Argument bank setup outside materialization",
+              "samples": 4,
+              "percent": 0.1775410563692854
+            }
+          ],
+          "selected_inclusive_contexts": [
+            {
+              "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "samples": 712,
+              "percent": 31.6023080337328
+            },
+            {
+              "name": "<mech_core::schema::Schema>::key",
+              "samples": 210,
+              "percent": 9.320905459387482
+            }
+          ],
+          "generated_code_bytes": 1948,
+          "same_PID_exact_qualified_Object": true,
+          "warmup_validation": {
+            "count": 960,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "final_validation": {
+            "count": 960,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "counters_exact": true
+        }
+      }
+    }
+  },
+  "constant_inventory": {
+    "complete": true,
+    "cases": {
+      "covariance": {
+        "constant_count": 1,
+        "constants": [
+          {
+            "bits": 4607182418800017408,
+            "kind": "F64",
+            "native_kind": "Some(F64)",
+            "nonword_data": null,
+            "shape_parameters": [],
+            "value": 2
+          }
+        ],
+        "source_program_sha256": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87",
+        "driver_exit_code": 0
+      },
+      "doitgen": {
+        "constant_count": 0,
+        "constants": [],
+        "source_program_sha256": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37",
+        "driver_exit_code": 0
+      }
+    },
+    "driver_sha256": "690efe1fa75d3797c1137254acf483d2ba9aa4982cd83e366a6fe3fac30bb07d",
+    "compiler_fingerprint": "7cadbc567ba20d7c04d63852911c05ae95aad0d704a00559bf869ab8824577df",
+    "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "source_sha256": "1b4df3a0a2673bda154074479e4257e0edcbc45b6f9e489de3c98bb5bca46ba9",
+    "source_unchanged": true,
+    "performance_observations": 0
+  },
+  "host_slot_layout_diagnostic": {
+    "schema": "mech.polybench.untimed-rust-slot-layout-diagnostic.v1",
+    "compiler_fingerprint": "7cadbc567ba20d7c04d63852911c05ae95aad0d704a00559bf869ab8824577df",
+    "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "command": [
+      "rustc",
+      "--edition=2024",
+      "-C",
+      "opt-level=3",
+      "-D",
+      "warnings",
+      "--emit=asm,link",
+      "-L",
+      "dependency=/private/tmp/mech-polybench-pr1000-target/release/deps",
+      "/private/tmp/mech-polybench-optimization/round-110/representation-comparison/slot-layout.rs",
+      "-o",
+      "/private/tmp/mech-polybench-optimization/round-110/representation-comparison/slot-layout-driver",
+      "--extern",
+      "mech_core=/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_core-3f09556dc3716cd3.rlib"
+    ],
+    "source_sha256": "02f62a69d1bcdbfa9c0a1e9f5a180a41e5073e2ad85934cdcfa90fafa6276130",
+    "driver_sha256": "fdbd95763fdc739a60860e2341211f36bcbdc02e22ffd688fccd96e16f8f5670",
+    "assembly_sha256": "a64e05595c4cea2bce2c6b3d091c34d36f39037efbc56893141f4029065e75c2",
+    "sizes": {
+      "nested_bytes": 64,
+      "flat_bytes": 72,
+      "actual_core_bytes": 64,
+      "nested_align": 8,
+      "flat_align": 8,
+      "actual_core_align": 8
+    },
+    "functions": {
+      "_representation_flat_as_ref": {
+        "instructions": [
+          "ldr\tx8, [x0], #8",
+          "cmp\tx8, #1",
+          "csel\tx0, x0, xzr, eq",
+          "ret"
+        ],
+        "instruction_count": 4
+      },
+      "_representation_flat_empty": {
+        "instructions": [
+          "str\txzr, [x8]",
+          "ret"
+        ],
+        "instruction_count": 2
+      },
+      "_representation_flat_is_none": {
+        "instructions": [
+          "ldr\tx8, [x0]",
+          "cmp\tx8, #0",
+          "cset\tw0, eq",
+          "ret"
+        ],
+        "instruction_count": 4
+      },
+      "_representation_nested_as_ref": {
+        "instructions": [
+          "ldr\tx8, [x0]",
+          "cmp\tx8, #0",
+          "csel\tx0, xzr, x0, eq",
+          "ret"
+        ],
+        "instruction_count": 4
+      },
+      "_representation_nested_empty": {
+        "instructions": [
+          "stp\txzr, xzr, [x8]",
+          "ret"
+        ],
+        "instruction_count": 2
+      },
+      "_representation_nested_is_none": {
+        "instructions": [
+          "ldp\tx8, x9, [x0]",
+          "orr\tx8, x8, x9",
+          "cmp\tx8, #0",
+          "cset\tw0, eq",
+          "ret"
+        ],
+        "instruction_count": 5
+      }
+    },
+    "limits": "Safe Rust host-only mirrors, both compiled in one unit against exact frozen Value/ScalarSnapshotClaim payload types. Not measured runtime latency, not actual inlined host code attribution, not proof of R109 regression cause. Actual Core SnapshotSlot remains unchanged and its size/alignment is checked separately. No Mech code generated, no benchmark observation or candidate retry.",
+    "performance_observations": 0,
+    "counting_correction": "Initial diagnostic parser omitted zero-operand RET. Counts now include it;the original result is preserved. No compilation,execution,profile or timing repeated."
+  },
+  "findings": [
+    {
+      "finding": "Generated kernels and dominant paths did not change",
+      "evidence": "Both runtime actors exported exact qualified Objects;all7040 covariance and1948 Doitgen native bytes matched actual sampled processes. Retained/candidate generated self45.55/47.16percent covariance,45.23/44.87percent Doitgen. Main helper families and hot native offsets remain the same.",
+      "implication": "These profiles do not isolate a cause for the prior latency regressions. Do not turn sample share differences into causal time deltas or retry R109 unchanged."
+    },
+    {
+      "finding": "Most work remains in execution and its helpers, not constant setup",
+      "evidence": "Covariance retained/R109 setup3.33/1.79percent and cleanup4.17/4.08percent;Doitgen setup6.34/6.26percent and cleanup2.71/3.06percent. All percentages use disjoint complete-stack phase attribution.",
+      "implication": "The observed setup reduction does not establish an overall latency win. Global arena-representation costs remain a hypothesis;new slot drop/materialization paths are sampled but tiny,not a demonstrated explanation for9.5percent Doitgen slowdown."
+    },
+    {
+      "finding": "The scalar-owner optimization has no direct benefit for Doitgen",
+      "evidence": "Exact frozenR109 source inventory reports covariance oneF64 constant1.0,Doitgen zero constants. Durbin prior source proof has seven elidable scalar constants and three canonical Index tags.",
+      "implication": "A representation applied globally can affect programs with no eligible values. Avoid such a change unless its whole-invocation costs are justified;preserve ordinary native scalar/matrix paths."
+    },
+    {
+      "finding": "C spends primarily in compact numerical kernels with prepared arrays",
+      "evidence": "C covariance2236/2336 residence samples95.72percent are in kernel_covariance. C Doitgen2234/2331 samples95.84percent are collapsed main self,mostly inlined arithmetic plus caller. Both have no allocation/schema/resource helper samples inside their timed arithmetic. Mech numeric_binary_helper includes31.68percent covariance/32.37percent Doitgen retained execution samples;schema key canonicalization inclusive10.65/8.20percent respectively. Inclusive categories overlap and must not be added.",
+      "implication": "Continue removing whole proved preparation/materialization boundaries and buffers. C/Mech sample counts are not comparable latency observations. R34/R46 cached type-slot attempts and R93 pointer induction already failed;do not repeat unchanged."
+    },
+    {
+      "finding": "Covariance C removes symmetric duplicate work",
+      "evidence": "The unchanged C source computes j>=i then mirrors cov[j][i]. For MINI28 columns and32 observations,this is406 ordered dot products/12992 products versus full Gram784/25088. Mech source is transpose(centered)**centered;the bound native product computes full output geometry.",
+      "implication": "Queue a general source-proved Gram/symmetric-product lowering,not a benchmark rule. It would remove378 dot products48.21percent for this case,with no runtime forecast. Requires original term order,exact rounding,NaN/nonfinite/fallback behavior,source logical fees,aliasing and publication proofs. It is not selected ahead of active Durbin."
+    },
+    {
+      "finding": "A flat three-way slot enum is larger",
+      "evidence": "Untimed safe Rust mirrors using exact frozen Core Value/ScalarSnapshotClaim types:current nested layout64B,flat Empty/Canonical/Claim72B. is_none is5 versus4 ARM64 instructions including RET;as_ref4 versus4. The initial parser omitted RET;its original output remains archived.",
+      "implication": "Do not adopt flat variant as a cheap correction:it increases every slot by12.5percent and changes the charged layout envelope. This diagnostic is not actual runtime timing or proof of the regression cause."
+    }
+  ],
+  "next_work_contract": "Durbin remains slowest accepted optimization case20.321357519826964x C. Use its existing same-PID R101 C/R107 Mech evidence for the next source change. Preserve literal-word/resource-claim benefit only with a distinct proof-backed runtime design that avoids charging unrelated matrix paths for it;or remove a larger measured checked-execution unit. Do not select covariance symmetry first or repeat rejected unchanged binaries. New candidate requires prospective plan/full qualification/one210 O probe,strict O GM and active-target raw gates. H report-only.",
+  "source_contract_unchanged": true,
+  "accepted_round": 59,
+  "formal_history_entries": 65,
+  "accepted_ratios_unchanged": {
+    "optimization_over_C": 7.852513248471486,
+    "holdout_over_C": 23.989161547848273,
+    "durbin_over_C": 20.321357519826964
+  },
+  "distinct_finite_C_values_checked": 1744,
+  "official_performance_observations": 0,
+  "holdout_observations": 0,
+  "source_production_edits": false,
+  "archives": {
+    "attribute-contexts.py": {
+      "path": "qualification/round-110-representation-comparison/attribute-contexts.py.gz",
+      "sha256": "869d7a02760d9dcedbb78afb0ec9a3be7e4310feb28b69b0fce41e4ebb573946",
+      "compressed_sha256": "07093421ed68f812f83c5a3f1d335349363fb630348382ab9212d0c40062b896"
+    },
+    "build.py": {
+      "path": "qualification/round-110-representation-comparison/build.py.gz",
+      "sha256": "01add2e4da7f691aaf7441a21e54a9560bf2a6e1de6bca2e6e55150230143a84",
+      "compressed_sha256": "75490b7b83d02d80bdaadbf4f3a552f888021e24ef964e788090e7e4ed0ecdf2"
+    },
+    "build.py.stage.log": {
+      "path": "qualification/round-110-representation-comparison/build.py.stage.log.gz",
+      "sha256": "24814105234edb0806589caab1f9893cc61a28ef1e8bd499f949ee24f4a23b89",
+      "compressed_sha256": "ea6c45d02081f822c89063b1a6b6081490d1403663444d4cc25f9c6db9559f1d"
+    },
+    "c-covariance/c.sample.txt": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/c.sample.txt.gz",
+      "sha256": "4951c575d36e35529d72dfc2e287452a57f9215c0b01b5fdde473d1b76790ea7",
+      "compressed_sha256": "9d71f9ff50ac500ec48de3c23f6288de1a9d1aea3f278716b1f2acfadffdb982"
+    },
+    "c-covariance/c.stderr": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/c.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "c-covariance/codesign.log": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/codesign.log.gz",
+      "sha256": "cae67f6200794d0653fddab943d16b11a23ec89871befb23e2f8db38c9653165",
+      "compressed_sha256": "af5366b412229aaa8036010eca8315d0fb3249b8f901237069b9da044eefe482"
+    },
+    "c-covariance/collect.py": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/collect.py.gz",
+      "sha256": "b0b10295610c545b9a84f53dc0718e0d5a4c76b7c84ac00aa0f47a3f2336329f",
+      "compressed_sha256": "88be95af9989466354820cad566743c43f14ee57395efcb13e90bf72576ac630"
+    },
+    "c-covariance/collection-exit.json": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/collection-exit.json.gz",
+      "sha256": "4a777fff57d216da4d92231ffd4f9df6e83794fd0b2ade5109d8c97519c4a577",
+      "compressed_sha256": "76ff13db4d54b3049a84640ed99e748da616f92fa968affcdeb3e378089cacee"
+    },
+    "c-covariance/compile-manifest.json": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/compile-manifest.json.gz",
+      "sha256": "157b156b1b9d6f72327d8c199c89b6159169931b9a35847f4f25c1570255c0ab",
+      "compressed_sha256": "325d4550bbc478cd7db4dace1faf39b33fe133b1711f998fdab857621af34a68"
+    },
+    "c-covariance/live-kernel.bin": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/live-kernel.bin.gz",
+      "sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "compressed_sha256": "85e43cbf3da12211b2381feb1c0fe0c0fa3df146c12f7b9014b1cc56a48c5acb"
+    },
+    "c-covariance/live-outs.json": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/live-outs.json.gz",
+      "sha256": "ce95bf9f8d8ffac2bfe02baa6b216ec4dc8961e17183807595612bdf72caaf9e",
+      "compressed_sha256": "e3c2ef26e621296cc32e97bc14932cc23c6174cffa58c14ef7c883ce62784fa8"
+    },
+    "c-covariance/lldb.log": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/lldb.log.gz",
+      "sha256": "70b536898fbec39d9050b3cb5261cdfa3f1581b844c791d984ec1353ee34048a",
+      "compressed_sha256": "45902d4124e14028156b8b38968e1bb5310025f7928705d95105457ec1159783"
+    },
+    "c-covariance/original.c": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/original.c.gz",
+      "sha256": "31af3c1cfb1c6a4eeecd6484db75b27c4221a573881a2c999f70bff4dda48753",
+      "compressed_sha256": "5269a6f3cfbe786fcddd288fef981faaca16820fca0fda5fb679a0b0889669e9"
+    },
+    "c-covariance/original.disasm.txt": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/original.disasm.txt.gz",
+      "sha256": "5185fe192f4b5a91a154ef8d4f2767a460db14a295273d90dd076c34c6cc0d79",
+      "compressed_sha256": "4fc1102e889ba6f191b108722f059c731d28ba909c687e40d043a8aa1b950dd8"
+    },
+    "c-covariance/plan.json": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/plan.json.gz",
+      "sha256": "c1f811e07691b99ddfbc320061350ce72a63cff9ae20d0cd23694ea5aa63beee",
+      "compressed_sha256": "6501c8dc26b6a95f5df8f6540aa6f3856187e0653ce06974420c8197645f2c4a"
+    },
+    "c-covariance/process.json": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/process.json.gz",
+      "sha256": "47e6ed444ab79fb9b019c9c4395727314d3928d96f891172f50baf5b5ae27c8d",
+      "compressed_sha256": "36f7f9482b1728ecc6c8585b0b6f3dbcb06fd1d498b11e4dc9263b263d4587e9"
+    },
+    "c-covariance/profile_owned.py": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/profile_owned.py.gz",
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "compressed_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f"
+    },
+    "c-covariance/residence.disasm.txt": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/residence.disasm.txt.gz",
+      "sha256": "7e5a0211914d2607c4fc3e5e3c744566d6c2a5b44688eb8586a005c61e69ca6d",
+      "compressed_sha256": "25af653b1bbe7efc58b0cfee02bb4e1adf52c11bf0c4fa54249a855dd3c81841"
+    },
+    "c-covariance/sample.log": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/sample.log.gz",
+      "sha256": "07d856fd29e0947fe56ec8f9516bef564990ac6c9833c382799214ecdebe9886",
+      "compressed_sha256": "75f71245ac4bdaf35f977f65c529eba8b2eec2410e347205fe7c23d03eeceb25"
+    },
+    "c-covariance/upstream-covariance.c": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/upstream-covariance.c.gz",
+      "sha256": "a386edb7635c8d991413f38417b6c7cde8a2db75d95c3cf93f28440165cf710d",
+      "compressed_sha256": "3bf5e0d070c7aea316db23bff0e9f41729d456b6d324d9d115e2aa710a6f5872"
+    },
+    "c-covariance/upstream-covariance.h": {
+      "path": "qualification/round-110-representation-comparison/c-covariance/upstream-covariance.h.gz",
+      "sha256": "dd330a7bfc8d88c85d56de14cad9854f9e59b28e1f1e8bcc16e173ab0f201b5f",
+      "compressed_sha256": "c3b4b2a4a73f48b8bfc52e493f3bdf761405865a4bcdec185d4a24f4190a440d"
+    },
+    "c-covariance-collect.py.stage.log": {
+      "path": "qualification/round-110-representation-comparison/c-covariance-collect.py.stage.log.gz",
+      "sha256": "8027344437097916a5bb372ffe3239d6fef294054635fd665a738a813fd3fec8",
+      "compressed_sha256": "2f75a25d0ee3636501b54fa9f418d82fbf1f0d9d549181ea5e749e847b09f62e"
+    },
+    "c-doitgen/c.sample.txt": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/c.sample.txt.gz",
+      "sha256": "feb9fca70cc7b9cc958985d5d1aeeb4a125b4c50130eda3ad0e61fface4eef9e",
+      "compressed_sha256": "ee60d0d4c58b1736b19849166eaf8d3d7bea8ef3ee554e0f2e157bbc641031dd"
+    },
+    "c-doitgen/c.stderr": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/c.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "c-doitgen/codesign.log": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/codesign.log.gz",
+      "sha256": "d69e1ecce79c4ee83a7a5f7793027915f544ec0819a90a22a551e99ae7e408c6",
+      "compressed_sha256": "bc859cff961f02fc8f17d9d396f6d302b62c5d6a45b9566ef77aaa04473f3e04"
+    },
+    "c-doitgen/collect.py": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/collect.py.gz",
+      "sha256": "b0b10295610c545b9a84f53dc0718e0d5a4c76b7c84ac00aa0f47a3f2336329f",
+      "compressed_sha256": "88be95af9989466354820cad566743c43f14ee57395efcb13e90bf72576ac630"
+    },
+    "c-doitgen/collection-exit.json": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/collection-exit.json.gz",
+      "sha256": "04004919a56c31fde666914a946506bc901a06d47a586789e63582710a059ac1",
+      "compressed_sha256": "60ea709aeae104d5878087c353b307582f11bb3d237f552fa7ee1365846b6bb2"
+    },
+    "c-doitgen/compile-manifest.json": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/compile-manifest.json.gz",
+      "sha256": "7eaa80db1aac760a4ef5d9b353d896c6bf9f3b038193ad52494a77f9e3548f76",
+      "compressed_sha256": "1be66f97a0a156e6bf76aeddf70258d03e957dc125964fd3bf392e032743c8be"
+    },
+    "c-doitgen/live-kernel.bin": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/live-kernel.bin.gz",
+      "sha256": "ce3056c9082a63bbe91b78e2add312dd1d4def7e864d6c69058ccda9e5394a25",
+      "compressed_sha256": "80857ce968e1166c80818f266e041df7166198bf8a7b5c77425f486d8483b04f"
+    },
+    "c-doitgen/live-outs.json": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/live-outs.json.gz",
+      "sha256": "907acb9e19cab18b624c50c64375b34ca9d9c91bbde82b9e2db305e850775495",
+      "compressed_sha256": "9fb5e1ee31142e580c3d2b4ecccd0e5e1a0a728c2f5b7402c660262957606be7"
+    },
+    "c-doitgen/lldb.log": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/lldb.log.gz",
+      "sha256": "e661d0462547f173fb69ce54cfd3c24441489a808abd27522443fb3fa02eec15",
+      "compressed_sha256": "35a342dcf3839d321a7a164b070cd754566ab5cf9677f62c379eeb479bf5b882"
+    },
+    "c-doitgen/original.c": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/original.c.gz",
+      "sha256": "b8d31f42d411b5f4a650eb471c648cae93a4abb1fe0b66df993c3b42d236f314",
+      "compressed_sha256": "deece0927d6804077b6f64b00f24917060d4c6c1d3c9b69352b53d6b8e76dae1"
+    },
+    "c-doitgen/original.disasm.txt": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/original.disasm.txt.gz",
+      "sha256": "b60559c29f6f25f61260a5b89e58594546c0b65511a1db512f6a42a1a0348870",
+      "compressed_sha256": "f7ba26e53a9d1b721ecb38e350eaacf21d222fa4f7cf0a3fbff5efc60e883dfd"
+    },
+    "c-doitgen/plan.json": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/plan.json.gz",
+      "sha256": "f4da369ffc0dc92e80fe94ee92ba03d059582bc005ae9b3cda6586778bf94c80",
+      "compressed_sha256": "4c3140073048f92971f008f437ac7a171c8d46cb1fc0dd28b2ec7bb261925229"
+    },
+    "c-doitgen/process.json": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/process.json.gz",
+      "sha256": "c805c3792de67e87af08e3a4013ba37b4b6377137f15f3d8a9d9d60a6981c707",
+      "compressed_sha256": "4506ed69cf0c1702227436a256d59195ad960895955420c146e99da715369482"
+    },
+    "c-doitgen/profile_owned.py": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/profile_owned.py.gz",
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "compressed_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f"
+    },
+    "c-doitgen/residence.disasm.txt": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/residence.disasm.txt.gz",
+      "sha256": "12d2ad9eedf084939ad3d35b91f62769b6d9fc797dfed550828e22e0842b4d21",
+      "compressed_sha256": "99eb09aad2c1d28841297b502930f8ed992cafee4ba0a3414d1a27bc6d70085b"
+    },
+    "c-doitgen/sample.log": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/sample.log.gz",
+      "sha256": "efb3d00aed1b8ceb8e52d85d10ef384a1c797012db75c50c07af5f6f3b5abf98",
+      "compressed_sha256": "a60ed7e1b4c00f3505f366a7f794a5a2c154c428358c604d8c9092fa41df514d"
+    },
+    "c-doitgen/upstream-doitgen.c": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/upstream-doitgen.c.gz",
+      "sha256": "fb1aed52d0707a37eb557474703b9503b2b103fd9128cce6f125fbbabfe13a5e",
+      "compressed_sha256": "5415178b764fda3c7637a85d05e31c6e93cbff041800754f0d4fbfdb64dc32f4"
+    },
+    "c-doitgen/upstream-doitgen.h": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen/upstream-doitgen.h.gz",
+      "sha256": "8de32c7d685c028f6c7f2e1992f4013bd5e64cd1548c653a4eed5e93dd318d35",
+      "compressed_sha256": "4d9beb7e16a988acd54e6bae35512d518f3cfeb71eedf2f9e5e3fa2e4409e3ad"
+    },
+    "c-doitgen-collect.py.stage.log": {
+      "path": "qualification/round-110-representation-comparison/c-doitgen-collect.py.stage.log.gz",
+      "sha256": "81de12338d03b7aa2c07658d051d3afeda8a58f472c407f8cf1bf95e24c8c669",
+      "compressed_sha256": "4a012f4e8eb3e2ec1fd7c4dabb19c38e56215013ecfa1955940a2a9e78c1b4d9"
+    },
+    "comparison.json": {
+      "path": "qualification/round-110-representation-comparison/comparison.json.gz",
+      "sha256": "c206b14bfb667c38f6d888ae034e481d7a322fcfc0ed6bd07e8198b9de561e69",
+      "compressed_sha256": "8371174262a191e295cffc370b244aaf732f47292adbd7197506e282dc388704"
+    },
+    "constant-audit-build.json": {
+      "path": "qualification/round-110-representation-comparison/constant-audit-build.json.gz",
+      "sha256": "dee56be87d65df8c6a61117ec952d428bd76de45f30f1feffd86b393193fe0d4",
+      "compressed_sha256": "ef6ac6e2218fa71dc3b025bbac29aa1333f3037518012f297de604de92180aaf"
+    },
+    "constant-audit-build.log": {
+      "path": "qualification/round-110-representation-comparison/constant-audit-build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "constant-audit.json": {
+      "path": "qualification/round-110-representation-comparison/constant-audit.json.gz",
+      "sha256": "cf04a7d730270fbb3618284c540fb57038f8d4588cea22df1273a60c5fb88ae2",
+      "compressed_sha256": "a05232ac47fe516350f9d743e4e7d04de82ee6341017ac002f943d81fb3eed91"
+    },
+    "constant-audit.py": {
+      "path": "qualification/round-110-representation-comparison/constant-audit.py.gz",
+      "sha256": "ee8ed0a2cc07c9ea1abfb5d980cbf24d9d92af39b5be3dd707336c938ed0e462",
+      "compressed_sha256": "35f16cd959791b92b33f8c4ef9e84183f1550e3e2c968a98370e7520f2e78403"
+    },
+    "constant-audit.rs": {
+      "path": "qualification/round-110-representation-comparison/constant-audit.rs.gz",
+      "sha256": "1b4df3a0a2673bda154074479e4257e0edcbc45b6f9e489de3c98bb5bca46ba9",
+      "compressed_sha256": "cc073ce036bde1c0c08f8d314d542955fbf450667309086682fbc0d9a1bf68fe"
+    },
+    "context-attribution.json": {
+      "path": "qualification/round-110-representation-comparison/context-attribution.json.gz",
+      "sha256": "624e348ce72dd766afdb2d79183c730782fb599392a550e402908dc32a86733e",
+      "compressed_sha256": "b3ec81a5dde3b37416a7373d16a2417831aaa9808a1ec8c297e2efe4594a1c7d"
+    },
+    "covariance-constant-audit.stderr": {
+      "path": "qualification/round-110-representation-comparison/covariance-constant-audit.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "covariance-constant-audit.stdout": {
+      "path": "qualification/round-110-representation-comparison/covariance-constant-audit.stdout.gz",
+      "sha256": "bc2da74a99711d8325b640e5892a18e190ee6d3e8ac6dd08ddffae851bb9a20d",
+      "compressed_sha256": "74a3385889ce4b7a4d0eef1896d2f57b1408ece214a38e91ad54499bc7e89fff"
+    },
+    "doitgen-constant-audit.stderr": {
+      "path": "qualification/round-110-representation-comparison/doitgen-constant-audit.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "doitgen-constant-audit.stdout": {
+      "path": "qualification/round-110-representation-comparison/doitgen-constant-audit.stdout.gz",
+      "sha256": "181d821a76288becc5f16fab597145d895a08b389eacdf28ef8fbc8535d54629",
+      "compressed_sha256": "91776ef3d7709366e1c5728ed671b5da345ea79698f27a04697202683b1303b3"
+    },
+    "pipeline.json": {
+      "path": "qualification/round-110-representation-comparison/pipeline.json.gz",
+      "sha256": "2726d6ee7058976cb7f9115a0f8d9d68a78de52314915d0f142db797fc4b2de8",
+      "compressed_sha256": "5b6bf716989a0538c726e3a2dbfbb545317adc6c474f4fe7951c738bb75730d5"
+    },
+    "plan.json": {
+      "path": "qualification/round-110-representation-comparison/plan.json.gz",
+      "sha256": "a5d772dd53ea7d00f09ae46e9466c2c2cd342126579a4eaae6a03271492b0062",
+      "compressed_sha256": "91bd74a1081831fe931211fc9fa92a78c086547ebac2c6b1d29f1ca5f61b73cc"
+    },
+    "prepare.py": {
+      "path": "qualification/round-110-representation-comparison/prepare.py.gz",
+      "sha256": "a57567c1d4f0c1a1a749cb5316e025178d3772e1eea9b8c4e7accb1f9f1b6c10",
+      "compressed_sha256": "d0dc5889abd58fe1c40423d5858c7e3dd74add05335c188cb1e0c8060c7b49b8"
+    },
+    "preserve.py": {
+      "path": "qualification/round-110-representation-comparison/preserve.py.gz",
+      "sha256": "f511c399f74aa9805a0d14fccdbc6d6b49e061669d12675c0b8ef971c9838e07",
+      "compressed_sha256": "13cc9f0ed6147e8fc001948653d87988caae59df7f7076fe27a5121d6b833960"
+    },
+    "round62/bind-call-relocations.py": {
+      "path": "qualification/round-110-representation-comparison/round62/bind-call-relocations.py.gz",
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61"
+    },
+    "round62/collect.py": {
+      "path": "qualification/round-110-representation-comparison/round62/collect.py.gz",
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9"
+    },
+    "round62/collection-exit.json": {
+      "path": "qualification/round-110-representation-comparison/round62/collection-exit.json.gz",
+      "sha256": "7a041abbf849629264b31c754610f5c05d671ef0c621c59f6d6006eb2badf025",
+      "compressed_sha256": "da47d662b97d50d5b6f531cb78138baddfee0e1b04216d701accd2cc8b4519ee"
+    },
+    "round62/covariance-cpu.stderr": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "round62/covariance-cpu.stdout": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-cpu.stdout.gz",
+      "sha256": "5d32d1fea7b0c1ddf85f5518b0b3e4f4b08b9d9cb3c92f0f86c3f07e0ddd5071",
+      "compressed_sha256": "38573bd1affb16ad4aa5a67aa11de2ef54e60bb6c0ab871fe1ce280df72c164e"
+    },
+    "round62/covariance-inputs.json": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-inputs.json.gz",
+      "sha256": "3b0a2f978458496f4ec87ea86df85a41f27e39fa724c38e7248624129adaeff6",
+      "compressed_sha256": "7085a3135550544f36d91d1d458f186f9f9fbcc18d875767dbe1bb96947b6ec8"
+    },
+    "round62/covariance-object-export.stderr": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-object-export.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "round62/covariance-object-export.stdout": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-object-export.stdout.gz",
+      "sha256": "7ba54e17c61285bb77e41638bf3d39c2d86fa4eb98ec535500785272a2f9f591",
+      "compressed_sha256": "9f87e3dde082906ffbb24071b043ee9a4bd67d8613fd46e82ae4fe2e93a362fb"
+    },
+    "round62/covariance-object-relocations.txt": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-object-relocations.txt.gz",
+      "sha256": "e964c9970c7d6670952109243f906c759b1d94b1dc70c5e0d06a0cb1682a034e",
+      "compressed_sha256": "63af8c7091d4e811369aabea69c5d66ee50e0d9f8cc770e8c83d4aa97adc2398"
+    },
+    "round62/covariance-residence.disasm.txt": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-residence.disasm.txt.gz",
+      "sha256": "59f0e8891083151ff54f561ebd7171d3d67a9118ce2177a021872cf47b792f8b",
+      "compressed_sha256": "c2f97737de54b23d43ac3446305cd0da8c2ae1571a66a9fb2131af7d3ad22c67"
+    },
+    "round62/covariance-residence.metadata.json": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-residence.metadata.json.gz",
+      "sha256": "9aaca089373672d473e2499e27f3e81ed00df309946cf200b953c0c46d785fa7",
+      "compressed_sha256": "d8fe542ead99758ad0f30c63c951b57467c522d45d4dee9720173556cb59880d"
+    },
+    "round62/covariance-residence.o": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-residence.o.gz",
+      "sha256": "2b99bd04cc7a8357f506b048f858e1a47e4af528cd4405c312e93560eb2294a0",
+      "compressed_sha256": "1ab2be8a973f6c83706557f66efc8a78b31775bee94cb351bd2a70304dc4a7e7"
+    },
+    "round62/covariance-sample.log": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance-sample.log.gz",
+      "sha256": "3dc15b2145c4ffd2bc4855473830f4320c8915f6b23326338c32923d3a59b4c7",
+      "compressed_sha256": "98e393b2d92fb0624a5ee6c2cd821bc101ebd39f9011a2e30862d9a05300ee70"
+    },
+    "round62/covariance.perf.map": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance.perf.map.gz",
+      "sha256": "3e02529b7bff18c14f7edff6537e5ae398ee35fac8f02bddd10a208ea5d19d1f",
+      "compressed_sha256": "b20f9d0f31dec1f9ee06e647604854948cb6fa1c3f32d41090953712120263a2"
+    },
+    "round62/covariance.sample.txt": {
+      "path": "qualification/round-110-representation-comparison/round62/covariance.sample.txt.gz",
+      "sha256": "93e3316a65bafdd799ac9a8beaaedbd18333f1e4216621f67e7db0f90b46ad71",
+      "compressed_sha256": "fc14be9641a8d6c429aa439610fe5f6d55df4c886b5e1304fec426c8ec5b8763"
+    },
+    "round62/cpu-analysis.json": {
+      "path": "qualification/round-110-representation-comparison/round62/cpu-analysis.json.gz",
+      "sha256": "b9ad9a1976c7f658cac6038456af9bf4175695e6e4a400e245a60cd67818aff4",
+      "compressed_sha256": "12706b335ff96b4c1d2e635e2c98de91b6b50c99b77b573d18cd90ebb5628aa8"
+    },
+    "round62/cpu-analyzer.log": {
+      "path": "qualification/round-110-representation-comparison/round62/cpu-analyzer.log.gz",
+      "sha256": "c90d2e2ab37208319af1ad468fa11b3e0cf7a7e2c6790c2e207569247df65535",
+      "compressed_sha256": "2d1baca83a5ddbee5a096d8fe811766fcc98afc2cc69a4222c6a7917f7066d9d"
+    },
+    "round62/cpu-processes.json": {
+      "path": "qualification/round-110-representation-comparison/round62/cpu-processes.json.gz",
+      "sha256": "428f3669c2703f22cd8bfcab9a9db3997cd47f7d1e9c434ca313d8728f1fba9a",
+      "compressed_sha256": "2fb5b22c458e37aa3c4ee3aaced08c3771a44c06d4195af4091a3756f76e419c"
+    },
+    "round62/doitgen-cpu.stderr": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "round62/doitgen-cpu.stdout": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-cpu.stdout.gz",
+      "sha256": "74d9dcfc9dbe44a1687ee7f11400572b6edfc33b7d6d0456da6f34a7437dfabf",
+      "compressed_sha256": "93c7f1f4cb333a1c988f7d2a41087cec7e28aedf56e5f2204b8bf04ef67e227f"
+    },
+    "round62/doitgen-inputs.json": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-inputs.json.gz",
+      "sha256": "6f6c233f541bb809c3daaef615884c2b868b5f25d399f8ed113d8fbea7fd993a",
+      "compressed_sha256": "248848cd22a20ba8f0533633cbd433e7547268b1b8c35953a1a925de1f237d1f"
+    },
+    "round62/doitgen-object-export.stderr": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-object-export.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "round62/doitgen-object-export.stdout": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-object-export.stdout.gz",
+      "sha256": "052c61963de570f59ef1bffe50abff090243ff1d9ab852f045a08da6c6d3e09a",
+      "compressed_sha256": "b78bda481dd458259116feee4ca43c16793132815db00fb026446156cd84489b"
+    },
+    "round62/doitgen-object-relocations.txt": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-object-relocations.txt.gz",
+      "sha256": "d534f964be1b06026c2451f415a70dd7d13905ba5bf48acfb0b35bfd38d7fe6b",
+      "compressed_sha256": "5e86633828d412a659a4ffd1c6a1fe19e2961ea60a53604faa8f21141fe42c22"
+    },
+    "round62/doitgen-residence.disasm.txt": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-residence.disasm.txt.gz",
+      "sha256": "0404f6152b0a6022013293ea32f932307984386430f0b0a4e0f2b89be8004b4e",
+      "compressed_sha256": "fc5b0372c66b0c51280e1166085d4f76e7742ebf4c88bcf817829c23dedd1017"
+    },
+    "round62/doitgen-residence.metadata.json": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-residence.metadata.json.gz",
+      "sha256": "16ff20664b15eed26690b4a267f1ee45b5e4f81b7894387ef5720a23955f4b32",
+      "compressed_sha256": "d0973c63980725eeb34ab1796a57a90d1bc4cad33cf070731822b0579bb64fd2"
+    },
+    "round62/doitgen-residence.o": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-residence.o.gz",
+      "sha256": "af66c7c213f61db701ac49d7d47d7e92119802f4fb382d7f0ec49d246bfe413a",
+      "compressed_sha256": "52f908edf5fcef30daace09b5fd20e4206060dac38fc4089a19ab22af617831d"
+    },
+    "round62/doitgen-sample.log": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen-sample.log.gz",
+      "sha256": "99bb85eafc61e216780a6d9c3d588acd9ef869fd24baa773bfeb1cbf76ee3e04",
+      "compressed_sha256": "211a992536aaac03ba0f6e30c11a29cd0b6dad67ff48bf16762a20053f002a7f"
+    },
+    "round62/doitgen.perf.map": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen.perf.map.gz",
+      "sha256": "2b4ab2a2f56bac1763d2e316b4eaf563fa48101185a0441f4c1fb27d8aae2784",
+      "compressed_sha256": "821d4574d0a7f4ae0153e27448d48289a503d09f410c2ee11db203820583eb31"
+    },
+    "round62/doitgen.sample.txt": {
+      "path": "qualification/round-110-representation-comparison/round62/doitgen.sample.txt.gz",
+      "sha256": "a9d33550f6b32ee5aacba8a01c9a37ae81da0cce704bd7c575793413ac04d80c",
+      "compressed_sha256": "f09175c251068c205028749bcb746d110563e3699e3dd0bdbcb74b7efb11f6ae"
+    },
+    "round62/frozen-object-verification.json": {
+      "path": "qualification/round-110-representation-comparison/round62/frozen-object-verification.json.gz",
+      "sha256": "1d4406f24e6196195fac85edd88f3fcf904eb6c04412982b2b55ee1621ca3193",
+      "compressed_sha256": "5fe87f013316f4acb2a424f818c6196bd68295ed044853a82c3d8d1ad930c760"
+    },
+    "round62/instruction-binding.json": {
+      "path": "qualification/round-110-representation-comparison/round62/instruction-binding.json.gz",
+      "sha256": "1e014dffbdffff53d2c8c9daa08ee4369750b510542b1578adcaed613bbef327",
+      "compressed_sha256": "55e5e9c267aed7c4d42ca4fefb716d8930b17e870548f73aa6ab2cbb7593c027"
+    },
+    "round62/jit-object-verification.json": {
+      "path": "qualification/round-110-representation-comparison/round62/jit-object-verification.json.gz",
+      "sha256": "a1b75fd269e41a916a93eec873cdf9b814f4189c426e6ca5ab4f31ed1c6caf3a",
+      "compressed_sha256": "fb2d3ac7c068b07e47eddb5e5f8c18728d6eaed8393b30e4866ae16b00fbd051"
+    },
+    "round62/live-code/covariance/jit-code.json": {
+      "path": "qualification/round-110-representation-comparison/round62/live-code/covariance/jit-code.json.gz",
+      "sha256": "58e8531ea952692681a427474b2effea0dbadd2678c104616f2e979efc978eea",
+      "compressed_sha256": "92715abeaad04c8b5cc88ac1edc5c9e6bb66bc36f5bc044742e619b8ac263589"
+    },
+    "round62/live-code/covariance/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-110-representation-comparison/round62/live-code/covariance/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "3845fe63e9a51b3fca7ed797ffa00477aa7a3620e37bb4e74ae4ee6bc0f1a19f",
+      "compressed_sha256": "fa8a41d41d782f6e5a58e796615c5715c61f60431259d6678e2b8c6cfca2e91e"
+    },
+    "round62/live-code/doitgen/jit-code.json": {
+      "path": "qualification/round-110-representation-comparison/round62/live-code/doitgen/jit-code.json.gz",
+      "sha256": "244a3fa84145c3852a1fba17d17880771faf3a9f7fb072bbda0053baa2211c88",
+      "compressed_sha256": "ec08ce3d2fc5286ec7d2ba57188163ae366d9495e141b11c42d0aee31da3e2c5"
+    },
+    "round62/live-code/doitgen/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-110-representation-comparison/round62/live-code/doitgen/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "a04ff9e919229808825048e3de5165cf35465946693eb5f371891c8f8cd72833",
+      "compressed_sha256": "995bbeeba8162f5a0dde4491442a0aba0a74d5f629d9b9c382b6b6f2d1d610a8"
+    },
+    "round62/lldb-collection.log": {
+      "path": "qualification/round-110-representation-comparison/round62/lldb-collection.log.gz",
+      "sha256": "6fe91f1dde1ffde81cff99a8abf8ab5d95fd1059ad75a7db40b47dc5debb022e",
+      "compressed_sha256": "55afd49d6085858d6553ac45edacea1da9a2dfbaa386f78bb8b079928a40f1ca"
+    },
+    "round62/plan.json": {
+      "path": "qualification/round-110-representation-comparison/round62/plan.json.gz",
+      "sha256": "9e7b8c8c2f1d6afc10d7a8f0c82f5807c6ad8ebdc4ea0e9cd4df24f3b612ae00",
+      "compressed_sha256": "d033f38d831ec41a3fc75164cfce0bb5db069d1ee1874b02ddb20952c56c9f4d"
+    },
+    "round62/profile-config.json": {
+      "path": "qualification/round-110-representation-comparison/round62/profile-config.json.gz",
+      "sha256": "51ec12ca2b31ae5c447654d4852bf91581754d35508f5dce3abd4eb95c2f837b",
+      "compressed_sha256": "4a048461c828118c00509dc9dede44a39268ae0b3e87aae6f3981b420ed188d3"
+    },
+    "round62/profile-result.json": {
+      "path": "qualification/round-110-representation-comparison/round62/profile-result.json.gz",
+      "sha256": "1ea5b9da18e1354c2f86232a12e85d1735e9794a8f0ee033a9d110f84c3f934d",
+      "compressed_sha256": "a96b5db6a3f42d7209b27ef1835290485999314fc234d9a8fd99928ea7e86b85"
+    },
+    "round62/profile_owned.py": {
+      "path": "qualification/round-110-representation-comparison/round62/profile_owned.py.gz",
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88"
+    },
+    "round62/residence-build.json": {
+      "path": "qualification/round-110-representation-comparison/round62/residence-build.json.gz",
+      "sha256": "5b3bdf2da14fe589c5e8b7c8f82c631fb7c878bffead7c4b5e4a7286a316472f",
+      "compressed_sha256": "8205aecbc4d7e67f38f664751c91739f289025102052f97d3fe8b2325d335d5b"
+    },
+    "round62/residence.rs": {
+      "path": "qualification/round-110-representation-comparison/round62/residence.rs.gz",
+      "sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "compressed_sha256": "49a1bdb6a5d86947b132be290e5b7255bfdd355ab95aadf66cb8ecb9730f4daf"
+    },
+    "round62/verify-and-annotate.py": {
+      "path": "qualification/round-110-representation-comparison/round62/verify-and-annotate.py.gz",
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294"
+    },
+    "round62-bind-call-relocations.py.stage.log": {
+      "path": "qualification/round-110-representation-comparison/round62-bind-call-relocations.py.stage.log.gz",
+      "sha256": "c473cf3b0a8b0019a872c43cf2f83884b689ff020dee293a0f005c1bdef59fe6",
+      "compressed_sha256": "7f62b5261f14a5e9130a63dc0167b82d707d569a3ae76a3f13e688d9fba9ebef"
+    },
+    "round62-collect.py.stage.log": {
+      "path": "qualification/round-110-representation-comparison/round62-collect.py.stage.log.gz",
+      "sha256": "89f0a8115c982559e19acdaea2244eedca03b7ceb92ac02800302d8e2b6f33b7",
+      "compressed_sha256": "863489b683c6da24aeff2e051c528dc9d9b223c17869d1ff90b939e9e06f61a7"
+    },
+    "round62-verify-and-annotate.py.stage.log": {
+      "path": "qualification/round-110-representation-comparison/round62-verify-and-annotate.py.stage.log.gz",
+      "sha256": "e5a9a51dd1e115772d6ed09c02ef50f0d060f17dc78f455d84e1835024f067d9",
+      "compressed_sha256": "8785aae75f751ac7fbd24da4af82a3b2c3f782027d58e897f484f1ba09a5a78a"
+    },
+    "run.py": {
+      "path": "qualification/round-110-representation-comparison/run.py.gz",
+      "sha256": "0b28a97ded1936fcf5464b0d50777544de37ddf1ab36e4087263b9e07e6dcb9a",
+      "compressed_sha256": "e21498f15aa990379774bb4d8b7f104963b07b4f03fd85b4c0586f2f32785065"
+    },
+    "scalar_claims/bind-call-relocations.py": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/bind-call-relocations.py.gz",
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61"
+    },
+    "scalar_claims/collect.py": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/collect.py.gz",
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9"
+    },
+    "scalar_claims/collection-exit.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/collection-exit.json.gz",
+      "sha256": "87c6223fceb0b14a782d99b1b4d4a5559f966bee4f1ceff34b67f47b426fefe5",
+      "compressed_sha256": "72520b42240d74ac27a1003b54d7966139c27128ab351b2d8958f6d63726c707"
+    },
+    "scalar_claims/covariance-cpu.stderr": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "scalar_claims/covariance-cpu.stdout": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-cpu.stdout.gz",
+      "sha256": "902a89f37b297d8cf9ee0d76166ff555fbe223bf6bd7f240ea76f040b15ac912",
+      "compressed_sha256": "408eb58b4804e6948ab7d797e95a389b37090176830b440d856e9d47c04a3477"
+    },
+    "scalar_claims/covariance-inputs.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-inputs.json.gz",
+      "sha256": "3b0a2f978458496f4ec87ea86df85a41f27e39fa724c38e7248624129adaeff6",
+      "compressed_sha256": "7085a3135550544f36d91d1d458f186f9f9fbcc18d875767dbe1bb96947b6ec8"
+    },
+    "scalar_claims/covariance-object-export.stderr": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-object-export.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "scalar_claims/covariance-object-export.stdout": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-object-export.stdout.gz",
+      "sha256": "c3ff7d23867b80602588abd1cb7c1f9fea783031732d26ab5a363cf2a2ead857",
+      "compressed_sha256": "9cb9a83cc0817e1cdd327bb4e252c867b237fced0c83f4db035ae75ccf33565f"
+    },
+    "scalar_claims/covariance-object-relocations.txt": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-object-relocations.txt.gz",
+      "sha256": "bd49eab78700864478f6071bcceb2487a873dc07b157940707b9428c23687fff",
+      "compressed_sha256": "0463a8ebbe2fadd3a80461d938aeef306fa77e9f6848a3b3687a64aed0f59351"
+    },
+    "scalar_claims/covariance-residence.disasm.txt": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-residence.disasm.txt.gz",
+      "sha256": "e2d48b52f48ccc04d7ed01785e6de89d3c70ae8176ca00232c89533baba951b5",
+      "compressed_sha256": "b6cabd45a27dea31e7cc5398b8a5fdc8bd15a59f2173174c37d35885aeec6b10"
+    },
+    "scalar_claims/covariance-residence.metadata.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-residence.metadata.json.gz",
+      "sha256": "67a5f32ed57c0d26a3e0a982484fa01e5834aee55460e9aca3ca9c65ba73d3a1",
+      "compressed_sha256": "8ca3694cb21d4e815a98710063367f1a8cede9448f6d5ffe70041e360a8b4a62"
+    },
+    "scalar_claims/covariance-residence.o": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-residence.o.gz",
+      "sha256": "bcb351eb7ec4ab27d42dab7e96661b22b7f20d1ee0762e6b0caedeed804fb79d",
+      "compressed_sha256": "1b8bb67c5ee2b0c428a3e174cbcfce2c386768a6cd39a6d1e9b4258fe215dad9"
+    },
+    "scalar_claims/covariance-sample.log": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance-sample.log.gz",
+      "sha256": "dae095156729bbaf472f6bf5237353371e36d15ea7d106ec094a67a4c43ac030",
+      "compressed_sha256": "893dc61b691431cbd31377758082f97b037a9a917e831b5f533f6bcb86aa98ed"
+    },
+    "scalar_claims/covariance.perf.map": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance.perf.map.gz",
+      "sha256": "796d790cf9ab068f7f37468156f67b20c01a84946f8131837023fc5351b74445",
+      "compressed_sha256": "565ddfd04127ffa9628b4e22809e8e77ab203b4dc03b1a51419c7e3514cc981b"
+    },
+    "scalar_claims/covariance.sample.txt": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/covariance.sample.txt.gz",
+      "sha256": "a5b8fa5dc02e6b37798486af182417245fa0bfc7bb82ed298bd00037eceea1a5",
+      "compressed_sha256": "69d065ad3435e5a73ab6a16216ac7b43121fcf854e6de8ccc258c0cd511b8eb0"
+    },
+    "scalar_claims/cpu-analysis.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/cpu-analysis.json.gz",
+      "sha256": "5ecc2e231aab9695662e135a81c149c0f9ce380492532936fe7f0daffc8f5e52",
+      "compressed_sha256": "e0aa3e8d44a0aefce4e7c781bebe8b8db88c8024c488a9aad559823d2c4a9628"
+    },
+    "scalar_claims/cpu-analyzer.log": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/cpu-analyzer.log.gz",
+      "sha256": "c8a77efb1f67a215b2582745b38fde3e09b66403fdfa12d0a8761c5d8af40827",
+      "compressed_sha256": "6eab666740aac385f50e27743e2fb4871597b624f0605201400cac2cb00ed405"
+    },
+    "scalar_claims/cpu-processes.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/cpu-processes.json.gz",
+      "sha256": "1b97838cd41db58cad6e8d62c17a2781d175a15caab982341234fdaffc5f1566",
+      "compressed_sha256": "ae2521b58a73c40d492d9d649569f17f7f529a9564292a9b0208378bbc2ad9d5"
+    },
+    "scalar_claims/doitgen-cpu.stderr": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "scalar_claims/doitgen-cpu.stdout": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-cpu.stdout.gz",
+      "sha256": "7c4c13541324c99ab372ce0faa12fd501082817b4928f8e2ceddc9a0a97ceb47",
+      "compressed_sha256": "13ccecad4adb1c4d70da43135df0091cf3b175b428c521081b86f5ade9662c10"
+    },
+    "scalar_claims/doitgen-inputs.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-inputs.json.gz",
+      "sha256": "6f6c233f541bb809c3daaef615884c2b868b5f25d399f8ed113d8fbea7fd993a",
+      "compressed_sha256": "248848cd22a20ba8f0533633cbd433e7547268b1b8c35953a1a925de1f237d1f"
+    },
+    "scalar_claims/doitgen-object-export.stderr": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-object-export.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "scalar_claims/doitgen-object-export.stdout": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-object-export.stdout.gz",
+      "sha256": "34a20e49de07548712dfac58ea80c4d471b4246f20c174129732de68656f6c49",
+      "compressed_sha256": "10db1528ca108c591d565cc1435e7d075069a03ff76a0fdcb7385a1e97afa319"
+    },
+    "scalar_claims/doitgen-object-relocations.txt": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-object-relocations.txt.gz",
+      "sha256": "9d93b2d117c8b9e6db1331b6c99db243b170fabdcf57d2db0b9f8d0bae307bd2",
+      "compressed_sha256": "721ccdb40f0ac2754e0cba679530a59d900e184cb128eb29be22e73d8bfd328c"
+    },
+    "scalar_claims/doitgen-residence.disasm.txt": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-residence.disasm.txt.gz",
+      "sha256": "4484ea3c8564f547c5bb169535a5b6d90088f38ec6beb728c5ce000e9ef48f10",
+      "compressed_sha256": "7477af73c54b3574ca34633554558d71a81ee79cada6052c5af5b529c1378d39"
+    },
+    "scalar_claims/doitgen-residence.metadata.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-residence.metadata.json.gz",
+      "sha256": "2fba3e649455e29d614929a7c870a57b31c553b955d70f303af2e9efe3c3a270",
+      "compressed_sha256": "508aad1ba946f3917f4273e1923e1d3b1414883faa928d6768daa2672003e279"
+    },
+    "scalar_claims/doitgen-residence.o": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-residence.o.gz",
+      "sha256": "55582cfb907ef564eab33787b467815e2bcb83ace42c3518a703a3a1e252f24d",
+      "compressed_sha256": "903b88531917fa10d210d52eec87c84d30ab9b339ddcb5c6be1238778b09cb65"
+    },
+    "scalar_claims/doitgen-sample.log": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen-sample.log.gz",
+      "sha256": "1e4682505b5c95f9c29b1c60204d3236a60735030da1cbffe3699d8bfe1c1aa5",
+      "compressed_sha256": "ba90269504aedb2a03da7e1a60cbcc7543109d028e74013aa59254c36ec7e34a"
+    },
+    "scalar_claims/doitgen.perf.map": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen.perf.map.gz",
+      "sha256": "f1db88568f25198f3c7d576daeac9656db9fe45644888aefcc2865c6960a639c",
+      "compressed_sha256": "0c3a0a02b07dcad9ba9c1e54422c946967887e672ab69255910d68a4f7b1de2b"
+    },
+    "scalar_claims/doitgen.sample.txt": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/doitgen.sample.txt.gz",
+      "sha256": "a7263324fe5f10fead7aecdd660a3d05f028ed701006ee9418060f41639b3013",
+      "compressed_sha256": "6c05584c625271ee19217935c41f026dd45097999ee6cb2a2d469dd11ea9e8e1"
+    },
+    "scalar_claims/frozen-object-verification.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/frozen-object-verification.json.gz",
+      "sha256": "115ba16672cdc1feb3c830c11c839012b9e5cc25817c0981f094a72b048b38ae",
+      "compressed_sha256": "d5a199ba5ac4d975db4d605bffedfba1e238f7c2102a6b6911bb93fca0766bb9"
+    },
+    "scalar_claims/frozen-runtime-libraries.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/frozen-runtime-libraries.json.gz",
+      "sha256": "8ff24412576ad8c0f54115c101577db01995bff33363214bfa48d3c5a2ddd9db",
+      "compressed_sha256": "efc577147a1ba62a4174b7adee55e687e6f01f2a730bcebfc74fb47d2da48e15"
+    },
+    "scalar_claims/instruction-binding.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/instruction-binding.json.gz",
+      "sha256": "fd30d58588e3137239c5091dcca75557a48bdcd242603f330af372882263a250",
+      "compressed_sha256": "fb6f8474966ecd1f4ec3bb8563c10d3ac15eb168dabe869d05189f57c4965693"
+    },
+    "scalar_claims/jit-object-verification.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/jit-object-verification.json.gz",
+      "sha256": "ac4f2f91a36d3f0a48dbad21b92fdf279457084cba0ac0fb18c4b784408d11f1",
+      "compressed_sha256": "430c6fb93136f0a98bca8689d97d2f5552528bb3b6e48ecb627c5cb2d750c57c"
+    },
+    "scalar_claims/live-code/covariance/jit-code.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/live-code/covariance/jit-code.json.gz",
+      "sha256": "97a28df04f96dbb601513f0d43147d868efccf8288ee59d147b82318dcd4b81e",
+      "compressed_sha256": "d04bd6f67af8d4a43f278e059eb7365804ec63b6f65a0a29cc2ab3febf71834d"
+    },
+    "scalar_claims/live-code/covariance/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/live-code/covariance/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "3845fe63e9a51b3fca7ed797ffa00477aa7a3620e37bb4e74ae4ee6bc0f1a19f",
+      "compressed_sha256": "fa8a41d41d782f6e5a58e796615c5715c61f60431259d6678e2b8c6cfca2e91e"
+    },
+    "scalar_claims/live-code/doitgen/jit-code.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/live-code/doitgen/jit-code.json.gz",
+      "sha256": "d42d3c51bfd1da6979366f0f4b1d8f0d3ea7a0f2aba3c68efda5eb50b40c7754",
+      "compressed_sha256": "04b58e2c6b8e213274ab964dd9692ba8588cfde15727cd3cd06c7fe35dd83bbd"
+    },
+    "scalar_claims/live-code/doitgen/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/live-code/doitgen/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "a04ff9e919229808825048e3de5165cf35465946693eb5f371891c8f8cd72833",
+      "compressed_sha256": "995bbeeba8162f5a0dde4491442a0aba0a74d5f629d9b9c382b6b6f2d1d610a8"
+    },
+    "scalar_claims/lldb-collection.log": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/lldb-collection.log.gz",
+      "sha256": "3881d0d18e9ff05e58e27c8cc352d7a76d0ac2e2167219af12f34fa4881d1a0f",
+      "compressed_sha256": "ad0ab3e9b0807bbf51b96d7c078ae25f7c4eace579e66afda0d5b282840f4bec"
+    },
+    "scalar_claims/plan.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/plan.json.gz",
+      "sha256": "4520a41c3ca12f358b62a8dfc13066e8608967bcccf13152c6f10e808676891b",
+      "compressed_sha256": "ce4e95c81f1c868a0307974c543806626ee8362a01169b9f39cc0fbe920b89d1"
+    },
+    "scalar_claims/profile-config.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/profile-config.json.gz",
+      "sha256": "4fb1e897e6b9a34ac7309f40cfb35f664739605f5920b27880d9a049de42607b",
+      "compressed_sha256": "4dcce37f37b68dcfd83309d7f38d311346ccb19fd13f652bf698dd9149fa7f43"
+    },
+    "scalar_claims/profile-result.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/profile-result.json.gz",
+      "sha256": "1fdef4b56fa2f076acd76e9d8cc4694319028f2d718f18c255372e99d25caecc",
+      "compressed_sha256": "89622b282fee34f39b118b432eb01568b76cc04b6bbc8285758a0c051900b9bc"
+    },
+    "scalar_claims/profile_owned.py": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/profile_owned.py.gz",
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88"
+    },
+    "scalar_claims/residence-build.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/residence-build.json.gz",
+      "sha256": "83f74a5b96707f59d2f231182e1fc427fcc4d82007171afd8407096b7db21636",
+      "compressed_sha256": "539f3f47426b0cff980c1c54b392107c3ce3231f02f1dd0031627912aec2ac46"
+    },
+    "scalar_claims/residence.rs": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/residence.rs.gz",
+      "sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "compressed_sha256": "49a1bdb6a5d86947b132be290e5b7255bfdd355ab95aadf66cb8ecb9730f4daf"
+    },
+    "scalar_claims/rustc-build-exit.json": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/rustc-build-exit.json.gz",
+      "sha256": "10f3dd79897556a548e13fd05be9c6bbc39c5db5975918a464e6aa4c41482db0",
+      "compressed_sha256": "f9def0da4eb3adfcd1d9a81b4791730540932a653180b1be999fc5a37823d2f3"
+    },
+    "scalar_claims/rustc-build.log": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/rustc-build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "scalar_claims/verify-and-annotate.py": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims/verify-and-annotate.py.gz",
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294"
+    },
+    "scalar_claims-bind-call-relocations.py.stage.log": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims-bind-call-relocations.py.stage.log.gz",
+      "sha256": "c473cf3b0a8b0019a872c43cf2f83884b689ff020dee293a0f005c1bdef59fe6",
+      "compressed_sha256": "7f62b5261f14a5e9130a63dc0167b82d707d569a3ae76a3f13e688d9fba9ebef"
+    },
+    "scalar_claims-collect.py.stage.log": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims-collect.py.stage.log.gz",
+      "sha256": "87b544647a8243285a12fd19912614a3f9a7b4f8d66528e87c2b3022cdc5f8f0",
+      "compressed_sha256": "f2130718acf18aa4a0094e3b5ca90b1b4a2ca800caa812411cf0204957c66f53"
+    },
+    "scalar_claims-verify-and-annotate.py.stage.log": {
+      "path": "qualification/round-110-representation-comparison/scalar_claims-verify-and-annotate.py.stage.log.gz",
+      "sha256": "f6677724599760b4a2ac01d6829c2ad96e05e1650b3bd24eed238e4bf7fe6109",
+      "compressed_sha256": "f589191b746b37c734da38d4656bdb94365df92cef9062acec871abd2e727f17"
+    },
+    "slot-layout-build.log": {
+      "path": "qualification/round-110-representation-comparison/slot-layout-build.log.gz",
+      "sha256": "7ebd0827d0286054d2208a1a2e21ca7982daa14cd4d7d95f6caaa68e8894e272",
+      "compressed_sha256": "a2df852baa47a989ecd56aa88ee0e50d62c36e443a971c28212afabb6b30b769"
+    },
+    "slot-layout-driver.s": {
+      "path": "qualification/round-110-representation-comparison/slot-layout-driver.s.gz",
+      "sha256": "a64e05595c4cea2bce2c6b3d091c34d36f39037efbc56893141f4029065e75c2",
+      "compressed_sha256": "b7a7a997afc4b2ff2400e76dd7e55d1134c3fcdcf0cc94e8cd5f61e119bc7a5e"
+    },
+    "slot-layout.json": {
+      "path": "qualification/round-110-representation-comparison/slot-layout.json.gz",
+      "sha256": "861b6dc2c974cba567e394c86ad527ef82e97394f1635089c468edc473ba4604",
+      "compressed_sha256": "80c37ee2d4b055f9d4cd3451efcc9297bbdd80de9f6181b2cd7c7a7fef989dd5"
+    },
+    "slot-layout.py": {
+      "path": "qualification/round-110-representation-comparison/slot-layout.py.gz",
+      "sha256": "e78fa79b75e67c3159356749597bb853a41b06be84125e404f93678932d84101",
+      "compressed_sha256": "d91c2d2ad7c6b04e4e4a5168028ab267a222bceeb1e90ecb60675122a9d4aef0"
+    },
+    "slot-layout.rs": {
+      "path": "qualification/round-110-representation-comparison/slot-layout.rs.gz",
+      "sha256": "02f62a69d1bcdbfa9c0a1e9f5a180a41e5073e2ad85934cdcfa90fafa6276130",
+      "compressed_sha256": "2bde10ff91b29d302a2c1defed114f1cf23387a479df205cd16b79100da422d7"
+    },
+    "slot-layout-initial-count-excluding-ret.json": {
+      "path": "qualification/round-110-representation-comparison/slot-layout-initial-count-excluding-ret.json.gz",
+      "sha256": "fa03029406f3443be5da1cb1607a3d8265fd8a9e39bdec590cf19e774efc02ac",
+      "compressed_sha256": "88b16436ab68ab83e7e9c52f377e7756540b1c5c749c04d31b5af7754a7f7d6b"
+    }
+  }
+}

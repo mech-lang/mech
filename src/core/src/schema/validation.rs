@@ -46,10 +46,14 @@ pub(super) fn finalize_schema(
     let body = rewrite_body_dimensions(&body, &environment.old_to_new)?;
     let body = normalize_body_dimensions(body, environment.parameters.len())?;
     validate_names_and_keyability(&body)?;
-    Ok(Schema {
+    let mut schema = Schema {
         dimension_parameters: environment.parameters,
         body,
-    })
+        canonical_key: crate::SchemaKey::from_bytes([0; 32]),
+    };
+    // The temporary is private until its complete canonical identity is set.
+    schema.canonical_key = Schema::key_for_canonical_bytes(&schema.canonical_bytes());
+    Ok(schema)
 }
 
 fn validate_names_and_keyability(body: &SchemaBody) -> Result<(), SemanticModelError> {

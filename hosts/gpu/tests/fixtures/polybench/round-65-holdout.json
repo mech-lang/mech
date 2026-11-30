@@ -1,0 +1,6744 @@
+{
+  "schema": "mech.polybench.partition-timings.v1",
+  "created_at": "2026-11-29T14:42:15.906413+00:00",
+  "partition": "holdout",
+  "freeze_sha256": "66ea648448984829eac9647ad7066ac190e0c5f17f55b5bb380776f730f079c8",
+  "candidate": {
+    "schema": "mech.polybench.frozen-candidate.v1",
+    "created_at": "2026-11-29T14:35:32.669295+00:00",
+    "label": "round-65-native-unary-expressions",
+    "source_commit": "595de696ee320bf626f274faab26946ecdfd5a09",
+    "compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+    "driver_sha256": "cdc85a9639f417578fcaf81ec95fba6e33836156bb632694c42044a13d43da6b",
+    "reference_driver_sha256": "52298504b6a7b7abf44b399ed42f56bb2ee9f335f2601c683a7928041a0b883a",
+    "protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+    "objective_sha256": "96ab4e4282a424d36c7eaf298862d21811e591e00565f85a388991d7c1ec48db",
+    "fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+    "baseline_sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976",
+    "runner_sha256": "71c7f2e0dc32b5bf0a2b61fff11ec253828634b1933dd4bb308a14ab537963dc",
+    "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)",
+    "machine": {
+      "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+      "processor": "arm64"
+    }
+  },
+  "samples_per_comparison": 5,
+  "dataset": "MINI",
+  "numeric_profile": "F64",
+  "timing_boundaries": {
+    "mech": "one fresh canonical JIT evaluation, including finite admission, library calls, output creation and atomic publication; parsing/JIT compilation/input import/cache flush excluded",
+    "c_kernel": "unmodified C kernel over reset buffers; initialization, allocation, copying, cache flush and printing excluded",
+    "c_fresh": "fresh allocation/copy of C buffers plus unmodified C kernel; cache flush and printing excluded"
+  },
+  "validation_boundary": "Each process validates its untimed warm-up result against the full C live-outs; all timed checked calls must succeed. Original/decoded numerical equivalence is also covered by the independent maintained regressions.",
+  "baseline_replay": true,
+  "runs": {
+    "adi": {
+      "source_sha256": "4eef6deb3462a70ad1a4f04bec4ed4420670091b3f4846e978b1af19c950e621",
+      "c_binary_sha256": "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004",
+      "input_sha256": "de472b477a75473631fba26ab48ca53cac7ac0b1cea6414166050f19f05d9c39",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.008497084,
+          "process_seconds": 0.20824037538841367,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.00010749977082014084,
+          "process_seconds": 0.15180858271196485,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.962866708,
+          "process_seconds": 2.0743853328749537,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 4.7915615141391754e-05,
+          "process_seconds": 0.02447995776310563,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.008530166,
+          "process_seconds": 0.21188070811331272,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.963484125,
+          "process_seconds": 2.0726354587823153,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.95910625,
+          "process_seconds": 2.071393792051822,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.008485542,
+          "process_seconds": 0.21233033435419202,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 5.745794624090195e-05,
+          "process_seconds": 0.024643166922032833,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.958173958,
+          "process_seconds": 2.0720696253702044,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 5.3208786994218826e-05,
+          "process_seconds": 0.02459004195407033,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.008554834,
+          "process_seconds": 0.21190395904704928,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 5.50001859664917e-05,
+          "process_seconds": 0.024647250305861235,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.960101917,
+          "process_seconds": 2.07212079083547,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.008485459,
+          "process_seconds": 0.2120920829474926,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.008506125,
+          "process_seconds": 0.20545791601762176,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 5.591614171862602e-05,
+          "process_seconds": 0.024698084220290184,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.9606855,
+          "process_seconds": 2.0700075002387166,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 5.466677248477936e-05,
+          "process_seconds": 0.024625417310744524,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.00849425,
+          "process_seconds": 0.2120642908848822,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.952002875,
+          "process_seconds": 2.0646206247620285,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.957953291,
+          "process_seconds": 2.0584771251305938,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.008486333,
+          "process_seconds": 0.21195245767012239,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 5.991710349917412e-05,
+          "process_seconds": 0.02467762539163232,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.954770291,
+          "process_seconds": 2.07185491733253,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 5.487492308020592e-05,
+          "process_seconds": 0.024666833225637674,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.008476917,
+          "process_seconds": 0.21209733374416828,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 5.733314901590347e-05,
+          "process_seconds": 0.024741583038121462,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.961798833,
+          "process_seconds": 2.072301832959056,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.008580459,
+          "process_seconds": 0.21223562490195036,
+          "validation": {
+            "count": 400,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              0.008497084,
+              0.008530166,
+              0.008485542,
+              0.008554834,
+              0.008485459
+            ],
+            "median_seconds": 0.008497084,
+            "minimum_seconds": 0.008485459,
+            "maximum_seconds": 0.008554834
+          },
+          "c": {
+            "samples_seconds": [
+              0.00010749977082014084,
+              4.7915615141391754e-05,
+              5.745794624090195e-05,
+              5.3208786994218826e-05,
+              5.50001859664917e-05
+            ],
+            "median_seconds": 5.50001859664917e-05,
+            "minimum_seconds": 4.7915615141391754e-05,
+            "maximum_seconds": 0.00010749977082014084
+          },
+          "reference": {
+            "samples_seconds": [
+              0.962866708,
+              0.963484125,
+              0.95910625,
+              0.958173958,
+              0.960101917
+            ],
+            "median_seconds": 0.960101917,
+            "minimum_seconds": 0.958173958,
+            "maximum_seconds": 0.963484125
+          },
+          "median_mech_over_c": 154.4919139941956
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              0.008506125,
+              0.00849425,
+              0.008486333,
+              0.008476917,
+              0.008580459
+            ],
+            "median_seconds": 0.00849425,
+            "minimum_seconds": 0.008476917,
+            "maximum_seconds": 0.008580459
+          },
+          "c": {
+            "samples_seconds": [
+              5.591614171862602e-05,
+              5.466677248477936e-05,
+              5.991710349917412e-05,
+              5.487492308020592e-05,
+              5.733314901590347e-05
+            ],
+            "median_seconds": 5.591614171862602e-05,
+            "minimum_seconds": 5.466677248477936e-05,
+            "maximum_seconds": 5.991710349917412e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.9606855,
+              0.952002875,
+              0.957953291,
+              0.954770291,
+              0.961798833
+            ],
+            "median_seconds": 0.957953291,
+            "minimum_seconds": 0.952002875,
+            "maximum_seconds": 0.961798833
+          },
+          "median_mech_over_c": 151.91051705147444
+        }
+      }
+    },
+    "fdtd-2d": {
+      "source_sha256": "8e46cb2addaf56d522e75b690735ef39f066e7768b06322100697a4e0da26491",
+      "c_binary_sha256": "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151",
+      "input_sha256": "75011f599378c8ad8605e3844bbf777a6180aaef4500d9b4dcfa028e8744ae42",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000101583,
+          "process_seconds": 0.15282462490722537,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 2.4875160306692123e-05,
+          "process_seconds": 0.21445704204961658,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.071807375,
+          "process_seconds": 0.2769066668115556,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 7.125083357095718e-06,
+          "process_seconds": 0.02494508307427168,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000103,
+          "process_seconds": 0.15210549999028444,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.072583792,
+          "process_seconds": 0.2725505833514035,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.072097708,
+          "process_seconds": 0.27292670775204897,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.000103375,
+          "process_seconds": 0.15279020788148046,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 7.958151400089264e-06,
+          "process_seconds": 0.02515079127624631,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.072465708,
+          "process_seconds": 0.27236474957317114,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 8.042436093091965e-06,
+          "process_seconds": 0.02551779244095087,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.00011175,
+          "process_seconds": 0.15370141621679068,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 7.541850209236145e-06,
+          "process_seconds": 0.025235459208488464,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.072681625,
+          "process_seconds": 0.2726079998537898,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.000105292,
+          "process_seconds": 0.1527040833607316,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000104,
+          "process_seconds": 0.1520844167098403,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 1.1249911040067673e-05,
+          "process_seconds": 0.024906041100621223,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.073003125,
+          "process_seconds": 0.27244458300992846,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 1.1791009455919266e-05,
+          "process_seconds": 0.02524837525561452,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.000100375,
+          "process_seconds": 0.15236487472429872,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.072327334,
+          "process_seconds": 0.2727103750221431,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.073249458,
+          "process_seconds": 0.27283624978736043,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.000101375,
+          "process_seconds": 0.152646082919091,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 1.0709278285503387e-05,
+          "process_seconds": 0.025340874679386616,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.072786291,
+          "process_seconds": 0.27235154109075665,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 1.2499745935201645e-05,
+          "process_seconds": 0.025156083051115274,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.000105667,
+          "process_seconds": 0.1525022080168128,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 1.1874828487634659e-05,
+          "process_seconds": 0.02513399999588728,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.072800542,
+          "process_seconds": 0.27305433340370655,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.000105375,
+          "process_seconds": 0.15279216691851616,
+          "validation": {
+            "count": 1800,
+            "finite": true,
+            "max_absolute_error": 1.2434497875801753e-14
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              0.000101583,
+              0.000103,
+              0.000103375,
+              0.00011175,
+              0.000105292
+            ],
+            "median_seconds": 0.000103375,
+            "minimum_seconds": 0.000101583,
+            "maximum_seconds": 0.00011175
+          },
+          "c": {
+            "samples_seconds": [
+              2.4875160306692123e-05,
+              7.125083357095718e-06,
+              7.958151400089264e-06,
+              8.042436093091965e-06,
+              7.541850209236145e-06
+            ],
+            "median_seconds": 7.958151400089264e-06,
+            "minimum_seconds": 7.125083357095718e-06,
+            "maximum_seconds": 2.4875160306692123e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.071807375,
+              0.072583792,
+              0.072097708,
+              0.072465708,
+              0.072681625
+            ],
+            "median_seconds": 0.072465708,
+            "minimum_seconds": 0.071807375,
+            "maximum_seconds": 0.072681625
+          },
+          "median_mech_over_c": 12.989825752603863
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              0.000104,
+              0.000100375,
+              0.000101375,
+              0.000105667,
+              0.000105375
+            ],
+            "median_seconds": 0.000104,
+            "minimum_seconds": 0.000100375,
+            "maximum_seconds": 0.000105667
+          },
+          "c": {
+            "samples_seconds": [
+              1.1249911040067673e-05,
+              1.1791009455919266e-05,
+              1.0709278285503387e-05,
+              1.2499745935201645e-05,
+              1.1874828487634659e-05
+            ],
+            "median_seconds": 1.1791009455919266e-05,
+            "minimum_seconds": 1.0709278285503387e-05,
+            "maximum_seconds": 1.2499745935201645e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.073003125,
+              0.072327334,
+              0.073249458,
+              0.072786291,
+              0.072800542
+            ],
+            "median_seconds": 0.072800542,
+            "minimum_seconds": 0.072327334,
+            "maximum_seconds": 0.073249458
+          },
+          "median_mech_over_c": 8.820279585798348
+        }
+      }
+    },
+    "floyd-warshall": {
+      "source_sha256": "d46ae4cfd3e5bb6d6afdb6967dc7be317e3d71443b1cfe7b0be5a2950b376ec6",
+      "c_binary_sha256": "485f53dc282a4022595c61993d3de18a276a6f4b8ec319072cb94652191f8a20",
+      "input_sha256": "43551763aa6947ed0cfeffd607c3ef11c19d57063abf3bf8eeb07fa2dc00727f",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000641667,
+          "process_seconds": 0.09239087486639619,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.00013458263128995895,
+          "process_seconds": 0.15250829188153148,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.317088375,
+          "process_seconds": 0.7552340412512422,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 7.349997758865356e-05,
+          "process_seconds": 0.024920708034187555,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000639125,
+          "process_seconds": 0.08977600000798702,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.316718791,
+          "process_seconds": 0.7534049996174872,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.321521542,
+          "process_seconds": 0.7532287500798702,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.000638,
+          "process_seconds": 0.09281275002285838,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 6.537465378642082e-05,
+          "process_seconds": 0.025080999825149775,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.315747792,
+          "process_seconds": 0.7531510000117123,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 8.516712114214897e-05,
+          "process_seconds": 0.025371375028043985,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.000634125,
+          "process_seconds": 0.09246145794168115,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 6.749993190169334e-05,
+          "process_seconds": 0.024884125217795372,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.313238167,
+          "process_seconds": 0.7525262916460633,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.000639333,
+          "process_seconds": 0.0928014162927866,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000635209,
+          "process_seconds": 0.09215587470680475,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 6.820820271968842e-05,
+          "process_seconds": 0.025043250061571598,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.316437167,
+          "process_seconds": 0.7528522498905659,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 8.754106238484383e-05,
+          "process_seconds": 0.025257082656025887,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.000643958,
+          "process_seconds": 0.09249808313325047,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.313827875,
+          "process_seconds": 0.7530236248858273,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.313662583,
+          "process_seconds": 0.7532312502153218,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.000645292,
+          "process_seconds": 0.09306287532672286,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 7.079215720295906e-05,
+          "process_seconds": 0.025160625111311674,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.315256708,
+          "process_seconds": 0.7528421659953892,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 8.77082347869873e-05,
+          "process_seconds": 0.04947616718709469,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.00063875,
+          "process_seconds": 0.09287662524729967,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 6.687501445412636e-05,
+          "process_seconds": 0.024988458026200533,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.327317625,
+          "process_seconds": 0.7525251661427319,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.000644625,
+          "process_seconds": 0.09286974975839257,
+          "validation": {
+            "count": 3600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              0.000641667,
+              0.000639125,
+              0.000638,
+              0.000634125,
+              0.000639333
+            ],
+            "median_seconds": 0.000639125,
+            "minimum_seconds": 0.000634125,
+            "maximum_seconds": 0.000641667
+          },
+          "c": {
+            "samples_seconds": [
+              0.00013458263128995895,
+              7.349997758865356e-05,
+              6.537465378642082e-05,
+              8.516712114214897e-05,
+              6.749993190169334e-05
+            ],
+            "median_seconds": 7.349997758865356e-05,
+            "minimum_seconds": 6.537465378642082e-05,
+            "maximum_seconds": 0.00013458263128995895
+          },
+          "reference": {
+            "samples_seconds": [
+              0.317088375,
+              0.316718791,
+              0.321521542,
+              0.315747792,
+              0.313238167
+            ],
+            "median_seconds": 0.316718791,
+            "minimum_seconds": 0.313238167,
+            "maximum_seconds": 0.321521542
+          },
+          "median_mech_over_c": 8.695580882716676
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              0.000635209,
+              0.000643958,
+              0.000645292,
+              0.00063875,
+              0.000644625
+            ],
+            "median_seconds": 0.000643958,
+            "minimum_seconds": 0.000635209,
+            "maximum_seconds": 0.000645292
+          },
+          "c": {
+            "samples_seconds": [
+              6.820820271968842e-05,
+              8.754106238484383e-05,
+              7.079215720295906e-05,
+              8.77082347869873e-05,
+              6.687501445412636e-05
+            ],
+            "median_seconds": 7.079215720295906e-05,
+            "minimum_seconds": 6.687501445412636e-05,
+            "maximum_seconds": 8.77082347869873e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.316437167,
+              0.313827875,
+              0.313662583,
+              0.315256708,
+              0.327317625
+            ],
+            "median_seconds": 0.315256708,
+            "minimum_seconds": 0.313662583,
+            "maximum_seconds": 0.327317625
+          },
+          "median_mech_over_c": 9.096459628342602
+        }
+      }
+    },
+    "gemver": {
+      "source_sha256": "cadbb064acc0b2ba4399e64c12d518b5968e8ab010ce11bd1b48cfed346cebec",
+      "c_binary_sha256": "37ff7d7b8f8e5b20a469e7f80483b6c7296f80a2e4e59e53a01868a598c582e7",
+      "input_sha256": "f260e7ef9e8bcb50890fc92c7db19a6ff1aa6157e134d9d3cf10968cd6c65e1d",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 3.3709e-05,
+          "process_seconds": 0.09187037497758865,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 3.7499703466892242e-06,
+          "process_seconds": 0.15091562503948808,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000449667,
+          "process_seconds": 0.09374291682615876,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 1.8337741494178772e-06,
+          "process_seconds": 0.02438616706058383,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 2.9958e-05,
+          "process_seconds": 0.0917739998549223,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000438333,
+          "process_seconds": 0.09214462479576468,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.00043025,
+          "process_seconds": 0.09240962471812963,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 2.9041e-05,
+          "process_seconds": 0.09213541680946946,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 1.916196197271347e-06,
+          "process_seconds": 0.024393375031650066,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.000431333,
+          "process_seconds": 0.09514466673135757,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 2.2081658244132996e-06,
+          "process_seconds": 0.024731833022087812,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 3.35e-05,
+          "process_seconds": 0.09039329225197434,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 1.5827827155590057e-06,
+          "process_seconds": 0.024625375401228666,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.0004405,
+          "process_seconds": 0.0921469577588141,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 3.8459e-05,
+          "process_seconds": 0.09237129194661975,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 3.1667e-05,
+          "process_seconds": 0.09213045798242092,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 4.625413566827774e-06,
+          "process_seconds": 0.024336999747902155,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000444292,
+          "process_seconds": 0.0914689158089459,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 4.459172487258911e-06,
+          "process_seconds": 0.024403000250458717,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 4.9667e-05,
+          "process_seconds": 0.09167395904660225,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.0004295,
+          "process_seconds": 0.09204779099673033,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.000426666,
+          "process_seconds": 0.0919386250898242,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 3.0625e-05,
+          "process_seconds": 0.09200999978929758,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 3.4999102354049683e-06,
+          "process_seconds": 0.024210208095610142,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.000423375,
+          "process_seconds": 0.09122362500056624,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 4.37488779425621e-06,
+          "process_seconds": 0.024368000216782093,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 2.8959e-05,
+          "process_seconds": 0.0918299169279635,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 4.209112375974655e-06,
+          "process_seconds": 0.024522833060473204,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.000424167,
+          "process_seconds": 0.09179020905867219,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 3.1125e-05,
+          "process_seconds": 0.09173962520435452,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              3.3709e-05,
+              2.9958e-05,
+              2.9041e-05,
+              3.35e-05,
+              3.8459e-05
+            ],
+            "median_seconds": 3.35e-05,
+            "minimum_seconds": 2.9041e-05,
+            "maximum_seconds": 3.8459e-05
+          },
+          "c": {
+            "samples_seconds": [
+              3.7499703466892242e-06,
+              1.8337741494178772e-06,
+              1.916196197271347e-06,
+              2.2081658244132996e-06,
+              1.5827827155590057e-06
+            ],
+            "median_seconds": 1.916196197271347e-06,
+            "minimum_seconds": 1.5827827155590057e-06,
+            "maximum_seconds": 3.7499703466892242e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.000449667,
+              0.000438333,
+              0.00043025,
+              0.000431333,
+              0.0004405
+            ],
+            "median_seconds": 0.000438333,
+            "minimum_seconds": 0.00043025,
+            "maximum_seconds": 0.000449667
+          },
+          "median_mech_over_c": 17.48255217691373
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              3.1667e-05,
+              4.9667e-05,
+              3.0625e-05,
+              2.8959e-05,
+              3.1125e-05
+            ],
+            "median_seconds": 3.1125e-05,
+            "minimum_seconds": 2.8959e-05,
+            "maximum_seconds": 4.9667e-05
+          },
+          "c": {
+            "samples_seconds": [
+              4.625413566827774e-06,
+              4.459172487258911e-06,
+              3.4999102354049683e-06,
+              4.37488779425621e-06,
+              4.209112375974655e-06
+            ],
+            "median_seconds": 4.37488779425621e-06,
+            "minimum_seconds": 3.4999102354049683e-06,
+            "maximum_seconds": 4.625413566827774e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.000444292,
+              0.0004295,
+              0.000426666,
+              0.000423375,
+              0.000424167
+            ],
+            "median_seconds": 0.000426666,
+            "minimum_seconds": 0.000423375,
+            "maximum_seconds": 0.000444292
+          },
+          "median_mech_over_c": 7.1144681792442785
+        }
+      }
+    },
+    "gesummv": {
+      "source_sha256": "00221010bd148c6308132c0c20d85edc794ea445140a8509f062fce6403f8f41",
+      "c_binary_sha256": "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3",
+      "input_sha256": "af2de666ee5c56db26869bd5325c84eb7f8c105e08a6b0d9693401f0cb3142b5",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 1.4292e-05,
+          "process_seconds": 0.09154066676273942,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 4.37488779425621e-06,
+          "process_seconds": 0.20398049987852573,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000121709,
+          "process_seconds": 0.09934104094281793,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 1.1669471859931946e-06,
+          "process_seconds": 0.024552625138312578,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 1.9042e-05,
+          "process_seconds": 0.0919494591653347,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000123417,
+          "process_seconds": 0.09260212490335107,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.000120875,
+          "process_seconds": 0.0925067919306457,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 2.0708e-05,
+          "process_seconds": 0.09256350016221404,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 1.541338860988617e-06,
+          "process_seconds": 0.024602416437119246,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.000116666,
+          "process_seconds": 0.09216075018048286,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 1.1669471859931946e-06,
+          "process_seconds": 0.02451204089447856,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 2.5292e-05,
+          "process_seconds": 0.08757558418437839,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 1.2079253792762756e-06,
+          "process_seconds": 0.02469758316874504,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.000118291,
+          "process_seconds": 0.09198658308014274,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 1.7709e-05,
+          "process_seconds": 0.09227366698905826,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 2.0958e-05,
+          "process_seconds": 0.09232799988240004,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 4.916451871395111e-06,
+          "process_seconds": 0.024567250162363052,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000125833,
+          "process_seconds": 0.09202079195529222,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 5.583278834819794e-06,
+          "process_seconds": 0.02451445860788226,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 1.8166e-05,
+          "process_seconds": 0.09191733319312334,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.000119833,
+          "process_seconds": 0.09217216586694121,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.0001205,
+          "process_seconds": 0.092141667380929,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 1.675e-05,
+          "process_seconds": 0.09192129131406546,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 4.542060196399689e-06,
+          "process_seconds": 0.024326167069375515,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.000120333,
+          "process_seconds": 0.09189995797351003,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 4.58303838968277e-06,
+          "process_seconds": 0.0244397078640759,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 1.7375e-05,
+          "process_seconds": 0.09192304080352187,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 4.332978278398514e-06,
+          "process_seconds": 0.02445162506774068,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.000118041,
+          "process_seconds": 0.09174879221245646,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 1.875e-05,
+          "process_seconds": 0.09220079239457846,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              1.4292e-05,
+              1.9042e-05,
+              2.0708e-05,
+              2.5292e-05,
+              1.7709e-05
+            ],
+            "median_seconds": 1.9042e-05,
+            "minimum_seconds": 1.4292e-05,
+            "maximum_seconds": 2.5292e-05
+          },
+          "c": {
+            "samples_seconds": [
+              4.37488779425621e-06,
+              1.1669471859931946e-06,
+              1.541338860988617e-06,
+              1.1669471859931946e-06,
+              1.2079253792762756e-06
+            ],
+            "median_seconds": 1.2079253792762756e-06,
+            "minimum_seconds": 1.1669471859931946e-06,
+            "maximum_seconds": 4.37488779425621e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.000121709,
+              0.000123417,
+              0.000120875,
+              0.000116666,
+              0.000118291
+            ],
+            "median_seconds": 0.000120875,
+            "minimum_seconds": 0.000116666,
+            "maximum_seconds": 0.000123417
+          },
+          "median_mech_over_c": 15.76421882236546
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              2.0958e-05,
+              1.8166e-05,
+              1.675e-05,
+              1.7375e-05,
+              1.875e-05
+            ],
+            "median_seconds": 1.8166e-05,
+            "minimum_seconds": 1.675e-05,
+            "maximum_seconds": 2.0958e-05
+          },
+          "c": {
+            "samples_seconds": [
+              4.916451871395111e-06,
+              5.583278834819794e-06,
+              4.542060196399689e-06,
+              4.58303838968277e-06,
+              4.332978278398514e-06
+            ],
+            "median_seconds": 4.58303838968277e-06,
+            "minimum_seconds": 4.332978278398514e-06,
+            "maximum_seconds": 5.583278834819794e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.000125833,
+              0.000119833,
+              0.0001205,
+              0.000120333,
+              0.000118041
+            ],
+            "median_seconds": 0.000120333,
+            "minimum_seconds": 0.000118041,
+            "maximum_seconds": 0.000125833
+          },
+          "median_mech_over_c": 3.96374598146393
+        }
+      }
+    },
+    "heat-3d": {
+      "source_sha256": "5c1df9f38726634ed9b0407320c7c84cbd212e54805996c36ec0a969ea2553e8",
+      "c_binary_sha256": "b5a4fe7de657ccfd79a986db121e27094261a4a243beb35f9ac6f7c58ce60821",
+      "input_sha256": "b68c173cbe43dfa6ace63e5f77f4a32c7634d0cb244176b7e47a181b33fc09d3",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000355916,
+          "process_seconds": 0.09230804117396474,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 6.529223173856735e-05,
+          "process_seconds": 0.27405091607943177,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.073432041,
+          "process_seconds": 0.2789386250078678,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 1.837499439716339e-05,
+          "process_seconds": 0.024484625086188316,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000349084,
+          "process_seconds": 0.09188029123470187,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.073707291,
+          "process_seconds": 0.27223824989050627,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.072510042,
+          "process_seconds": 0.272496874909848,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.0003485,
+          "process_seconds": 0.15239062486216426,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 2.2875145077705383e-05,
+          "process_seconds": 0.024728582706302404,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.073636375,
+          "process_seconds": 0.26961841667070985,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 2.0875129848718643e-05,
+          "process_seconds": 0.02485049981623888,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.000353958,
+          "process_seconds": 0.1523152501322329,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 2.3084226995706558e-05,
+          "process_seconds": 0.02517679240554571,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.073739583,
+          "process_seconds": 0.2724481672048569,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.000344916,
+          "process_seconds": 0.1523974579758942,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.00034675,
+          "process_seconds": 0.09221366606652737,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 1.941714435815811e-05,
+          "process_seconds": 0.024454500060528517,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.072763459,
+          "process_seconds": 0.27190712466835976,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 2.370774745941162e-05,
+          "process_seconds": 0.024723791982978582,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.000348083,
+          "process_seconds": 0.09238104103133082,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.07366275,
+          "process_seconds": 0.2724505830556154,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.073106792,
+          "process_seconds": 0.27249549981206656,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.000348958,
+          "process_seconds": 0.1524891247972846,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 2.712523564696312e-05,
+          "process_seconds": 0.024818958714604378,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.073898708,
+          "process_seconds": 0.27252116659656167,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 2.295803278684616e-05,
+          "process_seconds": 0.024750499986112118,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.000358,
+          "process_seconds": 0.15199679089710116,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 2.591591328382492e-05,
+          "process_seconds": 0.02490199962630868,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.072682291,
+          "process_seconds": 0.2726460420526564,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.000346042,
+          "process_seconds": 0.15238279197365046,
+          "validation": {
+            "count": 1000,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              0.000355916,
+              0.000349084,
+              0.0003485,
+              0.000353958,
+              0.000344916
+            ],
+            "median_seconds": 0.000349084,
+            "minimum_seconds": 0.000344916,
+            "maximum_seconds": 0.000355916
+          },
+          "c": {
+            "samples_seconds": [
+              6.529223173856735e-05,
+              1.837499439716339e-05,
+              2.2875145077705383e-05,
+              2.0875129848718643e-05,
+              2.3084226995706558e-05
+            ],
+            "median_seconds": 2.2875145077705383e-05,
+            "minimum_seconds": 1.837499439716339e-05,
+            "maximum_seconds": 6.529223173856735e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.073432041,
+              0.073707291,
+              0.072510042,
+              0.073636375,
+              0.073739583
+            ],
+            "median_seconds": 0.073636375,
+            "minimum_seconds": 0.072510042,
+            "maximum_seconds": 0.073739583
+          },
+          "median_mech_over_c": 15.260405947773634
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              0.00034675,
+              0.000348083,
+              0.000348958,
+              0.000358,
+              0.000346042
+            ],
+            "median_seconds": 0.000348083,
+            "minimum_seconds": 0.000346042,
+            "maximum_seconds": 0.000358
+          },
+          "c": {
+            "samples_seconds": [
+              1.941714435815811e-05,
+              2.370774745941162e-05,
+              2.712523564696312e-05,
+              2.295803278684616e-05,
+              2.591591328382492e-05
+            ],
+            "median_seconds": 2.370774745941162e-05,
+            "minimum_seconds": 1.941714435815811e-05,
+            "maximum_seconds": 2.712523564696312e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.072763459,
+              0.07366275,
+              0.073106792,
+              0.073898708,
+              0.072682291
+            ],
+            "median_seconds": 0.073106792,
+            "minimum_seconds": 0.072682291,
+            "maximum_seconds": 0.073898708
+          },
+          "median_mech_over_c": 14.68224683074293
+        }
+      }
+    },
+    "jacobi-1d": {
+      "source_sha256": "8323ac8a0b980045166aab68fda04fa74d3f800a366871bfc3f8d9e2423d71a9",
+      "c_binary_sha256": "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63",
+      "input_sha256": "a7b797fce437b461627cc67c8908a96d8d2a3be2e24e1d1ce0969e39de83a82d",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000173625,
+          "process_seconds": 0.09222345799207687,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 2.750195562839508e-06,
+          "process_seconds": 0.21292245807126164,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.003979875,
+          "process_seconds": 0.1596973747946322,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 5.00120222568512e-07,
+          "process_seconds": 0.024550375062972307,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000177209,
+          "process_seconds": 0.09182895766571164,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.004087833,
+          "process_seconds": 0.09174612490460277,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.004053625,
+          "process_seconds": 0.09157841699197888,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.000178542,
+          "process_seconds": 0.09177062520757318,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 5.00120222568512e-07,
+          "process_seconds": 0.024388667196035385,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.004096791,
+          "process_seconds": 0.09170795883983374,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 5.406327545642853e-07,
+          "process_seconds": 0.02432904113084078,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.000174083,
+          "process_seconds": 0.09144849982112646,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 4.577450454235077e-07,
+          "process_seconds": 0.02433212473988533,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.004023917,
+          "process_seconds": 0.09170775022357702,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.00017025,
+          "process_seconds": 0.09168508322909474,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000170916,
+          "process_seconds": 0.09163541672751307,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 2.9169023036956787e-06,
+          "process_seconds": 0.024328457657247782,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.004124833,
+          "process_seconds": 0.09179708315059543,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 2.8330832719802856e-06,
+          "process_seconds": 0.024328334257006645,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.000178292,
+          "process_seconds": 0.09154924983158708,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.004078208,
+          "process_seconds": 0.09190445812419057,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.00404425,
+          "process_seconds": 0.09165087528526783,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.000174,
+          "process_seconds": 0.09162720805034041,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 2.250075340270996e-06,
+          "process_seconds": 0.02431066706776619,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.004084583,
+          "process_seconds": 0.09149354184046388,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 3.2079406082630157e-06,
+          "process_seconds": 0.024234958924353123,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.00018125,
+          "process_seconds": 0.09177366690710187,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 2.7078203856945038e-06,
+          "process_seconds": 0.024575459305197,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.004054292,
+          "process_seconds": 0.0919658332131803,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.00017875,
+          "process_seconds": 0.09203329170122743,
+          "validation": {
+            "count": 30,
+            "finite": true,
+            "max_absolute_error": 3.3306690738754696e-16
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              0.000173625,
+              0.000177209,
+              0.000178542,
+              0.000174083,
+              0.00017025
+            ],
+            "median_seconds": 0.000174083,
+            "minimum_seconds": 0.00017025,
+            "maximum_seconds": 0.000178542
+          },
+          "c": {
+            "samples_seconds": [
+              2.750195562839508e-06,
+              5.00120222568512e-07,
+              5.00120222568512e-07,
+              5.406327545642853e-07,
+              4.577450454235077e-07
+            ],
+            "median_seconds": 5.00120222568512e-07,
+            "minimum_seconds": 4.577450454235077e-07,
+            "maximum_seconds": 2.750195562839508e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.003979875,
+              0.004087833,
+              0.004053625,
+              0.004096791,
+              0.004023917
+            ],
+            "median_seconds": 0.004053625,
+            "minimum_seconds": 0.003979875,
+            "maximum_seconds": 0.004096791
+          },
+          "median_mech_over_c": 348.082305302406
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              0.000170916,
+              0.000178292,
+              0.000174,
+              0.00018125,
+              0.00017875
+            ],
+            "median_seconds": 0.000178292,
+            "minimum_seconds": 0.000170916,
+            "maximum_seconds": 0.00018125
+          },
+          "c": {
+            "samples_seconds": [
+              2.9169023036956787e-06,
+              2.8330832719802856e-06,
+              2.250075340270996e-06,
+              3.2079406082630157e-06,
+              2.7078203856945038e-06
+            ],
+            "median_seconds": 2.8330832719802856e-06,
+            "minimum_seconds": 2.250075340270996e-06,
+            "maximum_seconds": 3.2079406082630157e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.004124833,
+              0.004078208,
+              0.00404425,
+              0.004084583,
+              0.004054292
+            ],
+            "median_seconds": 0.004078208,
+            "minimum_seconds": 0.00404425,
+            "maximum_seconds": 0.004124833
+          },
+          "median_mech_over_c": 62.93214243412492
+        }
+      }
+    },
+    "jacobi-2d": {
+      "source_sha256": "07d9a1d89939fd28f7fb945b798de1b382108acdaeac368d121acb1a338050f2",
+      "c_binary_sha256": "9a7e086656a25f37b77a9b157f1a6a6f246395b7500d1cb208b0dec597c93ec7",
+      "input_sha256": "97e3aa53ad1f176899e61cab2f19b839fad08c1640be230bc1f40332660ec7f8",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000306291,
+          "process_seconds": 0.0922168749384582,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 1.383339986205101e-05,
+          "process_seconds": 0.1514308750629425,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.073904125,
+          "process_seconds": 0.26963033387437463,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 8.750241249799728e-06,
+          "process_seconds": 0.024696750100702047,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000299417,
+          "process_seconds": 0.09205550001934171,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.072511542,
+          "process_seconds": 0.27276566717773676,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.073867333,
+          "process_seconds": 0.2725592078641057,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.000296375,
+          "process_seconds": 0.09248437499627471,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 7.790978997945786e-06,
+          "process_seconds": 0.024677957873791456,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.073684042,
+          "process_seconds": 0.2721458747982979,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 8.37491825222969e-06,
+          "process_seconds": 0.02476029098033905,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.000302,
+          "process_seconds": 0.09240774996578693,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 7.958617061376572e-06,
+          "process_seconds": 0.024844415951520205,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.073029417,
+          "process_seconds": 0.2640054593794048,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.000292042,
+          "process_seconds": 0.09228604193776846,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000293542,
+          "process_seconds": 0.08606445882469416,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 9.083189070224762e-06,
+          "process_seconds": 0.024601458106189966,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.074202708,
+          "process_seconds": 0.27202704176306725,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 1.1791009455919266e-05,
+          "process_seconds": 0.025401417165994644,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.00030275,
+          "process_seconds": 0.09257141686975956,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.073183083,
+          "process_seconds": 0.2730594170279801,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.074203542,
+          "process_seconds": 0.27237454103305936,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.00029175,
+          "process_seconds": 0.0923462500795722,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 9.042210876941681e-06,
+          "process_seconds": 0.024533291812986135,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.073057625,
+          "process_seconds": 0.2719577909447253,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 1.1040829122066498e-05,
+          "process_seconds": 0.024865208193659782,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.000297459,
+          "process_seconds": 0.09217399964109063,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 8.875038474798203e-06,
+          "process_seconds": 0.02470583375543356,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.073985916,
+          "process_seconds": 0.2721842499449849,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.0002975,
+          "process_seconds": 0.09245412470772862,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              0.000306291,
+              0.000299417,
+              0.000296375,
+              0.000302,
+              0.000292042
+            ],
+            "median_seconds": 0.000299417,
+            "minimum_seconds": 0.000292042,
+            "maximum_seconds": 0.000306291
+          },
+          "c": {
+            "samples_seconds": [
+              1.383339986205101e-05,
+              8.750241249799728e-06,
+              7.790978997945786e-06,
+              8.37491825222969e-06,
+              7.958617061376572e-06
+            ],
+            "median_seconds": 8.37491825222969e-06,
+            "minimum_seconds": 7.790978997945786e-06,
+            "maximum_seconds": 1.383339986205101e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.073904125,
+              0.072511542,
+              0.073867333,
+              0.073684042,
+              0.073029417
+            ],
+            "median_seconds": 0.073684042,
+            "minimum_seconds": 0.072511542,
+            "maximum_seconds": 0.073904125
+          },
+          "median_mech_over_c": 35.75163255119355
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              0.000293542,
+              0.00030275,
+              0.00029175,
+              0.000297459,
+              0.0002975
+            ],
+            "median_seconds": 0.000297459,
+            "minimum_seconds": 0.00029175,
+            "maximum_seconds": 0.00030275
+          },
+          "c": {
+            "samples_seconds": [
+              9.083189070224762e-06,
+              1.1791009455919266e-05,
+              9.042210876941681e-06,
+              1.1040829122066498e-05,
+              8.875038474798203e-06
+            ],
+            "median_seconds": 9.083189070224762e-06,
+            "minimum_seconds": 8.875038474798203e-06,
+            "maximum_seconds": 1.1791009455919266e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.074202708,
+              0.073183083,
+              0.074203542,
+              0.073057625,
+              0.073985916
+            ],
+            "median_seconds": 0.073985916,
+            "minimum_seconds": 0.073057625,
+            "maximum_seconds": 0.074203542
+          },
+          "median_mech_over_c": 32.74829993081268
+        }
+      }
+    },
+    "lu": {
+      "source_sha256": "7fb265c2d68670d34a1e6ff86f6e2440ae114b20768a19c78016e37e90a310d8",
+      "c_binary_sha256": "6ff3dfb2337b60de20055820e3d8fd332d8fda64a56e3fc18d3aa32880fa33d7",
+      "input_sha256": "36015a532a5ec081582b68ab0a979f68ac933d2c089cf0dada1d0352015406a0",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000595125,
+          "process_seconds": 0.1522196251899004,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 2.7208589017391205e-05,
+          "process_seconds": 0.2674924158491194,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.240320334,
+          "process_seconds": 0.6432155407965183,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 1.49579718708992e-05,
+          "process_seconds": 0.021854707971215248,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000585541,
+          "process_seconds": 0.15210466599091887,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.242070333,
+          "process_seconds": 0.5726834582164884,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.240723625,
+          "process_seconds": 0.5721964580006897,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.000597167,
+          "process_seconds": 0.1483432501554489,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 1.3167038559913635e-05,
+          "process_seconds": 0.025245374999940395,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.239856458,
+          "process_seconds": 0.5725465840660036,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 1.1082738637924194e-05,
+          "process_seconds": 0.024733500089496374,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.000598208,
+          "process_seconds": 0.15230970783159137,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 1.4291144907474518e-05,
+          "process_seconds": 0.02507779188454151,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.240127541,
+          "process_seconds": 0.5639300416223705,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.000635666,
+          "process_seconds": 0.15227300021797419,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000599083,
+          "process_seconds": 0.15265870932489634,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 1.77077017724514e-05,
+          "process_seconds": 0.025138916913419962,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.2405125,
+          "process_seconds": 0.5726423752494156,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 1.3416167348623276e-05,
+          "process_seconds": 0.024741833098232746,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.000594042,
+          "process_seconds": 0.15199362486600876,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.241256417,
+          "process_seconds": 0.5727616250514984,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.244476958,
+          "process_seconds": 0.5720892082899809,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.0006365,
+          "process_seconds": 0.14775179186835885,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 1.679128035902977e-05,
+          "process_seconds": 0.02512279199436307,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.241466833,
+          "process_seconds": 0.5724883750081062,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 1.4207791537046432e-05,
+          "process_seconds": 0.024749457836151123,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.000597542,
+          "process_seconds": 0.1520426250062883,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 1.541711390018463e-05,
+          "process_seconds": 0.025196583941578865,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.241808417,
+          "process_seconds": 0.5720839169807732,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.00064225,
+          "process_seconds": 0.15239995811134577,
+          "validation": {
+            "count": 1600,
+            "finite": true,
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              0.000595125,
+              0.000585541,
+              0.000597167,
+              0.000598208,
+              0.000635666
+            ],
+            "median_seconds": 0.000597167,
+            "minimum_seconds": 0.000585541,
+            "maximum_seconds": 0.000635666
+          },
+          "c": {
+            "samples_seconds": [
+              2.7208589017391205e-05,
+              1.49579718708992e-05,
+              1.3167038559913635e-05,
+              1.1082738637924194e-05,
+              1.4291144907474518e-05
+            ],
+            "median_seconds": 1.4291144907474518e-05,
+            "minimum_seconds": 1.1082738637924194e-05,
+            "maximum_seconds": 2.7208589017391205e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.240320334,
+              0.242070333,
+              0.240723625,
+              0.239856458,
+              0.240127541
+            ],
+            "median_seconds": 0.240320334,
+            "minimum_seconds": 0.239856458,
+            "maximum_seconds": 0.242070333
+          },
+          "median_mech_over_c": 41.785805396716064
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              0.000599083,
+              0.000594042,
+              0.0006365,
+              0.000597542,
+              0.00064225
+            ],
+            "median_seconds": 0.000599083,
+            "minimum_seconds": 0.000594042,
+            "maximum_seconds": 0.00064225
+          },
+          "c": {
+            "samples_seconds": [
+              1.77077017724514e-05,
+              1.3416167348623276e-05,
+              1.679128035902977e-05,
+              1.4207791537046432e-05,
+              1.541711390018463e-05
+            ],
+            "median_seconds": 1.541711390018463e-05,
+            "minimum_seconds": 1.3416167348623276e-05,
+            "maximum_seconds": 1.77077017724514e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.2405125,
+              0.241256417,
+              0.244476958,
+              0.241466833,
+              0.241808417
+            ],
+            "median_seconds": 0.241466833,
+            "minimum_seconds": 0.2405125,
+            "maximum_seconds": 0.244476958
+          },
+          "median_mech_over_c": 38.85831056828513
+        }
+      }
+    },
+    "ludcmp": {
+      "source_sha256": "a652f9599cb42263da892b83aa1fbe9662e1b20df6cadfb058274a0abc0cfcf5",
+      "c_binary_sha256": "777200bf9eda48aba5c175cc890f81e62314bd0939216e49085c4fe84ca58034",
+      "input_sha256": "2d5217d837485de27957bb476b151cf5ab88bb031ffe3dc2043628453b47d3a1",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.0009895,
+          "process_seconds": 0.15217416593804955,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 2.7208123356103897e-05,
+          "process_seconds": 0.15117766708135605,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.249303542,
+          "process_seconds": 0.6341982921585441,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 1.3583805412054062e-05,
+          "process_seconds": 0.024287166073918343,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000967583,
+          "process_seconds": 0.1515340837650001,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.249789541,
+          "process_seconds": 0.6319896657951176,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.250158792,
+          "process_seconds": 0.632469083648175,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.001099917,
+          "process_seconds": 0.1523524997755885,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 1.3208016753196716e-05,
+          "process_seconds": 0.024927583057433367,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.250402125,
+          "process_seconds": 0.6224243342876434,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 1.4875084161758423e-05,
+          "process_seconds": 0.0245576249435544,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.001033625,
+          "process_seconds": 0.15163391595706344,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 1.3333279639482498e-05,
+          "process_seconds": 0.0243837907910347,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.249781,
+          "process_seconds": 0.6316516669467092,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.000998292,
+          "process_seconds": 0.14563504187390208,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000993875,
+          "process_seconds": 0.1517808330245316,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 1.6500242054462433e-05,
+          "process_seconds": 0.024397166911512613,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.248944334,
+          "process_seconds": 0.625896125100553,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 1.6792211681604385e-05,
+          "process_seconds": 0.02439995901659131,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.001032458,
+          "process_seconds": 0.1515561672858894,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.249929959,
+          "process_seconds": 0.6320007909089327,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.2488485,
+          "process_seconds": 0.6321930000558496,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.001023042,
+          "process_seconds": 0.16010762518271804,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 1.741712912917137e-05,
+          "process_seconds": 0.029409749899059534,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.251231875,
+          "process_seconds": 0.6316026668064296,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 1.7791055142879486e-05,
+          "process_seconds": 0.02438320918008685,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.001042,
+          "process_seconds": 0.15163137530907989,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 1.691700890660286e-05,
+          "process_seconds": 0.024477666709572077,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.249901625,
+          "process_seconds": 0.6221082080155611,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.00103225,
+          "process_seconds": 0.15171337500214577,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 8.881784197001252e-16
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              0.0009895,
+              0.000967583,
+              0.001099917,
+              0.001033625,
+              0.000998292
+            ],
+            "median_seconds": 0.000998292,
+            "minimum_seconds": 0.000967583,
+            "maximum_seconds": 0.001099917
+          },
+          "c": {
+            "samples_seconds": [
+              2.7208123356103897e-05,
+              1.3583805412054062e-05,
+              1.3208016753196716e-05,
+              1.4875084161758423e-05,
+              1.3333279639482498e-05
+            ],
+            "median_seconds": 1.3583805412054062e-05,
+            "minimum_seconds": 1.3208016753196716e-05,
+            "maximum_seconds": 2.7208123356103897e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.249303542,
+              0.249789541,
+              0.250158792,
+              0.250402125,
+              0.249781
+            ],
+            "median_seconds": 0.249789541,
+            "minimum_seconds": 0.249303542,
+            "maximum_seconds": 0.250402125
+          },
+          "median_mech_over_c": 73.49133543345158
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              0.000993875,
+              0.001032458,
+              0.001023042,
+              0.001042,
+              0.00103225
+            ],
+            "median_seconds": 0.00103225,
+            "minimum_seconds": 0.000993875,
+            "maximum_seconds": 0.001042
+          },
+          "c": {
+            "samples_seconds": [
+              1.6500242054462433e-05,
+              1.6792211681604385e-05,
+              1.741712912917137e-05,
+              1.7791055142879486e-05,
+              1.691700890660286e-05
+            ],
+            "median_seconds": 1.691700890660286e-05,
+            "minimum_seconds": 1.6500242054462433e-05,
+            "maximum_seconds": 1.7791055142879486e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.248944334,
+              0.249929959,
+              0.2488485,
+              0.251231875,
+              0.249901625
+            ],
+            "median_seconds": 0.249901625,
+            "minimum_seconds": 0.2488485,
+            "maximum_seconds": 0.251231875
+          },
+          "median_mech_over_c": 61.01846997296925
+        }
+      }
+    },
+    "symm": {
+      "source_sha256": "6d71a90011f9b57928b2184710f19e0491147d2d1eaddac79ee974e93a49fef7",
+      "c_binary_sha256": "a69ae6185b42e898ed754a774ca5fe9208984ee1157b6ea02e1424e0a0f3c537",
+      "input_sha256": "9d21892a8854372ff670d54780408233990c85dd173fedc91937356a5bbbf8bd",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 2.7667e-05,
+          "process_seconds": 0.09181770822033286,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 7.375143468379974e-06,
+          "process_seconds": 0.15134091675281525,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000762792,
+          "process_seconds": 0.09381704218685627,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 3.6670826375484467e-06,
+          "process_seconds": 0.024541249964386225,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 3.0458e-05,
+          "process_seconds": 0.09191787522286177,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.00076175,
+          "process_seconds": 0.09150912472978234,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.000755666,
+          "process_seconds": 0.09182145819067955,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 2.7792e-05,
+          "process_seconds": 0.09210458304733038,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 3.917142748832703e-06,
+          "process_seconds": 0.024602083023637533,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.000751584,
+          "process_seconds": 0.09206579206511378,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 4.167202860116959e-06,
+          "process_seconds": 0.0250342502258718,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 3.4084e-05,
+          "process_seconds": 0.0901953331194818,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 3.916677087545395e-06,
+          "process_seconds": 0.024905458092689514,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.000770667,
+          "process_seconds": 0.09227641578763723,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 2.875e-05,
+          "process_seconds": 0.09254962485283613,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 2.8958e-05,
+          "process_seconds": 0.09240366704761982,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 7.124617695808411e-06,
+          "process_seconds": 0.02455891715362668,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000757042,
+          "process_seconds": 0.09203104209154844,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 8.00006091594696e-06,
+          "process_seconds": 0.024668124970048666,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 3.5584e-05,
+          "process_seconds": 0.09210500027984381,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.000767958,
+          "process_seconds": 0.09236983302980661,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.000761833,
+          "process_seconds": 0.09201391600072384,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 2.6541e-05,
+          "process_seconds": 0.09185895835980773,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 6.583984941244125e-06,
+          "process_seconds": 0.024586833082139492,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.000769917,
+          "process_seconds": 0.09249487519264221,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 6.7497603595256805e-06,
+          "process_seconds": 0.024879000149667263,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 3.4667e-05,
+          "process_seconds": 0.09225141583010554,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 1.458311453461647e-05,
+          "process_seconds": 0.02474895864725113,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.000765875,
+          "process_seconds": 0.09224925003945827,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 3.225e-05,
+          "process_seconds": 0.09235283359885216,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              2.7667e-05,
+              3.0458e-05,
+              2.7792e-05,
+              3.4084e-05,
+              2.875e-05
+            ],
+            "median_seconds": 2.875e-05,
+            "minimum_seconds": 2.7667e-05,
+            "maximum_seconds": 3.4084e-05
+          },
+          "c": {
+            "samples_seconds": [
+              7.375143468379974e-06,
+              3.6670826375484467e-06,
+              3.917142748832703e-06,
+              4.167202860116959e-06,
+              3.916677087545395e-06
+            ],
+            "median_seconds": 3.917142748832703e-06,
+            "minimum_seconds": 3.6670826375484467e-06,
+            "maximum_seconds": 7.375143468379974e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.000762792,
+              0.00076175,
+              0.000755666,
+              0.000751584,
+              0.000770667
+            ],
+            "median_seconds": 0.00076175,
+            "minimum_seconds": 0.000751584,
+            "maximum_seconds": 0.000770667
+          },
+          "median_mech_over_c": 7.339533390394674
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              2.8958e-05,
+              3.5584e-05,
+              2.6541e-05,
+              3.4667e-05,
+              3.225e-05
+            ],
+            "median_seconds": 3.225e-05,
+            "minimum_seconds": 2.6541e-05,
+            "maximum_seconds": 3.5584e-05
+          },
+          "c": {
+            "samples_seconds": [
+              7.124617695808411e-06,
+              8.00006091594696e-06,
+              6.583984941244125e-06,
+              6.7497603595256805e-06,
+              1.458311453461647e-05
+            ],
+            "median_seconds": 7.124617695808411e-06,
+            "minimum_seconds": 6.583984941244125e-06,
+            "maximum_seconds": 1.458311453461647e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.000757042,
+              0.000767958,
+              0.000761833,
+              0.000769917,
+              0.000765875
+            ],
+            "median_seconds": 0.000765875,
+            "minimum_seconds": 0.000757042,
+            "maximum_seconds": 0.000769917
+          },
+          "median_mech_over_c": 4.526558669803921
+        }
+      }
+    },
+    "syr2k": {
+      "source_sha256": "0aca0944ba571592754e6f8358b42d7a8fdb62147d37acf4f066a8debe3a6d14",
+      "c_binary_sha256": "acd1ecf30e61385124159b208405d27c3e4bcab42a094f9b7963d65ec0c71a87",
+      "input_sha256": "b90adea6678e1be77717a984004883fc69f97df643a3aa5fe97c91e99956c03a",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 4.3917e-05,
+          "process_seconds": 0.09288658294826746,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 1.77919864654541e-05,
+          "process_seconds": 0.221112416125834,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.001410166,
+          "process_seconds": 0.1566315838135779,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 9.375158697366714e-06,
+          "process_seconds": 0.025005333125591278,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 4.6875e-05,
+          "process_seconds": 0.09223566669970751,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.001473041,
+          "process_seconds": 0.09284554095938802,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.001415083,
+          "process_seconds": 0.09271587477996945,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 4.8166e-05,
+          "process_seconds": 0.09265970811247826,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 7.042195647954941e-06,
+          "process_seconds": 0.024629749823361635,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.001422292,
+          "process_seconds": 0.09217762527987361,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 7.667113095521927e-06,
+          "process_seconds": 0.024615042377263308,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 4.0209e-05,
+          "process_seconds": 0.09178970893844962,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 6.9998204708099365e-06,
+          "process_seconds": 0.024512500036507845,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.001425542,
+          "process_seconds": 0.09185541700571775,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 4.2208e-05,
+          "process_seconds": 0.0922539159655571,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 3.9458e-05,
+          "process_seconds": 0.0920937079936266,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 7.916707545518875e-06,
+          "process_seconds": 0.024651917163282633,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.001405792,
+          "process_seconds": 0.09181562485173345,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 1.0541640222072601e-05,
+          "process_seconds": 0.02464879211038351,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 4.2458e-05,
+          "process_seconds": 0.09198075020685792,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.001417958,
+          "process_seconds": 0.09239549981430173,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.00140875,
+          "process_seconds": 0.09241854166612029,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 4.0542e-05,
+          "process_seconds": 0.08555070916190743,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 9.041745215654373e-06,
+          "process_seconds": 0.02472499990835786,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.001400958,
+          "process_seconds": 0.0916266250424087,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 9.62521880865097e-06,
+          "process_seconds": 0.024646666832268238,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 3.9584e-05,
+          "process_seconds": 0.09237112523987889,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 8.875038474798203e-06,
+          "process_seconds": 0.024590540677309036,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.001452542,
+          "process_seconds": 0.09173758327960968,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 4.0584e-05,
+          "process_seconds": 0.09196320781484246,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              4.3917e-05,
+              4.6875e-05,
+              4.8166e-05,
+              4.0209e-05,
+              4.2208e-05
+            ],
+            "median_seconds": 4.3917e-05,
+            "minimum_seconds": 4.0209e-05,
+            "maximum_seconds": 4.8166e-05
+          },
+          "c": {
+            "samples_seconds": [
+              1.77919864654541e-05,
+              9.375158697366714e-06,
+              7.042195647954941e-06,
+              7.667113095521927e-06,
+              6.9998204708099365e-06
+            ],
+            "median_seconds": 7.667113095521927e-06,
+            "minimum_seconds": 6.9998204708099365e-06,
+            "maximum_seconds": 1.77919864654541e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.001410166,
+              0.001473041,
+              0.001415083,
+              0.001422292,
+              0.001425542
+            ],
+            "median_seconds": 0.001422292,
+            "minimum_seconds": 0.001410166,
+            "maximum_seconds": 0.001473041
+          },
+          "median_mech_over_c": 5.727970808941148
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              3.9458e-05,
+              4.2458e-05,
+              4.0542e-05,
+              3.9584e-05,
+              4.0584e-05
+            ],
+            "median_seconds": 4.0542e-05,
+            "minimum_seconds": 3.9458e-05,
+            "maximum_seconds": 4.2458e-05
+          },
+          "c": {
+            "samples_seconds": [
+              7.916707545518875e-06,
+              1.0541640222072601e-05,
+              9.041745215654373e-06,
+              9.62521880865097e-06,
+              8.875038474798203e-06
+            ],
+            "median_seconds": 9.041745215654373e-06,
+            "minimum_seconds": 7.916707545518875e-06,
+            "maximum_seconds": 1.0541640222072601e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.001405792,
+              0.001417958,
+              0.00140875,
+              0.001400958,
+              0.001452542
+            ],
+            "median_seconds": 0.00140875,
+            "minimum_seconds": 0.001400958,
+            "maximum_seconds": 0.001452542
+          },
+          "median_mech_over_c": 4.483868880734202
+        }
+      }
+    },
+    "syrk": {
+      "source_sha256": "8da7871082a91840b9fcc3cbee206cc86f2e85ae740fa9a38ca0f563569ab4b5",
+      "c_binary_sha256": "2559a74cac6957dcf7ffa9070a095130610b5e4453857874c527eaaeda2e242d",
+      "input_sha256": "a3f7d11d56f48775990e2cea7e5019a1169143d041752e70ab53bf9f9c80a279",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 2.975e-05,
+          "process_seconds": 0.09188654087483883,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 1.1000316590070724e-05,
+          "process_seconds": 0.15170758310705423,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.00129725,
+          "process_seconds": 0.09455570764839649,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 5.875248461961746e-06,
+          "process_seconds": 0.0246011670678854,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 3.8166e-05,
+          "process_seconds": 0.09216741705313325,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.001259333,
+          "process_seconds": 0.09262395789846778,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.001267375,
+          "process_seconds": 0.0923870000988245,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 3.575e-05,
+          "process_seconds": 0.09239804232493043,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 5.832873284816742e-06,
+          "process_seconds": 0.02486345823854208,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.001491666,
+          "process_seconds": 0.09213091619312763,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 6.58305361866951e-06,
+          "process_seconds": 0.012381792068481445,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 3.5292e-05,
+          "process_seconds": 0.09317912487313151,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 5.375128239393234e-06,
+          "process_seconds": 0.014346417039632797,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.001312708,
+          "process_seconds": 0.0922779580578208,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 3.1833e-05,
+          "process_seconds": 0.08367349999025464,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 3.6375e-05,
+          "process_seconds": 0.09205704182386398,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 8.041039109230042e-06,
+          "process_seconds": 0.02478091698139906,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.001263375,
+          "process_seconds": 0.09205287462100387,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 8.041970431804657e-06,
+          "process_seconds": 0.024916000198572874,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 3.2167e-05,
+          "process_seconds": 0.09203958418220282,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.001283167,
+          "process_seconds": 0.09238866623491049,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.001252291,
+          "process_seconds": 0.0921540423296392,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 3.3042e-05,
+          "process_seconds": 0.09208704205229878,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 8.124858140945435e-06,
+          "process_seconds": 0.02457199990749359,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.001263125,
+          "process_seconds": 0.09207829227671027,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 8.58306884765625e-06,
+          "process_seconds": 0.0248865419998765,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 3.85e-05,
+          "process_seconds": 0.09234349988400936,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 8.916947990655899e-06,
+          "process_seconds": 0.024887708015739918,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.00128,
+          "process_seconds": 0.09231008403003216,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 3.4208e-05,
+          "process_seconds": 0.09255862515419722,
+          "validation": {
+            "count": 900,
+            "finite": true,
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              2.975e-05,
+              3.8166e-05,
+              3.575e-05,
+              3.5292e-05,
+              3.1833e-05
+            ],
+            "median_seconds": 3.5292e-05,
+            "minimum_seconds": 2.975e-05,
+            "maximum_seconds": 3.8166e-05
+          },
+          "c": {
+            "samples_seconds": [
+              1.1000316590070724e-05,
+              5.875248461961746e-06,
+              5.832873284816742e-06,
+              6.58305361866951e-06,
+              5.375128239393234e-06
+            ],
+            "median_seconds": 5.875248461961746e-06,
+            "minimum_seconds": 5.375128239393234e-06,
+            "maximum_seconds": 1.1000316590070724e-05
+          },
+          "reference": {
+            "samples_seconds": [
+              0.00129725,
+              0.001259333,
+              0.001267375,
+              0.001491666,
+              0.001312708
+            ],
+            "median_seconds": 0.00129725,
+            "minimum_seconds": 0.001259333,
+            "maximum_seconds": 0.001491666
+          },
+          "median_mech_over_c": 6.0068948961889514
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              3.6375e-05,
+              3.2167e-05,
+              3.3042e-05,
+              3.85e-05,
+              3.4208e-05
+            ],
+            "median_seconds": 3.4208e-05,
+            "minimum_seconds": 3.2167e-05,
+            "maximum_seconds": 3.85e-05
+          },
+          "c": {
+            "samples_seconds": [
+              8.041039109230042e-06,
+              8.041970431804657e-06,
+              8.124858140945435e-06,
+              8.58306884765625e-06,
+              8.916947990655899e-06
+            ],
+            "median_seconds": 8.124858140945435e-06,
+            "minimum_seconds": 8.041039109230042e-06,
+            "maximum_seconds": 8.916947990655899e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.001263375,
+              0.001283167,
+              0.001252291,
+              0.001263125,
+              0.00128
+            ],
+            "median_seconds": 0.001263375,
+            "minimum_seconds": 0.001252291,
+            "maximum_seconds": 0.001283167
+          },
+          "median_mech_over_c": 4.210288894474095
+        }
+      }
+    },
+    "trisolv": {
+      "source_sha256": "be9fde0ca616e82d3a37a511a6a9cfba29026c42eae5d66d45956d8ca3aacb11",
+      "c_binary_sha256": "8441d7845a4a986f17497f7f28f92b878634b9730e3ddde40fd3c0575e26d638",
+      "input_sha256": "33ee219898d69aa55bb95f81deadd2b8f55a2add0ee62b7330e21b49db9b938d",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 2.7792e-05,
+          "process_seconds": 0.09242820786312222,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 4.916917532682419e-06,
+          "process_seconds": 0.2127037080936134,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.003665875,
+          "process_seconds": 0.1576156672090292,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 9.583309292793274e-07,
+          "process_seconds": 0.02469662530347705,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 2.925e-05,
+          "process_seconds": 0.09183066710829735,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.003742666,
+          "process_seconds": 0.09211874986067414,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.003797542,
+          "process_seconds": 0.09208591608330607,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 2.4083e-05,
+          "process_seconds": 0.09169379202648997,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 1.1669471859931946e-06,
+          "process_seconds": 0.024297582916915417,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.003805083,
+          "process_seconds": 0.09186087502166629,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 1.2917444109916687e-06,
+          "process_seconds": 0.02452779235318303,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 2.575e-05,
+          "process_seconds": 0.09179070917889476,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 1.3327226042747498e-06,
+          "process_seconds": 0.024325416889041662,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.003780916,
+          "process_seconds": 0.09170045889914036,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 2.5625e-05,
+          "process_seconds": 0.09171241708099842,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 2.7917e-05,
+          "process_seconds": 0.0916320001706481,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 3.666151314973831e-06,
+          "process_seconds": 0.0258859577588737,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.003813459,
+          "process_seconds": 0.09195141633972526,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 4.20818105340004e-06,
+          "process_seconds": 0.024680250324308872,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 3.1292e-05,
+          "process_seconds": 0.09190008416771889,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.003781625,
+          "process_seconds": 0.09233925025910139,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.003898166,
+          "process_seconds": 0.09190195798873901,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 2.4875e-05,
+          "process_seconds": 0.09151216596364975,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 3.5408884286880493e-06,
+          "process_seconds": 0.02432087529450655,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.003776542,
+          "process_seconds": 0.0915912501513958,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 4.041939973831177e-06,
+          "process_seconds": 0.024374624714255333,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 2.9125e-05,
+          "process_seconds": 0.09173566661775112,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 4.166737198829651e-06,
+          "process_seconds": 0.024480707943439484,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.003797709,
+          "process_seconds": 0.0918660000897944,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 2.5625e-05,
+          "process_seconds": 0.0919099161401391,
+          "validation": {
+            "count": 40,
+            "finite": true,
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              2.7792e-05,
+              2.925e-05,
+              2.4083e-05,
+              2.575e-05,
+              2.5625e-05
+            ],
+            "median_seconds": 2.575e-05,
+            "minimum_seconds": 2.4083e-05,
+            "maximum_seconds": 2.925e-05
+          },
+          "c": {
+            "samples_seconds": [
+              4.916917532682419e-06,
+              9.583309292793274e-07,
+              1.1669471859931946e-06,
+              1.2917444109916687e-06,
+              1.3327226042747498e-06
+            ],
+            "median_seconds": 1.2917444109916687e-06,
+            "minimum_seconds": 9.583309292793274e-07,
+            "maximum_seconds": 4.916917532682419e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.003665875,
+              0.003742666,
+              0.003797542,
+              0.003805083,
+              0.003780916
+            ],
+            "median_seconds": 0.003780916,
+            "minimum_seconds": 0.003665875,
+            "maximum_seconds": 0.003805083
+          },
+          "median_mech_over_c": 19.93428404325883
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              2.7917e-05,
+              3.1292e-05,
+              2.4875e-05,
+              2.9125e-05,
+              2.5625e-05
+            ],
+            "median_seconds": 2.7917e-05,
+            "minimum_seconds": 2.4875e-05,
+            "maximum_seconds": 3.1292e-05
+          },
+          "c": {
+            "samples_seconds": [
+              3.666151314973831e-06,
+              4.20818105340004e-06,
+              3.5408884286880493e-06,
+              4.041939973831177e-06,
+              4.166737198829651e-06
+            ],
+            "median_seconds": 4.041939973831177e-06,
+            "minimum_seconds": 3.5408884286880493e-06,
+            "maximum_seconds": 4.20818105340004e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.003813459,
+              0.003781625,
+              0.003898166,
+              0.003776542,
+              0.003797709
+            ],
+            "median_seconds": 0.003797709,
+            "minimum_seconds": 0.003776542,
+            "maximum_seconds": 0.003898166
+          },
+          "median_mech_over_c": 6.906831912582488
+        }
+      }
+    },
+    "trmm": {
+      "source_sha256": "14c42b4a82f8ac4302fa90b3cf32cac2e96f2bc41cf4a55b8882883f1a5179b5",
+      "c_binary_sha256": "50dae4618452c8d83110ad406844f4b56f5f1e8fc65e5075ffb994aa6d30fae3",
+      "input_sha256": "33c921a467cf95c4e9dc8ab2d8b464d5f488a323f5adcc0ae02bc13b2781c26a",
+      "observations": [
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 2.4709e-05,
+          "process_seconds": 0.091839250177145,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 6.4997002482414246e-06,
+          "process_seconds": 0.15141541603952646,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 0,
+          "seconds": 0.000666292,
+          "process_seconds": 0.09405929176136851,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 2.709217369556427e-06,
+          "process_seconds": 0.02443179115653038,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 2.7292e-05,
+          "process_seconds": 0.09180958289653063,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 1,
+          "seconds": 0.000662959,
+          "process_seconds": 0.09213825035840273,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 0.000659416,
+          "process_seconds": 0.09216879168525338,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 2.7375e-05,
+          "process_seconds": 0.0918632079847157,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 2,
+          "seconds": 3.7080608308315277e-06,
+          "process_seconds": 0.024510416202247143,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 0.000651166,
+          "process_seconds": 0.09189820801839232,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 3.959052264690399e-06,
+          "process_seconds": 0.024651082698255777,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 3,
+          "seconds": 3.3542e-05,
+          "process_seconds": 0.09214566694572568,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 3.33273783326149e-06,
+          "process_seconds": 0.024694249965250492,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 0.000657125,
+          "process_seconds": 0.09250549972057343,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "kernel",
+          "pair": 4,
+          "seconds": 2.7083e-05,
+          "process_seconds": 0.09213658282533288,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 2.4459e-05,
+          "process_seconds": 0.09214537497609854,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 5.542300641536713e-06,
+          "process_seconds": 0.024606792256236076,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 0,
+          "seconds": 0.000660417,
+          "process_seconds": 0.09201604081317782,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 5.291309207677841e-06,
+          "process_seconds": 0.024685750249773264,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 3.2875e-05,
+          "process_seconds": 0.09211733285337687,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 1,
+          "seconds": 0.000659875,
+          "process_seconds": 0.0924256662838161,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 0.000657917,
+          "process_seconds": 0.09219320863485336,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 2.35e-05,
+          "process_seconds": 0.09202395845204592,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 2,
+          "seconds": 6.624963134527206e-06,
+          "process_seconds": 0.024506540969014168,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 0.000665125,
+          "process_seconds": 0.09190620807930827,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 6.750226020812988e-06,
+          "process_seconds": 0.024897917173802853,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 3,
+          "seconds": 3.3583e-05,
+          "process_seconds": 0.09217483317479491,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "c",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 6.875023245811462e-06,
+          "process_seconds": 0.024770082905888557,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 0.0
+          }
+        },
+        {
+          "actor": "reference",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 0.000656958,
+          "process_seconds": 0.09229533327743411,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        },
+        {
+          "actor": "mech",
+          "mode": "fresh",
+          "pair": 4,
+          "seconds": 2.9167e-05,
+          "process_seconds": 0.09231325006112456,
+          "validation": {
+            "count": 600,
+            "finite": true,
+            "max_absolute_error": 1.7763568394002505e-15
+          }
+        }
+      ],
+      "comparisons": {
+        "kernel": {
+          "mech": {
+            "samples_seconds": [
+              2.4709e-05,
+              2.7292e-05,
+              2.7375e-05,
+              3.3542e-05,
+              2.7083e-05
+            ],
+            "median_seconds": 2.7292e-05,
+            "minimum_seconds": 2.4709e-05,
+            "maximum_seconds": 3.3542e-05
+          },
+          "c": {
+            "samples_seconds": [
+              6.4997002482414246e-06,
+              2.709217369556427e-06,
+              3.7080608308315277e-06,
+              3.959052264690399e-06,
+              3.33273783326149e-06
+            ],
+            "median_seconds": 3.7080608308315277e-06,
+            "minimum_seconds": 2.709217369556427e-06,
+            "maximum_seconds": 6.4997002482414246e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.000666292,
+              0.000662959,
+              0.000659416,
+              0.000651166,
+              0.000657125
+            ],
+            "median_seconds": 0.000659416,
+            "minimum_seconds": 0.000651166,
+            "maximum_seconds": 0.000666292
+          },
+          "median_mech_over_c": 7.360181303681527
+        },
+        "fresh": {
+          "mech": {
+            "samples_seconds": [
+              2.4459e-05,
+              3.2875e-05,
+              2.35e-05,
+              3.3583e-05,
+              2.9167e-05
+            ],
+            "median_seconds": 2.9167e-05,
+            "minimum_seconds": 2.35e-05,
+            "maximum_seconds": 3.3583e-05
+          },
+          "c": {
+            "samples_seconds": [
+              5.542300641536713e-06,
+              5.291309207677841e-06,
+              6.624963134527206e-06,
+              6.750226020812988e-06,
+              6.875023245811462e-06
+            ],
+            "median_seconds": 6.624963134527206e-06,
+            "minimum_seconds": 5.291309207677841e-06,
+            "maximum_seconds": 6.875023245811462e-06
+          },
+          "reference": {
+            "samples_seconds": [
+              0.000660417,
+              0.000659875,
+              0.000657917,
+              0.000665125,
+              0.000656958
+            ],
+            "median_seconds": 0.000659875,
+            "minimum_seconds": 0.000656958,
+            "maximum_seconds": 0.000665125
+          },
+          "median_mech_over_c": 4.402590536389682
+        }
+      }
+    }
+  },
+  "complete": true,
+  "completed_at": "2026-11-29T14:43:35.424076+00:00"
+}

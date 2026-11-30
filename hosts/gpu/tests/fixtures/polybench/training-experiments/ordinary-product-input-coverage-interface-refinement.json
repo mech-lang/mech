@@ -1,0 +1,105 @@
+{
+  "schema": "mech.polybench.source-interface-refinement.v1",
+  "created_at": "2026-11-30T01:48:37.160751+00:00",
+  "reason": "The checked product body acquired an optional cancel block. Existing transposed-kernel direct test caller must pass None to keep its old unchecked reference behavior. First production build failed at that sole missing argument before running tests. No production semantics changed by this test correction.",
+  "source_paths_added": [
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs"
+  ],
+  "accepted_source_sha256": {
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs": "6da247ae3e4ca74fb914b333cc0177f6a4d93272029000001ea12385b5ee7b9e"
+  },
+  "failed_attempt": {
+    "compiler_fingerprint": "d55087110e6aa2df6cba5abe4c9811cff40cfa19293a16b33435728d654fd29b",
+    "attempt": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/focused-attempts/attempt-01",
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "-p",
+      "mech-gpu",
+      "--no-default-features",
+      "--features",
+      "canonical-native-program",
+      "--lib",
+      "--",
+      "numeric_product_input_coverage",
+      "--test-threads=1"
+    ],
+    "exit_code": 101,
+    "wall_seconds_checks_only": 15.225628625135869,
+    "passed_tests": [],
+    "source_unchanged": true,
+    "performance_observations": 0
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "corrected_compiler_fingerprint": "6e7e25fc6854e7b2eee0352f63f1a31b7043ae77207549989829a7be53a10150",
+  "archives": {
+    "cargo.log": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/cargo.log.gz",
+      "sha256": "da68028443aee315e73dc84b21ae37a24ac5741c5369ee96d1aafcd7a95a3cba",
+      "compressed_sha256": "698ba8c673069dfe5afe3acef9964783355342d0a6f923ab54d264bc113dc461"
+    },
+    "plan.json": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/plan.json.gz",
+      "sha256": "eb22d17ed599d8faf422ab1542741e277938e678fbf336c101528cf686e22d44",
+      "compressed_sha256": "0b686961f2f950d3e416273363df504e672ca30b067271d058503c4e1fd5fe3e"
+    },
+    "result.json": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/result.json.gz",
+      "sha256": "04a77783a20111dcfd5e6fa40305bef49d3f244b2f8b3acfbe2588538662aea6",
+      "compressed_sha256": "fefd99f06a8a903e4e0c289223b5e2aa0d6edfd65b6e47d5ebb94dba435c9f82"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs.gz",
+      "sha256": "bfd31a8b5decc841d975976a876222bea5df2bb4e7ef772028106e88da1367de",
+      "compressed_sha256": "7dd30b26eac9281f75ee7e13475697b36b5857f4f4657732161af26e8223c57f"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs.gz",
+      "sha256": "6a8658d6aef04de02169d0abaf2da054b5aca21ea5b93d6b34bfbd11f9835946",
+      "compressed_sha256": "6b568c09027cdf41329b44cbd09d05f6e96f7b5ffbad8321194d57a8722f8541"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs.gz",
+      "sha256": "eea7335dd219315ac1edff5fc8300ffbd2dce15aac23867406136fbdbb60cbc8",
+      "compressed_sha256": "e86a5af1322a07c6db8b37704edaf2255ce3905c200e5d33453cfe40fa63b597"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs.gz",
+      "sha256": "52c55c884bc7daa3b6d47910b110031ea3eb18d531a06622a4cb4e21ccba8952",
+      "compressed_sha256": "25503b2a35345517883fe5cdf3112d0dd9cff1ebb85b1d5b0d53da09784eaa69"
+    },
+    "source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs.gz",
+      "sha256": "c57982f340814fba787d311556ba6bb4ce5f35dbcb1249cf068953f079d05b9f",
+      "compressed_sha256": "d3b5ce69e003160b831cdc83f9175c8fe2b7f5f73217e5176e6daeca9d74ced1"
+    },
+    "source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+      "compressed_sha256": "5a66f3bc716f7ebfb5c346defc3de0e9a67fa5dd28bebf5a397fd08402ab3f7f"
+    },
+    "source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
+      "compressed_sha256": "fd511a6dd5335d016372ad6be4a810ecfcbca9edbf5508f697abe861403b844c"
+    },
+    "source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_input_coverage.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_input_coverage.rs.gz",
+      "sha256": "9d87ec8600e829413283905d449e6c06fc795d5c9613de1215f90205ebf55298",
+      "compressed_sha256": "4a8ed25bb4b5ab1fabc34a85f766a0bd95c751bd29108e975647c74dd38ae05c"
+    },
+    "source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs.gz",
+      "sha256": "e5b422d5fc5f8c3327591d97bc46f330ccf4bb40f82072e8770c8e16f3a18c4f",
+      "compressed_sha256": "b4b0318be0dd2b124ac33add7b1812deaed92e949a1dae8352fb5e78e923bb14"
+    },
+    "source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs": {
+      "path": "qualification/round-137-ordinary-product-input-coverage/failed-focused-attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs.gz",
+      "sha256": "52623b24c87f9dc0abf98ba73e3bfe58ced68151912106af2b72516712f3cf90",
+      "compressed_sha256": "56668c151a4e870d4fa562aabd84cb330f1e1184b712b1f4487465c0f4546960"
+    }
+  },
+  "all_failed_source_logs_retained": true
+}

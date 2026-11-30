@@ -1,0 +1,53 @@
+{
+  "schema": "mech.polybench.shape-cost-audit.v1",
+  "created_at": "2026-11-29T13:36:29.957442+00:00",
+  "source_commit": "fce615d56f2243f5553b3d31026c132d051d95d2",
+  "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "policy": "optimization-target-policy-v3.json",
+  "scope": "Research only. No compiler implementation, candidate, new IR, training probe or formal timing.",
+  "questions": [
+    "Which actual checked-call allocation requests arise from extent-to-shape construction?",
+    "Which requests belong to virtual fused-node template/source checks, and which produce real published outputs?",
+    "Is the share large enough to justify an experiment versus other optimization-only work?"
+  ],
+  "cases": [
+    "2mm",
+    "atax",
+    "bicg",
+    "correlation",
+    "covariance",
+    "gemm",
+    "mvt"
+  ],
+  "method": "Rebuild exact restored R62 with the established release/full feature driver. Freeze its Cargo dependency libraries; link external diagnostic host observing System GlobalAlloc with fixed nonallocating event buffers. Verify exact R62 Objects. One warmed checked call per optimization case, unchanged source/inputs/limits. Validate warm/final finite C values and exact accepted counters; no latency observations. Symbolize actual allocation stacks after the call.",
+  "qualification_reference": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight",
+  "source_facts": "Current fused prepare still invokes template and exact-source shape construction for every omitted node and source alias. Core lower-bound shape storage allocates only for nonzero parameter count. Earlier witness Boolean scratch and temporary reference collections are already inline/removed; do not count them again. Schema allocation bounds are cached, not a repeated deep walk.",
+  "existing_covariance_cost_check": {
+    "execution_samples": 1774,
+    "all_shape_inclusive_samples_disjoint_paths": 81,
+    "fused_product_shape_inclusive_samples_disjoint_paths": 27,
+    "fused_product_shape_percent": 1.5219842164599775,
+    "original_context_sha256": "624e348ce72dd766afdb2d79183c730782fb599392a550e402908dc32a86733e",
+    "limits": "Existing byte-bound diagnostic sample, not a causal latency delta. Counts include named stack paths only; inlining may hide work. No resampling or score."
+  },
+  "research_gate": "Physical counts establish work only. Do not forecast a speedup from allocation count or samples. Do not implement a narrow shape optimization as an 8x/20x solution. Choose the next actual compiler candidate using optimization evidence only after this audit.",
+  "source_hashes": {
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs": "af638fda232fe78d999b5e907bc2c866471ee14a746a523838aba01b7bf5648a",
+    "src/core/src/type_system/resolved_value.rs": "0dfabeaa0451d2cf6fd3c52e264d8411ffbd078e5e344d513687647e757cf2d3",
+    "src/core/src/schema/shape.rs": "8a3736c256e3263f2bd0d82edcc02fcfd5f79ed91a1186606d38aca2783bfa0a"
+  },
+  "host_sources": {
+    "allocation_driver.rs": "142f2370e5993be338b404b3d3a35a7c6405d5bd866dd9373767101c2025e32c",
+    "alloc_trace.rs": "5303d04e053d5721fa7aa7dc096bbff971ec19cb23e183605270094641828264"
+  },
+  "telemetry_limits": "Rust allocation requests and requested bytes during exactly one call. Not RSS, total process memory, allocator rounding, preexisting allocations or stack. Backtrace instrumentation adds overhead; no timing inference permitted.",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "accepted_history_index": 59,
+  "formal_history_entries": 65,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  }
+}

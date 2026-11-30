@@ -48,7 +48,6 @@ pub struct SchemaTable {
 #[derive(Clone, Debug)]
 pub struct SchemaEntry {
     schema: Schema,
-    key: SchemaKey,
     canonical_bytes: Box<[u8]>,
 }
 
@@ -107,7 +106,7 @@ impl SchemaTableBuilder {
             .collect::<Vec<_>>();
         let handle_keys = pending
             .iter()
-            .map(|(bytes, _, _)| Schema::key_for_canonical_bytes(bytes))
+            .map(|(_, _, schema)| schema.key())
             .collect::<Vec<_>>()
             .into_boxed_slice();
         pending.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.cmp(&right.1)));
@@ -139,7 +138,6 @@ impl SchemaTableBuilder {
             remap[handle] = id;
             entries.push(SchemaEntry {
                 schema,
-                key,
                 canonical_bytes,
             });
         }
@@ -259,7 +257,7 @@ mod tests {
         );
 
         let mut collision = extension.clone();
-        Arc::make_mut(&mut collision.entries)[0].key = base.entries[0].key;
+        Arc::make_mut(&mut collision.entries)[0].schema.canonical_key = base.entries[0].key();
         Arc::make_mut(&mut collision.entries)[0].canonical_bytes = Box::new([1]);
         assert!(matches!(
             base.extend_preserving_ids_preallocated(&collision),
@@ -810,7 +808,7 @@ impl SchemaTable {
     pub fn find_by_key(&self, key: SchemaKey) -> Option<SchemaId> {
         self.entries
             .iter()
-            .position(|entry| entry.key == key)
+            .position(|entry| entry.key() == key)
             .map(|index| SchemaId::new(index as u32))
     }
 
@@ -843,18 +841,18 @@ impl SchemaTable {
         let mut entries = self.entries.to_vec();
         let mut by_key = entries
             .iter()
-            .map(|entry| (entry.key, entry.canonical_bytes.clone()))
+            .map(|entry| (entry.key(), entry.canonical_bytes.clone()))
             .collect::<BTreeMap<_, _>>();
         for table in additional {
             for entry in table.entries.iter() {
-                if let Some(existing) = by_key.get(&entry.key) {
+                if let Some(existing) = by_key.get(&entry.key()) {
                     if existing.as_ref() != entry.canonical_bytes.as_ref() {
-                        return Err(SemanticModelError::SchemaKeyCollision { key: entry.key });
+                        return Err(SemanticModelError::SchemaKeyCollision { key: entry.key() });
                     }
                     continue;
                 }
                 u32::try_from(entries.len()).map_err(|_| SemanticModelError::SchemaIdExhausted)?;
-                by_key.insert(entry.key, entry.canonical_bytes.clone());
+                by_key.insert(entry.key(), entry.canonical_bytes.clone());
                 entries.push(entry.clone());
             }
         }
@@ -873,10 +871,10 @@ impl SchemaTable {
             if let Some(existing) = self
                 .entries
                 .iter()
-                .find(|existing| existing.key == entry.key)
+                .find(|existing| existing.key() == entry.key())
             {
                 if existing.canonical_bytes != entry.canonical_bytes {
-                    return Err(SemanticModelError::SchemaKeyCollision { key: entry.key });
+                    return Err(SemanticModelError::SchemaKeyCollision { key: entry.key() });
                 }
             } else {
                 new_entries = new_entries
@@ -901,7 +899,7 @@ impl SchemaTable {
             if !self
                 .entries
                 .iter()
-                .any(|existing| existing.key == entry.key)
+                .any(|existing| existing.key() == entry.key())
             {
                 entries.push(entry.clone());
             }
@@ -967,7 +965,7 @@ impl SchemaTable {
                 .ok_or(SemanticModelError::InvalidSchemaHandleV1)?;
             if entries
                 .iter()
-                .any(|existing: &SchemaEntry| existing.key == entry.key)
+                .any(|existing: &SchemaEntry| existing.key() == entry.key())
             {
                 continue;
             }
@@ -1109,7 +1107,7 @@ fn retain_component(
     let schema = parent.canonical_component_schema(child)?;
     let key = schema.key();
     let canonical_bytes = schema.canonical_bytes();
-    if let Some(existing) = entries.iter().find(|entry| entry.key == key) {
+    if let Some(existing) = entries.iter().find(|entry| entry.key() == key) {
         if existing.canonical_bytes.as_ref() != canonical_bytes.as_ref() {
             return Err(SemanticModelError::SchemaKeyCollision { key });
         }
@@ -1117,7 +1115,6 @@ fn retain_component(
         u32::try_from(entries.len()).map_err(|_| SemanticModelError::SchemaIdExhausted)?;
         entries.push(SchemaEntry {
             schema,
-            key,
             canonical_bytes,
         });
     }
@@ -1852,7 +1849,7 @@ impl SchemaEntry {
     }
 
     pub const fn key(&self) -> SchemaKey {
-        self.key
+        self.schema.key()
     }
 
     pub fn canonical_bytes(&self) -> &[u8] {

@@ -1,0 +1,116 @@
+{
+  "schema": "mech.polybench.accepted67-gramschmidt-profile-plan.v1",
+  "created_at": "2026-11-29T17:37:27.755366+00:00",
+  "source_parent": "f976987ea192b3ebe00006e7ba7cd52b5ce5dfed",
+  "compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "accepted_history_index": 67,
+  "formal_history_entries": 68,
+  "cases": [
+    "gramschmidt"
+  ],
+  "scope": "O-only diagnostic;no Rust changes or benchmark performance observations. Mech unchanged accepted67,source-derived idiomatic programs and all C flags/inputs/timing fixed.",
+  "reason": "Durbin remains the largest O margin and prior experiments/history preserved. Investigate the other large generated-code case GS12.2589x rather than lock on Durbin. BiCG/MVT preparation already profiled;current GS code64448B differs materially from old17KB accepted45 evidence.",
+  "method": {
+    "Mech": {
+      "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+      "created_at": "2026-11-29T17:37:27.669855+00:00",
+      "workspace_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+      "workspace_source_commit": "f976987ea192b3ebe00006e7ba7cd52b5ce5dfed",
+      "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "cases": [
+        "gramschmidt"
+      ],
+      "seconds_per_process": 30,
+      "sample_seconds": 3,
+      "method": "One owned30s checked-call residence per actor and case, one3s/1ms sample each, same-PID complete executable-byte binding. Diagnostic only; no timing score, throughput inference, retry, H diagnosis or production source changes.",
+      "census_actor": "candidate",
+      "performance_observations": 0,
+      "holdout_observations": 0,
+      "compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+      "profiled_driver": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-complete-driver",
+      "profiled_driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+      "object_census": "/private/tmp/mech-polybench-optimization/round-126/gramschmidt-cost-profile/mech/profile-census.json",
+      "counter_gate": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/untimed-counter-gate.json",
+      "typed_ir_version": 465,
+      "reuse_driver": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/execution-profile/residence-driver",
+      "reuse_driver_sha256": "81b3fc3bbcc9ab966f66fd9c4774def1b5ca64ebee832c91953d1e3d71f91b2e",
+      "actor": "accepted67-gramschmidt",
+      "purpose": "Identify actual current generated-code costs on an O program and compare direct C kernel. Prior accepted45 profile is stale:current function64448B/23552Bstack. No source change,timing score,throughput inference or H use. Coalesced PCs are not exclusive regional sample counts."
+    },
+    "C": {
+      "schema": "mech.polybench.c-comparison-diagnostic.v1",
+      "created_at": "2026-11-29T17:37:27.755107+00:00",
+      "case": "gramschmidt",
+      "workspace_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+      "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/gramschmidt",
+      "c_binary_sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+      "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-126/gramschmidt-cost-profile/c-gramschmidt/gramschmidt-c-residence",
+      "c_residence_sha256": "cee21f20949f5f6dc86a1a9c29be5b12a24839e938ec0b9558a1d1b509fea119",
+      "diagnostic_iterations": 4000000,
+      "patch": {
+        "virtual_address": "0x1000035b4",
+        "branch_target": "0x1000035ec",
+        "bytes": 4,
+        "original_bytes": "00208052",
+        "replacement_bytes": "0e000014",
+        "purpose": "Skip only pre-timer cache allocation/traversal/free in disposable diagnostic;all clocks discarded. Production binary/flags/source/timer untouched."
+      },
+      "diagnostic_copy_resigned": true,
+      "byte_exact_kernel": {
+        "start": "0x1000025f4",
+        "end_exclusive": "0x10000305c",
+        "bytes": 2664,
+        "sha256": "0976a0ef7a5d78df1c36c984dbc35b1887fd8a0095adf14439268dfb399e3445",
+        "scope": "Complete original standalone kernel_gramschmidt function;every byte unchanged in diagnostic copy."
+      },
+      "instruction_section_differences_confined_to_patch": true,
+      "method": "One owned C process/one3s1ms sample;capture same-PID complete original kernel bytes,wait natural exit0,validate2100finite outputs;discard all clocks. Wrapper samples include reset/control and cannot be compared as latency percentages.",
+      "performance_observations": 0,
+      "holdout_observations": 0
+    }
+  },
+  "history_checks": [
+    "R34/R37 rectangular coordinates,R38hoisted bounds,R42/R43copy/direct maps,R50readreuse,R56ordered mapdots and later paired/forwarded maps already investigated. Read current sites against those mechanisms before selecting a new transformation.",
+    "No sample count is a nanosecond or speedup forecast;coalesced-PC groups cannot be assigned exclusively to one instruction region."
+  ],
+  "current_ranking": [
+    {
+      "case": "durbin",
+      "mech_over_c": 18.470758795870392,
+      "mech_median_seconds": 3.0792e-05,
+      "c_median_seconds": 1.6670674085617065e-06,
+      "raw_speedup_vs_accepted66": 0.9553130683294363
+    },
+    {
+      "case": "bicg",
+      "mech_over_c": 12.99525773457772,
+      "mech_median_seconds": 1.8959e-05,
+      "c_median_seconds": 1.458916813135147e-06,
+      "raw_speedup_vs_accepted66": 1.0307505670130281
+    },
+    {
+      "case": "gramschmidt",
+      "mech_over_c": 12.258922848635763,
+      "mech_median_seconds": 5.5167e-05,
+      "c_median_seconds": 4.500150680541992e-06,
+      "raw_speedup_vs_accepted66": 1.0468214693566806
+    },
+    {
+      "case": "mvt",
+      "mech_over_c": 11.974116176112942,
+      "mech_median_seconds": 1.8958e-05,
+      "c_median_seconds": 1.5832483768463135e-06,
+      "raw_speedup_vs_accepted66": 1.0725287477582024
+    },
+    {
+      "case": "atax",
+      "mech_over_c": 9.889839621849976,
+      "mech_median_seconds": 1.8541e-05,
+      "c_median_seconds": 1.8747523427009583e-06,
+      "raw_speedup_vs_accepted66": 0.997788684536972
+    }
+  ],
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "candidate_selected": false
+}

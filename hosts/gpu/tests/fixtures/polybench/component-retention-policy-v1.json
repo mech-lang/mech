@@ -1,0 +1,34 @@
+{
+  "schema": "mech.polybench.component-retention-policy.v1",
+  "status": "active",
+  "campaign_id": "r158-typed-f64-residence-component-v1",
+  "qualification": "Exact-source semantic/accounting checks, baseline parity, source-derived affected domain and actual full recurrence physical witness must all pass before timing.",
+  "actors": {
+    "A": "Frozen accepted70 executable; ordinary baseline.",
+    "B": "New common host; explicitly captured compile-only setting 0.",
+    "C": "Same common executable and runtime libraries as B; absent setting selects Typed normally."
+  },
+  "campaign": {
+    "cases": "Fixed optimization15 only",
+    "epochs": 3,
+    "blocks_per_epoch": 6,
+    "actors_per_block": 3,
+    "total_observations": 810,
+    "fresh_process_per_observation": true,
+    "actor_order": "All six permutations once per case in each epoch; full schedule frozen before timing.",
+    "extension_or_result_based_retry": false,
+    "replaces_ordinary_210_probe": true
+  },
+  "uncertainty": {
+    "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+    "replicates": 10000,
+    "seed": 142158,
+    "confidence": 0.95,
+    "resampling": "Within each of three epochs resample six whole A/B/C blocks with replacement; same sampled block indices across all fixed cases. Preserve every triple."
+  },
+  "retention": "B/C affected-domain 95% interval entirely above1 retains component. Includes1 is inconclusive; entirely below1 is supported component regression. Failed qualification is not certified. Archive all results, no extra samples.",
+  "integration": "A retained component with all15 A/C point estimate>1 selects one existing formal confirmation. Otherwise retained; integration blocked. No individual or unaffected-domain production veto.",
+  "production": "Existing performance-selection-policy-v5.json and optimization-confirmation-v1.json unchanged. Independent975observations; supported contemporaneous optimization15 improvement required.",
+  "reporting": "A/B,B/C,A/C for affected D, unaffected N and all15; every individual median/ratio; retained capability and accepted performance are separate records.",
+  "holdout": "No component-campaign holdout observations, diagnosis, tuning, selection, veto or retry."
+}

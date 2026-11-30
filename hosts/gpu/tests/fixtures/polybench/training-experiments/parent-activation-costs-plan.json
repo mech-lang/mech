@@ -1,0 +1,481 @@
+{
+  "schema": "mech.polybench.frozen-source-diagnostic-plan.v1",
+  "created_at": "2026-11-30T06:34:57.146053+00:00",
+  "plan": {
+    "schema": "mech.polybench.parent-activation-cost-profile-plan.v1",
+    "created_at": "2026-11-30T06:30:54.680555+00:00",
+    "status": "Frozen before any diagnostic collection",
+    "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "accepted_history_index": 70,
+    "formal_history_entries": 71,
+    "cases": [
+      "durbin",
+      "mvt"
+    ],
+    "partition": "optimization",
+    "purpose": "Measure current accepted70 full checked-call setup/teardown and actual parent NativeValueArena owner/generation/authority allocation requests before selecting any source optimization. Compare original C ordered loops and separate root setup/canonical-owner machinery from native arithmetic. All-path parent slot write inventory is an independent source review;no candidate selected.",
+    "method": "Reuse frozen byte-exact accepted70 generic residence host and existing genuine accepted70 Objects. Exactlyone30s checked-call residence,one3s1ms CPU sample and same-PID complete native byte/call-target capture perO case. Separately exactlyone sample0 full production checked-call allocator census percase with32actual stackframes. Reuse existing original-C wrapper-only diagnostic copies,one3s1ms sample andsame-PID full originalkernel binding percase;finite warm/finalC and exactaccepted70 reports. No new Rust/C build. Clocks preserved butexcluded fromlatency evidence.",
+    "production_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+    "production_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+    "residence_driver": "/private/tmp/mech-polybench-optimization/round-138/tuple-output-costs/mech/residence-driver",
+    "residence_driver_sha256": "237b5f0fd530c5f9392625dec0413eb436552aaae5da09ff2c4f7f0a3b5e3e9d",
+    "budget": {
+      "Mech_residence_processes": 2,
+      "Mech_seconds_per_process": 30,
+      "Mech_samples_per_case": 1,
+      "Mech_sample_seconds": 3,
+      "Mech_sample_interval_ms": 1,
+      "allocator_sample0_processes": 2,
+      "allocator_calls_per_case": 1,
+      "C_processes": 2,
+      "C_samples_per_case": 1,
+      "C_sample_seconds": 3,
+      "C_sample_interval_ms": 1,
+      "retries_or_exclusions": false
+    },
+    "C": {
+      "durbin": {
+        "plan": "/private/tmp/mech-polybench-optimization/round-131/accepted68-cost-decomposition/c-durbin/plan.json",
+        "plan_sha256": "335574353b1f0230a9afba328aebf2d9b0d75816fd3b697766cfd2615ec6c72a",
+        "original_binary_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+        "diagnostic_copy_sha256": "385c98607246d7c0c765608ab0920d1e74b404afd2c452fb13d2be4e9084ae9c",
+        "diagnostic_iterations": 4000000,
+        "kernel_bytes": 424,
+        "kernel_sha256": "efe8636795d367fc47fcd4f584ed3e60a106f42434c05e0e8efbb82326ca07fd"
+      },
+      "mvt": {
+        "plan": "/private/tmp/mech-polybench-optimization/round-136/matrix-vector-costs/c-mvt/plan.json",
+        "plan_sha256": "0328dbe4e7edaea8ffb6466eab412c9750331c11fe965d780f6b01131ff05b21",
+        "original_binary_sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+        "diagnostic_copy_sha256": "b988676c491080cf0c66f216c6740f775fa94949dca5f695a723a10f0ca9c530",
+        "diagnostic_iterations": 8000000,
+        "kernel_bytes": 2716,
+        "kernel_sha256": "dc6851dd43d2b62181948cc851abe637b1da69d2e2e87df473e81c08ac546996"
+      }
+    },
+    "limitations": [
+      "Warm residence samples describe full checked-call CPU attribution,not formalcache-flushedtimings. Inclusive ancestor samples and disjoint self phases mustnot beadded.",
+      "OriginalC diagnostic wrapperreset/clockwork remains;C andMech samplecounts are notlatencyratios. All diagnosticclocks ignored asperformanceevidence andrawCclockoutput preserved losslessly.",
+      "Actual allocator stacks prove parentbankpayload/authority requests. They do notprove RSS,peakmemory,source-slot occupancy,or a speedup forecast.",
+      "Residence seconds0 stillperforms1024calls;allocation census MUST use unchanged production qualification driver sample0 instead.",
+      "No sourcechanges whileownedjobs live;Hnotprofiled,inspected,tuned,selected,vetoed,rollbacked orretried. No candidate/no trainingprobe/no formal evaluation."
+    ],
+    "candidate_selected": false,
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "setup_constructor_variants": [
+      "Prepared::new_with_budget",
+      "Prepared::new_with_constant_representation"
+    ],
+    "setup_constructor_rule": "Actual allocator andCPU ancestorframes may show either explicitlyobserved Prepared constructor because inlining can remove new_with_budget. Accept either under runtime::session::Prepared;do notrequire anabsentancestor. Preserveactualstackcontexts andvariantnames.",
+    "C_identity_rule": "Before anycollection bind originalC planSHA andfrozen kernelinterval bytes/hash,inaddition originalbinary anddisposablecopy SHA. Same-PID exactkernelbinding remainsrequired.",
+    "parent_phase_rule": "Rootsetup/teardown androotsetupallocator requests exclude any enclosing Prepared::run frame usingexact methodtokens. Nestedworker/child construction/drop staysincheckedhelperdescendants orothercheckedruntime;notattributedtorootsetup.",
+    "frozen_at": "2026-11-30T06:34:57.042994+00:00",
+    "preparation_script_sha256": {
+      "prepare-reuse-v1.py": "6827f836ca081a1f9d69331f4dd50637dbfbc61f70fa0a7568bcbfa3e53e29a1",
+      "analyze-parent-allocations-v1.py": "82bff0dbe47aaf2249d0e028b0344032c5ed56cd11d73f656725e508e00eefbb",
+      "analyze-current-profile-v1.py": "1baf8fabfab5a06b02c574b21ec9b828fc8f9bf0f8099caa2769b9e6b864b034"
+    },
+    "source_census_sha256": "658fd649ced0a6bccfa6b0f6080951b6e09fe1d04b19798e5e43099be4381acc",
+    "independent_preparation_review_sha256": "7218bd84e023608e4618afd9d92fbe36e71539896518449260ce614265f9a35c"
+  },
+  "source_census": {
+    "schema": "mech.polybench.r144.parent-activation-source-census.v1",
+    "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "provenance": "All 15 existing accepted70 O object and metadata SHA256 independently matched R137 emission census; descriptors parsed from object MECHTVI4 payloads.",
+    "case_rows": {
+      "2mm": {
+        "object_sha256": "08513ded05ba687f114843442b8c61d6c87e5fe27f846e4f7bc8c7c11918824a",
+        "metadata_sha256": "8a89b38d2ba9fe2b67cb262893f602a0957573aaec082173c970072393febf26",
+        "logical_slots": 12,
+        "conservative_possible_write_slots": 12,
+        "unresolved_slots": 0,
+        "frame_elements": 0,
+        "frame_scalar_fields": 0,
+        "frame_managed_fields": 0,
+        "collection_definitions": 0,
+        "constant_definitions": 0,
+        "max_library_inputs": 2
+      },
+      "3mm": {
+        "object_sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+        "metadata_sha256": "97ad35d914e465cd1427e4a69b0592ff0e88f2e0895acab0f3cbc688aec30ca5",
+        "logical_slots": 8,
+        "conservative_possible_write_slots": 8,
+        "unresolved_slots": 0,
+        "frame_elements": 0,
+        "frame_scalar_fields": 0,
+        "frame_managed_fields": 0,
+        "collection_definitions": 0,
+        "constant_definitions": 0,
+        "max_library_inputs": 2
+      },
+      "atax": {
+        "object_sha256": "ebfabc30c3b82a4f5d22fd197200e18dd4772489cb023eb673b692fad97cbe65",
+        "metadata_sha256": "255aaf4c4dd06324941f049d31a39cb2e70260103eae5bcc32ea616d91a28fd4",
+        "logical_slots": 6,
+        "conservative_possible_write_slots": 6,
+        "unresolved_slots": 0,
+        "frame_elements": 0,
+        "frame_scalar_fields": 0,
+        "frame_managed_fields": 0,
+        "collection_definitions": 0,
+        "constant_definitions": 0,
+        "max_library_inputs": 2
+      },
+      "bicg": {
+        "object_sha256": "650b9f4caf918b22c1537779508e48880714bf395105a0941bdbbe4e58254c43",
+        "metadata_sha256": "7355a3bb4ccd15fd47ee96ba4f7689fae958d6788acd6f31c03c7bdf24bb4323",
+        "logical_slots": 8,
+        "conservative_possible_write_slots": 8,
+        "unresolved_slots": 0,
+        "frame_elements": 0,
+        "frame_scalar_fields": 0,
+        "frame_managed_fields": 0,
+        "collection_definitions": 0,
+        "constant_definitions": 0,
+        "max_library_inputs": 2
+      },
+      "cholesky": {
+        "object_sha256": "5a14719b2f876505e114c3be6b528465afe55d7c78846dc6fb418a8e0e7675c0",
+        "metadata_sha256": "b1084be0c9d96d4226b8e620f96984f1a820b4b3be3924be4d7a94b50df813f9",
+        "logical_slots": 67,
+        "conservative_possible_write_slots": 39,
+        "unresolved_slots": 28,
+        "frame_elements": 45,
+        "frame_scalar_fields": 24,
+        "frame_managed_fields": 15,
+        "collection_definitions": 2,
+        "constant_definitions": 6,
+        "max_library_inputs": 32
+      },
+      "correlation": {
+        "object_sha256": "557382835bb20685edd2507b0a22b44e9e71bdaad2a706da6556953e965a5213",
+        "metadata_sha256": "bb517bba366b5dfa82603bd715fbb5091bcc2f74824c91609c142d6f25029538",
+        "logical_slots": 35,
+        "conservative_possible_write_slots": 25,
+        "unresolved_slots": 10,
+        "frame_elements": 0,
+        "frame_scalar_fields": 0,
+        "frame_managed_fields": 0,
+        "collection_definitions": 3,
+        "constant_definitions": 5,
+        "max_library_inputs": 3
+      },
+      "covariance": {
+        "object_sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+        "metadata_sha256": "e8357b9866a641506a3ee43e96ec9523e399e51008537143f7316f24fa2cd1dc",
+        "logical_slots": 11,
+        "conservative_possible_write_slots": 10,
+        "unresolved_slots": 1,
+        "frame_elements": 0,
+        "frame_scalar_fields": 0,
+        "frame_managed_fields": 0,
+        "collection_definitions": 0,
+        "constant_definitions": 1,
+        "max_library_inputs": 2
+      },
+      "deriche": {
+        "object_sha256": "79a5c765d23c0eb94185218975a9603977f33cfe67813b40cf451523ca3f9cd2",
+        "metadata_sha256": "582760c148beaae67a485a6c4b3ac140f98ff547262389a41200ae0142661b14",
+        "logical_slots": 230,
+        "conservative_possible_write_slots": 131,
+        "unresolved_slots": 99,
+        "frame_elements": 214,
+        "frame_scalar_fields": 146,
+        "frame_managed_fields": 48,
+        "collection_definitions": 10,
+        "constant_definitions": 9,
+        "max_library_inputs": 44
+      },
+      "doitgen": {
+        "object_sha256": "32be0296405b75039cc228dedd621e5a6d2880d9fde115338eb5db760f2fb29f",
+        "metadata_sha256": "7ab18c3a7c0092bd258ed1a9d6032d16ed778ec64f80bc12e1d5d4fec62aec1e",
+        "logical_slots": 4,
+        "conservative_possible_write_slots": 4,
+        "unresolved_slots": 0,
+        "frame_elements": 0,
+        "frame_scalar_fields": 0,
+        "frame_managed_fields": 0,
+        "collection_definitions": 0,
+        "constant_definitions": 0,
+        "max_library_inputs": 2
+      },
+      "durbin": {
+        "object_sha256": "277dde9972ab63a1379d8988a6625676f396d8dda95bd65fcd7da801bad6a6c1",
+        "metadata_sha256": "5ac3b5d8370c02ac03d671429453313ae1a047da4e3c275201ef3d790ed3827c",
+        "logical_slots": 75,
+        "conservative_possible_write_slots": 46,
+        "unresolved_slots": 29,
+        "frame_elements": 56,
+        "frame_scalar_fields": 30,
+        "frame_managed_fields": 20,
+        "collection_definitions": 2,
+        "constant_definitions": 10,
+        "max_library_inputs": 43
+      },
+      "gemm": {
+        "object_sha256": "e6260312441a2d90bfb1ef5e9f79883ae7b7e886732fae26b8137f69899ca5aa",
+        "metadata_sha256": "482e861540857b747aefd96176c26e007974b8dad6a09b46f88d7657277065e4",
+        "logical_slots": 10,
+        "conservative_possible_write_slots": 10,
+        "unresolved_slots": 0,
+        "frame_elements": 0,
+        "frame_scalar_fields": 0,
+        "frame_managed_fields": 0,
+        "collection_definitions": 0,
+        "constant_definitions": 0,
+        "max_library_inputs": 2
+      },
+      "gramschmidt": {
+        "object_sha256": "48f7f728ce95e501ea52edcff9a794029e7e6c6c5598504aa0b7ab05ea807252",
+        "metadata_sha256": "3edb416b1114378365696a7c93f20be72920c7d12ae98d9197c4345ea070e52d",
+        "logical_slots": 110,
+        "conservative_possible_write_slots": 65,
+        "unresolved_slots": 45,
+        "frame_elements": 61,
+        "frame_scalar_fields": 12,
+        "frame_managed_fields": 39,
+        "collection_definitions": 10,
+        "constant_definitions": 8,
+        "max_library_inputs": 50
+      },
+      "mvt": {
+        "object_sha256": "9bf6fdbef54eb2c42449b20b6da991d5a03b02fb329f683867965ae02b670494",
+        "metadata_sha256": "64cd6c9fe82ba099d076f6dd158bf8ce3d220cb8f475751b34a33ff13c2ceab1",
+        "logical_slots": 12,
+        "conservative_possible_write_slots": 12,
+        "unresolved_slots": 0,
+        "frame_elements": 0,
+        "frame_scalar_fields": 0,
+        "frame_managed_fields": 0,
+        "collection_definitions": 0,
+        "constant_definitions": 0,
+        "max_library_inputs": 2
+      },
+      "nussinov": {
+        "object_sha256": "300259376f89f4c335389c0ad3ea4b6e91fb3beb135a25856c1f0ce523c42df3",
+        "metadata_sha256": "1c729d2682d30e8a3fd4f00b6f4dbdaab2ccc0b187882389970d241f7816a05c",
+        "logical_slots": 93,
+        "conservative_possible_write_slots": 46,
+        "unresolved_slots": 47,
+        "frame_elements": 115,
+        "frame_scalar_fields": 70,
+        "frame_managed_fields": 29,
+        "collection_definitions": 0,
+        "constant_definitions": 10,
+        "max_library_inputs": 63
+      },
+      "seidel-2d": {
+        "object_sha256": "5b49e34589f0573a726db5f22819429907b8a168dadbcc5cefc3e3a129e6d9b3",
+        "metadata_sha256": "d51c28d505a487142be602bdb74f672762f13ca540e729321f23f1671bff0bee",
+        "logical_slots": 82,
+        "conservative_possible_write_slots": 38,
+        "unresolved_slots": 44,
+        "frame_elements": 65,
+        "frame_scalar_fields": 40,
+        "frame_managed_fields": 18,
+        "collection_definitions": 0,
+        "constant_definitions": 6,
+        "max_library_inputs": 44
+      }
+    },
+    "interpretation": [
+      "Unresolved slots are not established unwritten, and marked slots need not be dynamically reachable; these counts do not establish an optimization or maximum achievable reduction.",
+      "A seven-case zero means this conservative writer inventory identifies no omission, not that every marked write has been independently proved reachable.",
+      "Frame, collection, and constant counts are metadata inventory, not physical allocations, execution counts, or measured cost.",
+      "No substantial all-path-proven omission or complete parent-construction unit established.",
+      "Both arena arrays and full logical fees remain with physical slot compaction; unknown or implicit writers require conservative retention."
+    ],
+    "source_anchors": {
+      "parent_setup": "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs:635",
+      "value_arena_and_worker_map": "hosts/gpu/src/native_artifact/values/mod.rs:63",
+      "current_and_generation": "hosts/gpu/src/native_artifact/values/mod.rs:243",
+      "prepared_put": "hosts/gpu/src/native_artifact/values/mod.rs:355",
+      "virtual_definition": "hosts/gpu/src/native_artifact/values/mod.rs:627",
+      "retirement": "hosts/gpu/src/native_artifact/values/mod.rs:763",
+      "nongrowable_fixed_arena": "src/core/src/memory_runtime/allocation.rs:347",
+      "input_import": "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs:945",
+      "ordinary_library_fallback": "hosts/gpu/src/native_artifact/program/runtime/invocation/helper_fallbacks.rs:134",
+      "buffer_frames": "hosts/gpu/src/native_artifact/program/runtime/buffer_frames.rs:147",
+      "call_inputs": "hosts/gpu/src/native_artifact/program/runtime/call_inputs.rs:10",
+      "collection_allocation": "hosts/gpu/src/native_artifact/program/runtime/collections/allocation/mod.rs:9",
+      "call_cache": "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs:209"
+    },
+    "authority_and_observers": [
+      "Fresh arena domain, admitted memory/node accounts, full typed logical space, stale handle and prepared-put identity, work/resource charges, and cleanup must survive.",
+      "Cold original replay, library fallback output, frame/capture/worker and virtual/structural effects must be included in all-CFG proof; unknown effect declines compaction.",
+      "Lazy physical expansion is unsupported by the non-growing arena: preserve admitted capacity and ordering, identity, tickets, outstanding borrows, failure order and peak-account coverage before it could be considered.",
+      "Buffer frames and collections already avoid construction for empty inventory; max library inputs retains full logical funding while compacting physical value prefix."
+    ],
+    "work_performed": "Read-only source and descriptor census; no build, test, profiling, benchmark execution, timing, or holdout performance."
+  },
+  "archives": {
+    "2mm-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/2mm-descriptor.json.gz",
+      "sha256": "233160b02a17aa98082c5d3b5a169ee4c1be7b68ac901d01b0a50c07c6345716",
+      "compressed_sha256": "a804066c46bf5daea9c92585b295b583d83144763c33dda519c24482257c07d5",
+      "bytes": 47967
+    },
+    "3mm-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/3mm-descriptor.json.gz",
+      "sha256": "1aca579aa719fbf05e570c4354ce6d06e36635b4384e52390ffced599261f565",
+      "compressed_sha256": "15bf1dc6edcec18921c2831b3a84f0f0cdffc0d08ba8508c39b334bcb844bb4d",
+      "bytes": 30100
+    },
+    "analyze-current-profile-v1.py": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/analyze-current-profile-v1.py.gz",
+      "sha256": "1baf8fabfab5a06b02c574b21ec9b828fc8f9bf0f8099caa2769b9e6b864b034",
+      "compressed_sha256": "7a76f8c6b65348f1daec58a36236c6cde4f8815d1ccd3154360b361d01f81dc1",
+      "bytes": 6785
+    },
+    "analyze-parent-allocations-v1.py": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/analyze-parent-allocations-v1.py.gz",
+      "sha256": "82bff0dbe47aaf2249d0e028b0344032c5ed56cd11d73f656725e508e00eefbb",
+      "compressed_sha256": "6fe3e1aeb0d56a499f91b3ec83c462517bcf69b85677bb0970caf2ae6d696782",
+      "bytes": 6561
+    },
+    "atax-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/atax-descriptor.json.gz",
+      "sha256": "319893405d98763d507d975472244cf76a6de2d46cffba7984734291cd8fe56d",
+      "compressed_sha256": "dc4fd1cce9ef7cc62e9b98b955665b7989b4de3dfaafce99ace7131802f90d78",
+      "bytes": 28923
+    },
+    "bicg-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/bicg-descriptor.json.gz",
+      "sha256": "14529950b28c17498f8312eda3eedcb8ba35431a53430adfda01600435bd9e72",
+      "compressed_sha256": "07710fbaae7463581f66d44de3da8a70241d3442cb55ce1d6db05bd411ab9c55",
+      "bytes": 44528
+    },
+    "cholesky-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/cholesky-descriptor.json.gz",
+      "sha256": "f56f073c2630e31185d547c45dd8e953d9da6548e2ef8a5c1fd2f3930c085955",
+      "compressed_sha256": "4e5a54064ade344882f4e8d0dcdb9a8840139e0a84dd25d2199aae2078d48fe5",
+      "bytes": 279727
+    },
+    "correlation-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/correlation-descriptor.json.gz",
+      "sha256": "614033aac92cd4eb1fca17a2e29ed189287c38239eed9cf378f6f4efd478d234",
+      "compressed_sha256": "2dabf85edfe658641147d67e02832643f358bbe18624beb8c3e49419335c7000",
+      "bytes": 156160
+    },
+    "covariance-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/covariance-descriptor.json.gz",
+      "sha256": "c795cceca8db7a44ce7fd168e294d2496d64303dbb1443eb86b9dbbcdac85f3b",
+      "compressed_sha256": "d52b96c9e73ee150dbd237e2b8dd2c5d8e8ea325cb2be5c81da502b983e0c12b",
+      "bytes": 54859
+    },
+    "deriche-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/deriche-descriptor.json.gz",
+      "sha256": "15bc187b5c4680e984d740b68998ab0e6626082826619aab4f50dc6b338fcb05",
+      "compressed_sha256": "621c7eb7d7c51402578f5cd92a42662a3bdbd7d7d635deca12040b8856da9317",
+      "bytes": 836336
+    },
+    "doitgen-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/doitgen-descriptor.json.gz",
+      "sha256": "bb82218a25641e4ef696362b75ec498cef49a02b9cff89b185a6491bc011b5ad",
+      "compressed_sha256": "0f7854dd24f64552bce3092fe676e438b64816dd3d6dd9f6e2f53643d68f8aa5",
+      "bytes": 18976
+    },
+    "durbin-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/durbin-descriptor.json.gz",
+      "sha256": "3c1c66ce7a5e9ec96c755e56492ea22e829b193b5c03e481fa3d31c47a08c328",
+      "compressed_sha256": "f9b15220379254a1873b9b8d8e6e39e419554391d43b8891e878ed27dbd111dc",
+      "bytes": 294395
+    },
+    "gemm-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/gemm-descriptor.json.gz",
+      "sha256": "69acb70840715bd916b4a79550538d1df68fa472c536754349d6af9b91c1d2f5",
+      "compressed_sha256": "6609e8c3092c1a64ea2543d483380b0e8f6eedc4748b48f88dec00f8c3e9979d",
+      "bytes": 42453
+    },
+    "gramschmidt-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/gramschmidt-descriptor.json.gz",
+      "sha256": "93eb322fdd9845f1727fbadbb442f17f2d077915b80bb48771389feff502e0a6",
+      "compressed_sha256": "298dfa5d8bccf7b65e0fb3045b4a1d0957348bb17ea6b8279865c93a682f66a0",
+      "bytes": 532945
+    },
+    "independent-preparation-review.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/independent-preparation-review.json.gz",
+      "sha256": "7218bd84e023608e4618afd9d92fbe36e71539896518449260ce614265f9a35c",
+      "compressed_sha256": "c2cab46ff37c1c59f7db8e1a80510f8756a52b9145e15d2ad9f69488bc76b853",
+      "bytes": 964
+    },
+    "mandatory-bound.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/mandatory-bound.json.gz",
+      "sha256": "6e3082d05274b0f870c1dd2a4944180d9ffb359338cfea87abaff5f6ad795554",
+      "compressed_sha256": "ea27ef9756415853030e605f8ea71595dd796a3908db0e6d560040aade389a6c",
+      "bytes": 40702
+    },
+    "mandatory.py": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/mandatory.py.gz",
+      "sha256": "d12cf204f1862fdfe89765bbcfe65129b491118729c31172d7c7db3ac4838371",
+      "compressed_sha256": "68ab357eef21a7c29923e6f070cb465c20674a29d6eae31d26bceaf1593581ff",
+      "bytes": 2847
+    },
+    "mvt-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/mvt-descriptor.json.gz",
+      "sha256": "6890c05dd98c05e9509e9275b9de6775d7d422958692af00da0246133b362562",
+      "compressed_sha256": "d29ca26a9c37bf2c79107443a37ac1924c0baafe16c86898d1151cc9fa274d78",
+      "bytes": 59182
+    },
+    "nussinov-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/nussinov-descriptor.json.gz",
+      "sha256": "3e6e419828eddefaab0f640a9395d607287cdbe8569474c559478837893c35f3",
+      "compressed_sha256": "436a8cf6c75770a9363095e755bc93b368576c452a0a022e63c7de61028c8170",
+      "bytes": 353165
+    },
+    "plan.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/plan.json.gz",
+      "sha256": "9105db57e89c072c8740561cd57b7b6ce9b919dd51ada60bc6c67adce7ced7b9",
+      "compressed_sha256": "95deafb5fabb6216d18ba1456b38d2e4b6b07e1d6fec658640aab8665cea5d66",
+      "bytes": 5849
+    },
+    "preparation-receipt.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/preparation-receipt.json.gz",
+      "sha256": "6a362e301348ade0c9ab03460de599333b7c4a8ef6915c92da073c5c3cdeda87",
+      "compressed_sha256": "d9f03f8ea370a9ad1ab939c51ff39aa021babaaaa5205e8a535f69d27b313b49",
+      "bytes": 1873
+    },
+    "prepare-reuse-v1.py": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/prepare-reuse-v1.py.gz",
+      "sha256": "6827f836ca081a1f9d69331f4dd50637dbfbc61f70fa0a7568bcbfa3e53e29a1",
+      "compressed_sha256": "f97233bdbb6abbdd32172480f948edd0a37ac6a06e11ef90b8ddefdd6eca37fc",
+      "bytes": 8733
+    },
+    "preregister.py": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/preregister.py.gz",
+      "sha256": "7a95a90b0346725112ddaa55bbfdd21409d4340013de652d07a5b765bcf685f0",
+      "compressed_sha256": "918cdfad6f161b409bd6aab662613d9173db7443d480538c7bf8158b916fd182",
+      "bytes": 4245
+    },
+    "proposed-plan.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/proposed-plan.json.gz",
+      "sha256": "4d595d580f18e4cc25f6e45881681671a0c901094f52cff3bb8a73d756e2891b",
+      "compressed_sha256": "b6c4710238b071a665974a93a221e3ddae04a0d2558eb01609f58f0e94002d6c",
+      "bytes": 5270
+    },
+    "read-image.py": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/read-image.py.gz",
+      "sha256": "68134142722e5432e9cd5a7658344a487c34f680e8eb909c941c6c3953e1387d",
+      "compressed_sha256": "c348725d8aa7c9e70a3128a0d9ed0ce4326e69a991c562fa65b41a73d45f1611",
+      "bytes": 2158
+    },
+    "seidel-2d-descriptor.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/seidel-2d-descriptor.json.gz",
+      "sha256": "f4d693c082bafc8e3a26f11dd6aea9fd7a85cff1bcb14142d7a51bb83c05c5de",
+      "compressed_sha256": "263f4aeb85482221d6fddb8a18f54ffafa672114c1b57aa160a934b414489879",
+      "bytes": 276562
+    },
+    "source-census.json": {
+      "path": "qualification/round-144-parent-activation-costs/preregistration/source-census.json.gz",
+      "sha256": "658fd649ced0a6bccfa6b0f6080951b6e09fe1d04b19798e5e43099be4381acc",
+      "compressed_sha256": "2326bccdbc5fa4d62849f7b3762a13e2a9d9bb8b3dccea86fd2027e829c37488",
+      "bytes": 10722
+    }
+  },
+  "archives_verified": 27,
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

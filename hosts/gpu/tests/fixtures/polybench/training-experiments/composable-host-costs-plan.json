@@ -1,0 +1,50 @@
+{
+  "schema": "mech.polybench.o-checked-call-diagnostic-plan.v1",
+  "name": "composable-host-costs",
+  "cases": [
+    "2mm",
+    "3mm"
+  ],
+  "actors": [
+    "accepted70",
+    "r143"
+  ],
+  "accepted_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "r143_fingerprint": "a977a03fd3bd7e42f4c65b7e5eb409492949e963315761ac00af46c00c2d1cfb",
+  "r143_qualified_source_commit": "dddcf33b2d4e6e352cb33e40c484c6ccccc94570",
+  "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "r143_driver_sha256": "773b6df7521f777cf961da0fa45d377860a1c8a8da2e5ccb3269eb3edc5a8347",
+  "residence_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+  "method": "One fixed 30-second complete checked-call residence and one 3-second, 1ms sample per actor and O case. Bind all same-PID executable native bytes and BR26 call targets to each actor's genuine Objects. Require warm/final finite C and exact actor-specific sample0 execution reports. Preserve raw output; discard its clocks for performance selection.",
+  "reconstruction": "Original GPU rlib was overwritten. Temporarily restore exactly eleven hash-bound R143 source files from its qualified commit; preserve exact accepted70 states. Build the original Cargo example and unchanged generic residence host against six byte-verified frozen R143 libraries. Restore accepted70 only after owned build/host children are terminal, without staging. Stop if exact original production or library bytes cannot be reconstructed.",
+  "purpose": "Diagnostic comparison of complete checked-call CPU cost, not a selection, benchmark retry, new latency claim, or holdout diagnosis.",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "created_at": "2026-11-30T08:11:43.394947+00:00",
+  "source_parent": "c2278a1f1d7336139a60fccc771743d4d0d11ee8",
+  "archives": {
+    "plan.json": {
+      "path": "qualification/round-147-composable-host-costs/preparation/plan.json.gz",
+      "sha256": "b75cc4f38a0edba92cf4a3be845662daad66122874efc40298394a603418a9ac",
+      "compressed_sha256": "877c8d39ccb49e2c9bb03cd9a7210f262646df63a187ea435b8fbeb9d1baa02b"
+    },
+    "reconstruct-r143.py": {
+      "path": "qualification/round-147-composable-host-costs/preparation/reconstruct-r143.py.gz",
+      "sha256": "90c9861faf56dff32d7f045cfffc0bbb54ea88fa5d55970d330a2c33af635d61",
+      "compressed_sha256": "f6f4acad4f21ccabaead15877e564394360cc043ffc03a2db5fa072f46d6ec75"
+    },
+    "analyze-product-host-costs-v1.py": {
+      "path": "qualification/round-147-composable-host-costs/preparation/analyze-product-host-costs-v1.py.gz",
+      "sha256": "ae279add6f6b5995de40fb1439b2dbfbdfbb5ed8f69f208fbd131e6e7cf0fe5c",
+      "compressed_sha256": "2698a58b6fdc2622359918547ca9e6ec20524c772806634242e2694598e48822"
+    },
+    "scripts-prepared.json": {
+      "path": "qualification/round-147-composable-host-costs/preparation/scripts-prepared.json.gz",
+      "sha256": "9a8cd90e6a8d9dd8c02ff30b6ab26fe06035e4f02da4f5fe400ac9d7ff91ea15",
+      "compressed_sha256": "8c0bca3f913b3254a7766fc68132a5e50901db6f688600a9e5960afa1b18142d"
+    }
+  },
+  "accepted_round": 70,
+  "history_entries": 72,
+  "compiler_candidate_selected": false
+}

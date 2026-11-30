@@ -1,0 +1,120 @@
+{
+  "schema": "mech.polybench.prospective-plan.v1",
+  "plan": {
+    "schema": "mech.polybench.r153.literal-product-operand-placement-prospective-plan.v1",
+    "status": "Prospective before Rust edits, builds, qualification or timing; root pushes this plan before implementation",
+    "baseline": "Exact accepted70 source and driver; the candidate is the complete R151/R149 short-product and placement component plus this change, compared and qualified as one unit against accepted70. R148/R149/R151 remain closed physical failures with no timing or reclassification.",
+    "diagnosis": {
+      "analysis": "/private/tmp/mech-polybench-optimization/round-152/operand-remat-rejections/actual-decision-analysis.json",
+      "sha256": "991f6a0eaaf22f980da1c1a18fb15887e744fac2ea73cc8da0be4746d6f46714",
+      "facts": "All 15 captured R151 Objects and metadata exactly matched production. 2mm constant16 selected as v10505 at fourth-arm branch was rejected as an Iconst root with legacy exact membership false at count358; selected O K18 takes a subsequent stack reload. MVT had 511 additional clones and 247 cap rejections, including both stride products for constants144 through216. Literal admission alone cannot repair those rejected products.",
+      "observed_census": "Root counted 793/904 distinct eligible literal value-block requests in the 2mm/MVT captured R151 logs and 36/213 distinct cap-rejected value-block pairs. This census is of the old run; it does not predict post-change traversal or clone counts."
+    },
+    "mechanism": {
+      "changes": [
+        "In the existing gated recursive helper admit an in-range scalar I64 iconst as a selected root, including an elaborated clone identity and branch-destination argument. Preserve selected-value, alias and dominance checks, same-block cache ordering, first-branch placement, and legacy behavior when the flag is off.",
+        "Increase the fixed maximum of additional cloned instructions per function from 512 to 2048. Check the entire plan before mutation; actual legacy remats remain outside that additional-clone count. Limit is universal, input-independent and finite; no benchmark names, dimensions or values choose the limit."
+      ],
+      "unchanged": "Retain depth2, maximum6 unique nodes per plan, weighted cost8, signed I64 literal range [-65536,65535], shift0..63, exact I64 wrap and IntCC, same narrow pure single-result opcode set, ordinary use order and memory operations/flags/locations. Preserve both pass flags, default-off function flag, normal Module define pipeline, no FP alteration, pointer induction, helper ABI or data cache.",
+      "version": "IR479, work157, ABI48.",
+      "max_source_scope": [
+        "hosts/gpu/src/native_artifact/codegen/options.rs",
+        "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs",
+        "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+        "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_short_reductions.rs",
+        "hosts/gpu/src/native_artifact/program/image/identity.rs",
+        "vendor/cranelift-codegen/src/ir/function.rs",
+        "vendor/cranelift-codegen/src/egraph/mod.rs",
+        "vendor/cranelift-codegen/src/egraph/elaborate.rs",
+        "vendor/cranelift-codegen/src/egraph/integer_operand_remat.rs"
+      ],
+      "risk": "Additional selected values may be cloned and earlier choices may consume the new budget; 2048 does not guarantee sufficient budget or avoid any spill. Expanded compile work and code size and extra executed materialization, spills, callee-save/restore or collateral entry changes are possible. The count and outcome must be measured from the produced Objects; this is no speedup forecast."
+    },
+    "qualification": {
+      "pre_probe": "Source snapshots and exact fingerprint; all-target typecheck; optimized production driver and O15 sample0 genuine Objects and full entry/function/stack census; exact counters/reports and finite C outputs. Prove all relevant admitted short-arm/guard/join/tail paths preserve ordered four-accumulator arithmetic with no FMA or hot SP spill, including collateral paths and changed O entries. Exact unaffected entries, Seidel16392B/288B and direct Bool/U64/I64/F64 invariants. If physical gate fails, close untimed; do not retry or weaken gate after seeing results.",
+      "tests": "Meaningful focused tests for selected literal root, clone identity/legacy miss, branch argument through full egraph, alias, dominance/earlier-vs-later cache, small-literal boundaries, 2048 cap and atomic over-budget decline, flag-off/ablation; existing short-K0..33 signed-stride, alias/error/caps/IEEE/decoded/restored/replay suites, broad 16 groups/four configurations and all30 original/decoded/restored cases.",
+      "selection": "At most one fixed 210-observation seven-per-actor-per-case O probe; only raw O GM >1 selects. A selected candidate may proceed to one 975-observation formal index72 under unchanged v5 matched controls. H is report-only; no H diagnosis, retries, exclusions, per-case veto or new policy."
+    },
+    "open_limits": [
+      "Static O request counts cannot establish sufficient new budget after changing root admission.",
+      "Even successful rematerialization can move spills or increase executed work; the full physical gate decides only the preregistered structural requirement, not performance.",
+      "The user-visible performance result, if selected, belongs to the entire new candidate; no latency attribution to the placement change in isolation."
+    ],
+    "source_parent": "b9b72e9d507d1941f90d98fbf326b9d46c97ff1b",
+    "reviewed_draft_sha256": "f6e5edaac4fd977f27d51e9877e78a1984fbb04a30106351267ad38eacd8a6a1",
+    "source_paths": [
+      "hosts/gpu/src/native_artifact/codegen/options.rs",
+      "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_short_reductions.rs",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs",
+      "vendor/cranelift-codegen/src/ir/function.rs",
+      "vendor/cranelift-codegen/src/egraph/mod.rs",
+      "vendor/cranelift-codegen/src/egraph/elaborate.rs",
+      "vendor/cranelift-codegen/src/egraph/integer_operand_remat.rs"
+    ],
+    "accepted_history_index": 70,
+    "formal_history_entries": 72,
+    "next_formal_history_index": 72,
+    "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+    "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+    "versions": {
+      "typed_ir": 479,
+      "work_policy": 157,
+      "abi": 48
+    },
+    "target_policy": "optimization-target-policy-v9.json",
+    "selection_policy": "performance-selection-policy-v5.json",
+    "confirmation_protocol": "optimization-confirmation-v1.json",
+    "physical_witness": "After actual all-O Object audit, fixed six sample0 calls: accepted70 and candidate for2mm/3mm/ATAX, with actual reviewed site/byte bindings and same-PID whole-native bytes/BR26/site counts, original source term/arm/tail geometry, unchanged reports and code restoration. No timing; no H. Unqualified physical failure stops before latency; all native growth and collateral paths still inventoried.",
+    "invariants": [
+      "Original30 programs/inputs/C binaries/flags/tolerances/resource limits/split/weights/cache/timing boundaries remain fixed. O only selects/profiles/diagnoses/tunes/promotes; H report-only. No benchmark names/MINI/data cases/new runtime data caches.",
+      "Cranelift remains sole Mech generator and normal Module define_function plus all JIT/Object accounting remain. Original scalar/compression semantics, FP reduction order, guards, wrapping integer operations, memory flags/effects, owners/geometry/resources/fees/errors/cancel/replay and atomic publication/cleanup remain.",
+      "No Rust edits while owned builds/tests/profiles/timings live. Preserve every attempt and observation; never retime an observed compiler fingerprint or relax an observed failed physical gate. Additional necessary source path is reported before touching."
+    ],
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "candidate_selected": false
+  },
+  "plan_sha256": "0387408324a849f380dd3cfc65f9c3d59e0e2d6de86d861b4043f50cf539e491",
+  "archives": {
+    "plan-draft.json": {
+      "path": "qualification/round-153-literal-product-operand-placement/preregistration/plan-draft.json.gz",
+      "sha256": "f6e5edaac4fd977f27d51e9877e78a1984fbb04a30106351267ad38eacd8a6a1",
+      "compressed_sha256": "5920572a8b8f88cb22411cba6b97c15f3a4faf913c41c0ff9004cc6d652410f5",
+      "bytes": 6133
+    },
+    "plan.json": {
+      "path": "qualification/round-153-literal-product-operand-placement/preregistration/plan.json.gz",
+      "sha256": "0387408324a849f380dd3cfc65f9c3d59e0e2d6de86d861b4043f50cf539e491",
+      "compressed_sha256": "6c6139a2cbec4dfb01b6bcb2ac659ae6e7500ffc39c034499a005967081e2cd4",
+      "bytes": 9546
+    },
+    "preregister-v1.py": {
+      "path": "qualification/round-153-literal-product-operand-placement/preregistration/preregister-v1.py.gz",
+      "sha256": "fd400aaaff56a9412b92e2c783e17c02931403682003197772ff4706c600b699",
+      "compressed_sha256": "ea8f5fc775d567e9b91f29da9735cc871deda33e6b1fb195fa4ba2ae5a26f846",
+      "bytes": 4846
+    }
+  },
+  "archives_verified": 3,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

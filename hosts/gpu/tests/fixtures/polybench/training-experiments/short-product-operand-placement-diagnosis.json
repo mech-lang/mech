@@ -1,0 +1,709 @@
+{
+  "schema": "mech.polybench.untimed-clif-diagnostic-diagnosis.v1",
+  "created_at": "2026-11-30T09:57:49.332992+00:00",
+  "complete": true,
+  "accepted_history_index": 70,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "source_unchanged": true,
+  "source_commit": "10671c453a9727bee85501add4e8a53393d6cbc8",
+  "source_tree": "e0a01d608e55a4b7cc9364c17d8b42f9a2b3f663",
+  "source_archive_sha256": "93edc02b3a9b0684141f177c0a93f1d9746db435f66c6d4a9d499f72d1272072",
+  "source_provenance_sha256": "9d28709dd9f323a63e4d2826e928c440303b977a6c0bd373c2536b37a3704617",
+  "build_receipt_sha256": "a96cd53df5bfa156a472ef69738bf14fb7bff6e4f22267fbe3a937c4f1a76dd4",
+  "capture_result_sha256": "53a1681c1fd10975c22eb0ad454553fa0137cb8ec6dfdf376a2701a9f0309b11",
+  "diagnosis_sha256": "24a80788d5c2941c79d3fbf87b9fbd8570f2c2d3595c714785736f53bfb725b4",
+  "diagnosis": {
+    "schema": "mech.polybench.short-product-operand-placement-diagnosis.v1",
+    "complete": true,
+    "created_at": "2026-11-30T09:57:20.769694+00:00",
+    "source_unchanged": true,
+    "accepted_history_index": 70,
+    "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "capture_result_sha256": "53a1681c1fd10975c22eb0ad454553fa0137cb8ec6dfdf376a2701a9f0309b11",
+    "all_O_objects_and_metadata_byte_exact": true,
+    "actual_ir_analysis_sha256": "7257142086ecdefea2fe65a77ffbde1eadd970f7b82e45bfc250c57bb7419e79",
+    "findings": [
+      "All15 optimization Objects and complete metadata are byte-identical to the preserved R149 release Objects. Exactly one complete compilation/optimized-CLIF/lowered-VCode record was captured for each of2mm and3mm.",
+      "In3mm block37, v5379=imul(N,24), v294=iadd(K,-4) and v5791=icmp uge(v294,4) are hoisted. The short arm loads through v5379; its following block57 branches on v5791 while separately using rematerialized v5792=iadd(K,-4) for the exit argument. Exact analogous values are present in2mm.",
+      "Existing shallow egraph rematerialization succeeds for the exit argument, while the comparison retains its original integer input. Current marking omits constant multiply/shift; marking a comparison alone would still leave its original operand unless recursion is added.",
+      "The lowered VCode preserves the long-lived preheader operands. Matched computation/use order corresponds to the actual R149 stack stores/reloads that failed its physical gate; no explicit allocator VReg-to-slot map was captured."
+    ],
+    "limits": [
+      "This is untimed diagnostic attribution, not a new performance result or proof that the optimization family is ineffective. R148/R149 remain closed untimed physical failures; accepted70 and all72 formal entries remain unchanged.",
+      "Trace logging is a diagnostic feature difference. Whole-Object equivalence strongly binds the captured IR to the same machine output, but does not mathematically prove identical uninstrumented intermediate IR.",
+      "No candidate source, spill removal or runtime gain is established. New integer recomputation can increase instructions/code, and later lowering/allocation may still spill. Preserve wrapping integer conditions, original FP order, memory effects and source resource/error contracts."
+    ],
+    "next_step": "Preregister a complete candidate combining the preserved bounded short-product core with a default-off per-function extension of existing rematerialization for selected cheap integer comparisons, constant multiply/shift and bounded recursive operands. Use the general product emitter to opt in; preserve Seidel and direct scalar routes. Fix explicit clone/depth/cost bounds before editing, prove actual placement and hot-arm/guard/join spill behavior on genuine O Objects, run full original/decoded/restored correctness/resources qualification, then the single declared O probe versus accepted70 if qualified. Keep the narrow post-egraph alternative unselected. No pass-only latency attribution or R149 retiming.",
+    "diagnostic_build_history": {
+      "first_build": "Cancelled with source unchanged after1486.04seconds when fresh archive timestamps forced an unnecessary math-library rebuild; partial logs/result retained.",
+      "original_path_launcher_v2": "Stopped before source reconstruction or Cargo due a preservation log filename typo; fixed in v3 and retained.",
+      "second_build": "Passed in233.96seconds using a fresh CoW target at the original source path; exact13-file R149 source and full fingerprint verified, then exact accepted70 source restored cleanly.",
+      "current_compiler_candidate": false
+    },
+    "candidate_plan_preregistered": false,
+    "candidate_selected": false,
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "all_O_objects_and_metadata_byte_exact": true,
+  "archives": {
+    "actual-ir-analysis.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/actual-ir-analysis.json.gz",
+      "sha256": "7257142086ecdefea2fe65a77ffbde1eadd970f7b82e45bfc250c57bb7419e79",
+      "compressed_sha256": "acd18852807f2c18cd9430f8051d30e73fe81361198faa8120948ac0d08ffd5c",
+      "bytes": 7939
+    },
+    "design-brief.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/design-brief.json.gz",
+      "sha256": "8001c8634b615840839413d7a7562589719023425bb3e4ed6080a4ee76f62c99",
+      "compressed_sha256": "61a6b2d2658d75706111fab6481036ac419828f9165a89d8e648554a580ae81c",
+      "bytes": 10297
+    },
+    "diagnosis.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnosis.json.gz",
+      "sha256": "24a80788d5c2941c79d3fbf87b9fbd8570f2c2d3595c714785736f53bfb725b4",
+      "compressed_sha256": "c1164c909d799a1afbbda0fc5b97f543476dfb90a8e5254248262be74cb8436c",
+      "bytes": 3827
+    },
+    "diagnostic-build-attempt01-result.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-attempt01-result.json.gz",
+      "sha256": "bd65289652f678c1d49f5c8526c270d84d4b3ef7a32d4fd4d918a0b57e26d810",
+      "compressed_sha256": "59b69dc83f3af577fdab9a32859ad81903fb24b23a41d8ab8f7f8d4853c9ede7",
+      "bytes": 407695
+    },
+    "diagnostic-build-attempt01-running.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-attempt01-running.json.gz",
+      "sha256": "8bf138be1f9dd521caea5767d10edf56e4ef8c348d84063a5b41a3c58a2d2488",
+      "compressed_sha256": "3a6ab900dc447c7d36390924c49f8d842024713f1050438a10e17127d4c0c7a0",
+      "bytes": 407522
+    },
+    "diagnostic-build-attempt01.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-attempt01.log.gz",
+      "sha256": "80a5567b67d17fde38b420adf33022569df99c8434c63b9e67d4fa308ac464b2",
+      "compressed_sha256": "f20d6f0c3d05839733b8d25a556a30d003aad0278a9dee0e8cd19d9dd599defc",
+      "bytes": 8654
+    },
+    "diagnostic-build-attempt02-result.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-attempt02-result.json.gz",
+      "sha256": "a96cd53df5bfa156a472ef69738bf14fb7bff6e4f22267fbe3a937c4f1a76dd4",
+      "compressed_sha256": "ea19d97de52aaeb6f45866486f1e360cd30eac9d25269cbd02169f5f0abc04e7",
+      "bytes": 409705
+    },
+    "diagnostic-build-attempt02-running.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-attempt02-running.json.gz",
+      "sha256": "8d8caefc6ca7f8dc438aa1d68ff9f90626810ca0c2bfa23a2dc677e576b7c7ac",
+      "compressed_sha256": "108b4d29d9759a525ff2b0e296f7adbac96d846a1cba3ba137e967962382ff2f",
+      "bytes": 409118
+    },
+    "diagnostic-build-attempt02.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-attempt02.log.gz",
+      "sha256": "1dc8d857baa379cd5b85de6626d778218ea7178968b0f976edf848f9c3bf73b7",
+      "compressed_sha256": "76e48e5ad9dfb6433fb78915d0e62419efd240dc3d0897637cc6905897d80155",
+      "bytes": 655
+    },
+    "diagnostic-build-cancellation.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-cancellation.json.gz",
+      "sha256": "97bf78da3d8dbec4b81a1e6a6d75d58388079d4cb6e034243ebea2fa09a33c2c",
+      "compressed_sha256": "aac1706bf4464c6d2cdb42db54461c8925549a92f390df387819953d44144563",
+      "bytes": 497
+    },
+    "diagnostic-build-result.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-result.json.gz",
+      "sha256": "a96cd53df5bfa156a472ef69738bf14fb7bff6e4f22267fbe3a937c4f1a76dd4",
+      "compressed_sha256": "ea19d97de52aaeb6f45866486f1e360cd30eac9d25269cbd02169f5f0abc04e7",
+      "bytes": 409705
+    },
+    "diagnostic-build-running.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-running.json.gz",
+      "sha256": "8bf138be1f9dd521caea5767d10edf56e4ef8c348d84063a5b41a3c58a2d2488",
+      "compressed_sha256": "3a6ab900dc447c7d36390924c49f8d842024713f1050438a10e17127d4c0c7a0",
+      "bytes": 407522
+    },
+    "diagnostic-build-v2-launch-failure.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build-v2-launch-failure.json.gz",
+      "sha256": "a6fadafaa0b201abc1dc6ff4236b8b92d6525f7ab826393a52234692fc4ff32e",
+      "compressed_sha256": "14c8e77b0578abc7d28809434c01a590e5b4255ba0a714488fcb6d5277d44470",
+      "bytes": 435
+    },
+    "diagnostic-build.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-build.log.gz",
+      "sha256": "1dc8d857baa379cd5b85de6626d778218ea7178968b0f976edf848f9c3bf73b7",
+      "compressed_sha256": "76e48e5ad9dfb6433fb78915d0e62419efd240dc3d0897637cc6905897d80155",
+      "bytes": 655
+    },
+    "diagnostic-capture-attempt-01/2mm.after-egraph.clif": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/2mm.after-egraph.clif.gz",
+      "sha256": "2705628127a822aaadca46949fa7a4f4486fc84a9b5563dfcf853bddcf736fae",
+      "compressed_sha256": "eed8be06ab45b41dc29f8fedc640a1690eb45b4bce706d5905ec6d8a05c7029b",
+      "bytes": 254113
+    },
+    "diagnostic-capture-attempt-01/2mm.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/2mm.metadata.json.gz",
+      "sha256": "46ac525256cacdf5db28d727f58f3f6061ca65ca4ab47ac449d50fba5b4ee207",
+      "compressed_sha256": "fbd4c0e4274d1367ae95c065baed3654bc49b7fc251bcd7e9984803f1b4c1780",
+      "bytes": 5580
+    },
+    "diagnostic-capture-attempt-01/2mm.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/2mm.o.bin.gz",
+      "sha256": "dfde76c00c6971f3f25975c87713f84d4eb5288df68c593960521ef5f4fc8536",
+      "compressed_sha256": "b1e83c7e710c49ba4bcf6bd69a08cdea73f13856aec9c3f2e827e2b20bf8de24",
+      "bytes": 48744
+    },
+    "diagnostic-capture-attempt-01/2mm.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/2mm.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/2mm.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/2mm.stdout.gz",
+      "sha256": "ce7c0d0b9a721344278b5b4cfa045f22a74774f3f0dd6c36cc0343d979851016",
+      "compressed_sha256": "63f7f6e8badc18a42658b686eddb09cbf55d422c5d8c143b49df5eddaf461dbf",
+      "bytes": 309
+    },
+    "diagnostic-capture-attempt-01/2mm.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/2mm.trace.log.gz",
+      "sha256": "3dca5a371ec06f70523ed00af016ad19f06d21d58ab3ddd17dee2c70f7d10770",
+      "compressed_sha256": "bb80a92a009d004fc011c6c01cabbe0d219c45b9e2fbe9777910b91a43a2f0e3",
+      "bytes": 1925460
+    },
+    "diagnostic-capture-attempt-01/2mm.vcode.txt": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/2mm.vcode.txt.gz",
+      "sha256": "b5ec45ce36fa1c474e12f0df0e869ffb65ff21aae9e950e74d23b7ae0f5c7c90",
+      "compressed_sha256": "e2b44bfb14380065048857bd491d540dd637434293c15ada01a555bd6a7ffaad",
+      "bytes": 359085
+    },
+    "diagnostic-capture-attempt-01/3mm.after-egraph.clif": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/3mm.after-egraph.clif.gz",
+      "sha256": "b2c18b2dcdcd9ae1649c971610683dfbf0432a3288ba832208d96c6c60e12763",
+      "compressed_sha256": "a1b74805f7988225cc257caaf4306d515262b68e95612b403cd241a013c91a03",
+      "bytes": 143295
+    },
+    "diagnostic-capture-attempt-01/3mm.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/3mm.metadata.json.gz",
+      "sha256": "3279336398a7c11756abe32c9aa71b741f42b532bb57e15caf17ea0c57dcdfc6",
+      "compressed_sha256": "1a3f9da8ffd565111cd725a200c0c53f219f2947915c8f188fe566b345d0a6fc",
+      "bytes": 4953
+    },
+    "diagnostic-capture-attempt-01/3mm.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/3mm.o.bin.gz",
+      "sha256": "2b375293d6faeb742c5e65d78e0ef1f048aeae612a03b734da88976a6427d6a3",
+      "compressed_sha256": "8d91ab5aca9fd8ae02378be6a9f4ae4148d7982f75d88781fad75d6a97168968",
+      "bytes": 31424
+    },
+    "diagnostic-capture-attempt-01/3mm.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/3mm.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/3mm.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/3mm.stdout.gz",
+      "sha256": "2c09c0b2ecc3b384484e5e410df88b1c67ee69e42f55c4829789ab8d00767f6c",
+      "compressed_sha256": "69db8c68cb65ee8d758a258544de7bfeb8d1838501892230d2e08d763b457c08",
+      "bytes": 309
+    },
+    "diagnostic-capture-attempt-01/3mm.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/3mm.trace.log.gz",
+      "sha256": "43e798717fa106e877bcc120985dc92f0b0cfb2f470fe35e984b0cc1cadbda6f",
+      "compressed_sha256": "3d6377b9ae8c6e4f7b25fa0ae9b12386881dd1a0223fa7e4070d16164b1cf853",
+      "bytes": 1106697
+    },
+    "diagnostic-capture-attempt-01/3mm.vcode.txt": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/3mm.vcode.txt.gz",
+      "sha256": "70729cad7407a740003122e8fb34391b65d8806f40001b96455237324c65e926",
+      "compressed_sha256": "08cbeb4e27f9c6f38df16eb19fbc521cdaf579a546d5ac246e4a6d6012e86dac",
+      "bytes": 200949
+    },
+    "diagnostic-capture-attempt-01/atax.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/atax.metadata.json.gz",
+      "sha256": "c5c464961cae2e11eba23a7cc0dba3a7e59ea19263cb9c6fea70f875e3304a64",
+      "compressed_sha256": "b4e20f6dfe8f93caf15aae5fc968787eeb338315c0d92447cc9fd76eca1bad73",
+      "bytes": 4953
+    },
+    "diagnostic-capture-attempt-01/atax.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/atax.o.bin.gz",
+      "sha256": "0848fc672121212382d2fdea856fefa62a133781457fa5b9f95908c27322a35f",
+      "compressed_sha256": "80c1c357de7c369e4d07d45398acd87a127844169e151999bc1ef21705d1a763",
+      "bytes": 26816
+    },
+    "diagnostic-capture-attempt-01/atax.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/atax.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/atax.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/atax.stdout.gz",
+      "sha256": "a7d26c596651d5ac11be94edbfe7d32c18e0331dd797dfded2b8333954bc9891",
+      "compressed_sha256": "4369a7392623383a7c0ae73ea9750c17fffccf57ddba3b82423e7114abd2dcc9",
+      "bytes": 311
+    },
+    "diagnostic-capture-attempt-01/atax.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/atax.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/bicg.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/bicg.metadata.json.gz",
+      "sha256": "9b8b53650461fa28fc1e0efa8ad0ababc40873285661b1758d2274624e923e93",
+      "compressed_sha256": "e4b707a401be2c62b11f2dab9e832486b7ff45dc4953a38a67cc38fda7622fdd",
+      "bytes": 5234
+    },
+    "diagnostic-capture-attempt-01/bicg.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/bicg.o.bin.gz",
+      "sha256": "9d412bbbf718f4a389e17c0a77f199c21fb59d9737b1c8fb59ccbc8825ba6797",
+      "compressed_sha256": "7cc1c057884b7f731b8665a7bd70e89bfaeeca7e8abd03fd43733e27fdc59bbe",
+      "bytes": 39096
+    },
+    "diagnostic-capture-attempt-01/bicg.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/bicg.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/bicg.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/bicg.stdout.gz",
+      "sha256": "32ad237b292932088ff02cf6e3fd52132679380fbed6933990f4909b9d2038d2",
+      "compressed_sha256": "298ecced5c016f8281248039a57d9f6f9ec271783c363a12053561dbcb15dcdf",
+      "bytes": 311
+    },
+    "diagnostic-capture-attempt-01/bicg.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/bicg.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/cholesky.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/cholesky.metadata.json.gz",
+      "sha256": "83db9bc9c0fd52d7ae2db2b1afc353532d16686ab752d5ae6f90979572dac7a0",
+      "compressed_sha256": "ee60ebc11035dccce6bef9496e8973034937d09a0d4cbc617068231ffd74a1c9",
+      "bytes": 41834
+    },
+    "diagnostic-capture-attempt-01/cholesky.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/cholesky.o.bin.gz",
+      "sha256": "de892c010ce0f1c21024bd9495c5e03010d4f3012d884f41c900e46aeb6091f7",
+      "compressed_sha256": "7d68cdf2b81aebba1a459e41203743d90e548e28504f8126d13c11bf6e0cfe84",
+      "bytes": 136144
+    },
+    "diagnostic-capture-attempt-01/cholesky.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/cholesky.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/cholesky.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/cholesky.stdout.gz",
+      "sha256": "a5dc6e4f078139c629da6b3f6a42c6533a663580608f07508c49e9458aeb2fb8",
+      "compressed_sha256": "12ff1c7c246cade54ccf373e95b45298c931f4c8e5c903622524f06a4170b7da",
+      "bytes": 319
+    },
+    "diagnostic-capture-attempt-01/cholesky.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/cholesky.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/correlation.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/correlation.metadata.json.gz",
+      "sha256": "d3c11ae0a40dcfb80fb0e70e9658ad1bb3b79d4f9857335dd31c3f4315e18a6f",
+      "compressed_sha256": "0911473aaa71a77807d41823d14b7d47f729f3fe992b6c65f18580a916da1f2c",
+      "bytes": 9798
+    },
+    "diagnostic-capture-attempt-01/correlation.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/correlation.o.bin.gz",
+      "sha256": "45d3afed35a8f29240fd707acea832874292f290fc9ee2a6cf2ed0c4fc53e009",
+      "compressed_sha256": "ae4cfad9312c34bc29185a28eb232fb705610dafb92c74e1d991e065164bc31a",
+      "bytes": 99272
+    },
+    "diagnostic-capture-attempt-01/correlation.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/correlation.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/correlation.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/correlation.stdout.gz",
+      "sha256": "83e932525335aeaa954c9f2b569b2e4bb907dc4db5e8fd26321cc0dc05283ac2",
+      "compressed_sha256": "5c5f7b2fbff54c6ca4dab13ebd322bcf6c4d67b007df2eef0caae60af3fead38",
+      "bytes": 325
+    },
+    "diagnostic-capture-attempt-01/correlation.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/correlation.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/covariance.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/covariance.metadata.json.gz",
+      "sha256": "561910d56327276dd14ba04b9c7d11cccc48963ec1de041fa8c6ffd8decee386",
+      "compressed_sha256": "24c6329bf2a5107c2fe45a18ec00a1cff0615613fbfc8a06a72f0bd9b4eed8ec",
+      "bytes": 5224
+    },
+    "diagnostic-capture-attempt-01/covariance.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/covariance.o.bin.gz",
+      "sha256": "687613f4f5bed91ca98ac42d1331c1526f7542e69a6982c79d4ac4ec71c7c991",
+      "compressed_sha256": "ef3ae4230b910a2e91c696604699237edfe67d6b164e55d28c3356bb756b5712",
+      "bytes": 42000
+    },
+    "diagnostic-capture-attempt-01/covariance.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/covariance.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/covariance.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/covariance.stdout.gz",
+      "sha256": "d141710fa328f50b5aa8fd10e28895147028df4d9bf79854b1c9e6d4a0a5b9ca",
+      "compressed_sha256": "f9689242dc8d3f0b15921af13e7fb1b07bad717290748b74b595612e65a90a5a",
+      "bytes": 323
+    },
+    "diagnostic-capture-attempt-01/covariance.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/covariance.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/deriche.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/deriche.metadata.json.gz",
+      "sha256": "8b3a9a82ae973589d347d5ba6135f8f83d248c9c3f2c0376b58793b07afc49e3",
+      "compressed_sha256": "96e034ef695a0be3fcce6e4fac513616ae353c9954968e4d679f06a99dd79ec2",
+      "bytes": 148586
+    },
+    "diagnostic-capture-attempt-01/deriche.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/deriche.o.bin.gz",
+      "sha256": "6843d49ef6902a4099ad81f9fa8f4509604c0706fd54e4236e5d008424522250",
+      "compressed_sha256": "e30512acf36ea7e5cd95f4119771adb63bdabd781de0e900409e38ac76cb7c97",
+      "bytes": 408192
+    },
+    "diagnostic-capture-attempt-01/deriche.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/deriche.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/deriche.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/deriche.stdout.gz",
+      "sha256": "b1bac45f9e9af1cc52a447b0dc57f987c71d2772216f439c910b564f1c461060",
+      "compressed_sha256": "c8a61cb1688890156a8a294e84276df7d2f6224083f52c0fd080d7c4257b2584",
+      "bytes": 317
+    },
+    "diagnostic-capture-attempt-01/deriche.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/deriche.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/doitgen.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/doitgen.metadata.json.gz",
+      "sha256": "797f36a52f3ce3914ff32c831246c54d424894d17aa52203b739c81651af5ae1",
+      "compressed_sha256": "6ba7204048a39143b3bb8cc640d8381f8fed5ec9760713eded9a94c88d2f4d58",
+      "bytes": 4950
+    },
+    "diagnostic-capture-attempt-01/doitgen.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/doitgen.o.bin.gz",
+      "sha256": "5c68bc11d2e6ea7a7595470440c7070159026e7d54d8e74dd4d49d037fdbe84d",
+      "compressed_sha256": "984dd5f72cc55e50c637768390222fbd6a22d7668a8bd0af0eeb36d00e809e05",
+      "bytes": 17576
+    },
+    "diagnostic-capture-attempt-01/doitgen.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/doitgen.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/doitgen.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/doitgen.stdout.gz",
+      "sha256": "fc4f0e0c7e2e02db88d9608b148538c7326c54f76f85ab8330f3ed1bed63a242",
+      "compressed_sha256": "f06cddf8a8555e7cc23eebac4e5239abaca005db1459058585a674713f29f13c",
+      "bytes": 317
+    },
+    "diagnostic-capture-attempt-01/doitgen.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/doitgen.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/durbin.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/durbin.metadata.json.gz",
+      "sha256": "f638f6eee85547a79a740d082e9e48610c570f3141beed19d702a8094f2056e9",
+      "compressed_sha256": "25d52aaf21070729588d87b9edc702ef74e9fef525decf684cc32ce82655c921",
+      "bytes": 48064
+    },
+    "diagnostic-capture-attempt-01/durbin.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/durbin.o.bin.gz",
+      "sha256": "1f72241ddd8677dd3243b24a129229f942df70fa8b6d44fa126a9fb86638f8f0",
+      "compressed_sha256": "07e22df5a3126d1cb83a8dbe697798bb3fd34e554c8abfaa15ff77babeb5766f",
+      "bytes": 148032
+    },
+    "diagnostic-capture-attempt-01/durbin.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/durbin.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/durbin.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/durbin.stdout.gz",
+      "sha256": "91ccfc7c8e44aecedeb9666beb22bbc3d91dfdb49e90cf11fb48afb8ef2ecfa8",
+      "compressed_sha256": "4e45cd12d3e11e20e1a3b809fae130f3f4fe581183e4673d4b5ab35256f36c38",
+      "bytes": 315
+    },
+    "diagnostic-capture-attempt-01/durbin.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/durbin.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/gemm.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gemm.metadata.json.gz",
+      "sha256": "0e02f094772ff8d456ee67dbf58f26e79a887d18cef9b8c243d7fe9fdf96b8a2",
+      "compressed_sha256": "92d1292f3393b6ed7eefe972b70e2da450042a0e137d91e4231787932a0d75f6",
+      "bytes": 5333
+    },
+    "diagnostic-capture-attempt-01/gemm.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gemm.o.bin.gz",
+      "sha256": "99feeac46a7a4040c42f5a65ccdb6763d1ba17abe6c0be7dfce624e48daefe1b",
+      "compressed_sha256": "b900716f73b9035d542071525913c53b8a1d81fee363e271f08db7e1e39dedb1",
+      "bytes": 36792
+    },
+    "diagnostic-capture-attempt-01/gemm.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gemm.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/gemm.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gemm.stdout.gz",
+      "sha256": "54aa74a716957658691dc313bd55b5219e8a42556cb643c053c4530a85643693",
+      "compressed_sha256": "395d22c7bb6203f41e4a56131d7825eb494bba2686ba066e0da0e9cc0af58da9",
+      "bytes": 311
+    },
+    "diagnostic-capture-attempt-01/gemm.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gemm.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/gramschmidt.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gramschmidt.metadata.json.gz",
+      "sha256": "6e5c8c787a130eaa9470daaa62b80f7472a01ca731a80fd9483ce9b8d369d537",
+      "compressed_sha256": "733f4089012bd1918773daffb5a7fa7e85db501ea0b3e52591d79c5b39c224a3",
+      "bytes": 92739
+    },
+    "diagnostic-capture-attempt-01/gramschmidt.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gramschmidt.o.bin.gz",
+      "sha256": "b05b6714f9d1f079b33a464e7b0baaad22ae317c12dbae04424509b8f2a4d7b8",
+      "compressed_sha256": "f0f7305382e6b7c346d95add04416090965b5b807b67074083c8a53bc33ecc07",
+      "bytes": 281368
+    },
+    "diagnostic-capture-attempt-01/gramschmidt.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gramschmidt.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/gramschmidt.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gramschmidt.stdout.gz",
+      "sha256": "4fa65d65f6dcd0d34f0ed192a291448058112fe5b37b2c34f86c0f756e884240",
+      "compressed_sha256": "5cf385d6e01b6fae59d05f4920c76b1695963ec81806686792dac1d10d7be9f4",
+      "bytes": 325
+    },
+    "diagnostic-capture-attempt-01/gramschmidt.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/gramschmidt.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/mvt.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/mvt.metadata.json.gz",
+      "sha256": "b2e6c297d7602629a33d9ae328665c76080db7d5fab2ba890b7a37dfb65890ab",
+      "compressed_sha256": "7402bb95a98cb2adb95ed3e928ab0c96e514e5e57442ca6a9f1061f21249f841",
+      "bytes": 5860
+    },
+    "diagnostic-capture-attempt-01/mvt.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/mvt.o.bin.gz",
+      "sha256": "1d77343fa524c50a1a0206c30a7f7d0b48bb330622f3bcb55838f665527e87fc",
+      "compressed_sha256": "37e0c60f65fd59a81472dbc47e0650a5257698ff7435a2f55f1874aabef58694",
+      "bytes": 61128
+    },
+    "diagnostic-capture-attempt-01/mvt.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/mvt.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/mvt.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/mvt.stdout.gz",
+      "sha256": "5d12101a568a3a8504a065de0c1399dc340e93210b1837072f3c76d95abe0c88",
+      "compressed_sha256": "ccfab5694e52402d470daa9f5341d461ac6eac6da5aa96b825c7f451dc91bfc0",
+      "bytes": 309
+    },
+    "diagnostic-capture-attempt-01/mvt.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/mvt.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/nussinov.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/nussinov.metadata.json.gz",
+      "sha256": "316b225d13ef6203980b65301bfec5eec6face98435cb74f35b6e62ba1f853b6",
+      "compressed_sha256": "559e42e0ff330493f420e77aa70a57815805ffc1ca88b6d9afef6ae19ac294a5",
+      "bytes": 50853
+    },
+    "diagnostic-capture-attempt-01/nussinov.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/nussinov.o.bin.gz",
+      "sha256": "f3a9e99d6c5348ceeefe78d12a08da80158dcc4690aaf3af2ddb996b768cfac8",
+      "compressed_sha256": "2508fb656473ce33afb671ccc66b281f50c4fde0bc638ac5843e775b4008337f",
+      "bytes": 168760
+    },
+    "diagnostic-capture-attempt-01/nussinov.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/nussinov.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/nussinov.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/nussinov.stdout.gz",
+      "sha256": "201d1d3dd5dad7b0159c75dc8ffc2db7aa1c70222e32d2206d1b73fbfee6eb3c",
+      "compressed_sha256": "e7eaa9309ff17ad09088c6ea8df4c4133fb62942dd2889ffdfa422485dae8c84",
+      "bytes": 319
+    },
+    "diagnostic-capture-attempt-01/nussinov.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/nussinov.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/result.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/result.json.gz",
+      "sha256": "53a1681c1fd10975c22eb0ad454553fa0137cb8ec6dfdf376a2701a9f0309b11",
+      "compressed_sha256": "4c99c239f1b90a57df376fda4e9cdec8c5dff02c35bd11379cd7d7b4bfb1bc84",
+      "bytes": 61807
+    },
+    "diagnostic-capture-attempt-01/seidel-2d.metadata.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/seidel-2d.metadata.json.gz",
+      "sha256": "f3b915f85efe064a9819831cd6602d75aac8e9b86faea4770ad45fb9e666bf8b",
+      "compressed_sha256": "099d123778c4b774526a4ce678ecbdba90cdf6a9ec3b84be10cbbf7b8de04d3e",
+      "bytes": 38157
+    },
+    "diagnostic-capture-attempt-01/seidel-2d.o": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/seidel-2d.o.bin.gz",
+      "sha256": "c49f34345391c740742d3de40500a2fa3a786f989144e399d70f0f70ab05a606",
+      "compressed_sha256": "0edf5cbf18fa5a7ad7c1a4074324f621480adc1e1691c0b1728f9c60be1c672c",
+      "bytes": 127464
+    },
+    "diagnostic-capture-attempt-01/seidel-2d.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/seidel-2d.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/seidel-2d.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/seidel-2d.stdout.gz",
+      "sha256": "58e4ef10a830b358206999f3b441047c9090e6d6d1fe0d93889c98a45f274b35",
+      "compressed_sha256": "2d4cedeb87f8e3089b69bbf3579f7f0a93461a022e20a54fcbdd0417350b2816",
+      "bytes": 321
+    },
+    "diagnostic-capture-attempt-01/seidel-2d.trace.log": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/seidel-2d.trace.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/trace-extraction.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/trace-extraction.json.gz",
+      "sha256": "0c8a0c7780df21fd1f4ccd93886a72c945735e0a40940dbd4ba40b74c99fb1ef",
+      "compressed_sha256": "7204b98daded4dbcf286dcd2f49521ffcb6262b6d0a4bca8c06d6730aca41fa4",
+      "bytes": 1425
+    },
+    "diagnostic-capture-attempt-01/wrapper-rustc.stderr": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/wrapper-rustc.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-attempt-01/wrapper-rustc.stdout": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-attempt-01/wrapper-rustc.stdout.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "diagnostic-capture-preparation.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-capture-preparation.json.gz",
+      "sha256": "8d6c0987e36a982998840648b47d27859a0c8dea7ca2e18f6c58112a65129415",
+      "compressed_sha256": "ad6b3a2d640c47e7451c9093a6edd6e04f66ec03e3d4fd83df938965e9337c9e",
+      "bytes": 2294
+    },
+    "diagnostic-qualification.rs": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-qualification.rs.txt.gz",
+      "sha256": "8f546050c2673493d2e167c98e423f1eb4ba764c7cdfd8b98a244d79853beceb",
+      "compressed_sha256": "6a6f0450f751cfbdbe4b1682d42a22c83678436558e6eadf9befe08c538b87f1",
+      "bytes": 12507
+    },
+    "diagnostic-source-provenance.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/diagnostic-source-provenance.json.gz",
+      "sha256": "9d28709dd9f323a63e4d2826e928c440303b977a6c0bd373c2536b37a3704617",
+      "compressed_sha256": "672500612d22aa40068ff7052617cfee4ab37fc9129aef615d2e0345f129a477",
+      "bytes": 902
+    },
+    "existing-remat-supplement.json": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/existing-remat-supplement.json.gz",
+      "sha256": "1a9d0d5fd06566418cee854e48b64d1cacd49be19bdd07cb6e8703a75d10681a",
+      "compressed_sha256": "4ffc21f1e39feb213feadaf5dc6e8927d8fd47b9a6328b9ce871ca0ef04a673c",
+      "bytes": 2134
+    },
+    "link-and-capture-v1.py": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/link-and-capture-v1.py.gz",
+      "sha256": "4384171eea146efd31812635bd6ee71a279b1e48fa3f0af2eb9751c9c06cfa04",
+      "compressed_sha256": "0ef88920f8a4b36224d70a589fc73a4f58aab04c2793db7bf5363c33a03dbcd1",
+      "bytes": 10655
+    },
+    "link-and-capture-v2.py": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/link-and-capture-v2.py.gz",
+      "sha256": "7ac1f22d0b2eb3ac780a0208e0236a671c8db65a8cc224eb76776ebbbafa0a4e",
+      "compressed_sha256": "d722de4235dbb9e42ecceba1edd19aff25d4e19fc036ca4ed7e973175986727c",
+      "bytes": 11409
+    },
+    "preserve-diagnosis-v1.py": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/preserve-diagnosis-v1.py.gz",
+      "sha256": "eb7c959c8a61cdfe977982e8225fb81ad76f5af288925e031870f4afca6597fa",
+      "compressed_sha256": "d316d9952dfeeaa2fd90c2053fc82b3696b7e1959401434e612060bc069c6f0c",
+      "bytes": 11207
+    },
+    "run-diagnostic-build-v1.py": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/run-diagnostic-build-v1.py.gz",
+      "sha256": "3250113345091c655b244cc47ffe3fe06048d246b6e4ede531e9612e8bd9cfa1",
+      "compressed_sha256": "5d3afc6d434c6122fa237349365c408cdfe2799d1bb11901cec9bf2f7309a834",
+      "bytes": 2664
+    },
+    "run-diagnostic-build-v2.py": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/run-diagnostic-build-v2.py.gz",
+      "sha256": "048567dcc7165521634b0f31bd1fe19560cccc4a2031d24e9557a7dc50f774ed",
+      "compressed_sha256": "4f8b044bfffc25c474bc33fceb3da4e67738aabb09f2849761c21c9098bff548",
+      "bytes": 4349
+    },
+    "run-diagnostic-build-v3.py": {
+      "path": "qualification/round-150-short-product-operand-placement/diagnosis/run-diagnostic-build-v3.py.gz",
+      "sha256": "49a093245f0b8e4cc1782a4fb6ec062249afe401e9897545ab67934ca3690b32",
+      "compressed_sha256": "d072f7bbb453a35fcef646a139359c4470296ddbc3c5cf7e0b4f802fc210e0c2",
+      "bytes": 4491
+    }
+  },
+  "archives_verified": 107,
+  "pinned_executables_not_archived": {
+    "diagnostic-capture-attempt-01/diagnostic-qualification": {
+      "sha256": "da0e06bc7fb3990314ec76f066a1e5eeb0875c4e819cbef0bd3421459700e2b8",
+      "bytes": 275950296
+    }
+  },
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "formal_history_entries_unchanged": 72,
+  "accepted_ledger_sha256_unchanged": {
+    "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/performance-history.json": "989ec8f235d43eded0c041b175936d3038fedff5c6058c5434ca36b092e0aa2f",
+    "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/performance-acceptance.json": "0345f530c6bab131877f159ea47ed238990109bd08c8445ddceb38461d33bdf7"
+  },
+  "scope": "Untimed diagnostic of an already closed source snapshot. No new candidate or performance conclusion; source tree, target and source tar are not copied into this archive."
+}

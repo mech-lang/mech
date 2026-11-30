@@ -1,0 +1,99 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 65,
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "reporting": "O/target raw speedups and every regression; formal O/H separately only if selected. Allocation counts/requested bytes are diagnostic not RSS or total peak memory. Native static instruction/code/stack does not claim hardware retired instructions. Accepted remains7.852513/23.989162 until strict formal promotion.",
+  "formal_acceptance": "After one selected O-only210-observation probe and frozen pushed source/driver,run exactly900 prospective formal observations at history65 with unchanged protocol/weights/C flags. Promote iff O geometric mean Mech/C <7.852513248471486. H independently report-only and cannot select,tune,veto,retry or trigger rollback.",
+  "name": "scalar-result-max",
+  "created_at": "2026-11-29T12:54:14.101073+00:00",
+  "source_commit": "75b5447dda947c9289ef82d2d40fbb25bdf6f830",
+  "versions": {
+    "ir": 460,
+    "work": 157,
+    "abi": 48
+  },
+  "status": "Prospective; no Rust changes or builds or timing yet",
+  "performance_observations": 0,
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/cells.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/scalar_result_max_tests.rs",
+    "src/engine/src/resident/numeric/mod.rs"
+  ],
+  "foundation_source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "e508e45403a9ad40d4ebfcf0f617fb5b9f1bd531b1effe9abfc7ae25488e9fc1",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "aec43fa7bfcc14b85fba19325d3eeb8f171d40dc53d03cd01c13d1f84bd9a72f",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/cells.rs": "7a7e18649f6f50e17ba8aa778e5dd4bf3b3f664d186a279eab0a6a838ec4c497",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/scalar_result_max_tests.rs": null,
+    "src/engine/src/resident/numeric/mod.rs": "cf665d7d1bcd628431ecc82046d805fda5e07810694c3b25326f48133233b43b"
+  },
+  "previous_goal_turn": {
+    "classification": "progress",
+    "experiment": "R115 source-derived phase F64 SSA homes",
+    "evidence": "24 focused tests and15 genuine O Objects; total Durbin code-136B/stack-32B but sampled hot loops unchanged12/21/23 instructions,0/0/1 bridges. Physical gate stopped before full qualification/timing.256 verified archives,accepted59 then exactR62 restored and pushed75b5447dda."
+  },
+  "profiling_basis": [
+    "Durbin remains active worst accepted O case20.321357519826964x C. R107 same-PID Object-bound numeric function34% sampled self time and actual scalar-update loop23 instructions; R115 identifies its GP-FP transfer as nonfinite exponent-bit classification, not state transport or result publication.",
+    "R101 C uses ordered arithmetic on prepared arrays without language nonfinite validation. Mech must retain its exact final-result replay decision. The existing R59 proof already admits one result observer and validation at complete scratch boundary; improve only the private accumulator representation.",
+    "Current scalar ResultMasks.push bitcasts the F64 result to I64, masks exponent, compares/csets, and ORs each cell. Keep original F64 result/store intact, replacing per-cell integer classification by fabs + NaN-propagating fmax into a separate F64 collector; classify the collector once before the unchanged boundary. Vector I64x2 masks remain unchanged.",
+    "Local primary Cranelift0.131.3 instructions.rs fmax semantics explicitly propagate every input NaN; the native Arm fmax does so. Audit found no prior fmax collector. R36 changed per-kernel finite guards; R59 moved source-result-only validation to one boundary; this changes the actual scalar collector instructions. R115 storage representation is removed, not retained or retried."
+  ],
+  "transformation": "For source-closed F64 affine map cells, initialize one private scalar F64 maximum to +0.0. For every scalar result r, accumulate fmax(previous,fabs(r)) with NaN-propagating semantics. Do not modify the result value or its original F64 store. Reuse the original scalar exponent-bit nonfinite classification once on the collector at the existing complete-map check, OR with unchanged packed result mask, and retain exact original checked DAG replay before publication.",
+  "proof_obligation": "For any finite sequence, max(abs(r)) is finite iff every r is finite. Any infinity yields infinity unless a NaN occurs; every NaN propagates through all later fmax operations, so collector is then nonfinite. Empty scalar sequence stays+0.0. Thus the boundary predicate equals OR(exponent(r)==0x7ff) for all IEEE754 bit patterns. No source arithmetic or rounding tree, output bits, window ordering, lane reduction, scratch authority, resource bill, alias or error semantics changes. NaN payload of the private collector is unobservable; original output/checked-DAG replay remains authoritative.",
+  "physical_gate": "Emit genuine15 O Objects and inspect actual Durbin scalar-update arithmetic-through-latch natural loop. Require removal of its GP-FP transfer and per-cell exponent comparison/cset, with fewer than23 loop instructions; no same work moved to another hot loop. Dot/vector/publication remain accounted. ExactR62 Seidel code/stack/text retained. Smaller totals alone do not pass. Bind actual executing candidate code if static gate passes. Stop before full qualification/timing if intended removal does not occur.",
+  "qualification": [
+    "Real Cranelift collector oracle over every exponent/sign with representative zero/low/high/all mantissas, allIEEE edge classes, deterministic random bits, and mixed scalar/packed sequences. Include empty/null and unaligned raw-bit canaries; original results must be bit-exact and any early/mid/late NaN/Inf must survive later finite values.",
+    "Retain existing direct affine-map source tests for scalar/vector tails, inactive windows, bounds/null/aliases, scratch completion, NaN replay/payloads, original/decoded/restored checked DAG, exact source counters, resources, failure/cleanup/retry. No new scalar public entry or generator change.",
+    "Apply known Engine geometry and five program-only module cfg gates prospectively. Full existing broad scalar/matrix/compression/source/image/resource/protocol/four-feature/all30 original/decoded/restored qualification. Untimed17002 finite O C outputs and exact accepted59 counters.",
+    "Commit/push fully qualified source/evidence before exactly one210 O probe. Select only if O rawGM>1 and activeDurbin raw>1,maintain Seidel lowering/all counters. If selected freeze/push before one900 formal65; H independently report-only. Preserve all attempts and no source edits while owned work runs."
+  ],
+  "invariants": [
+    "All30 programs/inputs/C flags/binaries/caps/tolerances/split/cache/timers/weights unchanged. No benchmark-name/fixedextent/value-specific production rules.",
+    "Cranelift sole codegen; preserve direct Bool/U64/I64/F64 scalar and compression paths/shared scalar vocabulary. No interpreter/per-op dispatch/allocation or weaker accounting.",
+    "No reassociation/FMA/reduction-order change. The collector is internal validation only, carries across all windows/rows/paths, and cannot publish or grant proof.",
+    "O-only selection,diagnosis,tuning,promotion. H never selects,vetoes,triggers rollback or retry. No unqualified performance measurement."
+  ]
+}

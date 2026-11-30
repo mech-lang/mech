@@ -1,0 +1,141 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 65,
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "reporting": "O/target raw speedups and every regression; formal O/H separately only if selected. Allocation counts/requested bytes are diagnostic not RSS or total peak memory. Native static instruction/code/stack does not claim hardware retired instructions. Accepted remains7.852513/23.989162 until strict formal promotion.",
+  "formal_acceptance": "After one selected O-only210-observation probe and frozen pushed source/driver,run exactly900 prospective formal observations at history65 with unchanged protocol/weights/C flags. Promote iff O geometric mean Mech/C <7.852513248471486. H independently report-only and cannot select,tune,veto,retry or trigger rollback.",
+  "name": "forwarded-map-results",
+  "created_at": "2026-11-29T10:43:41.596328+00:00",
+  "source_commit": "f3e42906c08556bcadec48775d581ec19e6af0a9",
+  "versions": {
+    "ir": 458,
+    "work": 157,
+    "abi": 48
+  },
+  "status": "Prospective;no source changes,builds or timing yet",
+  "performance_observations": 0,
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_selection.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_boundary.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_forwarding.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_forwarding_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/forwarded_maps.rs",
+    "src/engine/src/resident/numeric/mod.rs"
+  ],
+  "foundation_source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "e508e45403a9ad40d4ebfcf0f617fb5b9f1bd531b1effe9abfc7ae25488e9fc1",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "aec43fa7bfcc14b85fba19325d3eeb8f171d40dc53d03cd01c13d1f84bd9a72f",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "2acd275951c7454702e7c53690afcdd7684f7e20e0fbad0087295db9199909bb",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_selection.rs": "5fac1cb7a16062386cc2811de576382f63b7747466659a8b0f743bf0af41d645",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_boundary.rs": "a28bb7532ede766a5d951d69424a2ff2952e594b955a0c9c77dcd4d51ed2b5cb",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_forwarding.rs": null,
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_forwarding_tests.rs": null,
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/forwarded_maps.rs": null,
+    "src/engine/src/resident/numeric/mod.rs": "cf665d7d1bcd628431ecc82046d805fda5e07810694c3b25326f48133233b43b"
+  },
+  "previous_goal_turn": {
+    "classification": "progress",
+    "experiment": "R113 numeric cold-call preservation",
+    "evidence": "41 focused checks,15 O Objects,40 finite target C values/exact counters per actor. Dot/vector/scalar/publication natural-loop counts12/21/23/10 unchanged;stack2192->2944B,code24252->24592B. Stopped before full qualification/timing,161 archives verified,accepted59 then exactR62 restored and pushedf3e42906."
+  },
+  "profiling_basis": [
+    "Active accepted59 worst optimization margin remains Durbin20.321357519826964x C. H report-only and untouched.",
+    "R107 same-PID R62 generated numeric code8688B matched genuine Object. Selected publication header0x159c has84/1760 samples;its10-instruction loop copies one selected cell. Samples locate work,not causal ns.",
+    "R101 actual C uses prefix memcpy from stack scratch to prepared y. R112 transferred native memcpy but failed active-target probe. R55 packed selected spans also unselected. Change the representation/lifetime instead of another copy instruction choice.",
+    "R42/R43 direct maps required totality and only same-cell target reads before in-place output. This proposal retains complete disjoint checked scratch and permits nonpointwise old-vector reads,so it is a different physical computation."
+  ],
+  "transformation": "For a source-proved fixed vector map carried by one numeric phase,keep each completed replacement in one of two private native stack banks. The next map reads that complete old bank and writes the other;commit is only a native view-pointer update after checked evaluation succeeds. Initialize exactly the identity complement through the same clipped flat Selection intervals;dense maps initialize every cell by their original body. Keep the real Core owner unchanged until a runtime/ordinary/error/terminal boundary,then copy the latest complete representation back and restore the exact owner pointer before any spill or callback.",
+  "new_physical_unit": "Eliminate the full per-map publication traversal,including selected coordinate reconstruction/load/store loop. Only inactive identity cells initialize the next private representation;the complete result is materialized to the existing real owner at native boundaries. No source program rewrite,new runtime helper,allocation or wire authority.",
+  "invariants": [
+    "Cranelift sole Mech generator;reuse existing checked scalar DAG,Selection,typed numeric views,Words,source loans,resource funding,private Core owners,IEEE bit behavior and cold replay.",
+    "Never expose native stack pointers to host reconciliation or immutable Values. Flush latest complete result and restore real owner BEFORE every ordinary snapshot,source failure,first-change helper,header bailout,terminal exit and arithmetic failure. Prior completed writes remain visible to source error paths;failed current maps publish nothing.",
+    "All current input spans must be disjoint from chosen output bank BEFORE complement initialization. Two explicit stack slots have disjoint admitted lifetimes;current source may be old Core backing or the other completed private bank. Input aliases retain original semantics.",
+    "Inactive spans plus selected writes partition the complete output. No uninitialized hole is read or certified before successful body completion;empty/full/split/equality and0/MAX bounds retain exact clipped coverage. Every copy is integer byte-preserving with bounded packed loads/exact scalar tails.",
+    "No source fee/work/comparison/visit reduction. Count A attempted maps and M materializations with a completed result since the preceding boundary. Every initialized complement costs at most N copied cells;M<=completed<=A,so total complement+materialization copies are at most(A+M)*N<=2*A*N. Failed attempts retain their already-paid independent source attempt/replay bounds;with no committed bank no materialization occurs. The original per-attempt map budget includes full scratch/copy and16*bank temporary/clone bytes. Additional native stack is included in existing compile/runtime native-stack limits,never hidden. Unknown bounds decline instead of loosening caps.",
+    "All30 programs,inputs,C binaries/flags,tolerances,limits,split,weights,timers/cache unchanged. Maintain efficient direct Bool/U64/I64/F64 scalar/compression paths. No Rust edits during any owned build/test/profile/timing."
+  ],
+  "qualification": [
+    "Source proof positive/negative eligibility;direct Cranelift flat active/inactive partition/copy tests across widths1/2/4/8,all comparisons,empty/full/split/extreme bounds,unaligned/tail/canaries and exact F64 bits.",
+    "Original/decoded/restored source JIT ablation tests:multiple reflected/simultaneous updates,owned/first-change roots,prior completed maps then arithmetic/bounds/ordinary failures,aliases,all finite caps/cleanup/retry and exact accounting. Native stack/address lifetime witnesses at boundaries.",
+    "Prototype all15 O Objects;actual Durbin publication loop absent,forwarded map metadata present,code/stack/spills/full-copy/complement effects reported. All14 unaffected native functions and exact Seidel retained or each general route change explained. No speedup inferred from static size.",
+    "Full broad scalar/matrix/compression/native resource/source/image checks,four feature configurations,all30 original/decoded/restored finite C values,and untimed17002 O values/exact source counters.",
+    "One fully qualified210 O probe after clean source commit/push. Select only both O raw aggregate and active Durbin raw speedups>1. Freeze/push exact source/driver before one900 formal65 observations if selected. H report-only. Preserve every attempt;no retries/exclusions."
+  ],
+  "bounded_source_scope": [
+    "One complete flat vector Map operation/one target per phase,source-derived exact positive geometry/width and existing65536-byte map bound. No native tree,growing array or unsupported fallback action. Other phases retain original emission.",
+    "Use existing must-current source-version,carrier ownership and map/fold proofs. Multiple maps/rectangles and uncertain lifetimes decline initially. No benchmark names,MINI dimensions,input values or cross-invocation result caches.",
+    "Ablation through a private emission-only ForwardedMapResults option keeps exactly the existing source proof and old publication path. Seidel contains no eligible map and its R62 native text must remain exact."
+  ],
+  "initial_prior_work_review": {
+    "R32_R40_R55_R112": "Copy traversal/instruction changes;retained per-map completed publication. All unselected.",
+    "R42_R43": "Total same-cell direct writes to final private owner,with disjoint non-target inputs. They eliminated large copies but failed their gates. They did not forward a checked nonpointwise result across recurrence steps.",
+    "R113": "Register-preserving bridge did not change hot loops and added storage;absent from this source."
+  },
+  "prospective_refinements": [
+    {
+      "reason": "Make the copy bound explicit for failed attempts as well as successful maps before any source change/build/timing. A counts paid attempts;M counts actual boundary materializations and cannot exceed committed maps. No gate,fees or caps changed.",
+      "performance_observations": 0
+    },
+    {
+      "reason": "Before any prototype/timing,preserve the existing zero-selected-work case:when the target is already private and its current pointer equals the proved identity source,an empty selection retains that already-complete representation. The original full source attempt bill/admission remains. A first uncommitted fresh owner or different identity source still initializes and commits normally. This avoids replacing an existing zero-copy identity step with a complement copy.",
+      "performance_observations": 0
+    },
+    {
+      "reason": "Before prototype/timing,preserve existing cold classification for all new restoration/copy blocks and add a late data-dependent U64 overflow witness. A later failed map must replay using the prior complete representation,not stale real-owner data. This adds no source operation,fee or cap change.",
+      "performance_observations": 0
+    },
+    {
+      "reason": "Before four-feature qualification,retain the previously qualified R111/R112 feature-only cfg correction for native_binary_geometry: expose it only with a feature that supplies matrix broadcast geometry. No body/full-program code/ABI change. Re-run focused and all broad checks and bind final Objects/driver to the new complete source fingerprint.",
+      "performance_observations": 0
+    },
+    {
+      "reason": "Four-feature qualification stopped after948 broad checks/all30 passed:scalar-codegen-only build failed8 imports from pre-existing unguarded program modules. Retain the exact R112 cfg gates on numeric_phase_summary,numeric_dot_core,numeric_product,numeric_sum,numeric_reduction_producers. Snapshot failed full qualification/source/driver;re-run focused,all16 broad/four-feature checks,and all15 Object census against final FP before timing. Gates/source bills unchanged.",
+      "performance_observations": 0
+    }
+  ]
+}

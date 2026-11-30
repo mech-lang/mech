@@ -1,0 +1,93 @@
+{
+  "schema": "mech.polybench.compiler-experiment-plan.v1",
+  "created_at": "2026-11-29T19:45:55.729977+00:00",
+  "name": "symmetric-gram-products",
+  "source_parent": "8f1183510c75f72518a5ee3b490708023b552eff",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_gram.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_gram_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_gram.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "accepted_source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "edc722771bad31f81f60d2f9be2abbdc960e84bfede1d15e7e455e3e0af48b18",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs": "3a6d8e3ad5b4259c2d0889c8c10b6bb67fe34baa321e43cdfeb822d4e426744c",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "1efe4e7f3846319aa3799427208eab6a6d33978287fc8ff2be5ea5c49cd9177e",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs": "00203b5fe41ccb6d0b8997ac26ab73b93442ca24c38a06a903fffdf7e29c1338",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": "d81f87ceeec201ce0bcd62212e1af3c32f6f918b20a7509b06e9f0d3f4a70e02",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_gram.rs": null,
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_gram_tests.rs": null,
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "fc759a8e548c639ff7e21d1de5a5012f17633da878e697a24bfc16b4f710c378",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_gram.rs": null,
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "29d39b00191d67a0e9d811ae44863ad2876c2b72125bb6daa61c2646f209d7be"
+  },
+  "accepted_history_index": 68,
+  "accepted_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-129/row-broadcast-kernels/row-broadcast-kernels-complete-driver",
+  "accepted_driver_sha256": "c56883c123dffb6f5a0524c18f0ba6800ae5d71f01988748c24a936f428e87f1",
+  "accepted_scores": {
+    "optimization": 6.551108104336314,
+    "holdout": 20.14119163922744
+  },
+  "formal_history_entries": 69,
+  "formal_history_next_index": 69,
+  "versions": {
+    "ir": 468,
+    "work": 157,
+    "abi": 48
+  },
+  "target_policy": "optimization-target-policy-v7.json",
+  "fixed_protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+  "previous_goal_turn": "Progress:qualified957broad+9focused checks,proved reached packed broadcasts,selected sole210 O probe,completed/audited sole900 formal68,accepted O6.551108104336314/H20.14119163922744,and pushed8f1183510c with3420 verified archives. Goal below1 H remains false.",
+  "diagnosis": {
+    "source_and_C": "C covariance computes j>=i and mirrors cov[j][i];C correlation similarly computes only i<j plus diagonal ones. Both unchanged Mech sources express a transpose-left product of one immutable matrix with itself. Accepted68 Objects contain one physical external for each closed transpose-product recipe.",
+    "prior_actual_profiles": "Accepted67 byte-bound covariance1793samples54.88percent generated/correlation2306samples43.45percent generated include the full ordered product loops. Accepted68 changed broadcasts but not shared product/dot lowering. R110 original-C covariance profile/source independently documented the symmetric duplicate computation. These samples are not exclusive product latency or a gain forecast.",
+    "source_work_example": {
+      "case": "covariance",
+      "original_dot_products": 784,
+      "unique_dot_products": 406,
+      "original_multiply_terms": 25088,
+      "unique_multiply_terms": 12992,
+      "term_reduction_fraction": 0.4821428571428571
+    },
+    "current_source_proof": "Candidate.transposed_left plus identical physical external root index;no runtime pointer-equality/content-based selection. Sealed current geometry/owners still required.",
+    "historical_scope": "R110 queued symmetry under an exclusive Durbin target lock. Current user instructions andv7 remove that lock. No symmetric Gram compiler experiment/fingerprint was found;this is distinct fromR53 four rows,R56 ordered dots,R57 transpose tiles,R127 map banks andR129 broadcasts."
+  },
+  "transformation": "Compute each ordered Gram dot once in the upper triangle using shared Cranelift dot core and bounded2x2 independent output tiles. Reflect RAW accumulator bits to the mirrored output coordinate;apply the original epilogue independently on upper/lower coordinates before final stores. Diagonal and odd tails cover every output exactly. Keep complete current output bank,ownership/resource admission,full source bills and cancel/discard/replay boundary.",
+  "proof_and_invariants": [
+    "Only source-closed transposed-left product whose two physical roots are the SAME proved external source. Distinct inputs never qualify merely by equal contents or addresses. All image paths rederive the source fact. No new source authority or data cache.",
+    "Each dot starts at original+0 and traverses original k order using separate rounded F64 multiply and add. For finite operands and finite dot results multiplication commutes bitwise,including signedzero/subnormals. Any NaN/nonfinite product/intermediate takes existing whole-loan cancellation and original source replay before canonical publication. No reassociation,FMA,horizontal or split reductions.",
+    "Input NaNs propagate to at least the diagonal product;retain current positive-geometry coverage guards and empty/unproved full scans. No claim that arbitrary NaN payloads may be mirrored on the fast path.",
+    "Mirror product accumulators BEFORE epilogues. Nonsymmetric matrix/scalar/row/column leaves,noncommutative source operations and each node rounding/guard are evaluated at their original coordinate. Never mirror final epilogue output unless independently derived by source(which this change does not assume).",
+    "Current count==columns*columns,overflow andsame-root-pointer sanity checks decline via existing cancellation;count0 accesses no data,inner0 produces original+0. Paired rows/columns need two remaining;odd tails and diagonal stores never cross bounds.",
+    "All outputs remain in complete private initialized bank until finish;old input owners immutable and aliases live. Later nonfinite/error after partial private stores discards/replays;first source error and all cleanup/retry remain.",
+    "Original30sources/inputs,C flags/binaries,tolerances,caps,split,weights,cache,timer fixed. O-only chooses;H report-only. No benchmark names,MINI dimensions or input-value cases in compiler. Cranelift sole Mech generator;direct scalar paths remain.",
+    "No resource accounting reductions. All O work/comparison/visits/transport/other counters exact accepted68. Reduced physical multiplies are descriptive,not logical source resource discounts. Exact Seidel16392B/288B and noFMA retained.",
+    "No Rust edits while owned builds/tests/profiles/timings live."
+  ],
+  "physical_gate": [
+    "Actual Cranelift JIT kernel against source-ordered scalar oracle for runtime even/odd/empty K,N,asymmetric mirror placement,IEEE cancellation/zeros/subnormals and canaries;new count/pointer sanity refusal.",
+    "Original/decoded/restored source proofs distinguish same root/aliases from distinct inputs/wrong side/escaping transpose. Fused asymmetric epilogues,NaN/Inf/overflow late cancellation,aliases,caps and forged/exhausted loan checks remain exact versus old-full-product ablation and ordinary calls.",
+    "O15Objects/17002finite C values/exact counters/code/stack,all30original/decoded/restored/full scalar/compression/resources and four features.",
+    "One owned sample-disabled covariance call per accepted68/candidate actor:bind all actual JIT bytes before/after temporary multiply-site breakpoints. Count lane-weighted reached product FMUL terms;source predicts25088versus12992. Preserve every event/failure;no latency inference or timing score."
+  ],
+  "qualification": [
+    "Focused source/kernel/epilogue/replay tests before broad957+ scope and four native features. Full correctness qualification before sole O probe."
+  ],
+  "training_probe": {
+    "comparator": "accepted68",
+    "observations": 210,
+    "samples_per_actor_case": 7,
+    "selection": "Sole prospective interleaved fresh-process O15 probe per fully qualified materially new fingerprint. Select raw equal-weight GM accepted68/candidate medians>1. Retain all observations/regressions;no case veto,retry or exclusions.",
+    "holdout_observations": 0
+  },
+  "formal_acceptance": "If selected freeze/push exact qualified source/driver then sole900-observation formal69. Promote iff O15Mech/C<6.551108104336314. Both complete O/H ratios and raw controls reported. H cannot select/veto/diagnose/tune/rollback/retry.",
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
