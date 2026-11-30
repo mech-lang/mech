@@ -45,7 +45,7 @@ class PolybenchAcceptanceTests(unittest.TestCase):
     def test_record_is_append_only_and_detects_stale_or_changed_history(self):
         with tempfile.TemporaryDirectory() as temp:
             history, output = Path(temp) / "history.json", Path(temp) / "acceptance.json"
-            rows = json.loads((ACCEPTANCE.FIXTURE / "performance-history.json").read_text())["entries"]
+            rows = json.loads((ACCEPTANCE.FIXTURE / "performance-history.json").read_text())["entries"][:ACCEPTANCE.FIRST_FRESH_REPORT]
             accepted = rows[70]["candidate"]
             def prospective(label, point, interval, optimization=100, holdout=100):
                 row = entry(label, optimization, holdout)
@@ -119,9 +119,10 @@ class PolybenchAcceptanceTests(unittest.TestCase):
         history = json.loads((ACCEPTANCE.FIXTURE / "performance-history.json").read_text())
         prior = ACCEPTANCE.preserved_ledger(ACCEPTANCE.MATCHED_AMENDMENT)
         self.assertEqual(ACCEPTANCE.classify(history["entries"][:71]), prior["entries"])
-        self.assertEqual(ACCEPTANCE.record(ACCEPTANCE.FIXTURE / "performance-history.json",
-                                          ACCEPTANCE.FIXTURE / "performance-acceptance.json", check=True)
-                         ["accepted_history_index"], 70)
+        ledger = ACCEPTANCE.record(ACCEPTANCE.FIXTURE / "performance-history.json",
+                                   ACCEPTANCE.FIXTURE / "performance-acceptance.json", check=True)
+        self.assertEqual(ledger["accepted_history_index"], ledger["entries"][-1]["accepted_index_after_run"])
+        self.assertEqual(ledger["entries"][:ACCEPTANCE.FIRST_MATCHED], prior["entries"])
 
 
 if __name__ == "__main__":
