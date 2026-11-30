@@ -66,7 +66,6 @@ mod numeric_matrix_sums;
 mod numeric_outlining;
 mod numeric_product_epilogues;
 mod numeric_product_input_coverage;
-mod numeric_product_packs;
 mod numeric_product_quartets;
 mod numeric_product_rows;
 mod numeric_product_views;

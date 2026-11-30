@@ -72,8 +72,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     ProductRowQuartets,
     /// Fuse source-closed cell expressions into ordered product accumulators.
     ProductEpilogues,
-    /// Publish source-closed numeric tuple/record fields through one checked loan.
-    NumericOutputRegions,
     /// Consume a closed left transpose inside the existing product/epilogue loan.
     TransposeProductEpilogues,
     /// Fuse nonescaping pointwise producers into original ordered sum terms.

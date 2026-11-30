@@ -11,20 +11,7 @@ fn from_numeric_matrix<S: Borrow<ShapeInstance> + Into<Arc<ShapeInstance>>>(
     elements: SequenceStorage,
     schemas: Arc<SchemaTable>,
 ) -> Result<Value, SnapshotValueError> {
-    let (key, data) =
-        numeric_matrix_data(schema, shape.borrow(), expected_element, elements, &schemas)?;
-    Ok(finalized_value(schema, key, shape, data, Some(schemas)))
-}
-
-// Shared typed validation for a standalone snapshot or a field owned directly
-// by a canonical aggregate. This grants no execution or budget authority.
-pub(super) fn numeric_matrix_data(
-    schema: SchemaId,
-    current_shape: &ShapeInstance,
-    expected_element: SchemaBody,
-    elements: SequenceStorage,
-    schemas: &SchemaTable,
-) -> Result<(SchemaKey, ValueData), SnapshotValueError> {
+    let current_shape: &ShapeInstance = shape.borrow();
     let entry = schemas
         .entry(schema)
         .ok_or(SnapshotValueError::UnknownSnapshotSchema { schema })?;
@@ -59,7 +46,13 @@ pub(super) fn numeric_matrix_data(
             });
         }
     }
-    Ok((entry.key(), ValueData::Matrix(MatrixValue { elements })))
+    Ok(finalized_value(
+        schema,
+        entry.key(),
+        shape,
+        ValueData::Matrix(MatrixValue { elements }),
+        Some(schemas),
+    ))
 }
 
 /// Detached packed words. Length describes initialized logical elements;
@@ -111,7 +104,7 @@ pub enum NumericMatrixBuffer {
     F64(Box<[F64Bits]>),
 }
 impl NumericMatrixBuffer {
-    pub(super) fn into_storage(self) -> (SchemaBody, SequenceStorage) {
+    fn into_storage(self) -> (SchemaBody, SequenceStorage) {
         match self {
             Self::Unsigned(buffer) => {
                 let (width, storage) = buffer.into_storage();

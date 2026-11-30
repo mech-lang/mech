@@ -24,7 +24,6 @@ pub(in crate::native_artifact) mod numeric_generators;
 pub(in crate::native_artifact) mod numeric_phase;
 pub(in crate::native_artifact) mod numeric_prefix;
 pub(in crate::native_artifact) mod numeric_product_epilogues;
-pub(in crate::native_artifact) mod numeric_product_packs;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod visit_predecessors;
 pub(in crate::native_artifact) mod worker_values;

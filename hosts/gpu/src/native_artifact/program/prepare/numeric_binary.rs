@@ -25,7 +25,6 @@ pub(in crate::native_artifact) struct Operation {
 #[derive(Debug)]
 pub(in crate::native_artifact) struct Layout {
     sites: Box<[Option<Operation>]>,
-    packs: std::collections::BTreeMap<usize, super::numeric_product_packs::Candidate>,
     epilogues: Box<[Option<super::numeric_product_epilogues::Candidate>]>,
     // Prefix views are rare; do not reserve a full candidate at every block.
     transpose_epilogues:
@@ -98,7 +97,6 @@ impl Layout {
             })
             .collect::<Result<Box<[_]>, &'static str>>()?;
         let mut result = Self {
-            packs: std::collections::BTreeMap::new(),
             epilogues: vec![None; sites.len()].into_boxed_slice(),
             transpose_epilogues: std::collections::BTreeMap::new(),
             sites,
@@ -111,13 +109,7 @@ impl Layout {
             let entry = recipe.entry as usize;
             result.transpose_epilogues.insert(entry, recipe);
         }
-        for recipe in super::numeric_product_packs::derive(plan, &result) {
-            result.packs.insert(recipe.entry as usize, recipe);
-        }
         Ok(result)
-    }
-    pub fn pack(&self, site: usize) -> Option<&super::numeric_product_packs::Candidate> {
-        self.packs.get(&site)
     }
     pub fn transpose_epilogue(
         &self,
@@ -137,13 +129,6 @@ impl Layout {
             .map(|r| r.scalars.len())
             .max()
             .unwrap_or(0)
-            .max(
-                self.packs
-                    .values()
-                    .map(|r| r.scalars.len())
-                    .max()
-                    .unwrap_or(0),
-            )
     }
     pub fn at(&self, site: usize) -> Option<&Operation> {
         self.sites.get(site)?.as_ref()

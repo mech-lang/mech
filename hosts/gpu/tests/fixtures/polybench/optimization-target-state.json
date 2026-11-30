@@ -12,9 +12,9 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/ordinary-product-input-coverage-formal.json",
-  "latest_experiment_selected": true,
-  "latest_experiment_promoted": true,
+  "latest_experiment": "training-experiments/numeric-output-regions-probe.json",
+  "latest_experiment_selected": false,
+  "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-29T13:30:37.270106+00:00",
   "remaining_cases_by_margin": [
     {
@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/numeric-output-regions-development.json",
-  "latest_source_candidate_status": "Fully qualified;actual canonical child publication/aggregate repacking removal bound to same-process native code. Sole O15 probe pending;accepted70 unchanged,Hreport-only.",
-  "working_compiler_fingerprint": "000da255b774c6b65f13008a6391854496c156ec81eb90cc194f8e1fe4a18e57",
+  "latest_source_candidate_status": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted70. No formal/H observation or retry.",
+  "working_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,14 +147,17 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualified candidate awaiting sole O15 probe",
+    "status": "Probe unselected;exactaccepted70restored",
     "cases": [
       "mvt",
       "bicg"
     ],
-    "mechanism": "A source-closed flat tuple/record of2to4 independent strict ordered F64 product/epilogue results uses one checked region and final aggregate publication. Keep raw initialized final field banks until consumer construction. No intermediate canonical child Values,arena publications,or child payload clone/repacking. Deduplicate immutable input pin/current-owner checks across the closed region. Retain existing ordered native product/epilogue arithmetic as separate kernels for clear attribution;shared-matrix one-pass traversal is explicitly deferred.",
-    "evidence": "training-experiments/numeric-output-regions-development.json",
-    "performance_observations": 0,
+    "raw_speedups": {
+      "mvt": 1.0712478632478633,
+      "bicg": 1.101193285242365
+    },
+    "optimization_raw_speedup": 0.9890880744737646,
+    "performance_observations": 210,
     "holdout_used": false
   }
 }

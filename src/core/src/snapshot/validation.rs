@@ -22,9 +22,6 @@ pub use numeric_matrix::{
     UnsignedMatrixSnapshotConstructor,
 };
 
-#[path = "numeric_composite.rs"]
-mod numeric_composite;
-
 #[path = "owned_numeric_matrix.rs"]
 mod owned_numeric_matrix;
 pub use owned_numeric_matrix::{NumericMatrixOwnershipTransfer, OwnedSnapshotNumericMatrix};

@@ -20,7 +20,6 @@ pub(in crate::native_artifact::program::runtime) struct Counts {
     pub binary_input_validation: Vec<(usize, u64, bool)>,
     pub binary_product_cancellations: Vec<usize>,
     pub product_epilogues: Vec<(usize, usize, usize, bool)>,
-    pub product_output_regions: Vec<(usize, Vec<usize>, bool)>,
     pub product_input_validation: Vec<(usize, usize, bool)>,
     pub product_cancellations: Vec<usize>,
     pub tail_entries: Vec<(u64, usize, Option<(usize, u32)>)>,
@@ -89,18 +88,6 @@ pub(in crate::native_artifact::program::runtime) fn virtual_retirement(site: u32
             .virtual_retirements
             .entry(site)
             .or_default() += 1
-    });
-}
-pub(in crate::native_artifact::program::runtime) fn product_output_region(
-    site: usize,
-    cells: Vec<usize>,
-    elided_present: bool,
-) {
-    COUNTS.with(|counts| {
-        counts
-            .borrow_mut()
-            .product_output_regions
-            .push((site, cells, elided_present))
     });
 }
 pub(in crate::native_artifact::program::runtime) fn binary_input_validation(
