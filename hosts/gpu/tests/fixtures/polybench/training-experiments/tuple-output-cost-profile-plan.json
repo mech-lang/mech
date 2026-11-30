@@ -1,0 +1,37 @@
+{
+  "schema": "mech.polybench.tuple-output-cost-profile-plan.v1",
+  "created_at": "2026-11-30T02:31:29.563950+00:00",
+  "source_parent": "6519a1b495040bb6c40fea4b0b34b5125e7aa59c",
+  "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_history_index": 70,
+  "formal_history_entries": 71,
+  "cases": [
+    "mvt",
+    "bicg"
+  ],
+  "partition": "optimization",
+  "target_policy": "optimization-target-policy-v8.json",
+  "purpose": "Locate complete repeated product-admission,canonical child publication,payload packing,and final tuple publication costs in the current accepted70 compiler before implementing a multi-output region. Inspect actual C reuse/order and distinguish prior rejected per-operator regions. No candidate or latency prediction selected by this diagnostic.",
+  "method": "Link a diagnostic residence host to the exact6 frozen current production Cargo dependency rlibs. One30s owned checked-call residence and one3s1ms CPU sample perO case. Validate warm/final finite C outputs and exact accepted70 source reports. Capture all native executable bytes from the sampled PID and bind all bytes/BL targets to own genuine Objects. Diagnostic clocks discarded. Separate self/disjoint phases from overlapping inclusive helper groups.",
+  "production_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+  "production_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "runtime_libraries_sha256": "9cc3f25337172498f6f9d64b277d38ed70bf42097b250183a90d4f1b8f32bd26",
+  "prior_evidence": [
+    "R136 accepted68 helpers57.82percentMVT/57.12percentBiCG,generated17.41/18.74percent. R137 accepted70 removes ordinary product NaN scans;current profile must not presume old shares.",
+    "Accepted composite-pack specialization and prepared binding exist. Current numeric_composite_call still acquires two canonical children;Core CompositeSnapshotConstructor::construct clones child.data into final aggregate. Product finish itself already zero-copy;do not claim a redundant finish buffer copy.",
+    "RejectedR35/R36 grouped expression loans but retained each physical operator and output bank. RejectedR135 removes real ATAX transpose/intermediate publication,local1.112x,but failed O probe0.982x;not retried.",
+    "Unchanged originalC MVT uses independent-output SIMD and ordered unrolling. BiCG computes two matrix-vector outputs in one row-major traversal,sharing the matrix load while retaining each output term order. R136 same-PID original C bytes and finite outputs already preserved;do not repeat unchanged C profiles or infer latency from static counts."
+  ],
+  "hypotheses_to_audit": [
+    "A consumer-driven tuple region may avoid intermediate canonical child owners,duplicated schema/shape preparation and separate loan/publication boundaries. Require evidence of actual eliminated work,not grouping alone.",
+    "A shared-matrix forward/transposed product pair can potentially read each matrix cell once while keeping every individual output ordered. Check source/liveness/ownership/empty/NaN/replay/resource obligations before choosing any implementation."
+  ],
+  "limits": [
+    "O-only diagnosis;H never inspected for work selection,profiling,tuning,promotion or veto.",
+    "No benchmark source/input/C binary/flags/caps/tolerances/timer/split/weight changes. No Rust edits while owned processes live.",
+    "Warm sample shares are not formal cache-flushed latency shares. Every source/log/error/capture retained. No official timing or candidate selection."
+  ],
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
