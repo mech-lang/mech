@@ -130,7 +130,7 @@
     "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/relative-tile-rows-instructions.json",
+  "latest_diagnostic": "training-experiments/doitgen-working-regression-diagnostic.json",
   "latest_diagnostic_compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/relative-tile-rows-screen.json",
@@ -147,7 +147,7 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Diagnose the largest working-to-candidate optimization-screen decline in a program whose generated machine code changed. Keep the working gains while investigating.",
+    "status": "Retain the working round 73 compiler. Isolate the shared checked invocation and output path using the diagnosed optimization-set loss and preserve the improvements on other shapes.",
     "source_plan": "training-experiments/relative-tile-rows-screen.json",
     "cases": [
       "doitgen"
@@ -182,7 +182,13 @@
       "new_mech_over_c": 6.544053372998279,
       "speedup_percent": 1.3525455043677415
     },
-    "working_at_or_below_C": []
+    "working_at_or_below_C": [],
+    "physical_diagnostic": "training-experiments/doitgen-working-regression-diagnostic.json",
+    "physical_observations": {
+      "complete_instruction_censuses": 3,
+      "hardware_counter_brackets": 18,
+      "cold_allocation_censuses": 2
+    }
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
@@ -274,8 +280,8 @@
       }
     }
   },
-  "latest_diagnostic_findings": "Shared row-relative addressing removes 23904 executed integer arithmetic or shift instructions on 3mm and 18816 on covariance. Both retain their exact floating instruction totals.",
-  "next_source_question": "Which part of the changed matrix product or surrounding checked invocation accounts for the repeated Doitgen loss while allowing existing gains to accumulate?",
+  "latest_diagnostic_findings": "Doitgen executes 42,951 generated instructions, down from 55,912 on the retained working compiler. Its complete cold checked call still makes 18 allocation requests, 10 during setup and eight for the matrix operation and canonical result. About 47% of estimated instructions occur outside the generated function. The latency regression remains unattributed.",
+  "next_source_question": "How much of the cold checked product time is spent in setup and result publication versus the numeric tile? Which source-proved complete operation can disappear while retaining the prior per-program gains?",
   "latest_formal_audit": "round-73-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-72-paired-holdout-comparison.json",
