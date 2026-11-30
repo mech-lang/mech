@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.prospective-compiler-qualification.v1",
+  "created_at": "2026-11-30T06:43:50.914862+00:00",
+  "source_parent_commit": "5776066d3da845ceb253acdac04b8f9cc563f672",
+  "accepted_history_index": 70,
+  "plan": {
+    "schema": "mech.polybench.typed-f64-residence-prospective-plan.v1",
+    "created_at_utc": "2026-11-30T06:42:17.522290+00:00",
+    "status": "Prospective only; source unchanged and no performance observations. Await root GO after R144 preservation and plan commit before applying.",
+    "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+    "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+    "source_parent_rule": "Preserve current branch and all later non-Rust policy/qualification commits; restore only verified R141 component files over identical accepted70 Rust source after parent confirms edit handoff. Never restore whole commits or overwrite unrelated work.",
+    "component_source": "/private/tmp/mech-polybench-optimization/round-141/generator-f64-carries/implementation-attempts/attempt-01/source",
+    "prior_plan": "/private/tmp/mech-polybench-optimization/round-141/generator-f64-carries/plan.json",
+    "prior_source_manifest": "/private/tmp/mech-polybench-optimization/round-141/generator-f64-carries/implementation-attempts/attempt-01/result.json",
+    "prior_typecheck": "/private/tmp/mech-polybench-optimization/round-141/generator-f64-carries/typecheck-result.json",
+    "prior_focused_attempt": "/private/tmp/mech-polybench-optimization/round-141/generator-f64-carries/focused-result.json",
+    "source_files": {
+      "hosts/gpu/src/native_artifact/codegen/options.rs": {
+        "accepted70_sha256": "edc722771bad31f81f60d2f9be2abbdc960e84bfede1d15e7e455e3e0af48b18",
+        "r141_candidate_sha256": "81587143fffbcd0eda465239da71e9875467c135f94153a07b2053aef4063637"
+      },
+      "hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs": {
+        "accepted70_sha256": "6fa1eb7bc0c003100fa49ab62ce7daed2b0b9fdcb8561f37b5103047409bc675",
+        "r141_candidate_sha256": "5c20f7076446cdb340d00d66810275a4265d076e90ebea34725bec5d340d642e"
+      },
+      "hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs": {
+        "accepted70_sha256": "1300c33f376ce4ac0f07ba7bf8a586792b56268b47cd36cfb3a2639b6fb47099",
+        "r141_candidate_sha256": "b98c623717db42d439afe34d123c7287b56c2700e84187b8e378c9ac55dee21b"
+      },
+      "hosts/gpu/src/native_artifact/codegen/control/mod.rs": {
+        "accepted70_sha256": "3a6d8e3ad5b4259c2d0889c8c10b6bb67fe34baa321e43cdfeb822d4e426744c",
+        "r141_candidate_sha256": "c6013dbe40ebdbc983c8a4611df3ee775e67d9249a8d5db8a3b0e5fee6b4fb18"
+      },
+      "hosts/gpu/src/native_artifact/program/compact/layout.rs": {
+        "accepted70_sha256": "2adc6c410b2c72ac896f11f22b1c74cc573cb4da36b7773d0692fbe7d9d45687",
+        "r141_candidate_sha256": "47dfd94c0bd4b8132cb6bd2ff312b82aa79d0b49a97d36401b2da84ef11cdf0f"
+      },
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_generator.rs": {
+        "accepted70_sha256": "05aa62402f8788e7b33254cf97db7e60223625c4325b50debccfd15b1dadef3c",
+        "r141_candidate_sha256": "a7059d3424530b5fef48acd0c3de4e5d456960bc6f25af3196e88f7f87fc37f3"
+      },
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+        "accepted70_sha256": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
+        "r141_candidate_sha256": "be9a89321e0d059c081cb8140e00349bbeddcbaa0493413c5b59ce58096fd3d3"
+      },
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_f64_homes.rs": {
+        "accepted70_sha256": null,
+        "r141_candidate_sha256": "2d4fd11c83701307e76cd6a59ce23260b6b9af5ac193c85dca05e8cefda72975"
+      },
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs": {
+        "accepted70_sha256": "0863b5813cb76534d96189b97e7029e055f2f1856c16cf8defbb9d3ebfb2a50d",
+        "r141_candidate_sha256": "691355efaa48afa35ed4f1c85ed9d6060ad23f51a47e228ea399d616e3565b79"
+      },
+      "hosts/gpu/src/native_artifact/program/image/identity.rs": {
+        "accepted70_sha256": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+        "r141_candidate_sha256": "d38d4f46cc6abec40b93d624555b8a98dae9df5948a784edf7f03cf130429db7"
+      }
+    },
+    "historical_state": "R141 fingerprint 16b392fb74e17258eaaa43ca1b5618626f6baa86d87a64b6d0dd0aa417fb3e9d passed all-target typecheck; focused run canceled with exit -2 and no passed tests; no performance observations. R91 was qualified on older source and unmeasured, not current qualification.",
+    "hypothesis": "For admitted generators derive only proven exact F64 scalar coordinates from scoped compiler-owned scalar/product/disjoint-tag typed layouts; use private F64 SSA homes throughout recurrence/phi/copy live ranges while retaining bit-identical raw I64 boundary transport and default Words handling for all other coordinates and contexts. No per-benchmark selection.",
+    "actual_evidence": "R140 accepted70 O Deriche profile bound sampled native instructions to same PID; 65.017% generated self covers all generated work, not bridge-cost attribution. Four complete arithmetic-through-latch current loops each contain five GP/FP bridges. Historical older candidate showed 3/2/3/2; bridge reductions are a hypothesis, not a latency forecast or elimination of transport.",
+    "qualification_before_probe": [
+      "All applicable AGENTS guidance; sole Cranelift generator, current ABI, source accounting and direct Bool/U64/I64/F64 paths unchanged.",
+      "Validate exact scalar-coordinate proof through nested products/disjoint tagged payloads, and exclude pointer, owner, extent, tag, integral, ambiguous, and pointee coordinates. Check all I64/F64 phi/copy/initialize/spill/reload transitions preserve exact F64 bits including signed zero, subnormal, infinities and all NaN payload/signaling bits.",
+      "Current original/decoded/restored generator paths, recurrence directions and conditional carriers, source-fee/counters, caps, loan and private-bank ownership, aliases, first errors, NaN/replay, publication atomicity, cleanup and retry. Historical results are not substituted for current checks.",
+      "Current broad maintained feature/ABI and direct scalar/compression checks; all original/decoded/restored 30 correctness and O15 finite C validation and accepted70 exact counters. No H performance diagnosis, tuning, selection, veto or retry.",
+      "Census every O native object and derive each changed function from generic generator admission and exact F64-coordinate rules. All functions outside the actually affected set must remain byte-exact to accepted70; document every admitted shape and affected function before timing, without name-based exclusions. Preserve Seidel exact 16392 native bytes and 288-byte stack; qualify actual code, metadata and resource envelopes."
+    ],
+    "prospective_full_region_physical_gate": {
+      "required": "Inspect actual fresh accepted70 and candidate Objects and prove all four Deriche recurrence loops from recurrence definition/initialization through full arithmetic, latch, backedge, next-iteration phi and output store, including all CFG paths, not only arithmetic core. Map source/layout carrier to physical live ranges, all crossed GP/FP bridges, boundary transfers, registers, spills/reloads, and any shifted work; preserve exact ordered arithmetic/control/loan/guard semantics. Prove the recurrent F64 state remains in FPR over the complete loop backedge and that the associated repeated carry crossings are eliminated, not merely moved elsewhere or replaced by stack transport. Existing 5 to 3/2/3/2 historical counts are neither a complete gate nor proof on current candidate.",
+      "stop": "If full recurrence-residence proof fails, if apparent gain is only localized bridge/peephole motion, or if semantic or accounting contract fails, park before any performance probe. Remaining boundary transfers and all nonremoved costs must be reported accurately.",
+      "scope": "No source pattern or compiler rule may mention benchmark names or MINI dimensions; selected O cases only supply evidence and qualification. No claim that this removes canonical storage, source work, all bridges, all generated-code cost, or all transport."
+    },
+    "selection_if_qualified": {
+      "scope": "O15 only; exact one fresh interleaved 210-observation probe, 7 observations/actor/case, fixed actor/case plan; raw equal-weight O median GM must exceed 1. No retries, exclusions or per-case veto.",
+      "formal": "Only if O selects, freeze and preserve exact source/driver then use current prospective matched-control formal policy v5, including fixed five blocks, balanced ordering, paired-block bootstrap 95%, seed 142071 and 10000 resamples. H remains report-only and never selects, vetoes, rolls back or triggers a retry.",
+      "performance_observations": 0,
+      "holdout_observations": 0
+    },
+    "process_ownership": "No Rust changes until explicit root GO, no build/test/profile/timing by this agent; preserve every source attempt and logs. Root owns pipeline after source handoff.",
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "evidence_limits": "The old R141 expectation that 14 O cases are unaffected was inherited, not independently established for current generic admission; current O source and object census controls the actual unaffected set."
+  },
+  "private_plan_sha256": "a440d2f99c2f21527965ac7b610a18a4ee03883f69d7c90ff12e915cab6620ea",
+  "preceding_experiment": "training-experiments/composable-product-regions-probe.json",
+  "completed_parent_diagnosis": "training-experiments/parent-activation-costs.json",
+  "candidate_already_observed": false,
+  "current_qualification_pending": true,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
