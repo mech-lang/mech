@@ -87,6 +87,81 @@ when the caller requests a report. The report's `compile_workers` remains
 the configured budget. The benchmark recipe separately identifies its
 path-relative settings and profile pins.
 
+### Saved compiler profiles and compact artifact packages
+
+The experimental build mode reads one Mech source root or one canonical
+bytecode file and an explicit compiler profile. Enable the CLI feature
+`cranelift_build` and the language/catalog features required by the input.
+
+```sh
+mech --no-config build main.mec --backend cranelift \
+  --emit compact-artifact --compiler-config compiler.mcfg --out ./compiled-program
+```
+
+The output directory must be new and its parent must exist. The build uses the
+current host target and the existing configured compact emitter. Source imports
+use the ordinary source compiler. Use `--no-config` to separate this command
+from runtime configuration and discovery.
+
+A compiler profile is a restricted Mech document with a final `config` binding.
+Bindings and bounded expressions can supply values. Use integers for quantities,
+atoms for named modes, and booleans for switches.
+
+```mech
+config := {
+  schema: "mech.compact-compiler-config.v1"
+
+  policy: {
+    workers: 2
+    final_cleanup: :batched_routes
+    cleanup_verification: :combined
+    function_alignment: 128
+    phase_body_sharing: :disabled
+    reuse_equivalent_vector_ir: false
+    direct_entry_literals: true
+  }
+}
+```
+
+The `policy`, `legacy`, and `profiles` sections are optional. Omit an individual
+policy field or use Mech's empty value `_` to inherit. A worker count of
+`0` selects serial compilation. Counts `1` through `4` request that many workers.
+Alignment is measured in bytes and accepts `16`, `32`, `64`, `128`, or
+`:backend_default`. The other named modes use the v3 names shown above as
+Mech atoms. Use `{:}` for an empty map and `[]` for an empty list.
+
+The optional `legacy` list contains `{name: "MECH_..." value: "..."}` records
+with unique names. Values retain their exact text, including empty strings.
+The frozen list in the CLI admits settings consumed by the compact compiler.
+Use the typed fields and structured profiles for their respective settings.
+[Legacy allowlist](../../src/cli/commands/build_compact/config.rs)
+
+In `profiles`, `phase_block_layout` and `phase_register_weights` are ordered
+lists of `{symbol, path, sha256}` records. The first matching symbol wins.
+`root_tail` is one `{path, sha256}` record. Each path starts with `profiles/`,
+uses forward slashes and ordinary filename components, and resolves from
+the configuration file's absolute directory. Digests are lowercase SHA-256.
+Repeated paths must agree on their digest. The compiler reads profiles on
+demand. After emission, publication verifies the compiler's observed digests
+and copies the same verified buffers it uses for packaging. Inactive
+declarations may refer to files absent from the package.
+
+The package contains `program.o`, `metadata.json`, `program.mecb`, the exact
+`compiler.mcfg` bytes, the v3 host report, source provenance, selected profiles,
+and a manifest written last. Replay from the relocated package with the same
+compiler build, standard catalog, and target conditions.
+
+```sh
+mech --no-config build ./compiled-program/program.mecb --backend cranelift \
+  --emit compact-artifact --compiler-config ./compiled-program/compiler.mcfg \
+  --out ./replayed-program
+```
+
+Replay preserves the object, descriptor, bytecode, saved configuration, and
+selected profile bytes. The report records the expanded locations and timings
+of each invocation, and replayed bytecode has source-unpaired provenance.
+Supported compact invocation and the library contract are separate work.
+
 ### Compatibility cases with distinct defaults or errors
 
 | Setting | Interpretation |
