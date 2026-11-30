@@ -835,9 +835,10 @@
   ],
   "fresh_source04_recurrence_witness_passed": true,
   "fresh_source04_focused_checks": 27,
-  "qualified": false,
-  "status": "Source04 all-target,27focused,Object/sample0census and fresh same-host B/C raw recurrence witness passed. Maintained broad/feature qualification is running; no timings yet.",
+  "qualified": true,
+  "status": "Final source04 exact-source qualification passed; awaiting the single frozen810component campaign.",
   "performance_observations": 0,
   "holdout_observations": 0,
-  "source_patch_format": "Zero-context; apply with git apply --unidiff-zero. Compiler source and fingerprint unchanged."
+  "source_patch_format": "Zero-context; apply with git apply --unidiff-zero. Compiler source and fingerprint unchanged.",
+  "qualification": "training-experiments/typed-f64-residence-component-development.json"
 }
