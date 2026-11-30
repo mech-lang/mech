@@ -191,10 +191,32 @@ fn numeric_product_chains_ordered_banks_fees_empty_axes_aliases_and_restored_hel
             let before = contents(&args);
             let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
             let mut oracle = vec![None; artifact.outputs().len()];
-            ordinary
-                .evaluate_into(&args, &mut oracle, mode.execution(), &memory)
-                .unwrap();
-            let expected = output_data(&oracle);
+            let ordinary_result =
+                ordinary.evaluate_into(&args, &mut oracle, mode.execution(), &memory);
+            let expected = if let Err(error) = ordinary_result {
+                // The ordinary resident layout has u32 axes. A legal empty
+                // u64 shape can exceed that backend's representable domain.
+                // Keep this case: require the preexisting materialized native
+                // path AND the independent ordered oracle to agree with the
+                // new region. No source shape/error assertion is skipped.
+                assert_eq!(shapes, [[0, u64::MAX], [0, 0], [0, 0]]);
+                assert!(
+                    format!("{error:?}").contains("UnsupportedLayout"),
+                    "{error:?}"
+                );
+                assert!(oracle.iter().all(Option::is_none));
+                let mut materialized_oracle = vec![None; artifact.outputs().len()];
+                materialized
+                    .evaluate_into(&args, &mut materialized_oracle, mode.execution(), &memory)
+                    .unwrap_or_else(|error| {
+                        panic!("materialized native oracle {shapes:?}: {error:?}")
+                    });
+                let expected = output_data(&materialized_oracle);
+                drop(materialized_oracle);
+                expected
+            } else {
+                output_data(&oracle)
+            };
             drop(oracle);
             assert_eq!(expected.last().unwrap(), &scalar_oracle(shapes, &words));
             for restored in [false, true] {
@@ -216,7 +238,7 @@ fn numeric_product_chains_ordered_banks_fees_empty_axes_aliases_and_restored_hel
                 let report = result.unwrap();
                 assert_eq!(output_data(&output), expected, "{shapes:?}");
                 assert_eq!(output_data(&reference), expected);
-                if columns != u64::MAX {
+                {
                     assert_eq!(
                         counts.product_epilogues,
                         vec![(

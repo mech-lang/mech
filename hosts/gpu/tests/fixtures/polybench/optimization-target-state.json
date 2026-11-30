@@ -136,9 +136,9 @@
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
-  "latest_source_candidate": "training-experiments/two-product-regions-implementation.json",
-  "latest_source_candidate_status": "Focused diagnostic build is pending;not release-qualified or timed",
-  "working_compiler_fingerprint": "0b7d6928ebd85d2970b344b0950cbaabde344a5543b3a2f9c779ae1ff07f49e0",
+  "latest_source_candidate": "training-experiments/two-product-regions-fast-correctness.json",
+  "latest_source_candidate_status": "All11focused diagnostic checks pass;production release qualification building. No timing or accepted speedup.",
+  "working_compiler_fingerprint": "35fa50ebf453922a720e2145d4ae3b687474679203d59b83d80ffa9fc67585ed",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,10 +147,12 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Focused diagnostic build is pending;not release-qualified or timed",
+    "status": "Production release focused build running;source frozen",
     "cases": [
       "atax"
     ],
+    "mechanism": "Compile a source-closed transpose followed by two ordered products,including an intervening first product: X transpose ** (Y ** Z). All original roots must dominate the transpose and every produced intermediate must have only proved region uses. Preserve complete straight CFG/aliases/current context. Retain one private first-product buffer,consume X through exchanged strides in the second product,and publish only final output. No transpose allocation/traversal/canonical result or first-product canonical result. Do not reassociate the product tree or recompute first-product terms. Reuse existing shared strict ordered scalar/SIMD/two/four-row kernels and exact source factories/bounds;full input NaN scan initially retained once per actual external root,with intermediate/final nonfinite cancellation and ordinary source replay.",
+    "evidence": "training-experiments/two-product-regions-fast-correctness.json",
     "performance_observations": 0,
     "holdout_used": false
   }
