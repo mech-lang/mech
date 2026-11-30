@@ -3,7 +3,7 @@ use cranelift_codegen::ir::{AbiParam, Function};
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{Linkage, Module, default_libcall_names};
 type Kernel = unsafe extern "C" fn(*const f64, *const f64, *mut u64, u64, u64, u64);
-fn function(pairs: bool, quartets: bool) -> Function {
+fn function(pairs: bool, quartets: bool, four_columns: bool) -> Function {
     let mut f = Function::new();
     f.signature.params = vec![AbiParam::new(types::I64); 6];
     let mut context = FunctionBuilderContext::new();
@@ -15,8 +15,20 @@ fn function(pairs: bool, quartets: bool) -> Function {
         let args = b.block_params(entry).to_vec();
         let done = b.create_block();
         emit_body(
-            &mut b, args[0], args[1], args[2], args[3], args[4], args[5], None, pairs, quartets,
-            true, None, done,
+            &mut b,
+            args[0],
+            args[1],
+            args[2],
+            args[3],
+            args[4],
+            args[5],
+            None,
+            pairs,
+            quartets,
+            four_columns,
+            true,
+            None,
+            done,
         );
         b.switch_to_block(done);
         b.ins().return_(&[]);
@@ -27,7 +39,12 @@ fn function(pairs: bool, quartets: bool) -> Function {
 }
 #[test]
 fn numeric_product_views_dynamic_shared_kernel_ordered_rows_columns_empty_null_and_canaries() {
-    for (pairs, quartets) in [(false, false), (true, false), (true, true)] {
+    for (pairs, quartets, four_columns) in [
+        (false, false, false),
+        (true, false, false),
+        (true, true, false),
+        (true, true, true),
+    ] {
         let mut module = cranelift_jit::JITModule::new(
             cranelift_jit::JITBuilder::with_flags(
                 &[("opt_level", "speed")],
@@ -36,7 +53,7 @@ fn numeric_product_views_dynamic_shared_kernel_ordered_rows_columns_empty_null_a
             .unwrap(),
         );
         let mut context = module.make_context();
-        context.func = function(pairs, quartets);
+        context.func = function(pairs, quartets, four_columns);
         context.func.signature.call_conv = module.make_signature().call_conv;
         context.set_disasm(true);
         let id = module

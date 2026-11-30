@@ -214,3 +214,73 @@ fn ordered_map_dot_core_ssa_shares_right_load_and_preserves_four_independent_ord
         );
     }
 }
+
+#[test]
+fn ordered_dot_two_bands_share_each_left_ssa_and_keep_eight_independent_sums() {
+    let mut f = Function::new();
+    f.signature.params = vec![AbiParam::new(types::I64); 6];
+    {
+        let mut context = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut f, &mut context);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let a = b.block_params(entry).to_vec();
+        let left = (0..4)
+            .map(|row| {
+                let offset = b.ins().imul_imm(a[4], row);
+                let pointer = b.ins().iadd(a[0], offset);
+                Stream {
+                    pointer,
+                    step: a[5],
+                    vector: false,
+                }
+            })
+            .collect::<Vec<_>>();
+        let second = b.ins().iadd_imm(a[1], 16);
+        let rhs = [
+            Stream {
+                pointer: a[1],
+                step: a[4],
+                vector: true,
+            },
+            Stream {
+                pointer: second,
+                step: a[4],
+                vector: true,
+            },
+        ];
+        let sums = emit_two_bands(&mut b, &left, rhs, a[3]);
+        assert_eq!(sums.len(), 4);
+        for (row, pair) in sums.into_iter().enumerate() {
+            for (band, value) in pair.into_iter().enumerate() {
+                b.ins()
+                    .store(MemFlags::new(), value, a[2], (row * 32 + band * 16) as i32);
+            }
+        }
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+    }
+    let bodies = f
+        .layout
+        .blocks()
+        .filter_map(|block| {
+            let terms = f
+                .layout
+                .block_insts(block)
+                .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Fmul)
+                .map(|i| f.dfg.inst_args(i).to_vec())
+                .collect::<Vec<_>>();
+            (terms.len() == 8).then_some(terms)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(bodies.len(), 1);
+    let terms = &bodies[0];
+    for row in 0..4 {
+        assert_eq!(terms[2 * row][0], terms[2 * row + 1][0]);
+        assert_eq!(terms[2 * row][1], terms[0][1]);
+        assert_eq!(terms[2 * row + 1][1], terms[1][1]);
+        assert_ne!(terms[2 * row][1], terms[2 * row + 1][1]);
+    }
+}
