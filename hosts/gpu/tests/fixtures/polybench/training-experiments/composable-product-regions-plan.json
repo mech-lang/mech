@@ -1,0 +1,51 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-30T04:58:02.160724+00:00",
+  "name": "composable-product-regions",
+  "source_parent": "f9ad332e006c2af768e380f60d9d71b2c27e9823",
+  "accepted_round": 70,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+  "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "target_policy": "optimization-target-policy-v9.json",
+  "versions": {
+    "ir": 474,
+    "work": 157,
+    "abi": 48
+  },
+  "optimization_shapes": [
+    "atax",
+    "2mm"
+  ],
+  "hypothesis": "Compose two ordered product stages, their existing pointwise epilogues and an optional immutable transpose through one checked synchronous loan. Remove the complete intermediate canonical construction/arena publication/copy/retirement and second prepare/finish boundary. Retain one initialized private producer bank and the final bank, existing ordered 4x2 output schedule, all source fees/current geometry/owners/first-error replay. Transfer consumed-input coverage across both stages rather than introduce separate bank scans.",
+  "bounded_sequence": [
+    "Derive a private source-only two-stage contract from current typed operators, unique continuation, liveness and immutable inputs.",
+    "Use the contract to eliminate complete publication/validation boundaries with existing kernels; preserve cancellation and ordinary source replay.",
+    "Demonstrate reuse on transpose-plus-two-products (ATAX) and two product epilogues (2mm) before one campaign."
+  ],
+  "replacement_costs": [
+    "One private producer bank remains; no recomputation of either product. Both bank lifetimes and metadata must fit the full admitted source envelope.",
+    "Stage frame/scratch ownership adds bounded metadata and a private host allocation; count all live nodes/bytes explicitly. No new global data cache or helper dispatch.",
+    "Each completed stage cell receives a NaN guard; no separate complete finite-result pass. Full input scans remain when either stage has empty/uncovered geometry or source coverage is not proved.",
+    "Code/stack, all guards, helper/publication counts, allocation requests/bytes, ordered reduction terms/iterations/independent accumulators and actual bank traversal counts will be compared before timing."
+  ],
+  "invariants": [
+    "No changes to the thirty idiomatic programs, inputs, C binaries/flags, split, weights, timer/cache boundaries, limits or numeric tolerance.",
+    "Cranelift sole Mech generator; existing resident/JIT shared kernels and direct scalar Bool/U64/I64/F64 paths retained. No benchmark names, dimensions or values in compiler rules.",
+    "Strict operation trees and each dot-product accumulation order; no reassociation/FMA. NaN/Inf, aliases, first errors, resource admission, cancellation/replay, output atomicity and restored original/decoded behavior retained.",
+    "No Rust edits while owned builds/tests/profiles/timings run. Preserve all attempts and observations. Unaffected optimization native kernels, including exact Seidel16392B/288B, retained.",
+    "Only optimization cases select/diagnose/tune; holdout independently report-only. At most two architectural directions: composed regions and a separate parent-activation observer inventory."
+  ],
+  "qualification": "Focused shared contract, both stage orientations, epilogues, current owner/geometry, original/decoded/restored, NaN/Inf/empty/odd extents, resource/first-error/cancel/alias/forgery/cleanup/retry. Broad maintained numeric/scalar/compression/memory/source and all30finiteC; four native features. Current own Objects and same-PID physical route prove complete removed work and replacement costs.",
+  "measurement": {
+    "training_probe_observations": 210,
+    "samples_per_actor_case": 7,
+    "selection": "One O15 interleaved current accepted/candidate probe,GM median ratios>1,no case veto/retries/exclusions.",
+    "formal_history_index": 71,
+    "formal_observations": 975,
+    "promotion": "Independent matched O15 confirmation per committed performance-selection-policy-v5; both C ratios reported,holdout never selection/veto/rollback/retry."
+  },
+  "prior_evidence": "R135 removed ATAX transpose/publications but forced full input/result scans;target1.11249x,O0.98214x,unselected. Reuse qualified source facts where useful,not the old conservative scan schedule. Accepted70 ordinary product consumption guards now supply transferable coverage. R139 removed tuple construction overhead but O0.98909x;unselected,unaffected-case cause unresolved. No old fingerprint retimed.",
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
