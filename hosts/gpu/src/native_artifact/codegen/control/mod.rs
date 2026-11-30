@@ -1320,6 +1320,7 @@ impl<'plan> CfgDefinition<'plan> {
             {
                 crate::native_artifact::program::codegen::numeric_generator::emit_entry(
                     b,
+                    *options,
                     plan,
                     selected,
                     locals,

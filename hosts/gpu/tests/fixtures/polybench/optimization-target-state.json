@@ -130,15 +130,15 @@
     "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/transaction-first-use-facts-development.json",
-  "latest_diagnostic_compiler_fingerprint": "dce7db64ffb85e9cced944cf033a534707a32157f460b4fe80b914ee505ba66c",
+  "latest_diagnostic": "training-experiments/retained-numeric-components-development.json",
+  "latest_diagnostic_compiler_fingerprint": "0bad8138da7573ff649b4f197a8be535f04d508fa428958b1458858681b2d94b",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
-  "latest_source_candidate": "training-experiments/transaction-first-use-facts-source-checkpoint.json",
-  "latest_source_candidate_status": "Source03 qualified and retained: first-use immutable target checks physically skipped on repeated direct maps. No R159 performance observations. Retained Typed-F64 remains available; integrate and qualify before the single new O15 screen.",
-  "working_compiler_fingerprint": "dce7db64ffb85e9cced944cf033a534707a32157f460b4fe80b914ee505ba66c",
+  "latest_source_candidate": "training-experiments/retained-numeric-components-source-checkpoint.json",
+  "latest_source_candidate_status": "Typed-F64 and first-use numeric transaction integrated and qualified; both native mechanisms retained byte-exact and freshly executed. No combined performance samples yet.",
+  "working_compiler_fingerprint": "0bad8138da7573ff649b4f197a8be535f04d508fa428958b1458858681b2d94b",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,10 +147,11 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "First-use transaction milestone qualified; integrate retained Typed-F64 before new performance screen.",
+    "status": "Combined retained components qualified; run the single prospective O15 screen, then independent formal only if selected.",
     "source_plan": "training-experiments/transaction-first-use-facts-plan.json",
     "cases": [
-      "gramschmidt"
+      "gramschmidt",
+      "deriche"
     ],
     "holdout_used": false,
     "working_gain_retained": true,

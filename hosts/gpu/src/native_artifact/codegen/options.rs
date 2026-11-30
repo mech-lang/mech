@@ -1,11 +1,42 @@
 //! Explicit compile-time choices. Public entry points always use the fixed
 //! default; no option grants source proof or changes runtime admission.
+//! The typed-F64 research choice is resolved once from captured compilation inputs.
 #[cfg(feature = "canonical-native-program")]
 use super::compilation_inputs::CompilationInputs;
 #[derive(Clone, Copy, Default)]
 pub(in crate::native_artifact) struct OptimizationOptions {
     #[cfg(feature = "canonical-native-program")]
     disabled: Option<OptimizationPass>,
+    #[cfg(feature = "canonical-native-program")]
+    generator_f64_homes: GeneratorF64Homes,
+}
+#[cfg(feature = "canonical-native-program")]
+#[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact) enum GeneratorF64Homes {
+    Baseline,
+    #[default]
+    Typed,
+}
+#[cfg(feature = "canonical-native-program")]
+impl GeneratorF64Homes {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Baseline => "baseline",
+            Self::Typed => "typed",
+        }
+    }
+    fn capture(
+        inputs: &CompilationInputs,
+    ) -> Result<Self, crate::native_artifact::NativeCompileError> {
+        match inputs.var_os("MECH_NATIVE_GENERATOR_F64_HOMES") {
+            None => Ok(Self::Typed),
+            Some(value) if value == "0" => Ok(Self::Baseline),
+            Some(value) if value == "1" => Ok(Self::Typed),
+            Some(_) => Err(crate::native_artifact::NativeCompileError::Backend(
+                "MECH_NATIVE_GENERATOR_F64_HOMES must be absent, 0, or 1".into(),
+            )),
+        }
+    }
 }
 #[cfg(feature = "canonical-native-program")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -62,6 +93,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     AffineMapCells,
     /// Complete fixed matrix generators containing bounded numeric FSMs.
     NumericGenerators,
+    /// Schema-derived F64 SSA homes inside admitted enclosing generators.
+    GeneratorF64Homes,
     /// Native typed whole-matrix arithmetic; ordinary calls remain the fallback.
     NumericMatrixArithmetic,
     /// Traverse admitted row/column broadcasts with row-local SIMD kernels.
@@ -159,11 +192,28 @@ pub(in crate::native_artifact) enum OptimizationPass {
 impl OptimizationOptions {
     pub fn enabled(self, pass: OptimizationPass) -> bool {
         self.disabled != Some(pass)
+            && (pass != OptimizationPass::GeneratorF64Homes
+                || self.generator_f64_homes == GeneratorF64Homes::Typed)
+    }
+    pub fn with_inputs(
+        mut self,
+        inputs: &CompilationInputs,
+    ) -> Result<Self, crate::native_artifact::NativeCompileError> {
+        self.generator_f64_homes = GeneratorF64Homes::capture(inputs)?;
+        Ok(self)
+    }
+    pub fn generator_f64_homes(self) -> GeneratorF64Homes {
+        if self.enabled(OptimizationPass::GeneratorF64Homes) {
+            GeneratorF64Homes::Typed
+        } else {
+            GeneratorF64Homes::Baseline
+        }
     }
     #[cfg(test)]
     pub fn without(pass: OptimizationPass) -> Self {
         Self {
             disabled: Some(pass),
+            ..Self::default()
         }
     }
 }

@@ -356,6 +356,41 @@ impl Layout {
         crate::native_artifact::compiler::offset(words)?;
         Ok(Self { types, base, words })
     }
+    /// F64 SSA lanes of this exact scoped layout. Array/map pointees are not
+    /// local words; their pointers, extents and owner lanes remain integral.
+    pub(in crate::native_artifact) fn f64_slots(&self) -> std::collections::BTreeSet<usize> {
+        fn visit(ty: &Type, base: usize, out: &mut std::collections::BTreeSet<usize>) {
+            match &ty.kind {
+                LayoutKind::Scalar {
+                    bytes: 8,
+                    float: true,
+                    ..
+                } => {
+                    out.insert(base);
+                }
+                LayoutKind::Product(fields) => {
+                    for field in fields {
+                        visit(&field.ty, base + field.offset, out);
+                    }
+                }
+                LayoutKind::Tagged(variants) => {
+                    for variant in variants {
+                        if let Some(payload) = &variant.ty {
+                            visit(payload, base + variant.offset, out);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = std::collections::BTreeSet::new();
+        for (&base, ty) in self.base.iter().zip(&self.types) {
+            if base != usize::MAX {
+                visit(ty, base, &mut out);
+            }
+        }
+        out
+    }
     pub fn ty(&self, value: u32) -> &Arc<Type> {
         &self.types[value as usize]
     }

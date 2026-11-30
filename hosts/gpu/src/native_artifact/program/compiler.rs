@@ -89,17 +89,32 @@ impl JitProgramArtifact {
         limits: NativeCompileLimits,
         options: &crate::native_artifact::codegen::options::OptimizationOptions,
     ) -> Result<Self, NativeCompileError> {
+        Self::compile_with_inputs(
+            artifact,
+            catalog,
+            limits,
+            options,
+            &CompilationInputs::legacy(),
+        )
+    }
+    pub(in crate::native_artifact) fn compile_with_inputs(
+        artifact: &ProgramArtifact,
+        catalog: &FunctionCatalog,
+        limits: NativeCompileLimits,
+        options: &crate::native_artifact::codegen::options::OptimizationOptions,
+        inputs: &CompilationInputs,
+    ) -> Result<Self, NativeCompileError> {
         host_supported()?;
-        let inputs = CompilationInputs::legacy();
+        let options = options.with_inputs(inputs)?;
         let plan = lower_native_program_artifact_with_definition_table_limit(
             artifact,
             catalog,
             limits.max_definition_table_bytes,
         )
         .map_err(backend)?;
-        let mut module = codegen_backend::jit_with_inputs(PROGRAM_CODEGEN_FLAGS, &inputs)?;
+        let mut module = codegen_backend::jit_with_inputs(PROGRAM_CODEGEN_FLAGS, inputs)?;
         preflight(&plan, &module, limits)?;
-        let prepared = PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, &inputs)
+        let prepared = PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, inputs)
             .map_err(backend)?;
         let (function, stack, code, _codegen) =
             crate::native_artifact::codegen::control::define_cfg(
@@ -108,8 +123,8 @@ impl JitProgramArtifact {
                 VERSION,
                 &mut module,
                 limits,
-                options,
-                &inputs,
+                &options,
+                inputs,
             )?;
         let descriptor = NativeProgramDescriptor::from_prepared(
             prepared,
@@ -202,6 +217,7 @@ pub struct NativeProgramObject {
     compiled_module_symbol: String,
     native_metadata_binding: super::image::binding::NativeProgramImageBinding,
     codegen: crate::native_artifact::codegen::control::CodegenReport,
+    compilation_configuration: serde_json::Value,
 }
 impl NativeProgramObject {
     pub fn bytes(&self) -> &[u8] {
@@ -272,6 +288,8 @@ impl NativeProgramObject {
             "compiled_loop_invariants": &self.codegen.loop_invariants,
             "linked": false, "executed": false, "timing_samples": 0,
         });
+        // Diagnostic provenance only: deliberately outside descriptor and image bindings.
+        metadata["compilation_configuration"] = self.compilation_configuration.clone();
         metadata["compiled_numeric_outlines"] = serde_json::json!(&self.codegen.numeric_outlines);
         if let Some(histogram) = &self.codegen.utf8_histogram {
             metadata["compiled_utf8_histogram"] = serde_json::json!(histogram);
@@ -389,8 +407,23 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
     limits: NativeCompileLimits,
     options: &crate::native_artifact::codegen::options::OptimizationOptions,
 ) -> Result<NativeProgramObject, NativeCompileError> {
+    emit_program_object_with_inputs(
+        artifact,
+        catalog,
+        limits,
+        options,
+        &CompilationInputs::legacy(),
+    )
+}
+pub(in crate::native_artifact) fn emit_program_object_with_inputs(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    limits: NativeCompileLimits,
+    options: &crate::native_artifact::codegen::options::OptimizationOptions,
+    inputs: &CompilationInputs,
+) -> Result<NativeProgramObject, NativeCompileError> {
     host_supported()?;
-    let inputs = CompilationInputs::legacy();
+    let options = options.with_inputs(inputs)?;
     let plan = lower_native_program_artifact_with_definition_table_limit(
         artifact,
         catalog,
@@ -398,9 +431,9 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
     )
     .map_err(backend)?;
     let (mut module, _) =
-        codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, &inputs)?;
+        codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, inputs)?;
     preflight(&plan, &module, limits)?;
-    let prepared = PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, &inputs)
+    let prepared = PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, inputs)
         .map_err(backend)?;
     let (entry, stack, code, codegen) = crate::native_artifact::codegen::control::define_cfg(
         CodePlan::Program(&prepared),
@@ -408,9 +441,17 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
         VERSION,
         &mut module,
         limits,
-        options,
-        &inputs,
+        &options,
+        inputs,
     )?;
+    let configuration = serde_json::json!({
+        "generator_f64_homes": options.generator_f64_homes().name(),
+        "captured_inputs": inputs.report_identity(),
+        "target": module.isa().triple().to_string(),
+        "backend": "cranelift",
+        "flags": PROGRAM_CODEGEN_FLAGS,
+        "scope": "compile-time diagnostics; not semantic descriptor or image authority",
+    });
     finish_program_object(
         module,
         prepared,
@@ -420,6 +461,7 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
             code_bytes: code,
         },
         codegen,
+        configuration,
     )
 }
 
@@ -429,6 +471,7 @@ fn finish_program_object(
     entry: cranelift_module::FuncId,
     footprint: NativeCodeFootprint,
     codegen: crate::native_artifact::codegen::control::CodegenReport,
+    compilation_configuration: serde_json::Value,
 ) -> Result<NativeProgramObject, NativeCompileError> {
     let descriptor = NativeProgramDescriptor::from_prepared(prepared, footprint);
     let identity = NativeProgramObjectIdentity::from_descriptor(&descriptor).map_err(backend)?;
@@ -502,6 +545,7 @@ fn finish_program_object(
         compiled_module_symbol,
         native_metadata_binding,
         codegen,
+        compilation_configuration,
     })
 }
 
