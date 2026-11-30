@@ -147,15 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Probe unselected; exactaccepted70 restored; FPR physical gate passed independently",
+    "status": "Prospective four-column ordered-product tile; source edits and timing pending",
     "cases": [
-      "deriche"
+      "2mm",
+      "3mm"
     ],
-    "raw_speedups": {
-      "deriche": 1.2545839416914408
-    },
-    "optimization_raw_speedup": 0.9984596630561581,
-    "performance_observations": 210,
+    "evidence": "training-experiments/ordered-product-four-columns-plan.json",
+    "performance_observations": 0,
     "holdout_used": false
   },
   "measurement_controls": "optimization-confirmation-v1.json",
