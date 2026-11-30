@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.training-selection.v5",
+  "created_at": "2026-11-30T07:15:25.115155+00:00",
+  "compiler_fingerprint": "16b392fb74e17258eaaa43ca1b5618626f6baa86d87a64b6d0dd0aa417fb3e9d",
+  "driver_sha256": "1f0580e13147e39a01db49748ad09a6bdaa91cddd52d0011bed590586b74e64a",
+  "selected": false,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted70": 0.9984596630561581,
+    "regressions_over_five_percent": 3,
+    "all_counters_match": true,
+    "all_work_not_reduced": true,
+    "all_other_counters_match": true,
+    "all_source_visits_proved": true,
+    "chosen_case_raw_speedups": {
+      "deriche": 1.2545839416914408
+    },
+    "selected": false
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "physical_gate_passed": true,
+  "formal_gate": "Only if O selects, freeze and preserve exact source/driver then use current prospective matched-control formal policy v5, including fixed five blocks, balanced ordering, paired-block bootstrap 95%, seed 142071 and 10000 resamples. H remains report-only and never selects, vetoes, rolls back or triggers a retry.",
+  "decision": "Unselected solely because the sole raw O15 median geometric-mean speedup did not exceed1. Preserve all210 observations and regressions, then restore exactaccepted70; no H observation, formal run, retry or exclusion.",
+  "accepted_round": 70,
+  "history_entries": 71
+}

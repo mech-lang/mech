@@ -5,7 +5,6 @@ use crate::native_artifact::codegen::common::{
     aggregates, ssa_words::Words, terminators, word_access::SsaWords,
 };
 use crate::native_artifact::codegen::control::plan::CodePlan;
-use crate::native_artifact::codegen::options::{OptimizationOptions, OptimizationPass};
 use crate::native_artifact::program::{
     compact::{
         layout::{Layout as TypedLayout, LayoutKind},
@@ -39,7 +38,6 @@ use arrays::{copy, describe, get, require, view, write_view};
 
 pub(in crate::native_artifact) fn emit_entry(
     b: &mut FunctionBuilder<'_>,
-    options: OptimizationOptions,
     code: CodePlan<'_>,
     selected: &super::super::prepare::numeric_generators::funding::Selected,
     locals: Value,
@@ -72,7 +70,6 @@ pub(in crate::native_artifact) fn emit_entry(
     let before = b.func.dfg.num_insts();
     emit(
         b,
-        options,
         code,
         &selected.region,
         &selected.banks,
@@ -125,7 +122,6 @@ pub(in crate::native_artifact) fn emit_entry(
 
 pub(in crate::native_artifact) fn emit(
     b: &mut FunctionBuilder<'_>,
-    options: OptimizationOptions,
     code: CodePlan<'_>,
     region: &Region,
     banks: &Banks,
@@ -162,33 +158,21 @@ pub(in crate::native_artifact) fn emit(
         .filter_map(|(v, w)| w.map(|w| (v.get() as usize, w)))
         .collect::<BTreeMap<_, _>>();
     let zero = b.ins().iconst(types::I64, 0);
-    let f64_slots = if options.enabled(OptimizationPass::GeneratorF64Homes) {
-        layout.f64_slots()
-    } else {
-        BTreeSet::new()
-    };
-    let words = Words::new_with_f64_homes(
-        b,
-        locals,
-        code,
-        (0..layout.words).collect(),
-        &f64_slots,
-        |b, slot| {
-            let value = if scalar_captures.contains(&(slot as u32)) {
-                b.ins().load(
-                    types::I64,
-                    MemFlags::new(),
-                    locals,
-                    crate::native_artifact::compiler::offset(slot)?,
-                )
-            } else if let Some(&word) = constants.get(&slot) {
-                b.ins().iconst(types::I64, word as i64)
-            } else {
-                zero
-            };
-            Ok(Some(value))
-        },
-    )?;
+    let words = Words::new_with(b, locals, code, (0..layout.words).collect(), |b, slot| {
+        let value = if scalar_captures.contains(&(slot as u32)) {
+            b.ins().load(
+                types::I64,
+                MemFlags::new(),
+                locals,
+                crate::native_artifact::compiler::offset(slot)?,
+            )
+        } else if let Some(&word) = constants.get(&slot) {
+            b.ins().iconst(types::I64, word as i64)
+        } else {
+            zero
+        };
+        Ok(Some(value))
+    })?;
     for (field, expected) in [
         (
             offset_of!(Frame, output_elements),

@@ -59,7 +59,6 @@ mod numeric_cell_write_ownership;
 mod numeric_composition_diagnostic;
 mod numeric_fsm_trips;
 mod numeric_generator_execution;
-mod numeric_generator_f64_homes;
 mod numeric_generator_kernel;
 mod numeric_generators;
 mod numeric_induction;

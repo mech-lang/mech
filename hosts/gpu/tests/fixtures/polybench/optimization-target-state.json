@@ -11,8 +11,8 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/typed-f64-residence-development.json",
+  "new_performance_observations": 210,
+  "latest_experiment": "training-experiments/typed-f64-residence-probe.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/composable-product-regions-source-checkpoint.json",
-  "latest_source_candidate_status": "Qualified typed F64 recurrence residence; sole210 O probe pending; no new timing",
-  "working_compiler_fingerprint": "16b392fb74e17258eaaa43ca1b5618626f6baa86d87a64b6d0dd0aa417fb3e9d",
+  "latest_source_candidate_status": "Unselected solely because the sole raw O15 median geometric-mean speedup did not exceed1. Preserve all210 observations and regressions, then restore exactaccepted70; no H observation, formal run, retry or exclusion.",
+  "working_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,15 +147,18 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualification complete; O15 probe pending",
+    "status": "Probe unselected; exactaccepted70 restored; FPR physical gate passed independently",
     "cases": [
       "deriche"
     ],
-    "evidence": "training-experiments/typed-f64-residence-development.json",
-    "performance_observations": 0,
+    "raw_speedups": {
+      "deriche": 1.2545839416914408
+    },
+    "optimization_raw_speedup": 0.9984596630561581,
+    "performance_observations": 210,
     "holdout_used": false
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Current compiler experiment: training probe plus formal observations; not lifetime total"
+  "new_performance_observations_scope": "Current compiler experiment: training probe plus formal observations; not a lifetime total"
 }
