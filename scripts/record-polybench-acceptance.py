@@ -3,24 +3,35 @@
 
 Run after benchmark-polybench.py summarize. Correctness qualification and source
 freezing remain prerequisites. From round47, only optimization selects/promotes;
-holdout remains a separately reported generalization measurement.
+holdout remains a separately reported generalization measurement. From round71,
+independent fixed-budget matched confirmation selects the champion.
 """
 import argparse
 import datetime
 import hashlib
 import gzip
 import json
+import importlib.util
 import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "hosts/gpu/tests/fixtures/polybench"
-SCHEMA = "mech.polybench.performance-acceptance.v2"
+SCHEMA = "mech.polybench.performance-acceptance.v3"
 PARTITIONS = ("optimization", "holdout")
 METRIC = "geomean_mech_over_c_kernel"
 AMENDMENT_PATH = FIXTURE / "performance-selection-policy-v4.json"
 AMENDMENT = json.loads(AMENDMENT_PATH.read_text())
-POLICY = AMENDMENT["policy"]
+MATCHED_AMENDMENT_PATH = FIXTURE / "performance-selection-policy-v5.json"
+MATCHED_AMENDMENT = json.loads(MATCHED_AMENDMENT_PATH.read_text())
+POLICY = MATCHED_AMENDMENT["policy"]
+FIRST_MATCHED = MATCHED_AMENDMENT["effective_from_history_index"]
+assert FIRST_MATCHED == 71
+CONTROL_MODULE = Path(__file__).with_name("polybench_confirmation.py")
+CONTROL_SPEC = importlib.util.spec_from_file_location("polybench_confirmation", CONTROL_MODULE)
+CONTROLS = importlib.util.module_from_spec(CONTROL_SPEC)
+CONTROL_SPEC.loader.exec_module(CONTROLS)
+CONFIRMATION_PROTOCOL = json.loads((FIXTURE / MATCHED_AMENDMENT["confirmation_protocol"]).read_text())
 FIRST_OPTIMIZATION_ONLY = AMENDMENT["effective_from_history_index"]
 assert FIRST_OPTIMIZATION_ONLY == 47
 
@@ -67,6 +78,21 @@ def classify(entries):
             current["optimization"] < accepted["optimization"] if optimization_only
             else comparison(current, accepted) == "improved_both"
         )
+        matched = index >= FIRST_MATCHED
+        confirmation = entry.get("confirmation")
+        if matched:
+            if (entry["candidate"].get("selection_policy_sha256")
+                    != hashlib.sha256(MATCHED_AMENDMENT_PATH.read_bytes()).hexdigest()
+                    or entry["candidate"].get("confirmation_protocol_sha256")
+                    != MATCHED_AMENDMENT["confirmation_protocol_sha256"]):
+                raise ValueError("candidate did not freeze the prospective confirmation policy")
+            if confirmation is not None and (
+                    confirmation.get("selection_policy_sha256") != entry["candidate"]["selection_policy_sha256"]
+                    or confirmation.get("confirmation_protocol_sha256")
+                    != entry["candidate"]["confirmation_protocol_sha256"]):
+                raise ValueError("confirmation policy differs from the frozen candidate")
+            promoted = CONTROLS.require_supported_confirmation(
+                confirmation, accepted_index, entries[accepted_index]["candidate"], CONFIRMATION_PROTOCOL)
         decision = {
             "history_index": index,
             "label": label,
@@ -86,12 +112,29 @@ def classify(entries):
                 holdout_use="reported_only",
                 selection_policy="optimization-only-v4",
             )
+        if matched:
+            decision.update(
+                selection_policy="matched-confirmation-v5",
+                selection_outcome=confirmation["classification"],
+                geomean_incumbent_over_candidate_kernel=confirmation["geomean_incumbent_over_candidate_kernel"],
+                matched_effect_interval=confirmation["interval"],
+            )
         if promoted:
             accepted, accepted_index = current, index
         decision["accepted_index_after_run"] = accepted_index
         decisions.append(decision)
         previous = current
     return decisions
+
+
+def preserved_ledger(amendment):
+    archive = amendment["previous_ledger"]
+    compressed = (FIXTURE / archive["path"]).read_bytes()
+    raw = gzip.decompress(compressed)
+    if (hashlib.sha256(compressed).hexdigest() != archive["compressed_sha256"]
+            or hashlib.sha256(raw).hexdigest() != archive["sha256"]):
+        raise ValueError("preserved prior acceptance ledger differs")
+    return json.loads(raw)
 
 
 def record(history_path, output_path, check=False):
@@ -101,17 +144,15 @@ def record(history_path, output_path, check=False):
         raise ValueError("unknown performance history schema")
     decisions = classify(history["entries"])
     existing = json.loads(output_path.read_text()) if output_path.exists() else None
-    amendment_sha = hashlib.sha256(AMENDMENT_PATH.read_bytes()).hexdigest()
-    archive = AMENDMENT["previous_ledger"]
-    compressed = (FIXTURE / archive["path"]).read_bytes()
-    raw = gzip.decompress(compressed)
-    if hashlib.sha256(compressed).hexdigest() != archive["compressed_sha256"] or hashlib.sha256(raw).hexdigest() != archive["sha256"]:
-        raise ValueError("preserved prior acceptance ledger differs")
-    prior = json.loads(raw)
-    if prior["entries"][47] != AMENDMENT["previous_round47_decision"]:
+    amendment_sha = hashlib.sha256(MATCHED_AMENDMENT_PATH.read_bytes()).hexdigest()
+    original = preserved_ledger(AMENDMENT)
+    if original["entries"][47] != AMENDMENT["previous_round47_decision"]:
         raise ValueError("selection amendment differs from the original decision")
-    if prior["entries"][:FIRST_OPTIMIZATION_ONLY] != decisions[:FIRST_OPTIMIZATION_ONLY]:
+    if original["entries"][:FIRST_OPTIMIZATION_ONLY] != decisions[:FIRST_OPTIMIZATION_ONLY]:
         raise ValueError("earlier acceptance decisions changed")
+    prior = preserved_ledger(MATCHED_AMENDMENT)
+    if len(prior["entries"]) != FIRST_MATCHED or prior["entries"] != decisions[:FIRST_MATCHED]:
+        raise ValueError("historical decisions through70 changed")
     if existing is not None and existing["schema"] == SCHEMA:
         if existing["policy"] != POLICY or existing["policy_amendment_sha256"] != amendment_sha:
             raise ValueError("acceptance policy changed; preserve the old ledger")
@@ -126,11 +167,11 @@ def record(history_path, output_path, check=False):
         ledger.update(
             schema=SCHEMA,
             policy=POLICY,
-            policy_amended_at=AMENDMENT["adopted_at"],
-            policy_amendment="performance-selection-policy-v4.json",
+            policy_amended_at=MATCHED_AMENDMENT["adopted_at"],
+            policy_amendment="performance-selection-policy-v5.json",
             policy_amendment_sha256=amendment_sha,
-            previous_ledger=archive,
-            interpretation="Original decisions through46 remain exact. The explicit user-directed amendment accepts measured round47 using optimization only and applies that rule to subsequent rounds. Immutable measurements are unchanged; holdout is report-only for selection.",
+            previous_ledger=MATCHED_AMENDMENT["previous_ledger"],
+            interpretation="All decisions through70 remain exact. From71, independent contemporaneous optimization-only confirmation decides promotion. Mech/C and holdout are reported separately; immutable historical measurements are unchanged.",
         )
     ledger.update({
         "history_sha256": hashlib.sha256(history_bytes).hexdigest(),

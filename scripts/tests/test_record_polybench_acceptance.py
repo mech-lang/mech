@@ -45,7 +45,25 @@ class PolybenchAcceptanceTests(unittest.TestCase):
     def test_record_is_append_only_and_detects_stale_or_changed_history(self):
         with tempfile.TemporaryDirectory() as temp:
             history, output = Path(temp) / "history.json", Path(temp) / "acceptance.json"
-            rows = [entry("start", 100, 100), entry("first", 90, 80)]
+            rows = json.loads((ACCEPTANCE.FIXTURE / "performance-history.json").read_text())["entries"]
+            accepted = rows[70]["candidate"]
+            def prospective(label, point, interval, optimization=100, holdout=100):
+                row = entry(label, optimization, holdout)
+                policy_sha = ACCEPTANCE.hashlib.sha256(ACCEPTANCE.MATCHED_AMENDMENT_PATH.read_bytes()).hexdigest()
+                protocol_sha = ACCEPTANCE.MATCHED_AMENDMENT["confirmation_protocol_sha256"]
+                row["candidate"].update(compiler_fingerprint=label, driver_sha256=label,
+                                        selection_policy_sha256=policy_sha,
+                                        confirmation_protocol_sha256=protocol_sha)
+                row["confirmation"] = {
+                    "incumbent": {"history_index": 70, **{k: accepted[k] for k in
+                                   ("label", "compiler_fingerprint", "driver_sha256")}},
+                    "partition": "optimization", "count": 15, "samples_per_actor_case": 5,
+                    "optimization_observations": 525, "holdout_used": False,
+                    "uncertainty": ACCEPTANCE.CONFIRMATION_PROTOCOL["uncertainty"],
+                    "geomean_incumbent_over_candidate_kernel": point, "interval": interval,
+                    "classification": ACCEPTANCE.CONTROLS.classification(interval),
+                    "selection_policy_sha256": policy_sha, "confirmation_protocol_sha256": protocol_sha}
+                return row
             def save():
                 history.write_text(json.dumps({"schema": "mech.polybench.performance-history.v1", "entries": rows}))
             save()
@@ -55,22 +73,34 @@ class PolybenchAcceptanceTests(unittest.TestCase):
             self.assertEqual(ACCEPTANCE.record(history, output, check=True), first)
             self.assertEqual(history.read_bytes(), original_bytes)
             self.assertEqual(output.read_bytes(), original_ledger_bytes)
-            rows.append(entry("mixed", 85, 81)); save()
+            rows.append(prospective("inconclusive", 1.01, [0.99, 1.03], optimization=1, holdout=1)); save()
             with self.assertRaisesRegex(ValueError, "stale"):
                 ACCEPTANCE.record(history, output, check=True)
             second = ACCEPTANCE.record(history, output)
             self.assertEqual(second["entries"][:-1], first["entries"])
-            self.assertEqual(second["adopted_at"], first["adopted_at"])
-            self.assertEqual(second["accepted_history_index"], 1)
+            self.assertEqual(second["accepted_history_index"], 70)
+            self.assertEqual(second["entries"][-1]["selection_outcome"], "inconclusive")
             gate = subprocess.run([sys.executable, str(SCRIPT), "--history", str(history),
                                    "--output", str(output), "--check", "--require-latest-accepted"],
                                   capture_output=True, text=True)
             self.assertEqual(gate.returncode, 1)
-            self.assertEqual(json.loads(gate.stdout)["accepted"], "first")
-            rows[0]["aggregates"]["holdout"][ACCEPTANCE.METRIC] = 101; save()
+            rows.append(prospective("confirmed", 1.1, [1.05, 1.15])); save()
+            third = ACCEPTANCE.record(history, output)
+            self.assertEqual(third["accepted_history_index"], 72)
+            # Confirmation decides even if historical C and holdout clocks rise.
+            self.assertEqual(third["entries"][-1]["performance_gate"], "accepted")
+            rows[0]["aggregates"]["holdout"][ACCEPTANCE.METRIC] *= 1.01; save()
             with self.assertRaisesRegex(ValueError, "changed"):
                 ACCEPTANCE.record(history, output)
-            self.assertEqual(output.read_text(), json.dumps(second, indent=2) + "\n")
+            self.assertEqual(output.read_text(), json.dumps(third, indent=2) + "\n")
+
+    def test_current_history_and_all_seventy_one_decisions_are_unchanged(self):
+        history = json.loads((ACCEPTANCE.FIXTURE / "performance-history.json").read_text())
+        prior = ACCEPTANCE.preserved_ledger(ACCEPTANCE.MATCHED_AMENDMENT)
+        self.assertEqual(ACCEPTANCE.classify(history["entries"][:71]), prior["entries"])
+        self.assertEqual(ACCEPTANCE.record(ACCEPTANCE.FIXTURE / "performance-history.json",
+                                          ACCEPTANCE.FIXTURE / "performance-acceptance.json", check=True)
+                         ["accepted_history_index"], 70)
 
 
 if __name__ == "__main__":

@@ -1,19 +1,17 @@
 {
-  "schema": "mech.polybench.performance-acceptance.v2",
+  "schema": "mech.polybench.performance-acceptance.v3",
   "adopted_at": "2026-11-26T22:36:04.587006+00:00",
   "retrospective_through_history_index": 22,
-  "interpretation": "Original decisions through46 remain exact. The explicit user-directed amendment accepts measured round47 using optimization only and applies that rule to subsequent rounds. Immutable measurements are unchanged; holdout is report-only for selection.",
+  "interpretation": "All decisions through70 remain exact. From71, independent contemporaneous optimization-only confirmation decides promotion. Mech/C and holdout are reported separately; immutable historical measurements are unchanged.",
   "policy": {
-    "metric": "geomean_mech_over_c_kernel",
-    "lower_is_better": true,
+    "metric": "geomean_incumbent_over_candidate_kernel",
     "selection_partition": "optimization",
-    "promotion": "Optimization score must be strictly below the last accepted optimization score. Holdout never vetoes, selects or retunes a candidate.",
-    "failed_run": "Optimization score fails to strictly improve the last accepted optimization score.",
-    "comparison_threshold": "Strict optimization improvement; no post-hoc tolerance or observation exclusions.",
-    "scope": "Performance selection only; correctness and frozen-source qualification remain prerequisites. Both complete aggregate sets are reported.",
-    "holdout_use": "Report aggregate generalization and the below1.0x C goal separately; no promotion/rollback decision, per-case diagnosis, tuning or candidate retry based on holdout.",
-    "controls": "Report raw Mech runtime, original-reference drift and C drift separately; selection uses the fixed optimization Mech/C score.",
-    "historical_decisions": "Retain the original two-set decisions through history46. An explicit user-directed amendment accepts round47 and applies optimization-only promotion from47 onward."
+    "promotion": "A prospectively selected candidate is promoted only when the independent fixed formal optimization comparison is a supported improvement under optimization-confirmation-v1. Correctness and frozen-source qualification remain prerequisites.",
+    "failed_run": "Not promoted is an official gate outcome; supported regression and inconclusive are distinct research conclusions.",
+    "comparison_threshold": "Strictly positive resolved matched effect: lower 95 percent interval >1; no retries, per-case veto, exclusions or historical reclassification.",
+    "holdout_use": "Report both full aggregate sets and below1.0x C holdout goal. Never select, veto, tune, diagnose, roll back or retry from holdout.",
+    "controls": "Retain Mech/C distance to C and raw/reference/C drift; promote using the contemporaneous incumbent, not a historical clock.",
+    "historical_decisions": "All decisions through70 remain exact under their original declared policies."
   },
   "history_sha256": "b83dee8b8b919606fe9ef0125e3bd343fb90478186bd77b476a8f5946ae9bac8",
   "history_entries": 71,
@@ -1462,12 +1460,12 @@
     }
   ],
   "accepted_history_index": 70,
-  "policy_amended_at": "2026-11-28T01:43:24.649475+00:00",
-  "policy_amendment": "performance-selection-policy-v4.json",
-  "policy_amendment_sha256": "9c3cda614649612594e8729cd55f8f91f9f930e4e971437d8e4ed43a7f071e36",
+  "policy_amended_at": "2026-11-30T04:49:59.099184+00:00",
+  "policy_amendment": "performance-selection-policy-v5.json",
+  "policy_amendment_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf",
   "previous_ledger": {
-    "path": "qualification/selection-policy-v4/previous-performance-acceptance.json.gz",
-    "sha256": "b10a9dc87ca026787948d97b76ce5d3c105cf23abbe2f40e3a883b43d22cf3b6",
-    "compressed_sha256": "8129a3595eb347fa0fcedb627420cd96925396729a23e55bf874fe98d1547a1c"
+    "path": "qualification/selection-policy-v5/previous-performance-acceptance.json.gz",
+    "sha256": "1e396f3d191c29e5d6f24651d7c8186e306d34dc0aaa86287a8ad673e6ef64e1",
+    "compressed_sha256": "e7422045a70d2cfda76c0b1e33eb5945ac84de56f399aa8f9463a3a485883d00"
   }
 }

@@ -7,6 +7,7 @@ boundaries. Run actors sequentially; never run this alongside builds or profiles
 import argparse
 import datetime
 import hashlib
+import importlib.util
 import json
 import math
 from pathlib import Path
@@ -18,6 +19,33 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "hosts/gpu/tests/fixtures/polybench"
+CONTROL_MODULE = Path(__file__).with_name("polybench_confirmation.py")
+CONTROL_SPEC = importlib.util.spec_from_file_location("polybench_confirmation", CONTROL_MODULE)
+CONTROLS = importlib.util.module_from_spec(CONTROL_SPEC)
+CONTROL_SPEC.loader.exec_module(CONTROLS)
+CONFIRMATION_PROTOCOL = FIXTURE / "optimization-confirmation-v1.json"
+SELECTION_POLICY = FIXTURE / "performance-selection-policy-v5.json"
+
+
+def incumbent_snapshot(driver):
+    history_path = FIXTURE / "performance-history.json"
+    history = read(history_path)
+    ledger = read(FIXTURE / "performance-acceptance.json")
+    if ledger["history_sha256"] != digest(history_path):
+        raise ValueError("accepted-control ledger is stale")
+    index = ledger["accepted_history_index"]
+    candidate = history["entries"][index]["candidate"]
+    if digest(driver) != candidate["driver_sha256"]:
+        raise ValueError("incumbent executable is not the current accepted driver")
+    return {"history_index": index, **{key: candidate[key] for key in (
+        "label", "compiler_fingerprint", "driver_sha256")}}
+
+
+def control_freeze_fields(driver):
+    return {"incumbent": incumbent_snapshot(driver),
+            "control_module_sha256": digest(CONTROL_MODULE),
+            "confirmation_protocol_sha256": digest(CONFIRMATION_PROTOCOL),
+            "selection_policy_sha256": digest(SELECTION_POLICY)}
 
 
 def read(path):
@@ -67,8 +95,13 @@ def freeze(args):
     protocol()
     if args.output.exists():
         raise ValueError("a frozen candidate cannot be overwritten")
+    incumbent_driver = getattr(args, "incumbent_driver", None)
+    if incumbent_driver is None or args.reference_driver is None:
+        raise ValueError("future formal freezes require incumbent and original reference drivers")
+    control_fields = control_freeze_fields(incumbent_driver)
     write(args.output, {
-        "schema": "mech.polybench.frozen-candidate.v1",
+        "schema": "mech.polybench.frozen-candidate.v2",
+        **control_fields,
         "created_at": utc(), "label": args.label,
         "source_commit": command(["git", "rev-parse", "HEAD"]),
         "compiler_fingerprint": compiler_fingerprint(),
@@ -120,7 +153,15 @@ def samples_summary(values):
 def run(args):
     spec, cases = protocol()
     frozen = read(args.freeze)
+    controlled = frozen["schema"] == "mech.polybench.frozen-candidate.v2"
+    controls = {}
+    if controlled:
+        incumbent_driver = getattr(args, "incumbent_driver", None)
+        if incumbent_driver is None or args.reference_driver is None or args.samples != 5:
+            raise ValueError("controlled formal evaluation requires both controls and exactly five blocks")
+        controls = control_freeze_fields(incumbent_driver)
     for key, value in {
+        **controls,
         "compiler_fingerprint": compiler_fingerprint(),
         "driver_sha256": digest(args.driver),
         "reference_driver_sha256": digest(args.reference_driver) if args.reference_driver else None,
@@ -148,7 +189,7 @@ def run(args):
         raise ValueError("reference executable is not the pinned baseline driver")
     write(args.output, receipt)
     with tempfile.TemporaryDirectory(prefix="mech-polybench-inputs-") as temp:
-        for name in spec[args.partition]:
+        for case_index, name in enumerate(spec[args.partition]):
             case = cases[name]
             binary = args.c_build / name
             c_hash = digest(binary)
@@ -159,22 +200,27 @@ def run(args):
             source = FIXTURE / f"{name}.mec"
             observations = []
             comparisons = {}
+            receipt["runs"][name] = {"source_sha256": digest(source),
+                                    "c_binary_sha256": c_hash,
+                                    "input_sha256": digest(inputs),
+                                    "observations": observations, "comparisons": comparisons}
             for mode in ("kernel", "fresh"):
                 actors = ["mech", "c"] + (["reference"] if args.reference_driver else [])
+                if controlled and args.partition == "optimization" and mode == "kernel":
+                    actors.append("incumbent")
                 for pair in range(args.samples):
-                    # Reverse each pair, then rotate a third actor if present.
-                    order = actors if pair % 2 == 0 else actors[::-1]
-                    if len(actors) == 3:
-                        offset = pair % 3
-                        order = order[offset:] + order[:offset]
+                    order = CONTROLS.actor_order(actors, pair, case_index)
                     for actor in order:
                         argv = ([binary, "1"] + (["fresh"] if mode == "fresh" else [])
                                 if actor == "c" else
-                                [args.driver if actor == "mech" else args.reference_driver,
+                                [{"mech": args.driver, "reference": args.reference_driver,
+                                  "incumbent": getattr(args, "incumbent_driver", None)}[actor],
                                  source, inputs, "1"])
                         observation = {"actor": actor, "mode": mode, "pair": pair,
                                        **execute(argv, case["expected"])}
                         observations.append(observation)
+                        # Preserve every completed observation even if a later actor fails.
+                        write(args.output, receipt)
                 comparison = {
                     actor: samples_summary([row["seconds"] for row in observations
                                             if row["actor"] == actor and row["mode"] == mode])
@@ -268,6 +314,21 @@ def summarize(args):
               "optimization_receipt_sha256": digest(args.optimization),
               "holdout_receipt_sha256": digest(args.holdout),
               "aggregates": {key: aggregate(names, runs, baseline) for key, names in groups.items()}}
+    if result["candidate"]["schema"] == "mech.polybench.frozen-candidate.v2":
+        frozen = result["candidate"]
+        for key, path in (("control_module_sha256", CONTROL_MODULE),
+                          ("confirmation_protocol_sha256", CONFIRMATION_PROTOCOL),
+                          ("selection_policy_sha256", SELECTION_POLICY)):
+            if frozen[key] != digest(path):
+                raise ValueError(f"confirmation rules changed after freeze: {key}")
+        if any(row["actor"] == "incumbent" for run in right["runs"].values()
+               for row in run["observations"]):
+            raise ValueError("the incumbent control must never enter holdout evaluation")
+        confirmation = CONTROLS.analyze(spec["optimization"], left["runs"], read(CONFIRMATION_PROTOCOL))
+        confirmation.update(incumbent=frozen["incumbent"],
+                            confirmation_protocol_sha256=frozen["confirmation_protocol_sha256"],
+                            selection_policy_sha256=frozen["selection_policy_sha256"])
+        result["confirmation"] = confirmation
     result["goal"] = goal_score(result["aggregates"], result["candidate"].get("objective_sha256"))
     write(args.output, result)
     if args.history:
@@ -288,12 +349,14 @@ def main():
     frozen.add_argument("--label", required=True)
     frozen.add_argument("--driver", type=Path, required=True)
     frozen.add_argument("--reference-driver", type=Path)
+    frozen.add_argument("--incumbent-driver", type=Path, required=True)
     frozen.add_argument("--output", type=Path, required=True)
     frozen.set_defaults(action=freeze)
     runner = modes.add_parser("run")
     runner.add_argument("--partition", choices=("optimization", "holdout"), required=True)
     runner.add_argument("--driver", type=Path, required=True)
     runner.add_argument("--reference-driver", type=Path)
+    runner.add_argument("--incumbent-driver", type=Path)
     runner.add_argument("--c-build", type=Path, required=True)
     runner.add_argument("--freeze", type=Path, required=True)
     runner.add_argument("--samples", type=int, default=5)

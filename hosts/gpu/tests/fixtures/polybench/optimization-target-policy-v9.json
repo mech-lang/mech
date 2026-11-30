@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.optimization-target-policy.v9",
+  "status": "active",
+  "adopted_at": "2026-11-30T04:54:24.577160+00:00",
+  "supersedes": "optimization-target-policy-v8.json",
+  "interpretation": "Prospective matched formal confirmation from history71; existing seventy-one decisions and all historical measurements remain unchanged.",
+  "accepted_history_index": 70,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_scores": {
+    "optimization": 6.111697492022005,
+    "holdout": 20.78059423155467
+  },
+  "policy": {
+    "choose_work": "Actual source/profile-confirmed costs on any fixed O program/shared family;no exclusive target lock. Prefer complete repeated units;local counts alone are not latency evidence. Check prior failed work.",
+    "training_selection": "One interleaved fresh-process O15 probe,seven samples per actor/case,210observations;select raw equal-weight GM current accepted/candidate medians>1. No case veto,retry,exclusion. Freeze exact qualified source/driver before independent formal confirmation.",
+    "formal_promotion": "One independent fixed975-observation run:525O/450H, including75incumbent O-kernel controls. Promote only supported contemporaneous O15 whole-call improvement (lower95percent paired-block interval>1), per performance-selection-policy-v5.json. Mech/C remains distance to C;H report-only.",
+    "holdout_use": "Never choose work,profile,diagnose,tune,select,veto,trigger rollback or retry from H. Aggregate H remains final below1.0x C goal.",
+    "invariants": "Original30 ports/inputs/C flags/binaries/tolerances/caps/split/weights/cache/timer unchanged. General compiler facts;Cranelift sole Mech generator,direct scalar paths,strict arithmetic/ownership/errors/resources and exactR62Seidel lowering. No source-specific names/MINI/value cases or new runtime data caches. No Rust edits while owned builds/profiles/timings live.",
+    "reporting": "Both O/H Mech/C aggregates, contemporaneous accepted/candidate x and uncertainty, raw runtimes/reference/C drift, physical/code/stack effects and all regressions. Official promotion and supported improvement/regression/inconclusive are distinct. No causal latency claim from cross-run ratio drift."
+  },
+  "performance_observations": 0,
+  "historical_decisions_changed": false,
+  "measurement_boundary_changes": false
+}
