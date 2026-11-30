@@ -13,8 +13,8 @@
     "controls": "Retain Mech/C distance to C and raw/reference/C drift; promote using the contemporaneous incumbent, not a historical clock.",
     "historical_decisions": "All decisions through70 remain exact under their original declared policies."
   },
-  "history_sha256": "b83dee8b8b919606fe9ef0125e3bd343fb90478186bd77b476a8f5946ae9bac8",
-  "history_entries": 71,
+  "history_sha256": "989ec8f235d43eded0c041b175936d3038fedff5c6058c5434ca36b092e0aa2f",
+  "history_entries": 72,
   "entries": [
     {
       "history_index": 0,
@@ -1456,6 +1456,34 @@
       "selection_outcome": "optimization_improved",
       "holdout_use": "reported_only",
       "selection_policy": "optimization-only-v4",
+      "accepted_index_after_run": 70
+    },
+    {
+      "history_index": 71,
+      "label": "round-71-ordered-product-four-columns",
+      "source_commit": "7bf63fe359f906de67b1a6cd17d967d0976b54a8",
+      "history_entry_sha256": "0d4068ae06638f0dccbc2b54ded111f0c318471f3092434223ecf55bde73e13c",
+      "scores": {
+        "optimization": 6.411492594235784,
+        "holdout": 19.775977685801056
+      },
+      "previous_measured_index": 70,
+      "run_outcome": "mixed_or_tied",
+      "compared_to_accepted_index": 70,
+      "multipliers_vs_accepted": {
+        "optimization": 1.049052673599294,
+        "holdout": 0.951656024146406
+      },
+      "performance_gate": "not_promoted",
+      "selection_partition": "optimization",
+      "selection_outcome": "inconclusive",
+      "holdout_use": "reported_only",
+      "selection_policy": "matched-confirmation-v5",
+      "geomean_incumbent_over_candidate_kernel": 1.0087065314244905,
+      "matched_effect_interval": [
+        0.9789546232379817,
+        1.0540618192362352
+      ],
       "accepted_index_after_run": 70
     }
   ],

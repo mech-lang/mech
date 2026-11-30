@@ -1,0 +1,136 @@
+{
+  "schema": "mech.polybench.frozen-audit.v1",
+  "created_at": "2026-11-30T08:01:59.914608+00:00",
+  "candidate_label": "round-71-ordered-product-four-columns",
+  "source_commit": "7bf63fe359f906de67b1a6cd17d967d0976b54a8",
+  "compiler_fingerprint": "82b67c06d9698f760e3e0c7ab915fef089d940a1056823449cdce849f8c63845",
+  "driver_sha256": "9cda8de05df9761ebaa788a89225094860518fc7f60e8162871692be5e2359a6",
+  "source_frozen_for_both_sets": true,
+  "owned_raw_observations_reconciled": 975,
+  "all_frozen_source_hashes_match": true,
+  "partitions": {
+    "optimization": {
+      "programs": 15,
+      "liveouts": 17002,
+      "observations": 525
+    },
+    "holdout": {
+      "programs": 15,
+      "liveouts": 12480,
+      "observations": 450
+    }
+  },
+  "observations": 975,
+  "counts_by_actor_mode": {
+    "optimization/kernel/mech": 75,
+    "optimization/kernel/c": 75,
+    "optimization/kernel/reference": 75,
+    "optimization/kernel/incumbent": 75,
+    "optimization/fresh/mech": 75,
+    "optimization/fresh/c": 75,
+    "optimization/fresh/reference": 75,
+    "holdout/kernel/mech": 75,
+    "holdout/kernel/c": 75,
+    "holdout/kernel/reference": 75,
+    "holdout/fresh/mech": 75,
+    "holdout/fresh/c": 75,
+    "holdout/fresh/reference": 75
+  },
+  "finite_liveouts": 29482,
+  "matched_confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.0087065314244905,
+    "case_speedups": {
+      "2mm": 0.9609599572163915,
+      "3mm": 1.002290950744559,
+      "atax": 0.994866085235356,
+      "bicg": 1.070063694267516,
+      "cholesky": 0.9346246973365617,
+      "correlation": 1.028368794326241,
+      "covariance": 1.0423884641440049,
+      "deriche": 1.0302590242178686,
+      "doitgen": 1.0894814814814815,
+      "durbin": 0.9822783154590637,
+      "gemm": 1.0872,
+      "gramschmidt": 1.0099723502304148,
+      "mvt": 0.9196028368794327,
+      "nussinov": 1.0028976418189526,
+      "seidel-2d": 0.992902767920511
+    },
+    "interval": [
+      0.9789546232379817,
+      1.0540618192362352
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 70,
+      "label": "round-70-ordinary-product-input-coverage",
+      "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+      "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "qualification_checks": 996,
+  "four_feature_checks_passed": true,
+  "history_append_only": true,
+  "history_entries": 72,
+  "performance_acceptance": {
+    "history_index": 71,
+    "label": "round-71-ordered-product-four-columns",
+    "source_commit": "7bf63fe359f906de67b1a6cd17d967d0976b54a8",
+    "history_entry_sha256": "0d4068ae06638f0dccbc2b54ded111f0c318471f3092434223ecf55bde73e13c",
+    "scores": {
+      "optimization": 6.411492594235784,
+      "holdout": 19.775977685801056
+    },
+    "previous_measured_index": 70,
+    "run_outcome": "mixed_or_tied",
+    "compared_to_accepted_index": 70,
+    "multipliers_vs_accepted": {
+      "optimization": 1.049052673599294,
+      "holdout": 0.951656024146406
+    },
+    "performance_gate": "not_promoted",
+    "selection_partition": "optimization",
+    "selection_outcome": "inconclusive",
+    "holdout_use": "reported_only",
+    "selection_policy": "matched-confirmation-v5",
+    "geomean_incumbent_over_candidate_kernel": 1.0087065314244905,
+    "matched_effect_interval": [
+      0.9789546232379817,
+      1.0540618192362352
+    ],
+    "accepted_index_after_run": 70
+  },
+  "aggregate_controls_vs_accepted70": {
+    "optimization": {
+      "raw_mech_speedup": 1.0299099137102625,
+      "original_reference_runtime_multiplier": 0.9985703621764351,
+      "reference_adjusted_speedup": 1.0284375155427579,
+      "c_runtime_multiplier": 0.9255576323656911,
+      "raw_regressions_over_five_percent_vs_accepted70": 2
+    },
+    "holdout": {
+      "raw_mech_speedup": 1.059517632504477,
+      "original_reference_runtime_multiplier": 0.9934827317433814,
+      "reference_adjusted_speedup": 1.052612471870828,
+      "c_runtime_multiplier": 0.9917719252244246,
+      "raw_regressions_over_five_percent_vs_accepted70": 2
+    }
+  },
+  "holdout_use": "Reported independently; cannot veto, select, tune or trigger rollback/retry. No per-case holdout diagnosis."
+}

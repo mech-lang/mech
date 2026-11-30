@@ -12,7 +12,6 @@ fn tile(
     inner: Value,
     row_width: usize,
     vector: bool,
-    wide: bool,
     epilogue: Option<&Epilogue<'_>>,
     transposed_left: bool,
     rows: Value,
@@ -54,61 +53,28 @@ fn tile(
             vector: false,
         })
         .collect::<Vec<_>>();
-    let right_stream = Stream {
-        pointer: right_pointer,
-        step: right_step,
+    let sums = numeric_dot_core::emit(
+        b,
+        &streams,
+        Stream {
+            pointer: right_pointer,
+            step: right_step,
+            vector,
+        },
+        inner,
         vector,
-    };
-    let sums: Vec<Vec<Value>> = if wide {
-        debug_assert!(vector && row_width == 4);
-        let second_column = b.ins().iadd_imm(column, 2);
-        let second_pointer = address(b, right, second_column);
-        numeric_dot_core::emit_two_bands(
-            b,
-            &streams,
-            [
-                right_stream,
-                Stream {
-                    pointer: second_pointer,
-                    ..right_stream
-                },
-            ],
-            inner,
-        )
-        .into_iter()
-        .map(|pair| pair.to_vec())
-        .collect()
-    } else {
-        numeric_dot_core::emit(b, &streams, right_stream, inner, vector)
-            .into_iter()
-            .map(|value| vec![value])
-            .collect()
-    };
-    // Preserve the existing band-then-row validation and store order.
-    for band in 0..if wide { 2 } else { 1 } {
-        let current_column = if band == 0 {
-            column
-        } else {
-            b.ins().iadd_imm(column, 2)
-        };
-        for ((r, _, index), pair) in states.iter().zip(&sums) {
-            let index = if band == 0 {
-                *index
-            } else {
-                b.ins().iadd_imm(*index, 2)
-            };
-            let result = pair[band];
-            if let Some(cancelled) = nan_cancelled {
-                super::super::numeric_product_epilogues::not_nan(b, result, vector, cancelled);
-            }
-            let result = if let Some(e) = epilogue {
-                e.apply(b, result, *r, current_column, index, vector)
-            } else {
-                result
-            };
-            let destination = address(b, output, index);
-            b.ins().store(MemFlags::new(), result, destination, 0);
+    );
+    for ((r, _, index), result) in states.iter().zip(sums) {
+        if let Some(cancelled) = nan_cancelled {
+            super::super::numeric_product_epilogues::not_nan(b, result, vector, cancelled);
         }
+        let result = if let Some(e) = epilogue {
+            e.apply(b, result, *r, column, *index, vector)
+        } else {
+            result
+        };
+        let destination = address(b, output, *index);
+        b.ins().store(MemFlags::new(), result, destination, 0);
     }
 }
 pub(super) fn emit(
@@ -121,7 +87,6 @@ pub(super) fn emit(
     inner: Value,
     epilogue: Option<&Epilogue<'_>>,
     quartets: bool,
-    four_columns: bool,
     transposed_left: bool,
     nan_cancelled: Option<Block>,
     done: Block,
@@ -176,36 +141,6 @@ pub(super) fn emit(
         b.ins().brif(more, columns_body, &[], next_rows, &[]);
         b.switch_to_block(columns_body);
         let remaining = b.ins().isub(columns, at_column);
-        if four_columns && step == 4 {
-            let wide = b.create_block();
-            let smaller = b.create_block();
-            let enough = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
-            b.ins().brif(enough, wide, &[], smaller, &[]);
-            b.switch_to_block(wide);
-            tile(
-                b,
-                left,
-                right,
-                output,
-                at_row,
-                at_column,
-                columns,
-                inner,
-                step,
-                true,
-                true,
-                epilogue,
-                transposed_left,
-                rows,
-                nan_cancelled,
-            );
-            let next = b.ins().iadd_imm(at_column, 4);
-            b.def_var(column, next);
-            b.ins().jump(columns_header, &[]);
-            b.switch_to_block(smaller);
-        }
         let two = b
             .ins()
             .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
@@ -225,7 +160,6 @@ pub(super) fn emit(
                 inner,
                 step,
                 vector,
-                false,
                 epilogue,
                 transposed_left,
                 rows,
@@ -262,7 +196,7 @@ mod tests {
             let a = b.block_params(entry).to_vec();
             let done = b.create_block();
             super::super::emit(
-                &mut b, a[0], a[1], a[2], a[3], a[4], a[5], paired, quartets, false, done,
+                &mut b, a[0], a[1], a[2], a[3], a[4], a[5], paired, quartets, done,
             );
             b.switch_to_block(done);
             let one = b.ins().iconst(types::I64, 1);

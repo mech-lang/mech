@@ -70,8 +70,6 @@ pub(in crate::native_artifact) enum OptimizationPass {
     ProductRowPairs,
     /// Share the same RHS and k control across four independent ordered rows.
     ProductRowQuartets,
-    /// Share left loads and one k traversal across two independent column bands.
-    ProductFourColumns,
     /// Fuse source-closed cell expressions into ordered product accumulators.
     ProductEpilogues,
     /// Consume a closed left transpose inside the existing product/epilogue loan.

@@ -4,7 +4,7 @@ use cranelift_codegen::ir::{AbiParam, Function, Opcode};
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{Linkage, Module, default_libcall_names};
 type Kernel = unsafe extern "C" fn(u64, u64, u64, u64, u64, u64) -> u64;
-fn function(pairs: bool, quartets: bool, four_columns: bool) -> Function {
+fn function(pairs: bool, quartets: bool) -> Function {
     let mut function = Function::new();
     function.signature.params = vec![AbiParam::new(types::I64); 6];
     function.signature.returns = vec![AbiParam::new(types::I64)];
@@ -18,18 +18,8 @@ fn function(pairs: bool, quartets: bool, four_columns: bool) -> Function {
         let done = b.create_block();
         let cancelled = b.create_block();
         super::emit_nan_checked(
-            &mut b,
-            args[0],
-            args[1],
-            args[2],
-            args[3],
-            args[4],
-            args[5],
-            pairs,
-            quartets,
-            four_columns,
-            cancelled,
-            done,
+            &mut b, args[0], args[1], args[2], args[3], args[4], args[5], pairs, quartets,
+            cancelled, done,
         );
         b.switch_to_block(done);
         let one = b.ins().iconst(types::I64, 1);
@@ -111,13 +101,8 @@ fn check(kernel: Kernel, a: &[f64], b: &[f64], m: usize, k: usize, n: usize) {
 }
 #[test]
 fn numeric_product_input_coverage_checked_native_rows_columns_nan_guards_and_exact_bits() {
-    for (pairs, quartets, four_columns) in [
-        (false, false, false),
-        (true, false, false),
-        (true, true, false),
-        (true, true, true),
-    ] {
-        let f = function(pairs, quartets, four_columns);
+    for (pairs, quartets) in [(false, false), (true, false), (true, true)] {
+        let f = function(pairs, quartets);
         assert!(f.layout.blocks().any(|block| {
             f.layout
                 .block_insts(block)
@@ -180,12 +165,6 @@ fn numeric_product_input_coverage_checked_native_rows_columns_nan_guards_and_exa
                 let mut b = vec![1.0; 9];
                 b[at] = f64::from_bits(bad);
                 check(kernel, &[1.0; 15], &b, 5, 3, 3);
-            }
-            // Four columns execute both bands; the fifth is the scalar tail.
-            for at in 0..15 {
-                let mut b = vec![1.0; 15];
-                b[at] = f64::from_bits(bad);
-                check(kernel, &[1.0; 15], &b, 5, 3, 5);
             }
         }
         check(kernel, &[f64::INFINITY; 15], &[1.0; 9], 5, 3, 3);
