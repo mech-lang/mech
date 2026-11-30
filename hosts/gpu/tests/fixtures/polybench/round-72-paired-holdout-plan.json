@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.paired-holdout-supplement.v1",
+  "created_at": "2026-11-30T22:26:11.047351+00:00",
+  "source_head": "52456701c23247190f2a58bd51c769577c1afb1c",
+  "reporting_protocol": "fresh-baseline-reporting-v1.json",
+  "freeze_sha256": "312ff1362661156c058a579be9a97de3c925651053eec47c55bde78cb8a75dae",
+  "observer_sha256": "21ca192c135a3d9ec0c9257e308c9b42255a5fe59f8131f473c6a93f9c217588",
+  "case_set": "Fixed report-only holdout15, with the already qualified independent round 72 candidate and its original comparator. The original optimization decision is final.",
+  "observations": 525,
+  "counts": {
+    "accepted_kernel": 75,
+    "candidate_kernel": 75,
+    "C_kernel": 75,
+    "original_reference_kernel": 75,
+    "fresh_candidate": 75,
+    "fresh_C": 75,
+    "fresh_original_reference": 75
+  },
+  "scope": "Run once with all actors interleaved in the predeclared five blocks and original cache/timing/finite output boundaries. No builds or profiles during timing. Record every process output. Use the same newly measured C median for both Mech ratios. No holdout input to compiler work, selection, promotion or a repeat."
+}

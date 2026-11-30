@@ -1,0 +1,821 @@
+{
+  "schema": "mech.polybench.native-block-instructions.v1",
+  "created_at": "2026-11-30T22:26:29.678931+00:00",
+  "source_head": "71e86030ab6b6cdc70aa9e50e43d58d88b526dbe",
+  "compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+  "cases": {
+    "3mm": {
+      "C": {
+        "pid": 83782,
+        "binding": {
+          "kernel_sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf"
+        },
+        "driver_sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+        "entries": 1,
+        "static_blocks": 25,
+        "executed_blocks": 19,
+        "dynamic_instructions": 40412,
+        "by_instruction_family": {
+          "loads_and_stores": 14874,
+          "other": 937,
+          "integer_arithmetic_and_shifts": 2329,
+          "control_transfers": 672,
+          "floating_arithmetic": 21600
+        },
+        "by_opcode": {
+          "stp": 2,
+          "mov": 63,
+          "add": 2229,
+          "movi": 3,
+          "movi.2d": 3,
+          "b": 53,
+          "cmp": 668,
+          "b.eq": 100,
+          "madd": 100,
+          "ccmp": 150,
+          "cset": 50,
+          "str": 3030,
+          "ldr": 10800,
+          "b.ne": 518,
+          "ld1r.2d": 1040,
+          "fmul.2d": 10800,
+          "fadd.2d": 10800,
+          "ldp": 2,
+          "ret": 1
+        },
+        "top_blocks": [
+          {
+            "offset": 1756,
+            "visits": 198,
+            "instructions_per_visit": 85,
+            "dynamic_instructions": 16830
+          },
+          {
+            "offset": 2720,
+            "visits": 176,
+            "instructions_per_visit": 61,
+            "dynamic_instructions": 10736
+          },
+          {
+            "offset": 684,
+            "visits": 144,
+            "instructions_per_visit": 69,
+            "dynamic_instructions": 9936
+          },
+          {
+            "offset": 1568,
+            "visits": 18,
+            "instructions_per_visit": 47,
+            "dynamic_instructions": 846
+          },
+          {
+            "offset": 528,
+            "visits": 16,
+            "instructions_per_visit": 39,
+            "dynamic_instructions": 624
+          },
+          {
+            "offset": 2580,
+            "visits": 16,
+            "instructions_per_visit": 35,
+            "dynamic_instructions": 560
+          },
+          {
+            "offset": 1016,
+            "visits": 18,
+            "instructions_per_visit": 12,
+            "dynamic_instructions": 216
+          },
+          {
+            "offset": 56,
+            "visits": 16,
+            "instructions_per_visit": 12,
+            "dynamic_instructions": 192
+          }
+        ],
+        "process_instruction_estimate": {
+          "median": 40296,
+          "minimum": 40246,
+          "maximum": 40356,
+          "by_block": [
+            40246,
+            40296,
+            40356
+          ]
+        },
+        "outside_generated_estimate": null
+      },
+      "retained72": {
+        "pid": 84081,
+        "binding": {
+          "object_sha256": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+          "native_functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 5204,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "driver_sha256": "3ea71f54549603172b8e7273fc827b793a29d5e9bc1e438b07de62cbc752d5bb",
+        "entries": 2,
+        "static_blocks": 274,
+        "executed_blocks": 116,
+        "dynamic_instructions": 100143,
+        "by_instruction_family": {
+          "other": 7231,
+          "loads_and_stores": 14252,
+          "integer_arithmetic_and_shifts": 50206,
+          "control_transfers": 6854,
+          "floating_arithmetic": 21600
+        },
+        "by_opcode": {
+          "pacibsp": 2,
+          "stp": 10,
+          "mov": 266,
+          "sub": 150,
+          "cmp": 3332,
+          "b.eq": 23,
+          "str": 534,
+          "ldr": 2896,
+          "b.ne": 26,
+          "stur": 2,
+          "b.hi": 2,
+          "blr": 13,
+          "b.lo": 3132,
+          "cbz": 6,
+          "udiv": 3,
+          "lsl": 521,
+          "movi.16b": 3,
+          "b": 2983,
+          "b.hs": 149,
+          "add": 35765,
+          "movi.2s": 2,
+          "madd": 135,
+          "mul": 13632,
+          "mov.16b": 518,
+          "fcmeq.2d": 1036,
+          "and.16b": 518,
+          "mvn.16b": 518,
+          "umaxp.4s": 518,
+          "mov.d": 518,
+          "cbnz": 518,
+          "ld1r.2d": 10800,
+          "fmul.2d": 10800,
+          "fadd.2d": 10800,
+          "ldp": 10,
+          "retab": 2
+        },
+        "top_blocks": [
+          {
+            "offset": 4616,
+            "visits": 1056,
+            "instructions_per_visit": 32,
+            "dynamic_instructions": 33792
+          },
+          {
+            "offset": 4488,
+            "visits": 792,
+            "instructions_per_visit": 32,
+            "dynamic_instructions": 25344
+          },
+          {
+            "offset": 4744,
+            "visits": 720,
+            "instructions_per_visit": 32,
+            "dynamic_instructions": 23040
+          },
+          {
+            "offset": 2436,
+            "visits": 264,
+            "instructions_per_visit": 18,
+            "dynamic_instructions": 4752
+          },
+          {
+            "offset": 2772,
+            "visits": 1100,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 2200
+          },
+          {
+            "offset": 4108,
+            "visits": 836,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 1672
+          },
+          {
+            "offset": 1436,
+            "visits": 756,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 1512
+          },
+          {
+            "offset": 2340,
+            "visits": 275,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 550
+          }
+        ],
+        "process_instruction_estimate": {
+          "median": 170655,
+          "minimum": 169532,
+          "maximum": 185558,
+          "by_block": [
+            170655,
+            169532,
+            185558
+          ]
+        },
+        "outside_generated_estimate": 70512
+      },
+      "accepted70": {
+        "pid": 84216,
+        "binding": {
+          "object_sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+          "native_functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 5204,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "entries": 2,
+        "static_blocks": 274,
+        "executed_blocks": 116,
+        "dynamic_instructions": 100143,
+        "by_instruction_family": {
+          "other": 7231,
+          "loads_and_stores": 14252,
+          "integer_arithmetic_and_shifts": 50206,
+          "control_transfers": 6854,
+          "floating_arithmetic": 21600
+        },
+        "by_opcode": {
+          "pacibsp": 2,
+          "stp": 10,
+          "mov": 266,
+          "sub": 150,
+          "cmp": 3332,
+          "b.eq": 23,
+          "str": 534,
+          "ldr": 2896,
+          "b.ne": 26,
+          "stur": 2,
+          "b.hi": 2,
+          "blr": 13,
+          "b.lo": 3132,
+          "cbz": 6,
+          "udiv": 3,
+          "lsl": 521,
+          "movi.16b": 3,
+          "b": 2983,
+          "b.hs": 149,
+          "add": 35765,
+          "movi.2s": 2,
+          "madd": 135,
+          "mul": 13632,
+          "mov.16b": 518,
+          "fcmeq.2d": 1036,
+          "and.16b": 518,
+          "mvn.16b": 518,
+          "umaxp.4s": 518,
+          "mov.d": 518,
+          "cbnz": 518,
+          "ld1r.2d": 10800,
+          "fmul.2d": 10800,
+          "fadd.2d": 10800,
+          "ldp": 10,
+          "retab": 2
+        },
+        "top_blocks": [
+          {
+            "offset": 4616,
+            "visits": 1056,
+            "instructions_per_visit": 32,
+            "dynamic_instructions": 33792
+          },
+          {
+            "offset": 4488,
+            "visits": 792,
+            "instructions_per_visit": 32,
+            "dynamic_instructions": 25344
+          },
+          {
+            "offset": 4744,
+            "visits": 720,
+            "instructions_per_visit": 32,
+            "dynamic_instructions": 23040
+          },
+          {
+            "offset": 2436,
+            "visits": 264,
+            "instructions_per_visit": 18,
+            "dynamic_instructions": 4752
+          },
+          {
+            "offset": 2772,
+            "visits": 1100,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 2200
+          },
+          {
+            "offset": 4108,
+            "visits": 836,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 1672
+          },
+          {
+            "offset": 1436,
+            "visits": 756,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 1512
+          },
+          {
+            "offset": 2340,
+            "visits": 275,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 550
+          }
+        ],
+        "process_instruction_estimate": {
+          "median": 173223,
+          "minimum": 162971,
+          "maximum": 175864,
+          "by_block": [
+            175864,
+            162971,
+            173223
+          ]
+        },
+        "outside_generated_estimate": 73080
+      }
+    },
+    "covariance": {
+      "C": {
+        "pid": 84491,
+        "binding": {
+          "kernel_sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896"
+        },
+        "driver_sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+        "entries": 1,
+        "static_blocks": 13,
+        "executed_blocks": 11,
+        "dynamic_instructions": 73768,
+        "by_instruction_family": {
+          "integer_arithmetic_and_shifts": 1799,
+          "other": 575,
+          "control_transfers": 483,
+          "loads_and_stores": 43162,
+          "floating_arithmetic": 27749
+        },
+        "by_opcode": {
+          "add": 1393,
+          "mov": 89,
+          "cmp": 449,
+          "ccmp": 1,
+          "b.hi": 1,
+          "dup.2d": 1,
+          "movi.2d": 1,
+          "ldr": 28224,
+          "fadd.2d": 448,
+          "str": 14938,
+          "fdiv.2d": 14,
+          "b.ne": 480,
+          "b": 1,
+          "movi": 1,
+          "fadd": 12993,
+          "fdiv": 406,
+          "fsub": 896,
+          "adds": 32,
+          "fmov": 1,
+          "lsl": 406,
+          "fmul": 12992,
+          "ret": 1
+        },
+        "top_blocks": [
+          {
+            "offset": 1304,
+            "visits": 406,
+            "instructions_per_visit": 169,
+            "dynamic_instructions": 68614
+          },
+          {
+            "offset": 808,
+            "visits": 32,
+            "instructions_per_visit": 115,
+            "dynamic_instructions": 3680
+          },
+          {
+            "offset": 36,
+            "visits": 14,
+            "instructions_per_visit": 86,
+            "dynamic_instructions": 1204
+          },
+          {
+            "offset": 1980,
+            "visits": 28,
+            "instructions_per_visit": 5,
+            "dynamic_instructions": 140
+          },
+          {
+            "offset": 1288,
+            "visits": 28,
+            "instructions_per_visit": 4,
+            "dynamic_instructions": 112
+          },
+          {
+            "offset": 0,
+            "visits": 1,
+            "instructions_per_visit": 6,
+            "dynamic_instructions": 6
+          },
+          {
+            "offset": 1268,
+            "visits": 1,
+            "instructions_per_visit": 5,
+            "dynamic_instructions": 5
+          },
+          {
+            "offset": 24,
+            "visits": 1,
+            "instructions_per_visit": 3,
+            "dynamic_instructions": 3
+          }
+        ],
+        "process_instruction_estimate": {
+          "median": 73596,
+          "minimum": 72614,
+          "maximum": 75130,
+          "by_block": [
+            75130,
+            72614,
+            73596
+          ]
+        },
+        "outside_generated_estimate": null
+      },
+      "retained72": {
+        "pid": 84500,
+        "binding": {
+          "object_sha256": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+          "native_functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 8988,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "driver_sha256": "3ea71f54549603172b8e7273fc827b793a29d5e9bc1e438b07de62cbc752d5bb",
+        "entries": 2,
+        "static_blocks": 506,
+        "executed_blocks": 132,
+        "dynamic_instructions": 115904,
+        "by_instruction_family": {
+          "other": 10429,
+          "loads_and_stores": 18829,
+          "integer_arithmetic_and_shifts": 50266,
+          "control_transfers": 9989,
+          "floating_arithmetic": 26391
+        },
+        "by_opcode": {
+          "pacibsp": 2,
+          "stp": 10,
+          "mov": 825,
+          "str": 1284,
+          "sub": 1009,
+          "cmp": 5880,
+          "b.eq": 26,
+          "ldr": 4976,
+          "b.ne": 41,
+          "stur": 2,
+          "b.hi": 4,
+          "blr": 20,
+          "b": 4591,
+          "cbnz": 398,
+          "mul": 3137,
+          "umulh": 1,
+          "cset": 13,
+          "uxtb": 8,
+          "orr": 5,
+          "cbz": 5,
+          "and": 2,
+          "lsl": 1712,
+          "adds": 2,
+          "b.lo": 3825,
+          "ldur": 3,
+          "ccmp": 3,
+          "b.ls": 3,
+          "b.hs": 1074,
+          "csel": 896,
+          "add": 31317,
+          "fdiv.2d": 406,
+          "fmov": 408,
+          "dup.2d": 407,
+          "fsub": 1,
+          "fsub.2d": 448,
+          "udiv": 1,
+          "movi.2s": 1,
+          "movi.16b": 15,
+          "mov.16b": 392,
+          "mov.d": 393,
+          "madd": 13090,
+          "and.16b": 392,
+          "cmeq.2d": 392,
+          "umaxp.4s": 392,
+          "ld1r.2d": 12544,
+          "fmul.2d": 12544,
+          "fadd.2d": 12992,
+          "ldp": 10,
+          "retab": 2
+        },
+        "top_blocks": [
+          {
+            "offset": 8332,
+            "visits": 3136,
+            "instructions_per_visit": 28,
+            "dynamic_instructions": 87808
+          },
+          {
+            "offset": 2612,
+            "visits": 448,
+            "instructions_per_visit": 15,
+            "dynamic_instructions": 6720
+          },
+          {
+            "offset": 4644,
+            "visits": 3234,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 6468
+          },
+          {
+            "offset": 7780,
+            "visits": 392,
+            "instructions_per_visit": 8,
+            "dynamic_instructions": 3136
+          },
+          {
+            "offset": 8608,
+            "visits": 448,
+            "instructions_per_visit": 6,
+            "dynamic_instructions": 2688
+          },
+          {
+            "offset": 2536,
+            "visits": 480,
+            "instructions_per_visit": 3,
+            "dynamic_instructions": 1440
+          },
+          {
+            "offset": 7740,
+            "visits": 393,
+            "instructions_per_visit": 3,
+            "dynamic_instructions": 1179
+          },
+          {
+            "offset": 8584,
+            "visits": 462,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 924
+          }
+        ],
+        "process_instruction_estimate": {
+          "median": 237533,
+          "minimum": 236796,
+          "maximum": 238303,
+          "by_block": [
+            238303,
+            236796,
+            237533
+          ]
+        },
+        "outside_generated_estimate": 121629
+      },
+      "accepted70": {
+        "pid": 84741,
+        "binding": {
+          "object_sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+          "native_functions": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 8988,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "entries": 2,
+        "static_blocks": 506,
+        "executed_blocks": 132,
+        "dynamic_instructions": 115904,
+        "by_instruction_family": {
+          "other": 10429,
+          "loads_and_stores": 18829,
+          "integer_arithmetic_and_shifts": 50266,
+          "control_transfers": 9989,
+          "floating_arithmetic": 26391
+        },
+        "by_opcode": {
+          "pacibsp": 2,
+          "stp": 10,
+          "mov": 825,
+          "str": 1284,
+          "sub": 1009,
+          "cmp": 5880,
+          "b.eq": 26,
+          "ldr": 4976,
+          "b.ne": 41,
+          "stur": 2,
+          "b.hi": 4,
+          "blr": 20,
+          "b": 4591,
+          "cbnz": 398,
+          "mul": 3137,
+          "umulh": 1,
+          "cset": 13,
+          "uxtb": 8,
+          "orr": 5,
+          "cbz": 5,
+          "and": 2,
+          "lsl": 1712,
+          "adds": 2,
+          "b.lo": 3825,
+          "ldur": 3,
+          "ccmp": 3,
+          "b.ls": 3,
+          "b.hs": 1074,
+          "csel": 896,
+          "add": 31317,
+          "fdiv.2d": 406,
+          "fmov": 408,
+          "dup.2d": 407,
+          "fsub": 1,
+          "fsub.2d": 448,
+          "udiv": 1,
+          "movi.2s": 1,
+          "movi.16b": 15,
+          "mov.16b": 392,
+          "mov.d": 393,
+          "madd": 13090,
+          "and.16b": 392,
+          "cmeq.2d": 392,
+          "umaxp.4s": 392,
+          "ld1r.2d": 12544,
+          "fmul.2d": 12544,
+          "fadd.2d": 12992,
+          "ldp": 10,
+          "retab": 2
+        },
+        "top_blocks": [
+          {
+            "offset": 8332,
+            "visits": 3136,
+            "instructions_per_visit": 28,
+            "dynamic_instructions": 87808
+          },
+          {
+            "offset": 2612,
+            "visits": 448,
+            "instructions_per_visit": 15,
+            "dynamic_instructions": 6720
+          },
+          {
+            "offset": 4644,
+            "visits": 3234,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 6468
+          },
+          {
+            "offset": 7780,
+            "visits": 392,
+            "instructions_per_visit": 8,
+            "dynamic_instructions": 3136
+          },
+          {
+            "offset": 8608,
+            "visits": 448,
+            "instructions_per_visit": 6,
+            "dynamic_instructions": 2688
+          },
+          {
+            "offset": 2536,
+            "visits": 480,
+            "instructions_per_visit": 3,
+            "dynamic_instructions": 1440
+          },
+          {
+            "offset": 7740,
+            "visits": 393,
+            "instructions_per_visit": 3,
+            "dynamic_instructions": 1179
+          },
+          {
+            "offset": 8584,
+            "visits": 462,
+            "instructions_per_visit": 2,
+            "dynamic_instructions": 924
+          }
+        ],
+        "process_instruction_estimate": {
+          "median": 228733,
+          "minimum": 228579,
+          "maximum": 230555,
+          "by_block": [
+            228579,
+            230555,
+            228733
+          ]
+        },
+        "outside_generated_estimate": 112829
+      }
+    }
+  },
+  "comparisons": {
+    "3mm": {
+      "jit_over_c_kernel_instructions": 2.4780510739384343,
+      "jit_fraction_of_estimated_checked_call": 0.5868155049661598,
+      "C_census_minus_process_median": 116,
+      "accepted_and_retained_have_identical_block_counts": true
+    },
+    "covariance": {
+      "jit_over_c_kernel_instructions": 1.5711961826266132,
+      "jit_fraction_of_estimated_checked_call": 0.4879490428698328,
+      "C_census_minus_process_median": 172,
+      "accepted_and_retained_have_identical_block_counts": true
+    }
+  },
+  "process_control": "training-experiments/cold-matrix-call-counters.json",
+  "scope": "Each complete fixed AArch64 function was split at every transfer and direct target. LLDB counted basic-block entries throughout the second checked call or original C kernel, including both generated Mech phases. The sum of block instructions times visits excludes external callees. Entry and return counts agree and all traced bytes were restored. Identical compiler and C executables were checked in round 72.",
+  "limits": "The outside-generated estimate subtracts the exact in-function census from the median of independently measured process counters. Debugging overhead and run variation affect that estimate. Instruction counts do not measure latency.",
+  "instrumentation_recovery": "The first Mech trace exposed two genuine native entries. Source inspection verified session activation and turn execution. The final observer requires both entries and both returns. The completed original C trace was retained.",
+  "timing_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-166-matrix-block-counts/native-block-counts.tar.gz",
+    "sha256": "a930196c5e09f6cbb8474fa8d42871df97b400665f217794074d67b7da0688be",
+    "bytes": 67676,
+    "members_sha256": {
+      "analyze.py": "e92b3e435caf3df4111520454c3a888f3135f0360d835f36c01c26e330dc7925",
+      "blocks.json": "09baa7be1eec04e741d9bf6aa9d7f6dfe7455be8e21de30b0daf30a36a6c5d44",
+      "captures/3mm-C/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/3mm-C/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/3mm-C/kernel.bin": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "captures/3mm-accepted70/binding/jit-code.json": "89c65a1aaa370e223778481f77929cb2c1b396b251e450fc5e359ddc5f6aed58",
+      "captures/3mm-accepted70/binding/object-relocations.txt": "4a99c395d5880bbfd9d321253c0a43b2093e0483d69193bba9a3d88dafa33701",
+      "captures/3mm-accepted70/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/3mm-accepted70/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/3mm-accepted70/jit-code.json": "1addf899611fab766076e71cafd4fb63ffcdc4d34a85a4dd72858de75801a78e",
+      "captures/3mm-accepted70/jit.perf.map": "cc7f75c1ae4d1bc5a5dcdc72f4a22b7cdc5db23d8997886069c35abf4b3e5741",
+      "captures/3mm-accepted70/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/3mm-retained72/binding/jit-code.json": "8f18b3a114ea1b3314ac8d0a4e6ce02f0555925888f40b425b29bb34c34817c3",
+      "captures/3mm-retained72/binding/object-relocations.txt": "a72d558ba24b53ce4dcdc6a12b4f57b31cdf77033f79b5672bdeb98055378391",
+      "captures/3mm-retained72/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/3mm-retained72/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/3mm-retained72/jit-code.json": "926185379986fa3cbbb21951391d50452b0605eaf7468d792af6047d8b44e683",
+      "captures/3mm-retained72/jit.perf.map": "db69030d20a130b24fcfa83068e53a282a269ac9313b1e099f6da29619da09e3",
+      "captures/3mm-retained72/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/3mm-retained72/object-relocations.txt": "a72d558ba24b53ce4dcdc6a12b4f57b31cdf77033f79b5672bdeb98055378391",
+      "captures/covariance-C/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/covariance-C/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/covariance-C/kernel.bin": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "captures/covariance-accepted70/binding/jit-code.json": "41bebe27bfaa83bca23bd1ff827f436c86a40924fed9f8da4802e828e1a08541",
+      "captures/covariance-accepted70/binding/object-relocations.txt": "6239bee149991ee8021b823cb66025a0c31c2d924b43daf96b07c5cad3544e00",
+      "captures/covariance-accepted70/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/covariance-accepted70/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/covariance-accepted70/jit-code.json": "dfb75bfd3904f2c207adfdd9b42e6a4e3bd4b3754e88f516a0cb9d1a2f4fcff7",
+      "captures/covariance-accepted70/jit.perf.map": "778ce011ff86094e3cb64fae6c74ab7752c81fa57895d0926008a152f7028414",
+      "captures/covariance-accepted70/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/covariance-retained72/binding/jit-code.json": "7e2df527a95eea59ae58f851456d74c44ba741436fcb9870361d5bd5e33f6fca",
+      "captures/covariance-retained72/binding/object-relocations.txt": "0ce062ae93659baf402635e60b73643de042835b927d8fb09f1460a894274671",
+      "captures/covariance-retained72/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/covariance-retained72/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/covariance-retained72/jit-code.json": "12b7d13ba8556d8185bed3b366f9c3428341933ff1ae3246aa96bc970c329d38",
+      "captures/covariance-retained72/jit.perf.map": "68a86d4cd57fb73bc62e8620ded083121fe16367d340f35630e6f60bf551f7f8",
+      "captures/covariance-retained72/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "collect.py": "f53980159eac620ca7ed2060713ab798fb987e51213e331a1f9844af76866bb7",
+      "exit.json": "a34cf1dd3ebe868c61c1177af975f724780d299bf0fdb2753af7f9daa3f1f84b",
+      "instrumentation-attempt1/3mm-retained72/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "instrumentation-attempt1/3mm-retained72/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "instrumentation-attempt1/3mm-retained72/jit-code.json": "c6341cd04dc131a19fe40cd6acf16dd52987513378fa454fc9636d3358da603f",
+      "instrumentation-attempt1/3mm-retained72/jit.perf.map": "f738d8001cbd4608e9929bc9295f913a8e708b77039874c1c0ae1d9bbf2c6612",
+      "instrumentation-attempt1/3mm-retained72/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "instrumentation-attempt1/blocks.json": "974ee4d17c0e6b34a31e9f14cdc43dea687d15d4a6f0d59644f3df6561f98799",
+      "instrumentation-attempt1/collect.py": "27ad3cd90aa0f412d38b95527f5ff2d29800e01af429aabe1636149e0e3cfe94",
+      "instrumentation-attempt1/exit.json": "a34cf1dd3ebe868c61c1177af975f724780d299bf0fdb2753af7f9daa3f1f84b",
+      "instrumentation-attempt1/lldb.log": "9b54935877e9a4efe5bad969d351f9a3e80c26462d5be1f2716c979dd8a89c5c",
+      "instrumentation-attempt1/original-exit.json": "a34cf1dd3ebe868c61c1177af975f724780d299bf0fdb2753af7f9daa3f1f84b",
+      "instrumentation-attempt1/original-lldb.log": "9b54935877e9a4efe5bad969d351f9a3e80c26462d5be1f2716c979dd8a89c5c",
+      "instrumentation-attempt1/trace_blocks.py": "9e70b532961515500228d01fefb46dbeb36b9ee488684e0a8fd2e41aefa6ac7b",
+      "lldb.log": "55ddafebc8b6db7cdb1ac72fc1feee0beacf3bbcb01e65467724123f8411a335",
+      "plan.json": "81e79b94ae9508d8b81c8fcae57e3812385cbbc7639cecc0a7da27d65dc62730",
+      "prepare.py": "023eb876fb6c1717e9b47c3630a5a0bb653133ac43ef46298971c4f65c44f315",
+      "trace_blocks.py": "b749587e1b18426772c5f8afeda9b28753225b8272e2e8be5f3893ce34290748"
+    }
+  }
+}
