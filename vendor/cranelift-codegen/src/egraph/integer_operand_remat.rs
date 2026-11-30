@@ -415,9 +415,10 @@ mod tests {
         use crate::settings::Configurable;
         use crate::{Context, isa, settings};
         use cranelift_control::ControlPlane;
-        fn make(enabled: bool) -> (Function, Block) {
+        fn make(enabled: bool) -> (Function, Block, Block) {
             let mut func = Function::new();
             func.signature.params = vec![AbiParam::new(types::I64)];
+            func.signature.returns = vec![AbiParam::new(types::I64)];
             func.integer_operand_remat = enabled;
             let entry = func.dfg.make_block();
             let head = func.dfg.make_block();
@@ -429,25 +430,28 @@ mod tests {
             }
             let k = func.dfg.append_block_param(entry, types::I64);
             let iteration = func.dfg.append_block_param(head, types::I64);
+            let output = func.dfg.append_block_param(exit, types::I64);
             let mut c = FuncCursor::new(&mut func);
             c.goto_bottom(entry);
             let m4 = c.ins().iconst(types::I64, -4);
             let rest = c.ins().iadd(k, m4);
             let four = c.ins().iconst(types::I64, 4);
             let guard = c.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, rest, four);
+            let multiplier = c.ins().iconst(types::I64, 24);
+            let offset = c.ins().imul(k, multiplier);
             let zero = c.ins().iconst(types::I64, 0);
             c.ins().jump(head, &[zero.into()]);
             c.goto_bottom(head);
             let more = c.ins().icmp_imm(IntCC::UnsignedLessThan, iteration, 2);
-            c.ins().brif(more, body, &[], exit, &[]);
+            c.ins().brif(more, body, &[], exit, &[zero.into()]);
             c.goto_bottom(body);
-            c.ins().brif(guard, step, &[], exit, &[]);
+            c.ins().brif(guard, step, &[], exit, &[offset.into()]);
             c.goto_bottom(step);
             let next = c.ins().iadd_imm(iteration, 1);
             c.ins().jump(head, &[next.into()]);
             c.goto_bottom(exit);
-            c.ins().return_(&[]);
-            (func, body)
+            c.ins().return_(&[output]);
+            (func, body, exit)
         }
         let mut flags = settings::builder();
         flags.set("opt_level", "speed").unwrap();
@@ -455,7 +459,7 @@ mod tests {
             .unwrap()
             .finish(settings::Flags::new(flags))
             .unwrap();
-        let (func, body) = make(true);
+        let (func, body, exit) = make(true);
         let mut context = Context::for_function(func);
         context
             .optimize(&*isa, &mut ControlPlane::default())
@@ -473,7 +477,26 @@ mod tests {
             panic!("comparison input");
         };
         assert_eq!(context.func.layout.inst_block(rest_inst), Some(body));
-        let (func, body) = make(false);
+        let exit_edge = context.func.dfg.insts[branch]
+            .branch_destination(
+                &context.func.dfg.jump_tables,
+                &context.func.dfg.exception_tables,
+            )
+            .into_iter()
+            .find(|dest| dest.block(&context.func.dfg.value_lists) == exit)
+            .unwrap();
+        let offset = exit_edge
+            .args(&context.func.dfg.value_lists)
+            .next()
+            .unwrap()
+            .as_value()
+            .unwrap();
+        let ValueDef::Result(offset_inst, _) = context.func.dfg.value_def(offset) else {
+            panic!("branch argument product");
+        };
+        assert_eq!(context.func.dfg.insts[offset_inst].opcode(), Opcode::Imul);
+        assert_eq!(context.func.layout.inst_block(offset_inst), Some(body));
+        let (func, body, _) = make(false);
         let mut plain = Context::for_function(func);
         plain.optimize(&*isa, &mut ControlPlane::default()).unwrap();
         plain.verify(&*isa).unwrap();
