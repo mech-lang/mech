@@ -136,8 +136,8 @@
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
-  "latest_source_candidate": "training-experiments/numeric-output-regions-development.json",
-  "latest_source_candidate_status": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted70. No formal/H observation or retry.",
+  "latest_source_candidate": "training-experiments/generator-f64-carries-plan.json",
+  "latest_source_candidate_status": "Preregistered rebase of previously qualified but untimed component;accepted70unchanged.",
   "working_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,13 +147,12 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Accepted70/C recurrence code bound;rebase unmeasured source-derived F64 generator homes",
+    "status": "Source-derived generator F64 carry representation",
     "cases": [
       "deriche"
     ],
-    "basis": "training-experiments/recurrence-filter-cost-profile.json",
-    "mechanism": "Rebase only the previously qualified but never performance-observed schema-derived generator F64 SSA home component onto accepted70. Keep recurrent arithmetic state in FPRs through frame/phi copies using the shared raw-word facade;do not import counted cycles,captured-read packs,phase-wide homes or unrelated old source changes. Requalify current original/decoded/restored arithmetic/bits/owners/errors/resources;verify all4complete arithmetic-through-latch bridge reductions and identical arithmetic order in current Objects,all14other O functions/exact Seidel retained,before one prospective O15 probe.",
-    "holdout_used": false,
-    "performance_observations": 0
+    "evidence": "training-experiments/recurrence-filter-cost-profile.json",
+    "performance_observations": 0,
+    "holdout_used": false
   }
 }

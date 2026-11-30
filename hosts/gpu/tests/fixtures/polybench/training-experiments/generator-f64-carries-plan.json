@@ -1,0 +1,62 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-30T04:26:11.405904+00:00",
+  "name": "generator-f64-carries",
+  "source_parent": "54475e1c417c5fa2713adfd20bfd907a99eeae9a",
+  "accepted_round": 70,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+  "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "target_policy": "optimization-target-policy-v8.json",
+  "cases": [
+    "deriche"
+  ],
+  "versions": {
+    "ir": 473,
+    "work": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/program/compact/layout.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_generator.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_f64_homes.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "legacy_component": "training-experiments/generator-f64-homes-deferred.json",
+  "profiling_basis": "R140 current accepted70/C Deriche sample:1758execution samples,65.017percent generated self,31.229percent checked-helper descendants. Complete same-PID Mech65660native bytes and original C1892kernel bytes bound,4096finite warm/final outputs and exact source reports. All4current arithmetic-through-latch recurrence windows contain5GP/FPbridges. OriginalC recurrence state remains inFPregisters. PriorR91generatorF64homes passed789checks and removed actual loop transfers5to3/2/3/2,but was deferred on a target change before any performance observation. This is a source representation hypothesis,not a forecast or measured gain.",
+  "transformation": "Rebase only the previously qualified,never performance-observed generator F64 home component onto accepted70. Derive exactF64 scalar coordinates from current scoped typed layouts,including product and disjoint tagged payload lanes. The maintained shared Words rawI64 facade bitcasts to privateF64 SSA variables,so floating arithmetic recurrences/copies/phis can retainFPRhomes. Only admitted enclosing generators opt in;all descriptors,pointers,extents,owners,tags,integer and ambiguous coordinates remainI64. Keep exact source arithmetic,controls,loads/stores,counters,loans,banks and boundary words. No counted-cycle/read-pack/phase-wide-home changes imported.",
+  "implementation": [
+    "Cranelift sole Mech generator;shared resident/JIT native paths and efficient directBool/U64/I64/F64 scalar/compression code retained. No interpreter,per-operation runtime dispatch/allocation,new runtime helper,loan,frame,cache or authority.",
+    "Use exact actual TypedLayout scalar types;recurse compiler-owned product/disjoint tagged layouts only. Do not recurse array/map pointee elements or treat descriptor words as scalar payloads. Raw boundary transport remains bit-preservingI64 and nativeABI48 unchanged.",
+    "Retain strict ordered floating operations and all IEEE bit patterns through copies/phis/spill/reload;no reassociation,FMA,finite assumption,input specialization or source operation changes. Keep ordinary first errors,NaN/Inf,private writes,replay,caps,owners,alias cleanup/retry and external output atomicity.",
+    "Logical source work/comparison/visits and all other O execution counters exactly accepted70. Current runtime input/shape/loan validation and source resource bills are unmodified. Native instruction envelope remains checked.",
+    "Retain all14unaffected O native functions exactly accepted70 and exact Seidel16392B/288B. Default shared Words constructors remain on their ordinary I64 path;only the generator uses the emission-only ablation GeneratorF64Homes.",
+    "Original30ports,inputs,C flags/binaries,tolerances,caps,timing/cache boundaries,split,weights andobjective unchanged. No benchmark names,MINI dimensions,value cases or new data caches in compiler rules.",
+    "No Rust source edits while any owned build/test/profile/timing is live. Preserve every source,script,log,error and observation. Never retime an observed fingerprint. All work pushed onlyPR1001."
+  ],
+  "qualification": "Current sharedWords mixed I64/F64 initialization/copies/branch phis/spill/reload bit tests;scoped type layout tests for nested product/disjoint tags and descriptor/integral/unselected exclusion. Original/decoded/restored generator pass ablation for ordered forward/reverse recurrences,allIEEE classes,capture/alias/first errors,caps/atomicity/cleanup/retry. Allmaintained numeric/worker ABI/scalar/native feature checks and all30original/decoded/restored finiteC. Do not treat historical789checks as current qualification.",
+  "physical_gate": "Require genuine current Objects to retain all4recurrence arithmetic operation orders and reduce complete arithmetic-through-latch GP/FP bridge counts relative to current accepted70 [5,5,5,5],including moved latch bridges. Preserve complete windows and actual code/stack/metadata/ownership evidence;static reduction is no latency forecast. All14other O native functions and exact Seidel retained.",
+  "untimed_gate": "O15sample-disabled finite17002C outputs and exactly accepted70 execution counters. Original/decoded/restored all30correctness remains.",
+  "training_probe": {
+    "actors": [
+      "accepted70",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Sole fresh-process interleaved O15 probe;raw equal-weight GM accepted70/candidate medians>1 plus correctness/source/physical gates. No per-case veto,retry or exclusions. H never diagnosis/choice/tuning/selection/veto/rollback/retry."
+  },
+  "formal_acceptance": {
+    "history_index": 71,
+    "observations": 900,
+    "criterion": "Select only by O probe,freeze/push exact qualified source and driver before sole formal71. Promote iff strictO15kernelMech/C<6.111697492022005. Hindependently report-only. Exactaccepted70 restoration if unselected/unpromoted."
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
