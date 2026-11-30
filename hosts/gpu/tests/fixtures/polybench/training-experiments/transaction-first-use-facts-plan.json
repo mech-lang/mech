@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.transaction-first-use-facts-plan.v1",
+  "created_at": "2026-11-30T19:05:48.679337+00:00",
+  "source_parent": "abbd37f91b8cbc2ca362d0361ec0884d386abc8f",
+  "working_foundation_fingerprint": "0b634c4c7a500221eef43bf4bbc74ae7b41bc63a219f6c2700ff215f789c6ba5",
+  "working_foundation": "Qualified retained R156 source09; two fresh allocation calls and direct/late-reset/replay evidence in transactional-numeric-phases-established.json.",
+  "accepted_history_index": 70,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_transaction.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/transactional_numeric_phases.rs"
+  ],
+  "source_before_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "82b1f5d01afd1954212d2d4df126cba1cb871153b710721341a09c41bc47612d",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_transaction.rs": "40ecb9dc806cf0436485a877ba252f7cde1858c7697026b1319fac3589918ca3",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "65702ac6b387ec8c5730718a41894701603fcca3fd6f59798134bfc52cbba731",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "c4b948e16789f288865c304766394a8fef7f636748914e6ecefed626fa579554",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/transactional_numeric_phases.rs": "01d3f7593397efd1539a81622570694584af3840b3fe24cb52e1c53b140b9313"
+  },
+  "retained_typed_component": {
+    "source_fingerprint": "f3433ee867a6eaf22f76c74423dcf83fef247f24b5db8069bfbeab7dda144603",
+    "source_worktree": "/private/tmp/mech-polybench-typed-f64-component",
+    "results": "training-experiments/typed-f64-residence-component-results.json",
+    "capability_retained": true,
+    "integration_blocked": true,
+    "timing_campaign_exhausted": true
+  },
+  "hypothesis": "One immutable-source map owns a fixed carried-root bank. After its first successful private mutation, source-proved fixed geometry/range/width and unchanged bank identity can replace repeated target validations. Changing source streams remain dynamically checked.",
+  "facts": "Compiler-private nonserialized FirstUseMapFacts beside the existing root proof. Literal U64 endpoints or exact identity copies; positive fixed geometry/width/schema; one source owner per target; action inventory preserves geometry and bank identity; maintained same-cell permission remains separate.",
+  "entry_state": "Record actual zero-initialized private-flag shadow homes during entry SSA construction. Admit facts only when the existing flag was initialized to zero; no runtime cache, field, flag, Loan/Invocation/Prepared/ABI growth.",
+  "emission": "After original map debit branch on existing private flag; first use executes existing target/range/bank/original-owner validation and initialization, later uses rely on proved fixed facts. Join the same dynamic other-stream alias/span checks and ONE numerical body. Preserve first-use source pointer, checked arithmetic, order, finite handling, dirty-before-write, success flag publication and exact reset/replay.",
+  "physical_gate": "Same-PID Object-bound actual map with at least two visits: fixed target/range/bank checks execute on first visit and are absent from later visits, changing-stream checks and common body still execute; first initialization copy once. Skipped maps, aliases, low-budget refusal, late mutated failure, zero resets/exactly-one replay and clean retry remain qualified. Stop if backend already eliminates checks or added work replaces the removed validation.",
+  "qualification": "Exact frozen source all-target/four-feature gates; focused fact-source/admission/ablation/IEEE/error/cap/alias/skip/retry tests; all30 original/decoded/restored correctness; O15 code/counter/finite-C census; exact Seidel16392/288; actual emitted-CFG resource certificate covers new branch and all reset/replay work.",
+  "integration_and_selection": "First qualify the bounded facts capability independently on the retained transaction. Preserve Typed-F64 and integrate both retained components on a qualified foundation before timing the complete compiler. One materially new O15 interleaved210screen, seven/actor/case, all samples; raw accepted/candidate GM>1 selects existing975formal with unchanged O-only promotion and report-only H. No new R145-only campaign or retry. Retain supported gains and diagnose collateral; no automatic restore.",
+  "existing_code_review": {
+    "schema": "mech.polybench.transaction-first-use-existing-code-review.v1",
+    "compiler_fingerprint": "0b634c4c7a500221eef43bf4bbc74ae7b41bc63a219f6c2700ff215f789c6ba5",
+    "Object": "/private/tmp/mech-polybench-optimization/round-156/transactional-numeric-phases/prototype-source-attempt-09/gramschmidt.o",
+    "Object_sha256": "3aa58e8e6b2c8129d036617f8b2ba111fe11efc0516a2948eab09e118027233b",
+    "disassembly": "/private/tmp/mech-polybench-optimization/round-156/transactional-numeric-phases/prototype-source-attempt-09/gramschmidt.disasm.txt",
+    "disassembly_sha256": "e93ad2b6a59c81d04e29263614e206d45cd2ba53f84ef8be0ec15be6e2d1231f",
+    "verified_unit": "Existing native Q map executes fixed target count/rows/columns checks, range arithmetic/cardinality checks, destination-bank span, old-source span/disjointness and private-state coherence before its initialization branch. These sequences survived backend code generation.",
+    "example_actual_native_sites": {
+      "0x252c": "cmp\tx6, #600",
+      "0x254c": "cmp\tx0, #20",
+      "0x256c": "cmp\tx13, #30",
+      "0x2588": "subs\tx14, x11, x9",
+      "0x25b0": "adds\tx0, x14, x9",
+      "0x25d8": "cmp\tx0, #30",
+      "0x25f8": "cmp\tx0, #0",
+      "0x2614": "adds\tx2, x0, x2",
+      "0x2644": "cmp\tx12, #0",
+      "0x2660": "adds\tx2, x12, x2",
+      "0x2688": "cmp\tx12, x0",
+      "0x26d4": "cmp\tx8, #0",
+      "0x26e4": "cmp\tw8, w4, uxtb",
+      "0x2790": "b.ne\t0x279c <_mech_canonical_program_entry_v1_numeric_5+0x279c>"
+    },
+    "keep_dynamic_other_stream_validation": "Actual Q map 0x26fc..0x2788 checks another current stream length/span/disjointness; value currentness does not authorize removing it.",
+    "source_inventory_fact": "R156 transactional admission already requires a unique map owner per private bank; Frame and ArrayCopy do not mutate normalized matrix views. Additional exact immutable endpoint/geometry/width/source-inventory proof still required.",
+    "proposed_boundary": "Lazy first-use establishment after the original map debit. Existing private flag selects first-use checks or proved reuse; shared numerical body, initial source pointer, copy, dirty state, dynamic other-stream alias guards and exact rollback remain.",
+    "not_yet_claimed": [
+      "No new compiler implementation, qualification or performance observation.",
+      "No repeated-check removal or speedup yet; code-size reduction alone will not qualify.",
+      "Need actual two-or-more map visits, skipped maps, first failure, later failure, aliases, budgets, reset/replay and clean retry."
+    ],
+    "new_performance_observations": 0,
+    "holdout_observations": 0,
+    "implementation_outline": {
+      "prepare": "Ephemeral FirstUseMapFacts in prepare/numeric_transaction.rs. Reconfirm unique target map, source map/collection identity, fixed positive geometry and width, one immutable bank, carried root, only admitted actions, and exact literal-U64 or identity-copy endpoints. Obtain authoritative typed operands from the source Collection U64Range; do not manufacture NativeMatchValue via unsafe image readers. Exclude input-derived or computed dynamic endpoints.",
+      "emitter": "For eligible transaction maps only: after the existing source debit load existing private flag; branch to first-use validation versus proved reuse. First use preserves all current target geometry/range/bank/old-source span and coherence/disjoint checks. Both paths join the same dynamic other-stream alias checks and one numerical body. Preserve old source pointer for first copy, dirty marking before mutation, initial copy, success flag store, and reset/replay. Ineligible or ablated maps retain original emission.",
+      "no_new_runtime_state": "Use the existing per-target private flag and existing immutable bank pointer; no Loan/Invocation/Prepared growth, persistent cache or serialized fact authority.",
+      "funding": "Actual added branch/blocks must be included by current per-source emitted-CFG certificate. Establish facts lazily after original map debit; retain exact source fees and all counters, no future-price borrowing.",
+      "required_proofs": "Flag initializes at entry; only this successful map sets private state; admitted Frame/ArrayCopy/Reduce preserve bank and normalized target view; skipped or failed first map does not establish; rollback restores entry flags/views; each invocation starts afresh.",
+      "tests": "Exact source fact declines for dynamic endpoints/zero geometry/different schemas/multiple writers. Existing transaction semantic/resource/alias/restored-retry and pass-ablation coverage. Same-PID code+Object bound witness of map visits1/2: immutable guards run once, dynamic aliases and shared numerical body both times. Skipped map, low budget, late mutated failure, resets/exactly-one baseline replay and clean retry. All30 correctness, scalar/compression/features, O15 exact counters and exactSeidel16392/288.",
+      "stopping": "If no dynamic validation is removed or added physical work replaces it, stop this increment. No broader owner/alias proof before this milestone.",
+      "performance": "After qualification, one materially new O-only fixed210screen under current ordinary rule; compare accepted70, preserve current R156 target gain and all regressions. No H diagnosis. No timing while any build/test/profile or source edit is active."
+    }
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "maximum_architectural_directions": 2
+}

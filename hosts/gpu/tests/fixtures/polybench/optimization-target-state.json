@@ -147,21 +147,14 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Keep Gram-Schmidt gain; diagnose optimization-only collateral",
+    "status": "Reuse fixed matrix facts inside qualified transaction, then integrate retained Typed-F64; preserve both target gains and diagnose host collateral.",
+    "source_plan": "training-experiments/transaction-first-use-facts-plan.json",
     "cases": [
-      "gramschmidt",
-      "doitgen",
-      "atax"
+      "gramschmidt"
     ],
-    "raw_speedups": {
-      "gramschmidt": 1.0852758746503426,
-      "doitgen": 0.8938961339609537,
-      "atax": 0.9169603084901269
-    },
-    "optimization_raw_speedup": 0.9853239609074846,
-    "performance_observations": 210,
     "holdout_used": false,
-    "working_gain_retained": true
+    "working_gain_retained": true,
+    "performance_observations": 0
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
