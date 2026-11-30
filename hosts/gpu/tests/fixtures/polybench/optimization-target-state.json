@@ -136,9 +136,9 @@
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
-  "latest_source_candidate": "training-experiments/ordinary-product-input-coverage-implementation.json",
-  "latest_source_candidate_status": "Implemented;full correctness and physical gates pending,no timings or selection.",
-  "working_compiler_fingerprint": "d55087110e6aa2df6cba5abe4c9811cff40cfa19293a16b33435728d654fd29b",
+  "latest_source_candidate": "training-experiments/ordinary-product-input-coverage-development.json",
+  "latest_source_candidate_status": "Qualified;actual ordinary-product input-scan removal bound to complete same-process native code. Sole O15 probe pending;accepted68 unchanged,H report-only.",
+  "working_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,11 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Preregistered ordinary-product consumed-input coverage",
+    "status": "Qualified candidate awaiting sole O15 probe",
     "cases": [
       "bicg",
       "atax"
     ],
+    "mechanism": "For an independently source-selected ordinary strict ordered F64 matrix product,positive current M,N,K proves every cell of both immutable inputs contributes to a reached output. Retain all owner/type/shape/resource/source checks and full source fees. Omit the independent complete host input NaN traversal only for this covered geometry. Check every completed scalar/SIMD output accumulator for NaN before its private store/publication;on any NaN cancel the whole issued loan and execute unchanged ordinary source,which retains exact NaN payload/error behavior. Infinity remains allowed. Empty/uncovered geometry retains existing input validation. No transpose/elementwise/sum/unary coverage expansion.",
+    "evidence": "training-experiments/ordinary-product-input-coverage-development.json",
     "performance_observations": 0,
     "holdout_used": false
   }
