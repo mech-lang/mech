@@ -117,35 +117,6 @@ pub(super) fn emit_epilogue(
         done,
     );
 }
-/// Same ordered kernel over a runtime-admitted transposed left view. The
-/// original owner stays pinned; no materialized transpose is ever addressed.
-pub(super) fn emit_transposed(
-    b: &mut FunctionBuilder<'_>,
-    left: Value,
-    right: Value,
-    output: Value,
-    count: Value,
-    columns: Value,
-    inner: Value,
-    row_pairs: bool,
-    row_quartets: bool,
-    done: Block,
-) {
-    emit_body(
-        b,
-        left,
-        right,
-        output,
-        count,
-        columns,
-        inner,
-        None,
-        row_pairs,
-        row_quartets,
-        true,
-        done,
-    );
-}
 fn emit_body(
     b: &mut FunctionBuilder<'_>,
     left: Value,
