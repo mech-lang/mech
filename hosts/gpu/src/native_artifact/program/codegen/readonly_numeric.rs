@@ -1161,6 +1161,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     controls.enabled(OptimizationPass::TypedMapFolds),
                     controls.enabled(OptimizationPass::OrderedMapDots),
                     controls.enabled(OptimizationPass::AffineMapCells),
+                    controls.enabled(OptimizationPass::PairedInvolutionMaps),
                     reduction_miss
                         .ok_or_else(|| backend("phase map lost its original cold edge"))?,
                 )?;
