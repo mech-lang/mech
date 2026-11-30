@@ -168,7 +168,7 @@
   "new_performance_observations_scope": "Current R156 O15probe only; no new formal/H timings",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
-    "status": "Final source04 exact-source qualification passed; awaiting the single frozen810component campaign.",
+    "status": "Qualified fixed810 A/B/C campaign frozen; no timing observations yet.",
     "qualification_plan": "training-experiments/typed-f64-residence-component-qualification-plan.json",
     "working_transaction_preserved": true,
     "source_checkpoint": "training-experiments/typed-f64-residence-component-source-checkpoint.json",
@@ -176,6 +176,7 @@
     "transaction_foundation_evidence": "training-experiments/transactional-numeric-phases-established.json",
     "source_component": "compiler-components/typed-f64-residence",
     "qualification": "training-experiments/typed-f64-residence-component-development.json",
-    "performance_observations": 0
+    "performance_observations": 0,
+    "campaign_plan": "training-experiments/typed-f64-residence-component-plan.json"
   }
 }
