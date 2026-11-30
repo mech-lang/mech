@@ -2675,11 +2675,10 @@ fn define_entry<M: Module>(
             )
             .map_err(backend)?;
         }
-        module
-            .define_function(function, &mut context)
-            .map_err(backend)?;
-        let compiled = context
-            .compiled_code()
+        let defined = super::function_unit::ReadyFunction::new(function, context).define(module)?;
+        let function = defined.function();
+        let compiled = defined
+            .code()
             .ok_or_else(|| backend("compact function lacks native code"))?;
         if let Some(folder) = compiler_inputs.var_os("MECH_COMPACT_ROUTE_DUMP") {
             let folder = std::path::PathBuf::from(folder);

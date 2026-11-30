@@ -101,9 +101,10 @@ pub(super) fn prepare<M: Module>(
         std::fs::write(path, specialized.func.display().to_string()).map_err(backend)?;
         specialized.set_disasm(true);
     }
-    let (id, target) = define_body(compiler_inputs, module, id, &name, &mut specialized, bodies)?;
-    let machine = specialized
-        .compiled_code()
+    let (definition, target) =
+        define_body(compiler_inputs, module, id, &name, specialized, bodies)?;
+    let machine = definition
+        .code()
         .ok_or_else(|| backend("bounded histogram lacks code"))?;
     if let Some(path) = inspection {
         let vcode = machine
@@ -129,7 +130,7 @@ pub(super) fn prepare<M: Module>(
     if bounded_counters && vector_scan {
         result["vector_counter_scan"] = serde_json::json!(true);
     }
-    let fast = module.declare_func_in_func(id, &mut context.func);
+    let fast = module.declare_func_in_func(definition.function(), &mut context.func);
     if bounded_counters && grouping == Some(ByteGrouping::PackedEight) {
         bounded_byte_histogram::guard_packed_counter_capacity(
             context,
