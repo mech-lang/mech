@@ -393,7 +393,9 @@ fn numeric_product_input_coverage_nan_replay_caps_prior_output_cleanup_and_retry
                     7 => policy.library.max_scalar_instructions = value,
                     8 => policy.library.max_transfer_bytes = value,
                     9 => policy.library.max_storage_buffer_bytes = value,
-                    10 => policy.library.max_storage_bindings = value,
+                    10 => {
+                        policy.library.max_storage_bindings = if missing { None } else { Some(0) }
+                    }
                     11 => policy.execution.max_work = 0,
                     _ => unreachable!(),
                 }
