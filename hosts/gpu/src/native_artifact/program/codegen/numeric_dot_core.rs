@@ -42,6 +42,26 @@ pub(super) fn emit(
     count: Value,
     vector: bool,
 ) -> Vec<Value> {
+    emit_inner(b, left, right, count, vector, None).0
+}
+pub(super) fn emit_recorded(
+    b: &mut FunctionBuilder<'_>,
+    left: &[Stream],
+    right: Stream,
+    count: Value,
+    vector: bool,
+    maximum: u64,
+) -> (Vec<Value>, Vec<super::numeric_transaction::LoopBound>) {
+    emit_inner(b, left, right, count, vector, Some(maximum))
+}
+fn emit_inner(
+    b: &mut FunctionBuilder<'_>,
+    left: &[Stream],
+    right: Stream,
+    count: Value,
+    vector: bool,
+    maximum: Option<u64>,
+) -> (Vec<Value>, Vec<super::numeric_transaction::LoopBound>) {
     assert!((1..=4).contains(&left.len()));
     let kind = if vector {
         types::F64.by(2).unwrap()
@@ -84,7 +104,16 @@ pub(super) fn emit(
     b.def_var(cursor, next);
     b.ins().jump(head, &[]);
     b.switch_to_block(done);
-    sums.into_iter().map(|sum| b.use_var(sum)).collect()
+    let sums = sums.into_iter().map(|sum| b.use_var(sum)).collect();
+    let loops = maximum
+        .map(|maximum| super::numeric_transaction::LoopBound {
+            header: head,
+            latches: std::collections::BTreeSet::from([body]),
+            maximum,
+        })
+        .into_iter()
+        .collect();
+    (sums, loops)
 }
 
 #[cfg(test)]

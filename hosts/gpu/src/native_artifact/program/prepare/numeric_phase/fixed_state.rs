@@ -17,17 +17,17 @@ pub(in crate::native_artifact) struct StateTrips {
 }
 
 #[derive(Clone, Copy)]
-struct Constructor {
-    site: usize,
-    tag: Option<u32>,
-    payload: Value,
+pub(in crate::native_artifact) struct Constructor {
+    pub site: usize,
+    pub tag: Option<u32>,
+    pub payload: Value,
 }
 
-struct Source<'a, 'p> {
-    facts: &'a NativeProgramFacts<'p>,
-    frames: &'a NativeBufferFrames,
-    tail: &'a NativeTailLoop,
-    iteration: u32,
+pub(in crate::native_artifact) struct Source<'a, 'p> {
+    pub facts: &'a NativeProgramFacts<'p>,
+    pub frames: &'a NativeBufferFrames,
+    pub tail: &'a NativeTailLoop,
+    pub iteration: u32,
 }
 impl Source<'_, '_> {
     fn plan(&self) -> &Plan {
@@ -56,7 +56,7 @@ impl Source<'_, '_> {
         Some(definition.site()? as usize)
     }
 
-    fn constant(&self, mut value: Value) -> Option<u64> {
+    pub(in crate::native_artifact) fn constant(&self, mut value: Value) -> Option<u64> {
         let mut seen = BTreeSet::new();
         loop {
             if !seen.insert(value.get()) {
@@ -72,7 +72,7 @@ impl Source<'_, '_> {
         }
     }
 
-    fn constructors(&self, value: Value) -> Option<Vec<Constructor>> {
+    pub(in crate::native_artifact) fn constructors(&self, value: Value) -> Option<Vec<Constructor>> {
         self.constructors_inner(value, &mut BTreeSet::new())
     }
 
@@ -118,7 +118,11 @@ impl Source<'_, '_> {
         (!out.is_empty()).then_some(out)
     }
 
-    fn field(&self, mut payload: Value, ordinal: usize) -> Option<Value> {
+    pub(in crate::native_artifact) fn field(
+        &self,
+        mut payload: Value,
+        ordinal: usize,
+    ) -> Option<Value> {
         let mut seen = BTreeSet::new();
         loop {
             if !seen.insert(payload.get()) {
@@ -146,7 +150,10 @@ impl Source<'_, '_> {
         }
     }
 
-    fn primitive(&self, mut value: Value) -> Option<(NativeScalarOp, Vec<Value>)> {
+    pub(in crate::native_artifact) fn primitive(
+        &self,
+        mut value: Value,
+    ) -> Option<(NativeScalarOp, Vec<Value>)> {
         let mut seen = BTreeSet::new();
         loop {
             if !seen.insert(value.get()) {
@@ -170,6 +177,67 @@ impl Source<'_, '_> {
             };
             return (*output == value).then(|| (*op, operands.to_vec()));
         }
+    }
+
+    /// Original framed payload coordinates, not a normalized prefix's tag slot.
+    pub(in crate::native_artifact) fn carrier_field(
+        &self,
+        aggregates: &NativeScalarAggregates,
+        value: Value,
+        tag: Option<u32>,
+    ) -> Option<usize> {
+        words::Words {
+            plan: self.plan(),
+            facts: self.facts,
+            frames: self.frames,
+            aggregates,
+            tail: self.tail,
+            iteration: self.iteration,
+        }
+        .framed_carrier(value.get(), tag)
+    }
+
+    pub(in crate::native_artifact) fn reaches(
+        &self,
+        forest: &Forest,
+        aggregates: &NativeScalarAggregates,
+        target: usize,
+        tag: Option<u32>,
+    ) -> bool {
+        let Some(loop_) = forest.loops.iter().find(|l| l.iteration == self.iteration) else {
+            return false;
+        };
+        Flow {
+            plan: self.plan(),
+            facts: self.facts,
+            frames: self.frames,
+            aggregates,
+            forest,
+            loop_,
+        }
+        .reaches(target, None, tag.map(u64::from))
+    }
+
+    pub(in crate::native_artifact) fn guard_dominates(
+        &self,
+        forest: &Forest,
+        aggregates: &NativeScalarAggregates,
+        guard: &Guard,
+        target: usize,
+        tag: Option<u32>,
+    ) -> bool {
+        let Some(loop_) = forest.loops.iter().find(|l| l.iteration == self.iteration) else {
+            return false;
+        };
+        Flow {
+            plan: self.plan(),
+            facts: self.facts,
+            frames: self.frames,
+            aggregates,
+            forest,
+            loop_,
+        }
+        .edge_dominates(guard, target, tag.map(u64::from))
     }
 }
 

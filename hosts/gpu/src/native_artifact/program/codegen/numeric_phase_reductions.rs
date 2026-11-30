@@ -34,6 +34,60 @@ pub(super) fn emit(
     affine_cells: bool,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
+    emit_fold(
+        b,
+        words,
+        shadow,
+        proof,
+        fold,
+        plan,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        miss,
+        false,
+    )
+    .map(|_| ())
+}
+pub(super) fn emit_recorded(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    fold: &Fold,
+    plan: &Plan,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    miss: Block,
+) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
+    emit_fold(
+        b,
+        words,
+        shadow,
+        proof,
+        fold,
+        plan,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        miss,
+        true,
+    )
+}
+fn emit_fold(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    fold: &Fold,
+    plan: &Plan,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    miss: Block,
+    recorded: bool,
+) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
     let source = &fold.source;
     let first = words.read(b, source.first as usize);
     let last = words.read(b, source.last as usize);
@@ -51,7 +105,7 @@ pub(super) fn emit(
         .iter()
         .map(|&v| (v, words.read(b, v as usize)))
         .collect::<BTreeMap<_, _>>();
-    let value = emit_from_views(
+    let (value, loops) = emit_from_views_inner(
         b,
         source,
         plan,
@@ -63,6 +117,7 @@ pub(super) fn emit(
         ordered_dots,
         affine_cells,
         miss,
+        recorded,
     )?;
     words.write(
         b,
@@ -74,7 +129,7 @@ pub(super) fn emit(
             .scalar as usize,
         value,
     );
-    Ok(())
+    Ok(loops)
 }
 /// Shared by a numeric phase and an enclosing native scalar map. Current
 /// admitted views and SSA captures are supplied by the exact parent loan.
@@ -92,6 +147,64 @@ pub(super) fn emit_from_views(
     affine_cells: bool,
     miss: Block,
 ) -> Result<Value, NativeCompileError> {
+    emit_from_views_inner(
+        b,
+        source,
+        plan,
+        first,
+        last,
+        matrices,
+        captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        miss,
+        false,
+    )
+    .map(|(value, _)| value)
+}
+pub(super) fn emit_from_views_recorded(
+    b: &mut FunctionBuilder<'_>,
+    source: &crate::native_artifact::program::prepare::numeric_phase::Reduction,
+    plan: &Plan,
+    first: Value,
+    last: Value,
+    matrices: &[[Value; 4]],
+    captures: &BTreeMap<u32, Value>,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    miss: Block,
+) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
+    emit_from_views_inner(
+        b,
+        source,
+        plan,
+        first,
+        last,
+        matrices,
+        captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        miss,
+        true,
+    )
+}
+fn emit_from_views_inner(
+    b: &mut FunctionBuilder<'_>,
+    source: &crate::native_artifact::program::prepare::numeric_phase::Reduction,
+    plan: &Plan,
+    first: Value,
+    last: Value,
+    matrices: &[[Value; 4]],
+    captures: &BTreeMap<u32, Value>,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    miss: Block,
+    recorded: bool,
+) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
     let region = &source.region;
     let (mut count, overflow) = b.ins().usub_overflow(last, first);
     let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
@@ -120,7 +233,7 @@ pub(super) fn emit_from_views(
     } else {
         count
     };
-    let frame = emit_region(
+    let (frame, loops) = emit_region_selected(
         b,
         region,
         plan,
@@ -132,6 +245,10 @@ pub(super) fn emit_from_views(
         ordered_dots,
         affine_cells,
         None,
+        None,
+        None,
+        None,
+        recorded.then_some(source.maximum),
         miss,
     )?;
     let value = b.ins().load(
@@ -140,7 +257,7 @@ pub(super) fn emit_from_views(
         frame,
         offset_of!(Frame, fold) as i32,
     );
-    Ok(value)
+    Ok((value, loops))
 }
 
 /// Shared checked map DAG emission from current admitted views. The optional
@@ -192,6 +309,116 @@ pub(super) fn emit_region_with_selection(
     whole_output_initialized: Option<Value>,
     miss: Block,
 ) -> Result<Value, NativeCompileError> {
+    emit_region_selected(
+        b,
+        region,
+        plan,
+        first,
+        count,
+        matrices,
+        captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        output,
+        selection,
+        whole_output_initialized,
+        None,
+        None,
+        miss,
+    )
+    .map(|(frame, _)| frame)
+}
+pub(super) fn emit_region_recorded(
+    b: &mut FunctionBuilder<'_>,
+    region: &crate::native_artifact::program::prepare::numeric_maps::Region,
+    plan: &Plan,
+    first: Value,
+    count: Value,
+    matrices: &[[Value; 4]],
+    captures: &BTreeMap<u32, Value>,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    output: Option<(Value, Value)>,
+    selection: Option<&super::numeric_map::selection::Selection>,
+    whole_output_initialized: Option<Value>,
+    maximum: u64,
+    miss: Block,
+) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
+    emit_region_selected(
+        b,
+        region,
+        plan,
+        first,
+        count,
+        matrices,
+        captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        output,
+        selection,
+        whole_output_initialized,
+        None,
+        Some(maximum),
+        miss,
+    )
+}
+pub(super) fn emit_region_transactional(
+    b: &mut FunctionBuilder<'_>,
+    region: &crate::native_artifact::program::prepare::numeric_maps::Region,
+    plan: &Plan,
+    first: Value,
+    count: Value,
+    matrices: &[[Value; 4]],
+    captures: &BTreeMap<u32, Value>,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    output: Option<(Value, Value)>,
+    selection: Option<&super::numeric_map::selection::Selection>,
+    whole_output_initialized: Option<Value>,
+    same_cell: &super::numeric_map_dots::cells::SameCell<'_>,
+    miss: Block,
+) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
+    emit_region_selected(
+        b,
+        region,
+        plan,
+        first,
+        count,
+        matrices,
+        captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        output,
+        selection,
+        whole_output_initialized,
+        Some(same_cell),
+        None,
+        miss,
+    )
+}
+fn emit_region_selected(
+    b: &mut FunctionBuilder<'_>,
+    region: &crate::native_artifact::program::prepare::numeric_maps::Region,
+    plan: &Plan,
+    first: Value,
+    count: Value,
+    matrices: &[[Value; 4]],
+    captures: &BTreeMap<u32, Value>,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    output: Option<(Value, Value)>,
+    selection: Option<&super::numeric_map::selection::Selection>,
+    whole_output_initialized: Option<Value>,
+    transaction: Option<&super::numeric_map_dots::cells::SameCell<'_>>,
+    recorded: Option<u64>,
+    miss: Block,
+) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
     let slot = b.create_sized_stack_slot(StackSlotData::new(
         StackSlotKind::ExplicitSlot,
         size_of::<Frame>() as u32,
@@ -306,23 +533,60 @@ pub(super) fn emit_region_with_selection(
     let complete = b.create_block();
     let arithmetic = b.create_block();
     b.append_block_param(arithmetic, types::I64);
-    super::numeric_map::emit_with_selection(
-        b,
-        frame,
-        region,
-        plan,
-        captures,
-        typed_folds,
-        ordered_dots,
-        affine_cells,
-        selection,
-        whole_output_initialized,
-        complete,
-        arithmetic,
-        miss,
-    )?;
+    let loop_bounds = if let Some(same_cell) = transaction {
+        super::numeric_map::emit_transactional(
+            b,
+            frame,
+            region,
+            plan,
+            captures,
+            typed_folds,
+            ordered_dots,
+            affine_cells,
+            selection,
+            whole_output_initialized,
+            same_cell,
+            complete,
+            arithmetic,
+            miss,
+        )?
+    } else if let Some(maximum) = recorded {
+        super::numeric_map::emit_recorded(
+            b,
+            frame,
+            region,
+            plan,
+            captures,
+            typed_folds,
+            ordered_dots,
+            affine_cells,
+            selection,
+            whole_output_initialized,
+            maximum,
+            complete,
+            arithmetic,
+            miss,
+        )?
+    } else {
+        super::numeric_map::emit_with_selection(
+            b,
+            frame,
+            region,
+            plan,
+            captures,
+            typed_folds,
+            ordered_dots,
+            affine_cells,
+            selection,
+            whole_output_initialized,
+            complete,
+            arithmetic,
+            miss,
+        )?;
+        Vec::new()
+    };
     b.switch_to_block(arithmetic);
     b.ins().jump(miss, &[]);
     b.switch_to_block(complete);
-    Ok(frame)
+    Ok((frame, loop_bounds))
 }

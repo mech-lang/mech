@@ -79,6 +79,8 @@ pub(in crate::native_artifact) struct Report {
     pub boundary_spill_words: Vec<(&'static str, usize, usize)>,
     pub successful_backedge_helpers: usize,
     pub maximum_source_instructions: usize,
+    /// True only when the complete optional transaction was certified and enabled.
+    pub transactional_phase_certified: bool,
     pub fixed_template_instructions: usize,
     pub scalar_input_loads: usize,
     pub scalar_output_stores: usize,
@@ -613,7 +615,68 @@ pub(in crate::native_artifact) fn emit_entry(
     } else {
         BTreeSet::new()
     };
-    b.ins().jump(target(region.tail.header()), &[]);
+    // A disabled-at-birth gate keeps the existing phase as the only executable
+    // route until the complete emitted-CFG certificate has succeeded. The
+    // entry values are SSA snapshots inside the existing synchronous loan.
+    let transaction_recipe = if controls.enabled(OptimizationPass::TransactionalNumericPhases)
+        && controls.enabled(OptimizationPass::AffineMapCells)
+        && region.numeric_tree.is_none() && versions.is_empty()
+        && proof.phase.as_ref().is_some_and(|phase| !phase.checked_children && phase.loops.len() == 1)
+        && proof.arrays.iter().all(|array| !array.appends)
+        && proof.actions.iter().all(|(_, action)| matches!(action,
+            Operation::Frame | Operation::ArrayCopy | Operation::Reduce { .. }
+            | Operation::Map { .. } | Operation::Fallback))
+    {
+        let mut targets = BTreeSet::new();
+        let mut direct = 0usize;
+        let maps_valid = proof.actions.iter().all(|(_, action)| {
+            let Operation::Map { replacement } = action else { return true };
+            if !targets.insert(replacement.target) || proof.map_bank(replacement.target).is_none() {
+                return false;
+            }
+            if super::numeric_phase_maps::transactional_cell(
+                &program.metadata().plan, proof, replacement,
+            ).is_some() { direct += 1; }
+            true
+        });
+        let all_banks = proof.map_banks.iter().all(|bank| targets.contains(&bank.array));
+        let root = crate::native_artifact::program::prepare::numeric_transaction::derive_root(
+            &program.metadata().plan.facts(), &program.metadata().buffer_frames,
+            &program.metadata().scalar_aggregates, &region.tail,
+        ).ok();
+        root.filter(|root| maps_valid && all_banks && direct != 0 && match root.limit {
+            crate::native_artifact::program::prepare::numeric_transaction::RootLimit::Constant(_) => true,
+            crate::native_artifact::program::prepare::numeric_transaction::RootLimit::Capture(value) => slots.contains(&(value as usize)),
+        })
+    } else { None };
+    let transaction = if let Some(root) = transaction_recipe {
+        let phase = proof.phase.as_ref().unwrap();
+        let per_compute = phase.loops[0].compute.checked_add(phase.replay_credit)
+            .and_then(|start| phase.summaries.iter().try_fold(start, |n, debit| n.checked_add(debit.compute)));
+        let per_comparison = phase.loops[0].comparison.checked_add(phase.replay_comparison)
+            .and_then(|start| phase.summaries.iter().try_fold(start, |n, debit| n.checked_add(debit.comparison)));
+        if let (Some(per_compute), Some(per_comparison)) = (per_compute, per_comparison) {
+            let transaction_blocks = proof.sites.iter().map(|&at| (at as u32, b.create_block())).collect::<BTreeMap<_, _>>();
+            let rollback = b.create_block();
+            let entry = b.create_block();
+            let baseline_post = b.create_block();
+            let candidate_post = b.create_block();
+            let dirty = proof.map_banks.iter().map(|bank| {
+                let var = b.declare_var(types::I64);
+                (bank.array, var)
+            }).collect::<BTreeMap<_, _>>();
+            b.ins().jump(target(region.tail.header()), &[]);
+            Some((transaction_blocks, rollback, dirty, entry, baseline_post, candidate_post, root, per_compute, per_comparison))
+        } else {
+            b.ins().jump(target(region.tail.header()), &[]);
+            None
+        }
+    } else {
+        b.ins().jump(target(region.tail.header()), &[]);
+        None
+    };
+    let mut transaction_snapshot = None;
+    let mut transaction_gate_inst = None;
     let mut report = Report {
         header: site,
         parent: region.tail.parent(),
@@ -667,6 +730,7 @@ pub(in crate::native_artifact) fn emit_entry(
         boundary_spill_words: Vec::new(),
         successful_backedge_helpers: 0,
         maximum_source_instructions: 0,
+        transactional_phase_certified: false,
         fixed_template_instructions: 0,
         scalar_input_loads: proof.scalar_inputs.len() + proof.scalar_captures.len(),
         scalar_output_stores: (proof.scalar_inputs.len() + proof.scalar_outputs.len()) * 2,
@@ -733,12 +797,16 @@ pub(in crate::native_artifact) fn emit_entry(
     // Both bodies share the same admitted SSA homes and loan. A guard is
     // evaluated afresh only at the canonical initialize edge. Each version's
     // latch returns to its own header; exits rejoin the existing parent.
-    let emitted_sites = proof.sites.iter().map(|&site| (None, site)).chain(
-        versions
-            .iter()
-            .flat_map(|version| version.sites.iter().map(move |&site| (Some(version), site))),
-    );
-    for (version, site) in emitted_sites {
+    // The optional certificate assigns every actually emitted block to its
+    // originating source action and epoch; unknown ownership declines it.
+    let mut transaction_site_blocks = BTreeMap::<(bool, usize), BTreeSet<Block>>::new();
+    let mut transaction_loops = Vec::new();
+    let mut transaction_external = BTreeSet::<Block>::new();
+    let transaction_layout_before = b.func.layout.blocks().collect::<BTreeSet<_>>();
+    let emitted_sites = proof.sites.iter().map(|&site| (None, site, false)).chain(
+        versions.iter().flat_map(|version| version.sites.iter().map(move |&site| (Some(version), site, false))),
+    ).chain(transaction.iter().flat_map(|_| proof.sites.iter().map(|&site| (None, site, true))));
+    for (version, site, transactional) in emitted_sites {
         let complete_pack = |pack: &super::numeric_read_packs::Pack| {
             pack.source_window
                 && version.is_some_and(|v| {
@@ -755,7 +823,9 @@ pub(in crate::native_artifact) fn emit_entry(
             continue;
         }
         let target = |site| {
-            if let Some(block) = version.and_then(|v| v.blocks.get(&site)) {
+            if transactional && site != region.tail.exit() {
+                transaction.as_ref().unwrap().0[&site]
+            } else if let Some(block) = version.and_then(|v| v.blocks.get(&site)) {
                 *block
             } else if site == region.tail.exit() {
                 exit
@@ -769,9 +839,10 @@ pub(in crate::native_artifact) fn emit_entry(
             .action(site)
             .and_then(Operation::summary_after)
             .is_some()
-            .then(|| b.create_block());
-        if matches!(proof.action(site), Some(Operation::Fallback)) || reduction_miss.is_some() {
+            .then(|| if transactional { transaction.as_ref().unwrap().1 } else { b.create_block() });
+        if matches!(proof.action(site), Some(Operation::Fallback)) || (reduction_miss.is_some() && !transactional) {
             let cold = reduction_miss.unwrap_or_else(|| target(site as u32));
+            if transaction.is_some() && version.is_none() { transaction_external.insert(cold); }
             if reduction_miss.is_some() {
                 b.switch_to_block(cold);
             }
@@ -825,6 +896,9 @@ pub(in crate::native_artifact) fn emit_entry(
                 continue;
             }
         }
+        let layout_before = if transaction.is_some() && version.is_none() {
+            Some(b.func.layout.blocks().collect::<BTreeSet<_>>())
+        } else { None };
         let fail = b.create_block();
         b.append_block_param(fail, types::I64);
         b.set_cold_block(fail);
@@ -869,6 +943,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 .position(|node| node.tail.header() as usize == site)
         });
         if site == region.tail.header() as usize || tree_node.is_some() {
+            let bailout = if transactional { transaction.as_ref().unwrap().1 } else { bailouts[&site] };
             let (compute_cost, comparison_cost) =
                 tree_node.map_or((region.compute, region.comparison), |node| {
                     let n = &region.numeric_tree.as_ref().unwrap().nodes[node];
@@ -975,7 +1050,7 @@ pub(in crate::native_artifact) fn emit_entry(
             }
             let funded = b.create_block();
             if capacity_refinements.is_empty() {
-                b.ins().brif(enough, funded, &[], bailouts[&site], &[]);
+                b.ins().brif(enough, funded, &[], bailout, &[]);
             } else {
                 // Keep the original single successful header branch. Only its
                 // cold capacity failure can enter the optional pure preview;
@@ -987,7 +1062,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 b.ins().brif(enough, funded, &[], cold, &[]);
                 b.switch_to_block(cold);
                 b.ins()
-                    .brif(unrefined_enough, preview, &[], bailouts[&site], &[]);
+                    .brif(unrefined_enough, preview, &[], bailout, &[]);
                 b.switch_to_block(preview);
                 let mut refined_enough = b.ins().iconst(types::I8, 1);
                 for (certificate, fits, valid, spare) in capacity_refinements {
@@ -1005,7 +1080,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     refined_enough = b.ins().band(refined_enough, fits);
                 }
                 b.ins()
-                    .brif(refined_enough, funded, &[], bailouts[&site], &[]);
+                    .brif(refined_enough, funded, &[], bailout, &[]);
             }
             b.switch_to_block(funded);
             let cost = b.ins().iconst(types::I64, compute_cost as i64);
@@ -1043,6 +1118,60 @@ pub(in crate::native_artifact) fn emit_entry(
             let count = words.read(b, shadow + debit.counter);
             let count = b.ins().iadd_imm(count, 1);
             words.write(b, shadow + debit.counter, count);
+        }
+        if site == region.tail.header() as usize {
+            if let Some((_, _, dirty, entry, baseline_post, candidate_post, root, per_compute, per_comparison)) = &transaction {
+                if transactional {
+                    // A speculative backedge has already paid this header's
+                    // ordinary traversal debit. The first speculative visit
+                    // enters candidate_post directly from the gate instead.
+                    b.ins().jump(*candidate_post, &[]);
+                    b.switch_to_block(*candidate_post);
+                } else if version.is_none() {
+                    // The canonical root counter begins at zero and was just
+                    // incremented by the unchanged header above. Its first
+                    // visit is the sole entry to the transaction gate.
+                    let phase = proof.phase.as_ref().unwrap();
+                    let count = words.read(b, shadow + phase.loops[0].counter);
+                    let first = b.ins().icmp_imm(IntCC::Equal, count, 1);
+                    b.ins().brif(first, *entry, &[], *baseline_post, &[]);
+                    b.switch_to_block(*entry);
+                    let snapshot = slots.iter().map(|&slot| (slot, words.read(b, slot))).collect::<Vec<_>>();
+                    for &var in dirty.values() {
+                        let zero = b.ins().iconst(types::I64, 0);
+                        b.def_var(var, zero);
+                    }
+                    let root_word = match root.limit {
+                        crate::native_artifact::program::prepare::numeric_transaction::RootLimit::Constant(value) => b.ins().iconst(types::I64, value as i64),
+                        crate::native_artifact::program::prepare::numeric_transaction::RootLimit::Capture(value) => words.read(b, value as usize),
+                    };
+                    let padding = b.ins().iconst(types::I64, root.padding as i64);
+                    let (trips, overflow) = b.ins().uadd_overflow(root_word, padding);
+                    let valid = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                    let compute = b.ins().iconst(types::I64, *per_compute as i64);
+                    let comparison = b.ins().iconst(types::I64, *per_comparison as i64);
+                    let (compute, compute_overflow) = b.ins().umul_overflow(trips, compute);
+                    let (comparison, comparison_overflow) = b.ins().umul_overflow(trips, comparison);
+                    let work_remaining = words.read(b, region.words + 1);
+                    let comparisons_remaining = words.read(b, region.words + 2);
+                    let enough = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, work_remaining, compute);
+                    let enough_comparisons = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, comparisons_remaining, comparison);
+                    let enough = b.ins().band(enough, enough_comparisons);
+                    let overflow = b.ins().bor(compute_overflow, comparison_overflow);
+                    let clear = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                    let valid = b.ins().band(valid, clear);
+                    let ready = b.ins().band(valid, enough);
+                    let flag = b.ins().iconst(types::I8, 0);
+                    transaction_gate_inst = Some(match b.func.dfg.value_def(flag) {
+                        cranelift_codegen::ir::ValueDef::Result(inst, _) => inst,
+                        _ => unreachable!(),
+                    });
+                    transaction_snapshot = Some(snapshot);
+                    let ready = b.ins().band(ready, flag);
+                    b.ins().brif(ready, *candidate_post, &[], *baseline_post, &[]);
+                    b.switch_to_block(*baseline_post);
+                }
+            }
         }
         if let Some(prefix) = cell_prefixes.iter().find(|prefix| {
             prefix.first == site
@@ -1128,19 +1257,23 @@ pub(in crate::native_artifact) fn emit_entry(
         match proof.action(site) {
             Some(Operation::Fallback) => unreachable!("cold edge emitted above"),
             Some(Operation::Reduce { fold }) => {
-                super::numeric_phase_reductions::emit(
-                    b,
-                    &words,
-                    shadow,
-                    proof,
-                    fold,
-                    &program.metadata().plan,
-                    controls.enabled(OptimizationPass::TypedMapFolds),
-                    controls.enabled(OptimizationPass::OrderedMapDots),
-                    controls.enabled(OptimizationPass::AffineMapCells),
-                    reduction_miss
-                        .ok_or_else(|| backend("phase fold lost its original cold edge"))?,
-                )?;
+                let miss = reduction_miss.ok_or_else(|| backend("phase fold lost its original cold edge"))?;
+                if transaction.is_some() && version.is_none() {
+                    let loops = super::numeric_phase_reductions::emit_recorded(
+                        b, &words, shadow, proof, fold, &program.metadata().plan,
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells), miss,
+                    )?;
+                    transaction_loops.extend(loops);
+                } else {
+                    super::numeric_phase_reductions::emit(
+                        b, &words, shadow, proof, fold, &program.metadata().plan,
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells), miss,
+                    )?;
+                }
                 report.fused_reductions.push((
                     site,
                     fold.source.region.header,
@@ -1148,22 +1281,42 @@ pub(in crate::native_artifact) fn emit_entry(
                 ));
             }
             Some(Operation::Map { replacement }) => {
-                let mask = super::numeric_phase_maps::emit(
-                    b,
-                    &words,
-                    shadow,
-                    proof,
-                    replacement,
-                    &program.metadata().plan,
-                    controls.enabled(OptimizationPass::MaskedMatrixMaps),
-                    controls.enabled(OptimizationPass::SelectiveScratchInitialization),
-                    controls.enabled(OptimizationPass::CompoundMatrixMasks),
-                    controls.enabled(OptimizationPass::TypedMapFolds),
-                    controls.enabled(OptimizationPass::OrderedMapDots),
-                    controls.enabled(OptimizationPass::AffineMapCells),
-                    reduction_miss
-                        .ok_or_else(|| backend("phase map lost its original cold edge"))?,
-                )?;
+                let transactional_cell = transactional.then(|| super::numeric_phase_maps::transactional_cell(
+                    &program.metadata().plan, proof, replacement,
+                )).flatten();
+                let mask = if let Some((mask, same_cell)) = transactional_cell.as_ref() {
+                    super::numeric_phase_maps::emit_transactional(
+                        b, &words, shadow, proof, replacement, &program.metadata().plan,
+                        mask, same_cell, transaction.as_ref().unwrap().2[&replacement.target],
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?,
+                    )?
+                } else {
+                    if transactional {
+                        super::numeric_phase_maps::mark_transaction_bank(
+                            b, &words, shadow, proof, replacement.target,
+                            transaction.as_ref().unwrap().2[&replacement.target],
+                            reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?,
+                        )?;
+                    }
+                    let mask = super::numeric_phase_maps::emit(
+                        b, &words, shadow, proof, replacement, &program.metadata().plan,
+                        controls.enabled(OptimizationPass::MaskedMatrixMaps),
+                        controls.enabled(OptimizationPass::SelectiveScratchInitialization),
+                        controls.enabled(OptimizationPass::CompoundMatrixMasks),
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        transaction.is_some() && version.is_none(),
+                        reduction_miss.ok_or_else(|| backend("phase map lost its original cold edge"))?,
+                    )?;
+                    mask
+                };
+                if transaction.is_some() && version.is_none() {
+                    transaction_loops.extend(mask.loop_bounds.iter().cloned());
+                }
                 if let Some((selector, axis)) = mask.mask {
                     report.masked_matrix_maps.push((site, selector, axis));
                 }
@@ -1881,6 +2034,18 @@ pub(in crate::native_artifact) fn emit_entry(
         }
         b.switch_to_block(fail);
         let status = b.block_params(fail)[0];
+        if transactional {
+            b.ins().jump(transaction.as_ref().unwrap().1, &[]);
+            if let Some(before) = &layout_before {
+                let mut blocks = b.func.layout.blocks().filter(|block| !before.contains(block)).collect::<BTreeSet<_>>();
+                blocks.insert(target(site as u32));
+                if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction { blocks.remove(entry); }
+                transaction_site_blocks.insert((true, site), blocks);
+            }
+            // Optional speculative code is priced by its complete CFG
+            // certificate. Failure to certify it must never reject baseline.
+            continue;
+        }
         set_origin(b, frame, site as u64);
         let mut live = live_at(site);
         let live_before = live.len();
@@ -1909,7 +2074,29 @@ pub(in crate::native_artifact) fn emit_entry(
         } else {
             report.source_instructions(instructions)?;
         }
+        if let Some(before) = &layout_before {
+            let mut blocks = b.func.layout.blocks().filter(|block| !before.contains(block)).collect::<BTreeSet<_>>();
+            blocks.insert(target(site as u32));
+            if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction { blocks.remove(entry); }
+            transaction_site_blocks.insert((false, site), blocks);
+        }
     }
+    let mut transaction_resets = Vec::new();
+    if let Some((_, rollback, dirty, _, baseline_post, _, _, _, _)) = &transaction {
+        let snapshot = transaction_snapshot.as_ref().ok_or_else(|| backend("transaction lost its post-debit snapshot"))?;
+        b.switch_to_block(*rollback);
+        for bank in &proof.map_banks {
+            let pointer = words.read(b, shadow + proof.map_bank(bank.array).unwrap());
+            let (clear, header, latch, done) = super::numeric_phase_maps::reset_dirty_bank(
+                b, pointer, dirty[&bank.array], bank.elements, proof.arrays[bank.array].width,
+            )?;
+            transaction_resets.push((bank.array, bank.elements, clear, header, latch, done));
+        }
+        for &(slot, value) in snapshot { words.write(b, slot, value); }
+        b.ins().jump(*baseline_post, &[]);
+    }
+    let transaction_body_layout = b.func.layout.blocks()
+        .filter(|block| !transaction_layout_before.contains(block)).collect::<BTreeSet<_>>();
     let boundary = b.func.dfg.num_insts();
     for (&site, &bailout) in &bailouts {
         b.switch_to_block(bailout);
@@ -2015,6 +2202,121 @@ pub(in crate::native_artifact) fn emit_entry(
     // Inspect the actual emitted graph, stopping at the admitted cold/exit
     // boundaries. This is a structural check, not a fabricated runtime counter.
     let cfg = cranelift_codegen::flowgraph::ControlFlowGraph::with_function(b.func);
+    // Optional certification never changes a source error into a compiler
+    // error. All unknown blocks, edges, loop bounds and price overflows leave
+    // the gate at its original false constant.
+    if let Some((transaction_blocks, rollback, _, entry, _, _, _, _, _)) = &transaction {
+        let gate_inst = transaction_gate_inst;
+        let certificate = (|| -> Option<super::numeric_transaction::CertificateReport> {
+            use super::numeric_transaction::{Coverage, LoopBound, Part, certify};
+            let phase = proof.phase.as_ref()?;
+            let root = phase.loops.first()?;
+            let boundary_limit = proof.boundary_work.min(phase.boundary_work);
+            let boundary_slack = boundary_limit.checked_sub(report.fixed_template_instructions as u64)?;
+            let root_price = root.compute.checked_sub(phase.boundary_work)?;
+            let mut boundary_part = Part {
+                name: "entry and rollback controls".into(),
+                static_limit: boundary_slack, compute_limit: boundary_slack,
+                comparison_limit: 0, ..Part::default()
+            };
+            boundary_part.auxiliary.insert(*entry);
+            boundary_part.auxiliary.insert(*rollback);
+            let mut root_part = Part {
+                name: "source root traversal".into(),
+                static_limit: root_price, compute_limit: root_price,
+                comparison_limit: root.comparison, ..Part::default()
+            };
+            let mut summaries = BTreeMap::<usize, Part>::new();
+            for (&(speculative, site), blocks) in &transaction_site_blocks {
+                let part = if let Some(action) = proof.action(site).filter(|action| action.summary_budget().is_some()) {
+                    if !summaries.contains_key(&site) {
+                        let budget = action.summary_budget()?;
+                        let maximum = match action {
+                            Operation::Map { replacement } => replacement.source.elements,
+                            Operation::Reduce { fold } => fold.source.maximum,
+                            _ => return None,
+                        };
+                        // Both epochs and any reset must fit within portions of
+                        // this SAME already-debited summary's original price.
+                        let allowed = maximum.checked_add(1)?
+                            .checked_mul(budget.native_step)?.checked_add(budget.setup)?;
+                        if allowed > budget.compute { return None; }
+                        summaries.insert(site, Part {
+                            name: format!("source summary {site}"),
+                            static_limit: allowed, compute_limit: allowed,
+                            comparison_limit: budget.comparison, ..Part::default()
+                        });
+                    }
+                    summaries.get_mut(&site)?
+                } else {
+                    &mut root_part
+                };
+                if speculative { part.speculative.extend(blocks); }
+                else { part.baseline.extend(blocks); }
+            }
+            let mut loops = transaction_loops.clone();
+            for &(array, maximum, clear, header, latch, done) in &transaction_resets {
+                boundary_part.auxiliary.insert(done);
+                let mut sites = proof.actions.iter().filter_map(|(site, action)| match action {
+                    Operation::Map { replacement } if replacement.target == array => Some(*site),
+                    _ => None,
+                });
+                let site = sites.next()?;
+                if sites.next().is_some() { return None; }
+                let part = summaries.get_mut(&site)?;
+                part.auxiliary.extend([clear, header, latch]);
+                loops.push(LoopBound { header, latches: BTreeSet::from([latch]), maximum });
+            }
+            let mut parts = vec![boundary_part, root_part];
+            parts.extend(summaries.into_values());
+            let covered = parts.iter().flat_map(|part| part.speculative.iter()
+                .chain(&part.baseline).chain(&part.auxiliary)).copied().collect::<BTreeSet<_>>();
+            // Inventory from the entire emitted-body layout, independently of
+            // source-price attribution. The only omissions allowed here are
+            // exact pre-existing source-cold continuations, never a same-loan
+            // bridge or an unpriced newly generated block.
+            if transaction_body_layout.iter().any(|block| {
+                !covered.contains(block) && !transaction_external.contains(block)
+            }) { return None; }
+            let mut exits = BTreeSet::new();
+            for &block in &covered {
+                for next in cfg.succ_iter(block) {
+                    if !covered.contains(&next) {
+                        if !transaction_external.contains(&next)
+                            && !bailouts.values().any(|&bailout| bailout == next)
+                            && next != exit && next != failed {
+                            return None;
+                        }
+                        exits.insert(next);
+                    }
+                }
+            }
+            // Only actual edges from the original proved source latch are
+            // eligible for per-traversal charging. All other backedges need an
+            // explicit source-derived LoopBound or certification declines.
+            let mut paid_backedges = BTreeSet::new();
+            for (speculative, header) in [
+                (false, *blocks.get(&region.tail.header())?),
+                (true, *transaction_blocks.get(&region.tail.header())?),
+            ] {
+                let latch_blocks = transaction_site_blocks.get(&(speculative, root.latch))?;
+                for pred in cfg.pred_iter(header) {
+                    if latch_blocks.contains(&pred.block) {
+                        paid_backedges.insert((pred.block, header));
+                    }
+                }
+            }
+            let coverage = Coverage {
+                blocks: covered, entries: BTreeSet::from([*blocks.get(&region.tail.header())?]),
+                exits, paid_backedges,
+            };
+            certify(b.func, &coverage, &parts, &loops).ok()
+        })();
+        // Entry checks execute before the first root traversal debit. Until
+        // their combined work is certified against an already-paid setup
+        // allowance, even a successful body certificate cannot open the gate.
+        let _ = (certificate, gate_inst);
+    }
     let mut seen = BTreeSet::new();
     let mut pending = vec![target(region.tail.header())];
     while let Some(block) = pending.pop() {

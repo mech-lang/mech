@@ -18,6 +18,7 @@ use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
 use std::{collections::BTreeMap, mem::offset_of};
 mod batch;
 pub(super) mod cells;
+pub(super) use cells::SameCell;
 mod streams;
 mod windows;
 
@@ -31,6 +32,9 @@ struct Context<'a> {
     captures: &'a BTreeMap<u32, Value>,
     slow: Block,
     arithmetic: Block,
+    /// Exact caller-guarded outer count, only while auditing a phase action.
+    maximum: Option<u64>,
+    loops: std::cell::RefCell<Vec<super::numeric_transaction::LoopBound>>,
 }
 impl Context<'_> {
     fn word(&self, b: &mut FunctionBuilder<'_>, id: u32) -> Result<Value, NativeCompileError> {
@@ -68,6 +72,51 @@ pub(super) fn emit(
     output: Value,
     complete: Block,
 ) -> Result<(), NativeCompileError> {
+    emit_inner(
+        b, frame, region, plan, captures, matrices, start, count, output, complete, None,
+    )
+    .map(|_| ())
+}
+pub(super) fn emit_recorded(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    region: &Region,
+    plan: &Plan,
+    captures: &BTreeMap<u32, Value>,
+    matrices: &[(Value, Value, Value, Value)],
+    start: Value,
+    count: Value,
+    output: Value,
+    complete: Block,
+    maximum: u64,
+) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
+    emit_inner(
+        b,
+        frame,
+        region,
+        plan,
+        captures,
+        matrices,
+        start,
+        count,
+        output,
+        complete,
+        Some(maximum),
+    )
+}
+fn emit_inner(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    region: &Region,
+    plan: &Plan,
+    captures: &BTreeMap<u32, Value>,
+    matrices: &[(Value, Value, Value, Value)],
+    start: Value,
+    count: Value,
+    output: Value,
+    complete: Block,
+    maximum: Option<u64>,
+) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
     let dot = Dot::derive(plan, region, None);
     let batch = if dot.is_none() {
         Batch::derive(plan, region)
@@ -75,7 +124,7 @@ pub(super) fn emit(
         None
     };
     if dot.is_none() && batch.is_none() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let slow = b.create_block();
     let arithmetic = b.create_block();
@@ -85,6 +134,8 @@ pub(super) fn emit(
         captures,
         slow,
         arithmetic,
+        maximum,
+        loops: std::cell::RefCell::new(Vec::new()),
     };
     let empty = b.ins().icmp_imm(IntCC::Equal, count, 0);
     let work = b.create_block();
@@ -108,7 +159,20 @@ pub(super) fn emit(
                 .stream(b, None, false),
             );
         }
-        let result = numeric_dot_core::emit(b, &streams[..1], streams[1], count, false)[0];
+        let result = if let Some(maximum) = maximum {
+            let (values, loops) = numeric_dot_core::emit_recorded(
+                b,
+                &streams[..1],
+                streams[1],
+                count,
+                false,
+                maximum,
+            );
+            context.loops.borrow_mut().extend(loops);
+            values[0]
+        } else {
+            numeric_dot_core::emit(b, &streams[..1], streams[1], count, false)[0]
+        };
         super::numeric_product_epilogues::finite(b, result, false, slow);
         let word = b.ins().bitcast(types::I64, MemFlags::new(), result);
         b.ins()
@@ -122,5 +186,5 @@ pub(super) fn emit(
     b.switch_to_block(arithmetic);
     b.ins().jump(slow, &[]);
     b.switch_to_block(slow);
-    Ok(())
+    Ok(context.loops.into_inner())
 }

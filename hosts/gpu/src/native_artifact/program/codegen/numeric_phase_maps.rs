@@ -19,7 +19,72 @@ pub(super) struct MapEmission {
     pub source_selector: u32,
     pub guarded_initialization_bytes: Option<u32>,
     pub compound: Option<(usize, Vec<(u8, u32, u8)>)>,
+    pub loop_bounds: Vec<super::numeric_transaction::LoopBound>,
 }
+/// Reconstruct the strictly same-cell part of a transactional map directly
+/// from the immutable admitted source recipe. This fact grants no ownership or
+/// span authority: emission must check every actual view before any store.
+#[allow(dead_code)]
+pub(super) fn transactional_mask(
+    plan: &Plan,
+    proof: &Proof,
+    replacement: &Replacement,
+) -> Option<crate::native_artifact::program::prepare::numeric_phase::masks::Mask> {
+    let source = &replacement.source;
+    let region = &source.region;
+    let rectangle = region.rectangle.as_ref()?;
+    let [first, _, rows] = rectangle.fixed()?;
+    if first != 1
+        || rows != source.extents[0]
+        || region.transpose.is_some()
+        || !region.nested.is_empty()
+        || replacement.arrays.len() != region.matrices.len()
+        || proof.map_bank(replacement.target).is_none()
+    {
+        return None;
+    }
+    let mask = crate::native_artifact::program::prepare::numeric_phase::masks::Mask::derive(
+        plan,
+        proof,
+        replacement,
+    )?;
+    if mask.base() != replacement.target {
+        return None;
+    }
+    let mut target_read = false;
+    for read in &region.reads {
+        let array = *replacement.arrays.get(read.matrix)?;
+        if array == replacement.target {
+            target_read = true;
+            if read.indices.as_slice() != [rectangle.inner_element, region.element] {
+                return None;
+            }
+        }
+    }
+    target_read.then_some(mask)
+}
+
+/// Combine the phase mask with the exact maintained cell recipe. The authority
+/// is compiler-private and names one target stream, never an arbitrary alias.
+pub(super) fn transactional_cell<'p>(
+    plan: &'p Plan,
+    proof: &Proof,
+    replacement: &'p Replacement,
+) -> Option<(
+    crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
+    super::numeric_map_dots::cells::SameCell<'p>,
+)> {
+    let mask = transactional_mask(plan, proof, replacement)?;
+    let mut targets = replacement.arrays.iter().enumerate()
+        .filter_map(|(index, &array)| (array == replacement.target).then_some(index));
+    let matrix = targets.next()?;
+    if targets.next().is_some() { return None; }
+    let authority = super::numeric_map_dots::cells::SameCell::derive(
+        plan, &replacement.source.region, matrix,
+    )?;
+    Some((mask, authority))
+}
+
 fn require(b: &mut FunctionBuilder<'_>, good: cranelift_codegen::ir::Value, miss: Block) {
     let next = b.create_block();
     b.ins().brif(good, next, &[], miss, &[]);
@@ -38,9 +103,11 @@ pub(super) fn emit(
     typed_folds: bool,
     ordered_dots: bool,
     affine_cells: bool,
+    record_loops: bool,
     miss: Block,
 ) -> Result<MapEmission, NativeCompileError> {
     let source = &replacement.source;
+    let mut loop_bounds = Vec::new();
     let target = replacement.target;
     let width = proof.arrays[target].width;
     if replacement.arrays.len() != source.region.matrices.len()
@@ -168,12 +235,12 @@ pub(super) fn emit(
             let ready = b.create_block();
             b.ins().brif(different, initialize, &[], ready, &[]);
             b.switch_to_block(initialize);
-            initialize_scratch(b, old, scratch, bytes, width)?;
+            initialize_scratch(b, old, scratch, bytes, width, &mut loop_bounds)?;
             b.ins().jump(ready, &[]);
             b.switch_to_block(ready);
             whole_output_initialized = Some(different);
         } else {
-            initialize_scratch(b, old, scratch, bytes, width)?;
+            initialize_scratch(b, old, scratch, bytes, width, &mut loop_bounds)?;
         }
         Some(old)
     } else {
@@ -191,22 +258,20 @@ pub(super) fn emit(
             .map(|mask| super::numeric_map::selection::Selection::new(b, mask, &captures))
             .transpose()?
     };
-    super::numeric_phase_reductions::emit_region_with_selection(
-        b,
-        &source.region,
-        plan,
-        first,
-        count,
-        &matrices,
-        &captures,
-        typed_folds,
-        ordered_dots,
-        affine_cells,
-        Some((scratch, capacity)),
-        selection.as_ref(),
-        whole_output_initialized,
-        miss,
-    )?;
+    if record_loops {
+        let (_, region_loops) = super::numeric_phase_reductions::emit_region_recorded(
+            b, &source.region, plan, first, count, &matrices, &captures,
+            typed_folds, ordered_dots, affine_cells, Some((scratch, capacity)),
+            selection.as_ref(), whole_output_initialized, source.count, miss,
+        )?;
+        loop_bounds.extend(region_loops);
+    } else {
+        super::numeric_phase_reductions::emit_region_with_selection(
+            b, &source.region, plan, first, count, &matrices, &captures,
+            typed_folds, ordered_dots, affine_cells, Some((scratch, capacity)),
+            selection.as_ref(), whole_output_initialized, miss,
+        )?;
+    }
     // The complete checked map succeeded. No fallible source operation or
     // helper occurs after the first destination store, so reverse/overlapping
     // source reads observe the entire old vector and failures publish nothing.
@@ -219,7 +284,7 @@ pub(super) fn emit(
         let current = b.ins().icmp(IntCC::Equal, base, old);
         b.ins().brif(current, partial, &[], full, &[]);
         b.switch_to_block(partial);
-        publish_selected(b, selection, scratch, base, width)?;
+        publish_selected(b, selection, scratch, base, width, source.elements, &mut loop_bounds)?;
         b.ins().jump(published, &[]);
         b.switch_to_block(full);
         if let Some(initialized) = whole_output_initialized {
@@ -228,11 +293,11 @@ pub(super) fn emit(
             // even if a future body implementation changes its destination.
             require(b, initialized, miss);
         }
-        publish_complete(b, scratch, base, width, bytes)?;
+        publish_complete(b, scratch, base, width, bytes, &mut loop_bounds)?;
         b.ins().jump(published, &[]);
         b.switch_to_block(published);
     } else {
-        publish_complete(b, scratch, base, width, bytes)?;
+        publish_complete(b, scratch, base, width, bytes, &mut loop_bounds)?;
     }
     if owned.is_some() {
         words.write(b, view, base);
@@ -252,7 +317,200 @@ pub(super) fn emit(
         guarded_initialization_bytes: (identity.is_some() && selective_initialization)
             .then_some(bytes),
         compound: domain.map(|domain| (domain.base(), domain.description())),
+        loop_bounds,
     })
+}
+
+/// Emit the selected same-cell map into an already admitted private bank.
+/// The enclosing whole-phase transaction owns rollback of every miss, and the
+/// caller has charged this exact source action before entering this routine.
+#[allow(dead_code)]
+pub(super) fn emit_transactional(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    replacement: &Replacement,
+    plan: &Plan,
+    mask: &crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
+    same_cell: &super::numeric_map_dots::cells::SameCell<'_>,
+    dirty: cranelift_frontend::Variable,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    miss: Block,
+) -> Result<MapEmission, NativeCompileError> {
+    let source = &replacement.source;
+    let mut loop_bounds = Vec::new();
+    let target = replacement.target;
+    let width = proof.arrays[target].width;
+    let view = shadow + proof.view(target);
+    let bank = proof.map_bank(target).ok_or_else(|| backend("transactional map lacks bank"))?;
+    let destination = words.read(b, shadow + bank);
+    for (lane, expected) in [(1, source.elements), (2, source.extents[0]), (3, source.extents[1])] {
+        let actual = words.read(b, view + lane);
+        let valid = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+        require(b, valid, miss);
+    }
+    let first = words.read(b, source.first as usize);
+    let last = words.read(b, source.last as usize);
+    let valid = b.ins().icmp_imm(IntCC::Equal, first, 1);
+    require(b, valid, miss);
+    let (mut count, overflow) = b.ins().usub_overflow(last, first);
+    let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+    require(b, good, miss);
+    if source.inclusive {
+        let one = b.ins().iconst(types::I64, 1);
+        let (next, overflow) = b.ins().uadd_overflow(count, one);
+        count = next;
+        let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+        require(b, good, miss);
+    }
+    let good = b.ins().icmp_imm(IntCC::Equal, count, source.count as i64);
+    require(b, good, miss);
+    let count = b.ins().iconst(types::I64, source.count as i64);
+    let bytes = source.elements.checked_mul(u64::from(width))
+        .and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0 && n <= 65536)
+        .ok_or_else(|| backend("transactional map lost bounded geometry"))?;
+    span(b, destination, bytes, miss);
+    let bytes_word = b.ins().iconst(types::I64, i64::from(bytes));
+    let destination_end = b.ins().iadd(destination, bytes_word);
+    let matrices = replacement.arrays.iter().map(|&array| {
+        std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane))
+    }).collect::<Vec<[_; 4]>>();
+    let old = words.read(b, view);
+    span(b, old, bytes, miss);
+    let old_end = b.ins().iadd(old, bytes_word);
+    let equal = b.ins().icmp(IntCC::Equal, old, destination);
+    let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, old_end, destination);
+    let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, destination_end, old);
+    let disjoint = b.ins().bor(before, after);
+    let permitted = b.ins().bor(equal, disjoint);
+    require(b, permitted, miss);
+    // The current view must agree with the bank ownership state. In
+    // particular, a first write cannot assume uninitialized bank contents.
+    let private = words.read(b, shadow + proof.private_flag(target));
+    let is_private = b.ins().icmp_imm(IntCC::NotEqual, private, 0);
+    let coherent = b.ins().icmp(IntCC::Equal, is_private, equal);
+    require(b, coherent, miss);
+    // No distinct current source view may alias a bank that is about to change.
+    for (index, &array) in replacement.arrays.iter().enumerate() {
+        if array == target { continue; }
+        let [pointer, length, _, _] = matrices[index];
+        let nonnull = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
+        require(b, nonnull, miss);
+        let width = b.ins().iconst(types::I64, i64::from(proof.arrays[array].width));
+        let (length, overflow) = b.ins().umul_overflow(length, width);
+        let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+        require(b, good, miss);
+        let (end, overflow) = b.ins().uadd_overflow(pointer, length);
+        let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+        require(b, good, miss);
+        let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, destination);
+        let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, destination_end, pointer);
+        let good = b.ins().bor(before, after);
+        require(b, good, miss);
+    }
+    // The transaction owns this bank before the first copy/store. Its
+    // independent dirty bit must survive even a partial checked map miss.
+    let dirty_value = b.ins().iconst(types::I64, 1);
+    b.def_var(dirty, dirty_value);
+    let initialize = b.create_block();
+    let ready = b.create_block();
+    b.ins().brif(equal, ready, &[], initialize, &[]);
+    b.switch_to_block(initialize);
+    initialize_scratch(b, old, destination, bytes, width, &mut loop_bounds)?;
+    b.ins().jump(ready, &[]);
+    b.switch_to_block(ready);
+    let captures = source.region.captures.iter()
+        .map(|&value| (value, words.read(b, value as usize))).collect::<BTreeMap<_, _>>();
+    let selection = super::numeric_map::selection::Selection::new(b, mask, &captures)?;
+    let capacity = b.ins().iconst(types::I64, i64::from(bytes));
+    let initialized = b.ins().iconst(types::I64, 1);
+    let (_, cell_loops) = super::numeric_phase_reductions::emit_region_transactional(
+        b, &source.region, plan, first, count, &matrices, &captures,
+        typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
+        Some(&selection), Some(initialized), same_cell, miss,
+    )?;
+    loop_bounds.extend(cell_loops);
+    words.write(b, view, destination);
+    let one = b.ins().iconst(types::I64, 1);
+    words.write(b, shadow + proof.private_flag(target), one);
+    Ok(MapEmission {
+        mask: Some((mask.selector(), match mask.axis() {
+            crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Row => 0,
+            crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Column => 1,
+        })),
+        source_selector: mask.selector(),
+        guarded_initialization_bytes: Some(bytes),
+        compound: None,
+        loop_bounds,
+    })
+}
+
+/// Mark an ordinary speculative publication before its first possible store.
+/// Validate the fresh bank span first so rollback can always clear it safely.
+pub(super) fn mark_transaction_bank(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    target: usize,
+    dirty: cranelift_frontend::Variable,
+    miss: Block,
+) -> Result<(), NativeCompileError> {
+    let bank = proof.map_bank(target).ok_or_else(|| backend("transactional map lacks bank"))?;
+    let array = &proof.arrays[target];
+    let elements = proof.map_banks.iter().find(|item| item.array == target)
+        .ok_or_else(|| backend("transactional map lacks bank geometry"))?.elements;
+    let bytes = elements.checked_mul(u64::from(array.width))
+        .and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0 && n <= 65536)
+        .ok_or_else(|| backend("transactional bank lost bounded geometry"))?;
+    let pointer = words.read(b, shadow + bank);
+    span(b, pointer, bytes, miss);
+    let one = b.ins().iconst(types::I64, 1);
+    b.def_var(dirty, one);
+    Ok(())
+}
+
+/// Restore a dirtied fresh bank to its exact all-zero allocation state. The
+/// caller attributes this bounded loop to the map that dirtied the bank.
+#[allow(dead_code)]
+pub(super) fn reset_dirty_bank(
+    b: &mut FunctionBuilder<'_>,
+    pointer: cranelift_codegen::ir::Value,
+    dirty: cranelift_frontend::Variable,
+    elements: u64,
+    width: u8,
+) -> Result<(Block, Block, Block, Block), NativeCompileError> {
+    let bytes = elements.checked_mul(u64::from(width))
+        .filter(|&n| n > 0 && n <= 65536)
+        .ok_or_else(|| backend("transactional bank reset lost bounded geometry"))?;
+    let _ = bytes;
+    let clear = b.create_block();
+    let header = b.create_block();
+    let body = b.create_block();
+    let done = b.create_block();
+    b.append_block_param(header, types::I64);
+    let marked = b.use_var(dirty);
+    let marked = b.ins().icmp_imm(IntCC::NotEqual, marked, 0);
+    b.ins().brif(marked, clear, &[], done, &[]);
+    b.switch_to_block(clear);
+    let zero = b.ins().iconst(types::I64, 0);
+    b.ins().jump(header, &[zero.into()]);
+    b.switch_to_block(header);
+    let ordinal = b.block_params(header)[0];
+    let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, ordinal, elements as i64);
+    b.ins().brif(more, body, &[], done, &[]);
+    b.switch_to_block(body);
+    let offset = b.ins().imul_imm(ordinal, i64::from(width));
+    let address = b.ins().iadd(pointer, offset);
+    let zero = b.ins().iconst(cell_type(width)?, 0);
+    b.ins().store(MemFlags::new(), zero, address, 0);
+    let next = b.ins().iadd_imm(ordinal, 1);
+    b.ins().jump(header, &[next.into()]);
+    b.switch_to_block(done);
+    Ok((clear, header, body, done))
 }
 
 fn span(
@@ -283,6 +541,7 @@ fn initialize_scratch(
     scratch: cranelift_codegen::ir::Value,
     bytes: u32,
     width: u8,
+    loops: &mut Vec<super::numeric_transaction::LoopBound>,
 ) -> Result<(), NativeCompileError> {
     // Same existing full scratch capacity; integer vectors preserve every bit
     // including NaNs and signed zeros. Both complete spans are disjoint.
@@ -304,6 +563,9 @@ fn initialize_scratch(
             .ins()
             .icmp_imm(IntCC::UnsignedLessThan, next, i64::from(packed));
         b.ins().brif(more, copy, &[next.into()], done, &[]);
+        loops.push(super::numeric_transaction::LoopBound {
+            header: copy, latches: [copy].into_iter().collect(), maximum: u64::from(packed / 16),
+        });
         b.switch_to_block(done);
     }
     for offset in (packed..bytes).step_by(width as usize) {
@@ -320,6 +582,8 @@ fn publish_selected(
     scratch: cranelift_codegen::ir::Value,
     base: cranelift_codegen::ir::Value,
     width: u8,
+    maximum: u64,
+    loops: &mut Vec<super::numeric_transaction::LoopBound>,
 ) -> Result<(), NativeCompileError> {
     let head = b.create_block();
     let body = b.create_block();
@@ -342,6 +606,9 @@ fn publish_selected(
     b.ins().store(MemFlags::new(), bits, output, 0);
     let next = b.ins().iadd_imm(ordinal, 1);
     b.ins().jump(head, &[next.into()]);
+    loops.push(super::numeric_transaction::LoopBound {
+        header: head, latches: [body].into_iter().collect(), maximum,
+    });
     b.switch_to_block(done);
     Ok(())
 }
@@ -351,6 +618,7 @@ fn publish_complete(
     base: cranelift_codegen::ir::Value,
     width: u8,
     bytes: u32,
+    loops: &mut Vec<super::numeric_transaction::LoopBound>,
 ) -> Result<(), NativeCompileError> {
     let copy = b.create_block();
     let done = b.create_block();
@@ -375,6 +643,10 @@ fn publish_complete(
         .ins()
         .icmp_imm(IntCC::UnsignedLessThan, next, i64::from(bytes));
     b.ins().brif(more, copy, &[next.into()], done, &[]);
+    loops.push(super::numeric_transaction::LoopBound {
+        header: copy, latches: [copy].into_iter().collect(),
+        maximum: u64::from(bytes) / u64::from(width),
+    });
     b.switch_to_block(done);
     Ok(())
 }

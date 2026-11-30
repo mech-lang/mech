@@ -31,7 +31,13 @@ fn windows(
     };
     Ok(super::windows::comparison(b, op, bound, start, count, true))
 }
-fn fill(b: &mut FunctionBuilder<'_>, output: Value, count: Value, word: Value) {
+fn fill(
+    b: &mut FunctionBuilder<'_>,
+    context: &Context<'_>,
+    output: Value,
+    count: Value,
+    word: Value,
+) {
     let cursor = b.declare_var(types::I64);
     let zero = b.ins().iconst(types::I64, 0);
     b.def_var(cursor, zero);
@@ -51,6 +57,16 @@ fn fill(b: &mut FunctionBuilder<'_>, output: Value, count: Value, word: Value) {
     b.def_var(cursor, next);
     b.ins().jump(head, &[]);
     b.switch_to_block(done);
+    if let Some(maximum) = context.maximum {
+        context
+            .loops
+            .borrow_mut()
+            .push(super::super::numeric_transaction::LoopBound {
+                header: head,
+                latches: std::collections::BTreeSet::from([body]),
+                maximum,
+            });
+    }
 }
 fn child_count(
     b: &mut FunctionBuilder<'_>,
@@ -85,6 +101,7 @@ fn child_count(
 fn cell(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,
+    recipe: &Batch,
     streams: &[streams::Prepared],
     inner_count: Value,
     output: Value,
@@ -94,7 +111,15 @@ fn cell(
 ) {
     let left = streams[0].stream(b, Some(at), vector);
     let right = streams[1].stream(b, Some(at), vector);
-    let result = numeric_dot_core::emit(b, &[left], right, inner_count, vector)[0];
+    let result = if context.maximum.is_some() {
+        // child_count above proves this exact recipe's independent maximum.
+        let (values, loops) =
+            numeric_dot_core::emit_recorded(b, &[left], right, inner_count, vector, recipe.maximum);
+        context.loops.borrow_mut().extend(loops);
+        values[0]
+    } else {
+        numeric_dot_core::emit(b, &[left], right, inner_count, vector)[0]
+    };
     super::super::numeric_product_epilogues::finite(b, result, vector, context.slow);
     let ordinal = b.ins().iadd(offset, at);
     let bytes = b.ins().imul_imm(ordinal, 8);
@@ -132,7 +157,7 @@ pub(super) fn emit(
     let windows = windows(b, context, recipe, start, count)?;
     if let Some(alternative) = recipe.alternative {
         let word = context.word(b, alternative)?;
-        fill(b, output, count, word);
+        fill(b, context, output, count, word);
     }
     for (offset, outer_count) in windows {
         let work = b.create_block();
@@ -179,16 +204,53 @@ pub(super) fn emit(
         let two = b.ins().band(two, packed);
         b.ins().brif(two, pair, &[], single, &[]);
         b.switch_to_block(pair);
-        cell(b, context, &streams, inner_count, output, offset, at, true);
+        cell(
+            b,
+            context,
+            recipe,
+            &streams,
+            inner_count,
+            output,
+            offset,
+            at,
+            true,
+        );
         let next = b.ins().iadd_imm(at, 2);
         b.def_var(cursor, next);
+        let pair_latch = b
+            .current_block()
+            .expect("batch dot retains its actual pair latch");
         b.ins().jump(head, &[]);
         b.switch_to_block(single);
-        cell(b, context, &streams, inner_count, output, offset, at, false);
+        cell(
+            b,
+            context,
+            recipe,
+            &streams,
+            inner_count,
+            output,
+            offset,
+            at,
+            false,
+        );
         let next = b.ins().iadd_imm(at, 1);
         b.def_var(cursor, next);
+        let single_latch = b
+            .current_block()
+            .expect("batch dot retains its actual scalar latch");
         b.ins().jump(head, &[]);
         b.switch_to_block(done);
+        if let Some(maximum) = context.maximum {
+            // Predicate windows are clipped to the guarded current outer range.
+            context
+                .loops
+                .borrow_mut()
+                .push(super::super::numeric_transaction::LoopBound {
+                    header: head,
+                    latches: std::collections::BTreeSet::from([pair_latch, single_latch]),
+                    maximum,
+                });
+        }
     }
     Ok(())
 }

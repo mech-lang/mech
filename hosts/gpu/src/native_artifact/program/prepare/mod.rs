@@ -22,6 +22,8 @@ pub(in crate::native_artifact) mod frame_retirement;
 pub(in crate::native_artifact) mod numeric_binary;
 pub(in crate::native_artifact) mod numeric_generators;
 pub(in crate::native_artifact) mod numeric_phase;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_transaction;
 pub(in crate::native_artifact) mod numeric_prefix;
 pub(in crate::native_artifact) mod numeric_product_epilogues;
 #[cfg(feature = "canonical-native-program")]

@@ -236,6 +236,118 @@ pub(super) fn emit_with_selection(
     miss: Block,
     malformed: Block,
 ) -> Result<(), NativeCompileError> {
+    let mut loops = Vec::new();
+    emit_selected(
+        b,
+        frame,
+        region,
+        plan,
+        captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        selection,
+        whole_output_initialized,
+        None,
+        None,
+        &mut loops,
+        complete,
+        miss,
+        malformed,
+    )
+}
+pub(super) fn emit_recorded(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    region: &Region,
+    plan: &Plan,
+    captures: &BTreeMap<u32, Value>,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    selection: Option<&selection::Selection>,
+    whole_output_initialized: Option<Value>,
+    maximum: u64,
+    complete: Block,
+    miss: Block,
+    malformed: Block,
+) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
+    let mut loops = Vec::new();
+    emit_selected(
+        b,
+        frame,
+        region,
+        plan,
+        captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        selection,
+        whole_output_initialized,
+        None,
+        Some(maximum),
+        &mut loops,
+        complete,
+        miss,
+        malformed,
+    )?;
+    Ok(loops)
+}
+pub(super) fn emit_transactional(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    region: &Region,
+    plan: &Plan,
+    captures: &BTreeMap<u32, Value>,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    selection: Option<&selection::Selection>,
+    whole_output_initialized: Option<Value>,
+    same_cell: &super::numeric_map_dots::cells::SameCell<'_>,
+    complete: Block,
+    miss: Block,
+    malformed: Block,
+) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
+    let mut loops = Vec::new();
+    emit_selected(
+        b,
+        frame,
+        region,
+        plan,
+        captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        selection,
+        whole_output_initialized,
+        Some(same_cell),
+        None,
+        &mut loops,
+        complete,
+        miss,
+        malformed,
+    )?;
+    Ok(loops)
+}
+fn emit_selected(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    region: &Region,
+    plan: &Plan,
+    captures: &BTreeMap<u32, Value>,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    selection: Option<&selection::Selection>,
+    whole_output_initialized: Option<Value>,
+    transaction: Option<&super::numeric_map_dots::cells::SameCell<'_>>,
+    recorded: Option<u64>,
+    loop_bounds: &mut Vec<super::numeric_transaction::LoopBound>,
+    complete: Block,
+    miss: Block,
+    malformed: Block,
+) -> Result<(), NativeCompileError> {
     if whole_output_initialized.is_some() && selection.is_none() {
         return Err(backend("partial scratch requires an exact selected map"));
     }
@@ -264,6 +376,26 @@ pub(super) fn emit_with_selection(
         },
         None => (b.ins().iconst(types::I64, 0), b.ins().iconst(types::I64, 1)),
     };
+    let maximum = recorded
+        .map(|columns| {
+            let rows = region
+                .rectangle
+                .as_ref()
+                .map_or(Some(1), |r| r.fixed().map(|v| v[2]));
+            rows.map(|rows| [columns, rows])
+        })
+        .flatten();
+    if recorded.is_some() && maximum.is_none() {
+        return Err(backend("recorded phase map lacks fixed inner geometry"));
+    }
+    if let Some(maximum) = maximum {
+        for (actual, limit) in [(source_count, maximum[0]), (inner_count, maximum[1])] {
+            let good = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThanOrEqual, actual, limit as i64);
+            require(b, good, malformed);
+        }
+    }
     let (expected, overflow) = b.ins().umul_overflow(source_count, inner_count);
     let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
     require(b, good, malformed);
@@ -397,29 +529,88 @@ pub(super) fn emit_with_selection(
         let good = b.ins().bor(empty, no_overflow);
         require(b, good, malformed);
     }
+    if let Some(same_cell) = transaction {
+        if affine_cells {
+            let recorded = super::numeric_map_dots::cells::emit_transactional(
+                b,
+                frame,
+                region,
+                plan,
+                captures,
+                &matrices,
+                start,
+                count,
+                source_count,
+                inner_start,
+                inner_count,
+                output,
+                selection,
+                whole_output_initialized,
+                same_cell,
+                malformed,
+                complete,
+            )?;
+            loop_bounds.extend(recorded);
+        } else {
+            // An ablated/unsupported fast kernel cannot fall through after
+            // direct writes. Restart the source in the enclosing transaction.
+            b.ins().jump(malformed, &[]);
+        }
+        b.switch_to_block(index_miss);
+        b.ins().jump(malformed, &[]);
+        return Ok(());
+    }
     if ordered_dots && selection.is_none() {
-        super::numeric_map_dots::emit(
-            b, frame, region, plan, captures, &matrices, start, count, output, complete,
-        )?;
+        if let Some(maximum) = maximum {
+            loop_bounds.extend(super::numeric_map_dots::emit_recorded(
+                b, frame, region, plan, captures, &matrices, start, count, output, complete,
+                maximum[0],
+            )?);
+        } else {
+            super::numeric_map_dots::emit(
+                b, frame, region, plan, captures, &matrices, start, count, output, complete,
+            )?;
+        }
     }
     if affine_cells {
-        super::numeric_map_dots::cells::emit(
-            b,
-            frame,
-            region,
-            plan,
-            captures,
-            &matrices,
-            start,
-            count,
-            source_count,
-            inner_start,
-            inner_count,
-            output,
-            selection,
-            whole_output_initialized,
-            complete,
-        )?;
+        if let Some(maximum) = maximum {
+            loop_bounds.extend(super::numeric_map_dots::cells::emit_recorded(
+                b,
+                frame,
+                region,
+                plan,
+                captures,
+                &matrices,
+                start,
+                count,
+                source_count,
+                inner_start,
+                inner_count,
+                output,
+                selection,
+                whole_output_initialized,
+                maximum,
+                complete,
+            )?);
+        } else {
+            super::numeric_map_dots::cells::emit(
+                b,
+                frame,
+                region,
+                plan,
+                captures,
+                &matrices,
+                start,
+                count,
+                source_count,
+                inner_start,
+                inner_count,
+                output,
+                selection,
+                whole_output_initialized,
+                complete,
+            )?;
+        }
     }
     // Source phi copies share a native SSA variable. Complete current-visits
     // and body inventories establish definite assignment before any use;
@@ -535,19 +726,37 @@ pub(super) fn emit_with_selection(
                     [input, count, rows, columns]
                 })
                 .collect::<Vec<_>>();
-            let value = super::numeric_phase_reductions::emit_from_views(
-                b,
-                &child.source,
-                plan,
-                first,
-                last,
-                &views,
-                &captures,
-                typed_folds,
-                ordered_dots,
-                affine_cells,
-                index_miss,
-            )?;
+            let value = if recorded.is_some() {
+                let (value, notes) = super::numeric_phase_reductions::emit_from_views_recorded(
+                    b,
+                    &child.source,
+                    plan,
+                    first,
+                    last,
+                    &views,
+                    &captures,
+                    typed_folds,
+                    ordered_dots,
+                    affine_cells,
+                    index_miss,
+                )?;
+                loop_bounds.extend(notes);
+                value
+            } else {
+                super::numeric_phase_reductions::emit_from_views(
+                    b,
+                    &child.source,
+                    plan,
+                    first,
+                    last,
+                    &views,
+                    &captures,
+                    typed_folds,
+                    ordered_dots,
+                    affine_cells,
+                    index_miss,
+                )?
+            };
             b.def_var(words[&child.output(plan).get()], value);
             let target = if child.source.after == source_latch {
                 latch
@@ -670,6 +879,16 @@ pub(super) fn emit_with_selection(
     b.def_var(cursor, next);
     b.ins().jump(head, &[]);
     b.switch_to_block(done);
+    if let Some(maximum) = maximum {
+        let maximum = maximum[0]
+            .checked_mul(maximum[1])
+            .ok_or_else(|| backend("recorded map element maximum overflows"))?;
+        loop_bounds.push(super::numeric_transaction::LoopBound {
+            header: head,
+            latches: std::collections::BTreeSet::from([latch]),
+            maximum,
+        });
+    }
     if let Some(fold) = fold {
         let value = fold.word(b);
         b.ins().store(
@@ -701,7 +920,7 @@ pub(super) fn emit_with_selection(
 
 /// Literal source extents only. Current entry guards retain their authority;
 /// no runtime parameter or compound dimension is speculatively evaluated here.
-fn fixed_geometry(schema: &mech_core::SchemaBody) -> Option<[u64; 3]> {
+pub(super) fn fixed_geometry(schema: &mech_core::SchemaBody) -> Option<[u64; 3]> {
     let mech_core::SchemaBody::Matrix { dimensions, .. } = schema else {
         return None;
     };

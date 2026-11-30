@@ -78,6 +78,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     ReductionProducers,
     /// Same-domain nonescaping cell expressions ending in a selected unary op.
     PointwiseExpressions,
+    /// Keep a source-proved numeric phase private until its exact final handoff.
+    TransactionalNumericPhases,
     /// Evaluate nonidentity matrix regions through the original checked scratch DAG.
     MaskedMatrixMaps,
     /// Omit identity-complement scratch copies only for selected same-bank publication.

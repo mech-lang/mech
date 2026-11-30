@@ -9,6 +9,67 @@ use crate::native_artifact::program::prepare::numeric_maps::dots::{
 };
 use mech_engine::native_artifact::NativeScalarOp;
 
+/// Compiler-private source proof for an in-place transactional cell kernel.
+/// It grants alias permission to exactly one matrix stream and carries no
+/// current pointer, owner or runtime admission. Every other overlap still fails.
+/// The surrounding phase must restore entry state and replay on ANY decline.
+pub(in crate::native_artifact::program::codegen) struct SameCell<'p> {
+    plan: &'p Plan,
+    region: &'p Region,
+    matrix: usize,
+    recipe: CellProgram,
+    maximum: [u64; 2],
+}
+impl<'p> SameCell<'p> {
+    pub(in crate::native_artifact::program::codegen) fn derive(
+        plan: &'p Plan,
+        region: &'p Region,
+        matrix: usize,
+    ) -> Option<Self> {
+        if !region.range
+            || region.output_width != 8
+            || region.reduction.is_some()
+            || !region.nested.is_empty()
+            || region.matrices.get(matrix)?.width != 8
+            || region.rectangle.as_ref()?.fixed()?[0] != 1
+        {
+            return None;
+        }
+        let value = region.matrices[matrix].value;
+        let [_, rows, columns] = super::super::numeric_map::fixed_geometry(
+            plan.values().get(value as usize)?.definition().body(),
+        )?;
+        if region.rectangle.as_ref()?.fixed()?[2] != rows {
+            return None;
+        }
+        let recipe = CellProgram::derive(plan, region)?;
+        if recipe.paths.is_empty()
+            || recipe.paths.iter().any(|path| {
+                path.reads.iter().any(|read| {
+                    read.matrix == matrix
+                        && (read.indices.len() != 2
+                            || read.indices[0].expr != Expr::Coordinate(1)
+                            || read.indices[0].dependencies != [false, true]
+                            || read.indices[1].expr != Expr::Coordinate(0)
+                            || read.indices[1].dependencies != [true, false])
+                })
+            })
+        {
+            return None;
+        }
+        Some(Self {
+            plan,
+            region,
+            matrix,
+            recipe,
+            maximum: [columns, rows],
+        })
+    }
+    fn matches(&self, plan: &Plan, region: &Region) -> bool {
+        std::ptr::eq(self.plan, plan) && std::ptr::eq(self.region, region)
+    }
+}
+
 /// Closed cell DAGs observe FP only through the final pushed F64 cell. Their
 /// admitted operations propagate NaN; all source arithmetic and rounding still
 /// execute. A finite result therefore has its exact original bits, even when
@@ -124,6 +185,8 @@ fn window(
     source_columns: Value,
     rectangular: bool,
     output: Value,
+    maximum: Option<[u64; 2]>,
+    loop_bounds: &mut Vec<super::super::numeric_transaction::LoopBound>,
 ) -> Result<(), NativeCompileError> {
     let work = b.create_block();
     let done = b.create_block();
@@ -215,6 +278,19 @@ fn window(
     b.def_var(y, next);
     b.ins().jump(rows, &[]);
     b.switch_to_block(done);
+    if let Some(maximum) = maximum {
+        use super::super::numeric_transaction::LoopBound;
+        loop_bounds.push(LoopBound {
+            header: rows,
+            latches: std::collections::BTreeSet::from([row_done]),
+            maximum: maximum[1],
+        });
+        loop_bounds.push(LoopBound {
+            header: head,
+            latches: std::collections::BTreeSet::from([pair, single]),
+            maximum: maximum[0],
+        });
+    }
     Ok(())
 }
 /// Returns in the original DAG's entry block. No runtime recipe is serialized.
@@ -235,8 +311,134 @@ pub(in crate::native_artifact::program::codegen) fn emit(
     whole_initialized: Option<Value>,
     complete: Block,
 ) -> Result<(), NativeCompileError> {
-    let Some(recipe) = CellProgram::derive(plan, region) else {
-        return Ok(());
+    emit_inner(
+        b,
+        frame,
+        region,
+        plan,
+        captures,
+        matrices,
+        start,
+        count,
+        source_count,
+        inner_start,
+        inner_count,
+        output,
+        selection,
+        whole_initialized,
+        None,
+        None,
+        complete,
+    )
+    .map(|_| ())
+}
+pub(in crate::native_artifact::program::codegen) fn emit_recorded(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    region: &Region,
+    plan: &Plan,
+    captures: &BTreeMap<u32, Value>,
+    matrices: &[(Value, Value, Value, Value)],
+    start: Value,
+    count: Value,
+    source_count: Value,
+    inner_start: Value,
+    inner_count: Value,
+    output: Value,
+    selection: Option<&Selection>,
+    whole_initialized: Option<Value>,
+    maximum: [u64; 2],
+    complete: Block,
+) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
+    emit_inner(
+        b,
+        frame,
+        region,
+        plan,
+        captures,
+        matrices,
+        start,
+        count,
+        source_count,
+        inner_start,
+        inner_count,
+        output,
+        selection,
+        whole_initialized,
+        None,
+        Some(maximum),
+        complete,
+    )
+}
+pub(in crate::native_artifact::program::codegen) fn emit_transactional(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    region: &Region,
+    plan: &Plan,
+    captures: &BTreeMap<u32, Value>,
+    matrices: &[(Value, Value, Value, Value)],
+    start: Value,
+    count: Value,
+    source_count: Value,
+    inner_start: Value,
+    inner_count: Value,
+    output: Value,
+    selection: Option<&Selection>,
+    whole_initialized: Option<Value>,
+    same_cell: &SameCell<'_>,
+    abort: Block,
+    complete: Block,
+) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
+    emit_inner(
+        b,
+        frame,
+        region,
+        plan,
+        captures,
+        matrices,
+        start,
+        count,
+        source_count,
+        inner_start,
+        inner_count,
+        output,
+        selection,
+        whole_initialized,
+        Some((same_cell, abort)),
+        None,
+        complete,
+    )
+}
+fn emit_inner(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    region: &Region,
+    plan: &Plan,
+    captures: &BTreeMap<u32, Value>,
+    matrices: &[(Value, Value, Value, Value)],
+    start: Value,
+    count: Value,
+    source_count: Value,
+    inner_start: Value,
+    inner_count: Value,
+    output: Value,
+    selection: Option<&Selection>,
+    whole_initialized: Option<Value>,
+    transaction: Option<(&SameCell<'_>, Block)>,
+    recorded: Option<[u64; 2]>,
+    complete: Block,
+) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
+    let recipe = if let Some((authority, abort)) = transaction {
+        if !authority.matches(plan, region) {
+            b.ins().jump(abort, &[]);
+            return Ok(Vec::new());
+        }
+        authority.recipe.clone()
+    } else {
+        let Some(recipe) = CellProgram::derive(plan, region) else {
+            return Ok(Vec::new());
+        };
+        recipe
     };
     // Selection already proves one exact source edge. Keep only compatible
     // complete paths; no runtime coordinate or arbitrary predicate is trusted.
@@ -254,9 +456,12 @@ pub(in crate::native_artifact::program::codegen) fn emit(
         })
         .collect::<Vec<_>>();
     if paths.is_empty() {
-        return Ok(());
+        if let Some((_, abort)) = transaction {
+            b.ins().jump(abort, &[]);
+        }
+        return Ok(Vec::new());
     }
-    let slow = b.create_block();
+    let slow = transaction.map_or_else(|| b.create_block(), |(_, abort)| abort);
     let arithmetic = b.create_block();
     b.append_block_param(arithmetic, types::I64);
     let context = Context {
@@ -264,9 +469,29 @@ pub(in crate::native_artifact::program::codegen) fn emit(
         captures,
         slow,
         arithmetic,
+        maximum: None,
+        loops: std::cell::RefCell::new(Vec::new()),
     };
-    // A speculative later decline can replay only when writes cannot change a
-    // source. Keep the full-span proof even for currently empty selected arms.
+    // Ordinary local replay requires disjoint scratch. A transaction can
+    // additionally alias ONLY its source-proved same-cell stream; its late
+    // failures discard the entire phase and never enter the local word DAG.
+    let maximum = transaction
+        .map(|(authority, _)| authority.maximum)
+        .or(recorded);
+    if transaction.is_some() {
+        let first = b.ins().icmp_imm(IntCC::Equal, start, 1);
+        require(b, first, slow);
+        let inner_first = b.ins().icmp_imm(IntCC::Equal, inner_start, 1);
+        require(b, inner_first, slow);
+    }
+    if let Some(maximum) = maximum {
+        for (actual, limit) in [(source_count, maximum[0]), (inner_count, maximum[1])] {
+            let bounded = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThanOrEqual, actual, limit as i64);
+            require(b, bounded, slow);
+        }
+    }
     let output_bytes = b.ins().imul_imm(count, 8);
     let output_end = b.ins().iadd(output, output_bytes);
     for (at, &(pointer, cells, _, _)) in matrices.iter().enumerate() {
@@ -280,7 +505,18 @@ pub(in crate::native_artifact::program::codegen) fn emit(
         let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, output);
         let disjoint = b.ins().bor(before, after);
         let empty = b.ins().icmp_imm(IntCC::Equal, cells, 0);
-        let good = b.ins().bor(empty, disjoint);
+        let mut good = b.ins().bor(empty, disjoint);
+        if transaction.is_some_and(|(authority, _)| authority.matrix == at) {
+            let (_, _, rows, columns) = matrices[at];
+            let same = b.ins().icmp(IntCC::Equal, pointer, output);
+            let length = b.ins().icmp(IntCC::Equal, cells, count);
+            let rows = b.ins().icmp(IntCC::Equal, rows, inner_count);
+            let columns = b.ins().icmp(IntCC::Equal, columns, source_count);
+            let geometry = b.ins().band(rows, columns);
+            let same = b.ins().band(same, length);
+            let same = b.ins().band(same, geometry);
+            good = b.ins().bor(good, same);
+        }
         require(b, good, slow);
     }
     let zero = b.ins().iconst(types::I64, 0);
@@ -297,6 +533,7 @@ pub(in crate::native_artifact::program::codegen) fn emit(
         |s| s.windows(b),
     );
     let masks = ResultMasks::new(b);
+    let mut loop_bounds = Vec::new();
     for path in paths {
         for &(offset, counts) in &boxes {
             let first = [
@@ -343,6 +580,8 @@ pub(in crate::native_artifact::program::codegen) fn emit(
                     source_count,
                     rectangular,
                     output,
+                    maximum,
+                    &mut loop_bounds,
                 )?;
             }
         }
@@ -362,8 +601,10 @@ pub(in crate::native_artifact::program::codegen) fn emit(
     b.ins().jump(complete, &[]);
     b.switch_to_block(arithmetic);
     b.ins().jump(slow, &[]);
-    b.switch_to_block(slow);
-    Ok(())
+    if transaction.is_none() {
+        b.switch_to_block(slow);
+    }
+    Ok(loop_bounds)
 }
 
 #[cfg(test)]

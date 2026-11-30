@@ -95,6 +95,8 @@ mod numeric_phase_maps;
 mod numeric_phase_reductions;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_phase_summary;
+#[cfg(feature = "canonical-native-program")]
+mod numeric_transaction;
 
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod utf8_histogram;
