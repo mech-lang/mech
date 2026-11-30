@@ -346,3 +346,52 @@ fn transactional_numeric_phases_private_owner_denials_release_and_retry() {
         assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
     }
 }
+
+
+// The unmodified benchmark source keeps exactly the admitted full geometry.
+// Identical unit columns force a late nonfinite result after the first complete
+// pivot, without changing control flow or asking the optimizer to admit a fault.
+#[test]
+fn transactional_numeric_phases_full_shape_rank_deficiency_preserves_bits_and_retry() {
+    let source = include_str!("../../../../../tests/fixtures/polybench/gramschmidt.mec");
+    for artifact in artifacts(source) {
+        let catalog = mech_stdlib::source_catalog();
+        let object = crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
+        let rows = object.metadata()["compiled_numeric_write_loops"].as_array().unwrap();
+        assert!(rows.iter().any(|row| row["transactional_phase_certified"] == true),
+            "the full-shape witness must exercise a certified transaction: {rows:?}");
+        let (fast, baseline) = pair(&artifact);
+        let memory = NativeProgramLimitMode::NoLimits.memory_budget();
+        for restored in [false, true] {
+            let mut outputs = vec![None; artifact.outputs().len()];
+            let mut old = outputs.clone();
+            for rank_deficient in [false, true, false] {
+                let mut a = vec![0.0; 20 * 30];
+                a[0] = 1.0;
+                if rank_deficient {
+                    a[1] = 1.0;
+                } else {
+                    a[31] = 1.0;
+                }
+                let args = super::numeric_maps::typed_arguments(
+                    &artifact, &memory,
+                    &[
+                        ("A", matrix(&a), &[20, 30]),
+                        ("R", matrix(&[0.0; 30 * 30]), &[30, 30]),
+                        ("Q", matrix(&[0.0; 20 * 30]), &[20, 30]),
+                        ("n", Data::U64(2), &[]),
+                    ],
+                );
+                assert!(compare(&fast, &baseline, &args, &memory, finite_limits(), restored,
+                    &mut outputs, &mut old));
+                assert_eq!(output(&outputs).iter().map(nonfinite_count).sum::<usize>() > 0,
+                    rank_deficient);
+                // Data equality above includes every F64Bits payload. The fixed
+                // machine-code witness separately establishes entry and rollback.
+            }
+            outputs.fill(None);
+            old.fill(None);
+        }
+        assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
+    }
+}

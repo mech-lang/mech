@@ -105,6 +105,7 @@ pub(super) fn emit(
     affine_cells: bool,
     record_loops: bool,
     miss: Block,
+    slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
 ) -> Result<MapEmission, NativeCompileError> {
     let source = &replacement.source;
     let mut loop_bounds = Vec::new();
@@ -158,8 +159,12 @@ pub(super) fn emit(
         .and_then(|n| u32::try_from(n).ok())
         .filter(|&n| n > 0 && n <= 65536)
         .ok_or_else(|| backend("phase map lost finite scratch geometry"))?;
-    let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
-    let scratch = b.ins().stack_addr(types::I64, slot, 0);
+    let scratch = if let Some(slots) = slots {
+        slots.scratch(b, bytes)?
+    } else {
+        let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
+        b.ins().stack_addr(types::I64, slot, 0)
+    };
     let capacity = b.ins().iconst(types::I64, i64::from(bytes));
     let matrices = replacement
         .arrays
@@ -262,7 +267,7 @@ pub(super) fn emit(
         let (_, region_loops) = super::numeric_phase_reductions::emit_region_recorded(
             b, &source.region, plan, first, count, &matrices, &captures,
             typed_folds, ordered_dots, affine_cells, Some((scratch, capacity)),
-            selection.as_ref(), whole_output_initialized, source.count, miss,
+            selection.as_ref(), whole_output_initialized, source.count, miss, slots,
         )?;
         loop_bounds.extend(region_loops);
     } else {
@@ -339,6 +344,7 @@ pub(super) fn emit_transactional(
     ordered_dots: bool,
     affine_cells: bool,
     miss: Block,
+    slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
 ) -> Result<MapEmission, NativeCompileError> {
     let source = &replacement.source;
     let mut loop_bounds = Vec::new();
@@ -430,7 +436,7 @@ pub(super) fn emit_transactional(
     let (_, cell_loops) = super::numeric_phase_reductions::emit_region_transactional(
         b, &source.region, plan, first, count, &matrices, &captures,
         typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
-        Some(&selection), Some(initialized), same_cell, miss,
+        Some(&selection), Some(initialized), same_cell, miss, slots,
     )?;
     loop_bounds.extend(cell_loops);
     words.write(b, view, destination);

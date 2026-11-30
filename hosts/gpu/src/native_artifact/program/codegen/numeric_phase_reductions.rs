@@ -8,14 +8,100 @@ use crate::native_artifact::program::runtime::{
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
-    Block, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types,
+    Block, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types,
 };
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
 use std::{
+    cell::RefCell,
     collections::BTreeMap,
     mem::{offset_of, size_of},
 };
+
+// Compiler-local inventory for the two mutually exclusive source epochs. Each
+// entry belongs to this function and its exact source action and region. It
+// never contains a runtime address; each use emits its own stack_addr.
+#[derive(Default)]
+pub(super) struct SlotInventory {
+    slots: RefCell<BTreeMap<(usize, usize, usize, u8), (u32, u8, StackSlot)>>,
+}
+pub(super) struct SourceSlots<'a> {
+    inventory: &'a SlotInventory,
+    site: usize,
+    candidate: bool,
+    occurrences: RefCell<BTreeMap<usize, usize>>,
+}
+impl SlotInventory {
+    pub(super) fn source(&self, site: usize, candidate: bool) -> SourceSlots<'_> {
+        SourceSlots { inventory: self, site, candidate, occurrences: RefCell::new(BTreeMap::new()) }
+    }
+    // Mirror the generic emitter's exact nested source traversal. Direct-cell
+    // lowering returns before that traversal and does not use output scratch.
+    pub(super) fn preflight(
+        &self,
+        site: usize,
+        region: &crate::native_artifact::program::prepare::numeric_maps::Region,
+        direct: bool,
+        scratch: Option<u32>,
+    ) -> bool {
+        fn frames(
+            slots: &BTreeMap<(usize, usize, usize, u8), (u32, u8, StackSlot)>,
+            site: usize,
+            region: &crate::native_artifact::program::prepare::numeric_maps::Region,
+            direct: bool,
+            occurrences: &mut BTreeMap<usize, usize>,
+        ) -> bool {
+            let identity = region as *const _ as usize;
+            let occurrence = occurrences.entry(identity).or_default();
+            let key = (site, identity, *occurrence, 0);
+            *occurrence += 1;
+            if !slots.get(&key).is_some_and(|&(size, align, _)| size == size_of::<Frame>() as u32 && align == 3) {
+                return false;
+            }
+            direct || region.body.iter().all(|site_at| {
+                region.nested.iter().find(|child| child.source.entry == *site_at)
+                    .is_none_or(|child| frames(slots, site, &child.source.region, false, occurrences))
+            })
+        }
+        if direct && scratch.is_some() { return false; }
+        let slots = self.slots.borrow();
+        frames(&slots, site, region, direct, &mut BTreeMap::new())
+            && scratch.is_none_or(|bytes| slots.get(&(site, 0, 0, 1))
+                .is_some_and(|&(size, align, _)| size == bytes && align == 3))
+    }
+}
+impl SourceSlots<'_> {
+    fn slot(&self, b: &mut FunctionBuilder<'_>, identity: usize, occurrence: usize, role: u8, size: u32) -> Result<Value, NativeCompileError> {
+        let key = (self.site, identity, occurrence, role);
+        let slot = if self.candidate {
+            let slots = self.inventory.slots.borrow();
+            let &(actual, align, slot) = slots.get(&key).ok_or_else(|| backend("transaction slot escaped preflight"))?;
+            if actual != size || align != 3 { return Err(backend("transaction slot geometry changed after preflight")); }
+            slot
+        } else {
+            let mut slots = self.inventory.slots.borrow_mut();
+            if slots.contains_key(&key) { return Err(backend("duplicate source stack slot")); }
+            let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, size, 3));
+            slots.insert(key, (size, 3, slot));
+            slot
+        };
+        Ok(b.ins().stack_addr(types::I64, slot, 0))
+    }
+    fn frame(&self, b: &mut FunctionBuilder<'_>, region: &crate::native_artifact::program::prepare::numeric_maps::Region) -> Result<Value, NativeCompileError> {
+        let identity = region as *const _ as usize;
+        let occurrence = {
+            let mut occurrences = self.occurrences.borrow_mut();
+            let occurrence = occurrences.entry(identity).or_default();
+            let result = *occurrence;
+            *occurrence += 1;
+            result
+        };
+        self.slot(b, identity, occurrence, 0, size_of::<Frame>() as u32)
+    }
+    pub(super) fn scratch(&self, b: &mut FunctionBuilder<'_>, bytes: u32) -> Result<Value, NativeCompileError> {
+        self.slot(b, 0, 0, 1, bytes)
+    }
+}
 
 fn require(b: &mut FunctionBuilder<'_>, good: Value, miss: Block) {
     let next = b.create_block();
@@ -45,6 +131,7 @@ pub(super) fn emit(
         ordered_dots,
         affine_cells,
         miss,
+        None,
         false,
     )
     .map(|_| ())
@@ -60,6 +147,7 @@ pub(super) fn emit_recorded(
     ordered_dots: bool,
     affine_cells: bool,
     miss: Block,
+    slots: Option<&SourceSlots<'_>>,
 ) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
     emit_fold(
         b,
@@ -72,6 +160,7 @@ pub(super) fn emit_recorded(
         ordered_dots,
         affine_cells,
         miss,
+        slots,
         true,
     )
 }
@@ -86,6 +175,7 @@ fn emit_fold(
     ordered_dots: bool,
     affine_cells: bool,
     miss: Block,
+    slots: Option<&SourceSlots<'_>>,
     recorded: bool,
 ) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
     let source = &fold.source;
@@ -117,6 +207,7 @@ fn emit_fold(
         ordered_dots,
         affine_cells,
         miss,
+        slots,
         recorded,
     )?;
     words.write(
@@ -159,6 +250,7 @@ pub(super) fn emit_from_views(
         ordered_dots,
         affine_cells,
         miss,
+        None,
         false,
     )
     .map(|(value, _)| value)
@@ -175,6 +267,7 @@ pub(super) fn emit_from_views_recorded(
     ordered_dots: bool,
     affine_cells: bool,
     miss: Block,
+    slots: Option<&SourceSlots<'_>>,
 ) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
     emit_from_views_inner(
         b,
@@ -188,6 +281,7 @@ pub(super) fn emit_from_views_recorded(
         ordered_dots,
         affine_cells,
         miss,
+        slots,
         true,
     )
 }
@@ -203,6 +297,7 @@ fn emit_from_views_inner(
     ordered_dots: bool,
     affine_cells: bool,
     miss: Block,
+    slots: Option<&SourceSlots<'_>>,
     recorded: bool,
 ) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
     let region = &source.region;
@@ -250,6 +345,7 @@ fn emit_from_views_inner(
         None,
         recorded.then_some(source.maximum),
         miss,
+        slots,
     )?;
     let value = b.ins().load(
         types::I64,
@@ -295,6 +391,7 @@ pub(super) fn emit_region_with_selection(
         None,
         None,
         miss,
+        None,
     )
     .map(|(frame, _)| frame)
 }
@@ -314,6 +411,7 @@ pub(super) fn emit_region_recorded(
     whole_output_initialized: Option<Value>,
     maximum: u64,
     miss: Block,
+    slots: Option<&SourceSlots<'_>>,
 ) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
     emit_region_selected(
         b,
@@ -332,6 +430,7 @@ pub(super) fn emit_region_recorded(
         None,
         Some(maximum),
         miss,
+        slots,
     )
 }
 pub(super) fn emit_region_transactional(
@@ -350,6 +449,7 @@ pub(super) fn emit_region_transactional(
     whole_output_initialized: Option<Value>,
     same_cell: &super::numeric_map_dots::cells::SameCell<'_>,
     miss: Block,
+    slots: Option<&SourceSlots<'_>>,
 ) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
     emit_region_selected(
         b,
@@ -368,6 +468,7 @@ pub(super) fn emit_region_transactional(
         Some(same_cell),
         None,
         miss,
+        slots,
     )
 }
 fn emit_region_selected(
@@ -387,13 +488,18 @@ fn emit_region_selected(
     transaction: Option<&super::numeric_map_dots::cells::SameCell<'_>>,
     recorded: Option<u64>,
     miss: Block,
+    slots: Option<&SourceSlots<'_>>,
 ) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
-    let slot = b.create_sized_stack_slot(StackSlotData::new(
-        StackSlotKind::ExplicitSlot,
-        size_of::<Frame>() as u32,
-        3,
-    ));
-    let frame = b.ins().stack_addr(types::I64, slot, 0);
+    let frame = if let Some(slots) = slots {
+        slots.frame(b, region)?
+    } else {
+        let slot = b.create_sized_stack_slot(StackSlotData::new(
+            StackSlotKind::ExplicitSlot,
+            size_of::<Frame>() as u32,
+            3,
+        ));
+        b.ins().stack_addr(types::I64, slot, 0)
+    };
     let zero = b.ins().iconst(types::I64, 0);
     let one = b.ins().iconst(types::I64, 1);
     let (rectangle_start, rectangle_rows) = match &region.rectangle {
@@ -515,6 +621,7 @@ fn emit_region_selected(
             selection,
             whole_output_initialized,
             same_cell,
+            slots,
             complete,
             arithmetic,
             miss,
@@ -532,6 +639,7 @@ fn emit_region_selected(
             selection,
             whole_output_initialized,
             maximum,
+            slots,
             complete,
             arithmetic,
             miss,
