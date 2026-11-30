@@ -147,19 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Probe unselected;exactaccepted70restored",
+    "status": "Accepted70 O-only parent activation profile and source census;no candidate selected",
     "cases": [
-      "atax",
-      "2mm",
-      "3mm"
+      "durbin",
+      "mvt"
     ],
-    "raw_speedups": {
-      "atax": 1.046877508428319,
-      "2mm": 0.8895345165161372,
-      "3mm": 0.8077768014059754
-    },
-    "optimization_raw_speedup": 0.9639147283746498,
-    "performance_observations": 210,
+    "evidence": "training-experiments/parent-activation-costs-plan.json",
+    "performance_observations": 0,
     "holdout_used": false
   },
   "measurement_controls": "optimization-confirmation-v1.json",
