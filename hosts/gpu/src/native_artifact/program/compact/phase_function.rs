@@ -3407,6 +3407,7 @@ mod lifecycle_tests {
     };
     use super::super::PhaseFamily;
     use super::*;
+    use crate::native_artifact::codegen::compilation_policy::CompactCompilationPolicy;
     use cranelift_module::DataDescription;
 
     fn observed_phase<M: Module>(
@@ -3448,7 +3449,19 @@ mod lifecycle_tests {
 
     #[test]
     fn completed_and_failed_families_release_owned_ir_and_snapshot() {
-        for (equivalent, fail_general) in [(true, false), (false, false), (false, true)] {
+        for (equivalent, reuse, fail_general) in [
+            (true, true, false),
+            (true, false, false),
+            (false, true, false),
+            (false, true, true),
+        ] {
+            let legacy =
+                (!reuse).then(|| ("MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR".into(), "".into()));
+            let inputs =
+                CompilationInputs::capture(legacy).with_compact_policy(CompactCompilationPolicy {
+                    reuse_equivalent_vector_ir: Some(reuse),
+                    ..CompactCompilationPolicy::default()
+                });
             let (mut module, isa) = module();
             let pool = Pool::new(isa, 1, DirectRuntimeCalls::default(), false).unwrap();
             let mut context = body(&mut module, false);
@@ -3477,21 +3490,26 @@ mod lifecycle_tests {
             };
             let mut vector_lifetime = None;
             let mut vector_id = None;
-            let result = family.finish_parallel(&mut module, &pool, true, |recorded| {
-                let mut context = body(recorded, !equivalent);
-                // Leave the general snapshot unread on the failure route.
-                context.set_disasm(fail_general);
-                let (vector, ir_released, _) = observed_phase(
-                    recorded,
-                    "vector",
-                    Linkage::Local,
-                    context,
-                    vec![(1, 32, false)],
-                );
-                vector_lifetime = Some(ir_released);
-                vector_id = Some(vector.ready.function());
-                Ok(vector)
-            });
+            let result = family.finish_parallel(
+                &mut module,
+                &pool,
+                inputs.reuse_equivalent_vector_ir(),
+                |recorded| {
+                    let mut context = body(recorded, !equivalent);
+                    // Leave the general snapshot unread on the failure route.
+                    context.set_disasm(fail_general);
+                    let (vector, ir_released, _) = observed_phase(
+                        recorded,
+                        "vector",
+                        Linkage::Local,
+                        context,
+                        vec![(1, 32, false)],
+                    );
+                    vector_lifetime = Some(ir_released);
+                    vector_id = Some(vector.ready.function());
+                    Ok(vector)
+                },
+            );
             assert_eq!(
                 snapshot_released.try_recv(),
                 Err(mpsc::TryRecvError::Disconnected)
@@ -3520,12 +3538,13 @@ mod lifecycle_tests {
                 );
                 assert_eq!(vector.function, vector_id.unwrap());
                 let mut context = body(&mut module, !equivalent);
-                // Equivalence replays the declaration but omits its definition.
+                // Enabled comparison replays an equivalent vector's declaration
+                // and leaves its definition absent.
                 assert_eq!(
                     module
                         .define_function(vector.function, &mut context)
                         .is_ok(),
-                    equivalent
+                    equivalent && reuse
                 );
             }
         }
