@@ -138,7 +138,7 @@
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
   "latest_source_candidate": "training-experiments/composable-product-regions-source-checkpoint.json",
   "latest_source_candidate_status": "Untimed transactional numeric phases source; qualification pending",
-  "working_compiler_fingerprint": "7cc56327d4dcbebce5bdcbe00b5b8d2395a4bb2ee564b0a01552e87a58f3f969",
+  "working_compiler_fingerprint": "15ecbc225e07f4f952cdc0b52cdc9e0f2a766c9a52d218efc76250e8deab6322",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -151,7 +151,7 @@
     "cases": [
       "gramschmidt"
     ],
-    "evidence": "training-experiments/transactional-numeric-phases-source-checkpoint.json",
+    "evidence": "training-experiments/transactional-numeric-phases-source-checkpoint-attempt-02.json",
     "performance_observations": 0,
     "holdout_used": false
   },

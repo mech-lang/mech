@@ -72,14 +72,14 @@ pub(super) fn transactional_cell<'p>(
     replacement: &'p Replacement,
 ) -> Option<(
     crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
-    super::numeric_map_dots::cells::SameCell<'p>,
+    super::numeric_map_dots::SameCell<'p>,
 )> {
     let mask = transactional_mask(plan, proof, replacement)?;
     let mut targets = replacement.arrays.iter().enumerate()
         .filter_map(|(index, &array)| (array == replacement.target).then_some(index));
     let matrix = targets.next()?;
     if targets.next().is_some() { return None; }
-    let authority = super::numeric_map_dots::cells::SameCell::derive(
+    let authority = super::numeric_map_dots::SameCell::derive(
         plan, &replacement.source.region, matrix,
     )?;
     Some((mask, authority))
@@ -333,7 +333,7 @@ pub(super) fn emit_transactional(
     replacement: &Replacement,
     plan: &Plan,
     mask: &crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
-    same_cell: &super::numeric_map_dots::cells::SameCell<'_>,
+    same_cell: &super::numeric_map_dots::SameCell<'_>,
     dirty: cranelift_frontend::Variable,
     typed_folds: bool,
     ordered_dots: bool,

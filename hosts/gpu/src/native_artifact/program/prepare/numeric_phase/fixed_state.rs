@@ -29,8 +29,8 @@ pub(in crate::native_artifact) struct Source<'a, 'p> {
     pub tail: &'a NativeTailLoop,
     pub iteration: u32,
 }
-impl Source<'_, '_> {
-    fn plan(&self) -> &Plan {
+impl<'a, 'p> Source<'a, 'p> {
+    fn plan(&self) -> &'p Plan {
         self.facts.plan()
     }
 

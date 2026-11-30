@@ -52,7 +52,10 @@ pub(super) struct PartReport {
     pub baseline_compute: u64,
     pub auxiliary_compute: u64,
     pub combined_compute: u64,
+    pub static_limit: u64,
+    pub compute_limit: u64,
     pub comparison_work: u64,
+    pub comparison_limit: u64,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -384,7 +387,10 @@ pub(super) fn certify(
             baseline_compute: costs[i][1],
             auxiliary_compute: costs[i][2],
             combined_compute: combined,
+            static_limit: part.static_limit,
+            compute_limit: part.compute_limit,
             comparison_work: part.comparison_work,
+            comparison_limit: part.comparison_limit,
         });
     }
     Ok(CertificateReport {
