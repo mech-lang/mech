@@ -87,8 +87,19 @@ fn numeric_product_compositions_source_graphs_and_escaping_or_intervening_declin
             );
         }
     }
+    // An escaping transpose remains materialized, while the two inner products
+    // can still form a composition over that materialized immutable input.
+    for artifact in artifacts("v := x<[f64]>'\nt := y<[f64]> ** z<[f64]>\n(v, v ** t)\n") {
+        let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let m = jit.descriptor().metadata();
+        let chains = (0..m.plan.blocks().len())
+            .filter_map(|s| m.numeric_binary.epilogue(s))
+            .filter(|r| r.composition().is_some())
+            .collect::<Vec<_>>();
+        assert_eq!(chains.len(), 1);
+        assert!(!chains[0].transposed_left());
+    }
     for source in [
-        "v := x<[f64]>'\nt := y<[f64]> ** z<[f64]>\n(v, v ** t)\n",
         "v := x<[f64]>'\nt := y<[f64]> ** z<[f64]>\n(t, v ** t)\n",
         "x<[f64]>' ** y<[f64]>\n",
     ] {
@@ -308,6 +319,10 @@ fn numeric_product_compositions_nan_payloads_nonfinite_cancellation_and_shape_er
                     if actual.is_ok() {
                         assert_eq!(output_data(&output), output_data(&expected));
                     } else {
+                        assert_eq!(
+                            format!("{:?}", actual.unwrap_err()),
+                            format!("{:?}", reference.as_ref().unwrap_err())
+                        );
                         assert!(output.iter().all(Option::is_none));
                     }
                     drop(output);
@@ -350,13 +365,41 @@ fn numeric_product_compositions_nan_payloads_nonfinite_cancellation_and_shape_er
                 observe::run_restored(&native, &args, &mut output, mode.execution(), &memory);
             result.unwrap();
             assert_eq!(output_data(&output), output_data(&expected));
-            assert!(!counts.product_cancellations.is_empty());
+            assert!(counts.product_cancellations.is_empty());
             drop((output, expected, args));
             assert_eq!(
                 (memory.used_bytes(), memory.retained_snapshot_nodes()),
                 (0, 0)
             );
         }
+        // A finite producer can overflow to infinity, then 0 * infinity
+        // produces NaN in the consumer. Replay must preserve the exact result
+        // or first source error, and discard the partially written bank.
+        let words = [
+            &[0.0f64.to_bits()][..],
+            &[f64::MAX.to_bits()][..],
+            &[2.0f64.to_bits()][..],
+        ];
+        let args = arguments(&artifact, &memory, [[3, 2], [3, 4], [4, 5]], words);
+        let mut expected = vec![None; artifact.outputs().len()];
+        let reference = ordinary.evaluate_into(&args, &mut expected, mode.execution(), &memory);
+        let mut output = vec![None; artifact.outputs().len()];
+        let (actual, counts) =
+            observe::run_restored(&native, &args, &mut output, mode.execution(), &memory);
+        assert!(!counts.product_cancellations.is_empty());
+        match (actual, reference) {
+            (Ok(_), Ok(_)) => assert_eq!(output_data(&output), output_data(&expected)),
+            (Err(a), Err(b)) => {
+                assert_eq!(format!("{a:?}"), format!("{b:?}"));
+                assert!(output.iter().all(Option::is_none));
+            }
+            (a, b) => panic!("NaN replay mismatch: {a:?}/{b:?}"),
+        }
+        drop((output, expected, args));
+        assert_eq!(
+            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+            (0, 0)
+        );
         for shapes in [[[3, 2], [4, 4], [4, 5]], [[3, 2], [3, 4], [5, 5]]] {
             let args = arguments(&artifact, &memory, shapes, [&normal; 3]);
             let mut expected = vec![None; artifact.outputs().len()];
@@ -794,5 +837,179 @@ fn numeric_product_compositions_second_shape_has_two_epilogues_and_one_publicati
                 (0, 0)
             );
         }
+    }
+}
+
+#[test]
+fn numeric_product_compositions_stage_local_unary_domains_and_pass_ownership() {
+    let catalog = mech_stdlib::source_catalog();
+    let source = "+> math\np := math/sqrt(y<[f64]> ** z<[f64]>)\nx<[f64]> ** p\n";
+    for artifact in artifacts(source) {
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let ordinary = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::NumericMatrixArithmetic,
+        )
+        .unwrap();
+        let no_product = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::ProductEpilogues,
+        )
+        .unwrap();
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        // Producer 5x7 and consumer 2x7: unary domain must be 5x7.
+        let shapes = [[2, 5], [5, 3], [3, 7]];
+        let words = [1.0f64.to_bits(), 4.0f64.to_bits()];
+        let args = arguments(&artifact, &memory, shapes, [&words; 3]);
+        let mut expected = vec![None; artifact.outputs().len()];
+        ordinary
+            .evaluate_into(&args, &mut expected, mode.execution(), &memory)
+            .unwrap();
+        let mut actual = vec![None; artifact.outputs().len()];
+        let (result, counts) =
+            observe::run_restored(&native, &args, &mut actual, mode.execution(), &memory);
+        result.unwrap();
+        assert_eq!(output_data(&actual), output_data(&expected));
+        assert_eq!(counts.product_epilogues.len(), 1);
+        assert_eq!(counts.product_epilogues[0].1, 3);
+        let mut fallback = vec![None; artifact.outputs().len()];
+        let (result, counts) =
+            observe::run_restored(&no_product, &args, &mut fallback, mode.execution(), &memory);
+        result.unwrap();
+        assert_eq!(output_data(&fallback), output_data(&expected));
+        assert!(counts.product_epilogues.is_empty());
+        drop((actual, expected, fallback, args));
+        assert_eq!(
+            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+            (0, 0)
+        );
+    }
+    // The same 1x3 input is broadcast in the 2x3 producer and exact in
+    // the 1x3 consumer; the two frame mode tables must remain independent.
+    let source = "+> math\np := math/sqrt((y<[f64]> ** z<[f64]>) + q<[f64]>)\nx<[f64]> ** p + q\n";
+    for artifact in artifacts(source) {
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let ordinary = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::NumericMatrixArithmetic,
+        )
+        .unwrap();
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        let words = [1.0f64.to_bits(), 4.0f64.to_bits(), 9.0f64.to_bits()];
+        let [x, y, z, q] = [[1, 2], [2, 4], [4, 3], [1, 3]];
+        let args = numeric_maps::typed_arguments(
+            &artifact,
+            &memory,
+            &[
+                ("x", bits_matrix(&words, x), &x),
+                ("y", bits_matrix(&words, y), &y),
+                ("z", bits_matrix(&words, z), &z),
+                ("q", bits_matrix(&words, q), &q),
+            ],
+        );
+        let mut expected = vec![None; artifact.outputs().len()];
+        ordinary
+            .evaluate_into(&args, &mut expected, mode.execution(), &memory)
+            .unwrap();
+        let mut actual = vec![None; artifact.outputs().len()];
+        let (result, counts) =
+            observe::run_restored(&native, &args, &mut actual, mode.execution(), &memory);
+        result.unwrap();
+        assert_eq!(output_data(&actual), output_data(&expected));
+        assert_eq!(counts.product_epilogues.len(), 1);
+        assert_eq!(counts.product_epilogues[0].1, 5);
+        drop((actual, expected, args));
+        assert_eq!(
+            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+            (0, 0)
+        );
+    }
+    // The composition pass owns a view included in a two-product region.
+    for artifact in artifacts(CHAIN) {
+        let native = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::TransposeProductEpilogues,
+        )
+        .unwrap();
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        let words = [1.0f64.to_bits(), 2.0f64.to_bits()];
+        let args = arguments(&artifact, &memory, [[3, 2], [3, 4], [4, 5]], [&words; 3]);
+        let mut output = vec![None; artifact.outputs().len()];
+        let (result, counts) =
+            observe::run_restored(&native, &args, &mut output, mode.execution(), &memory);
+        result.unwrap();
+        assert_eq!(counts.product_epilogues.len(), 1);
+        assert_eq!(counts.product_epilogues[0].1, 3);
+        drop((output, args));
+        assert_eq!(
+            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+            (0, 0)
+        );
+    }
+}
+
+#[test]
+fn numeric_product_compositions_two_epilogues_nan_replays_exactly() {
+    let catalog = mech_stdlib::source_catalog();
+    let source = "p := alpha<f64> * (a<[f64]> ** b<[f64]>)\np ** c<[f64]> + beta<f64> * d<[f64]>\n";
+    for artifact in artifacts(source) {
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let ordinary = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::NumericMatrixArithmetic,
+        )
+        .unwrap();
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        let dims = [1, 1];
+        let good = [1.0f64.to_bits()];
+        let bad = [0x7ff800000000cafe];
+        let args = numeric_maps::typed_arguments(
+            &artifact,
+            &memory,
+            &[
+                ("a", bits_matrix(&good, dims), &dims),
+                ("b", bits_matrix(&good, dims), &dims),
+                ("c", bits_matrix(&good, dims), &dims),
+                ("d", bits_matrix(&bad, dims), &dims),
+                (
+                    "alpha",
+                    Data::F64(mech_core::snapshot::F64Bits::from_f64(1.0)),
+                    &[],
+                ),
+                (
+                    "beta",
+                    Data::F64(mech_core::snapshot::F64Bits::from_f64(1.0)),
+                    &[],
+                ),
+            ],
+        );
+        let mut expected = vec![None; artifact.outputs().len()];
+        let reference = ordinary.evaluate_into(&args, &mut expected, mode.execution(), &memory);
+        let mut actual = vec![None; artifact.outputs().len()];
+        let (result, counts) =
+            observe::run_restored(&native, &args, &mut actual, mode.execution(), &memory);
+        assert!(!counts.product_cancellations.is_empty());
+        match (result, reference) {
+            (Ok(_), Ok(_)) => assert_eq!(output_data(&actual), output_data(&expected)),
+            (Err(a), Err(b)) => {
+                assert_eq!(format!("{a:?}"), format!("{b:?}"));
+                assert!(actual.iter().all(Option::is_none));
+            }
+            (a, b) => panic!("2mm NaN replay mismatch: {a:?}/{b:?}"),
+        }
+        drop((actual, expected, args));
+        assert_eq!(
+            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+            (0, 0)
+        );
     }
 }

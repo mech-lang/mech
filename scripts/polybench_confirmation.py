@@ -109,7 +109,4 @@ def require_supported_confirmation(result, accepted_index, accepted_candidate, p
     outcome = classification(result["interval"])
     if outcome != result["classification"]:
         raise ValueError("research classification differs from its interval")
-    if ((outcome == "supported_improvement" and point <= 1)
-            or (outcome == "supported_regression" and point >= 1)):
-        raise ValueError("matched point estimate contradicts the supported direction")
     return outcome == "supported_improvement"

@@ -99,14 +99,14 @@ pub(in crate::native_artifact) struct Candidate {
     /// arithmetic to a checked product or epilogue result. Runtime additionally
     /// requires positive product axes before omitting any input traversal.
     pub input_validation: InputValidation,
-    composition: Option<Composition>,
+    composition: Option<Box<Composition>>,
 }
 impl Candidate {
     /// Two adjacent ordered products share one private producer bank. Only
     /// the final stage escapes; prior scalar cells are not re-evaluated in the
     /// consumer. An optional initial transpose remains an immutable root view.
-    pub fn composition(&self) -> Option<Composition> {
-        self.composition
+    pub fn composition(&self) -> Option<&Composition> {
+        self.composition.as_deref()
     }
     fn derive_composition(&self) -> Option<Composition> {
         let mut products = self
@@ -543,7 +543,7 @@ fn discover(
                     .collect(),
             };
             if compose {
-                candidate.composition = candidate.derive_composition();
+                candidate.composition = candidate.derive_composition().map(Box::new);
             }
             if !compose || candidate.composition().is_some() {
                 best = Some(candidate);
@@ -613,6 +613,7 @@ pub(in crate::native_artifact) fn derive_compositions(
     plan: &Plan,
     operators: &Layout,
 ) -> Vec<Candidate> {
+    let mut covered = BTreeSet::new();
     (0..plan.blocks().len())
         .filter_map(|at| {
             let view = match operators.at(at)?.kind {
@@ -630,6 +631,19 @@ pub(in crate::native_artifact) fn derive_compositions(
             )?;
             candidate.composition()?;
             Some(candidate)
+        })
+        .filter(|recipe| {
+            // Keep the earliest longest composition; independent ordinary
+            // suffix recipes remain available on the source replay path.
+            if recipe
+                .steps
+                .iter()
+                .any(|step| covered.contains(&step.site()))
+            {
+                return false;
+            }
+            covered.extend(recipe.steps.iter().map(Step::site));
+            true
         })
         .collect()
 }

@@ -95,6 +95,27 @@ class ConfirmationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             C.require_supported_confirmation(result, 70, candidate, PROTOCOL)
 
+    def test_promotion_uses_interval_even_when_it_excludes_the_point(self):
+        candidate = {"label": "accepted", "compiler_fingerprint": "a", "driver_sha256": "b"}
+        result = {"incumbent": {"history_index": 70, **candidate}, "partition": "optimization",
+                  "count": 15, "samples_per_actor_case": 5, "optimization_observations": 525,
+                  "uncertainty": PROTOCOL["uncertainty"], "holdout_used": False}
+        for point, interval, outcome, promoted in [
+            (0.99, [1.01, 1.1], "supported_improvement", True),
+            (1.01, [0.9, 0.99], "supported_regression", False),
+            (1.1, [1.0, 1.2], "inconclusive", False),
+        ]:
+            with self.subTest(point=point, interval=interval):
+                result.update(geomean_incumbent_over_candidate_kernel=point,
+                              interval=interval, classification=outcome)
+                self.assertEqual(C.require_supported_confirmation(result, 70, candidate, PROTOCOL), promoted)
+        for point in (0, -1, float("nan"), float("inf")):
+            with self.subTest(invalid_point=point):
+                result.update(geomean_incumbent_over_candidate_kernel=point,
+                              interval=[1.01, 1.1], classification="supported_improvement")
+                with self.assertRaises(ValueError):
+                    C.require_supported_confirmation(result, 70, candidate, PROTOCOL)
+
     def test_runner_executes_exactly_975_mocked_observations_and_keeps_holdout_control_free(self):
         # These are synthetic clocks from a mocked execute(), never a performance run.
         with tempfile.TemporaryDirectory() as directory:

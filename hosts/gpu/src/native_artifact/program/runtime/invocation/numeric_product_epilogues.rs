@@ -1,5 +1,6 @@
-//! One checked source-closed product/cell-expression or producer/sum loan. No intermediate
-//! matrix owner or payload exists; only the final initialized bank publishes.
+//! One checked source-closed product/cell-expression or producer/sum loan.
+//! Compositions retain a private initialized producer bank, never a canonical
+//! intermediate matrix owner; only the final initialized bank publishes.
 use super::numeric_binary::{cells, dims, fits};
 use super::{Error, Invocation, invalid};
 use crate::native_artifact::iteration_abi::Progress;
@@ -284,6 +285,20 @@ impl Invocation<'_, '_, '_> {
                     return None;
                 }
                 for (index, node) in recipe.nodes.iter().enumerate() {
+                    // Each composed expression is evaluated in its own product
+                    // domain and projects its leaves using its own modes.
+                    let (domain, stage_modes) =
+                        if composition.is_some_and(|stages| index < stages.stages[1].product) {
+                            (
+                                [
+                                    usize::try_from(first_axes[0]).ok()?,
+                                    usize::try_from(first_axes[1]).ok()?,
+                                ],
+                                &mut first_modes,
+                            )
+                        } else {
+                            (domain, &mut modes)
+                        };
                     let unary = matches!(node.kind, Kind::Unary(_));
                     if !unary && !matches!(node.kind, Kind::Elementwise(_)) {
                         continue;
@@ -302,7 +317,7 @@ impl Invocation<'_, '_, '_> {
                     let call = m.calls[node.site as usize].as_ref()?;
                     for (input, source) in node.operands().iter().enumerate() {
                         if let Source::External(at) = *source {
-                            modes[at] = if unary {
+                            stage_modes[at] = if unary {
                                 if external_dims[at] != domain {
                                     return None;
                                 }
@@ -406,8 +421,13 @@ impl Invocation<'_, '_, '_> {
             // ordered product itself is never repeated across output cells.
             let native_steps =
                 (recipe.nodes.len() as u64).checked_add(recipe.external.len() as u64)?;
+            let first_count = first_axes[0].checked_mul(first_axes[1])?;
             let physical_cells = if reduction_axis.is_some() {
                 count.checked_mul(inner)?
+            } else if composition.is_some() {
+                // Both independently emitted stage expressions and their
+                // completed-cell guards execute, even for asymmetric banks.
+                count.checked_add(first_count)?
             } else {
                 count
             };
@@ -415,7 +435,6 @@ impl Invocation<'_, '_, '_> {
                 compute.checked_add(physical_cells.checked_mul(native_steps.checked_mul(128)?)?)?;
             comparison = comparison
                 .checked_add(physical_cells.checked_mul(native_steps.checked_mul(4)?)?)?;
-            let first_count = first_axes[0].checked_mul(first_axes[1])?;
             // Retain the producer's full output geometry after its epilogue.
             if let Some(stages) = composition {
                 if node_dims[stages.intermediate]
