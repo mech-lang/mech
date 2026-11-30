@@ -1,0 +1,73 @@
+{
+  "schema": "mech.polybench.retained-gain-runtime-diagnostic-plan.v1",
+  "created_at": "2026-11-30T16:55:37.131259+00:00",
+  "status": "Frozen before new builds or collection",
+  "workspace_fingerprint": "0b634c4c7a500221eef43bf4bbc74ae7b41bc63a219f6c2700ff215f789c6ba5",
+  "source_commit": "f92e5f0012bb03bfd69c8801d3b950f014500cfa",
+  "accepted_history_index": 70,
+  "formal_history_entries": 72,
+  "cases": [
+    "doitgen",
+    "atax"
+  ],
+  "partition": "optimization",
+  "retained_gain": "R156Gram-Schmidt1.0852758746503426;working compiler retained despite O15GM0.9853239609074846",
+  "basis_probe_sha256": "4b8e4e926aa7d963c24220f1088bdd75437da4356ec7beb57a846b5fb35fb095",
+  "actors": {
+    "accepted70": {
+      "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+      "production_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+      "production_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+      "reused_residence_driver": "/private/tmp/mech-polybench-optimization/round-138/tuple-output-costs/mech/residence-driver",
+      "reused_residence_driver_sha256": "237b5f0fd530c5f9392625dec0413eb436552aaae5da09ff2c4f7f0a3b5e3e9d"
+    },
+    "retained156": {
+      "compiler_fingerprint": "0b634c4c7a500221eef43bf4bbc74ae7b41bc63a219f6c2700ff215f789c6ba5",
+      "production_driver": "/private/tmp/mech-polybench-optimization/round-156/transactional-numeric-phases/transactional-numeric-phases-prototype-driver-source-attempt-09",
+      "production_driver_sha256": "23f772396bb9f1205806c66a379f945c93fc91ad948fa33212c730fa902169f9",
+      "frozen_libraries": "/private/tmp/mech-polybench-optimization/round-156/transactional-numeric-phases/frozen-runtime-libraries.json",
+      "frozen_libraries_sha256": "78ae79c97eeda9955afbc243274982e15122e01c26e195195757d51dd1452a3f"
+    }
+  },
+  "C": {
+    "doitgen": {
+      "original_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+      "sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+      "source_sha256": "fb1aed52d0707a37eb557474703b9503b2b103fd9128cce6f125fbbabfe13a5e"
+    },
+    "atax": {
+      "original_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+      "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+      "source_sha256": "b3925adb41b5efb545ee1c9278ee2776e4970fdec64e72398494a336d59facbb"
+    }
+  },
+  "budget": {
+    "Mech_residence_processes": 4,
+    "Mech_seconds_per_process": 30,
+    "Mech_samples_per_process": 1,
+    "Mech_sample_seconds": 3,
+    "Mech_sample_interval_ms": 1,
+    "allocator_sample0_processes": 4,
+    "C_processes": 2,
+    "C_diagnostic_iterations_each": 12000000,
+    "C_samples_per_process": 1,
+    "C_sample_seconds": 3,
+    "C_sample_interval_ms": 1
+  },
+  "questions": [
+    "Where do complete checked calls spend CPU: generated numeric code, operator helpers, root setup, teardown, schema/planning, allocation/copy and owner publication?",
+    "Do accepted/current allocation counts or runtime instruction paths actually differ although the two named native functions match?",
+    "How do Cregister/output grouping, load reuse and loop dependency chains differ from generated ordered kernels? Identify a large repeated unit before implementation."
+  ],
+  "method": "Reuse accepted70 residence host; build only a disposable retained156 wrapper using the exact frozen six production rlibs and unchanged residence source. Emit genuine Objects and compare all named code before collecting one owned30sresidence/3ssample per actor/case, capture samePIDnativebytes and bind actual callees. Four separate production sample0allocator calls with32actual frames. Two originalCkernel CPUprofiles using disposable copies that skip only the cacheflushwrapper; derive and root-review exact patch/kernel sites from the actual pinned originals before mutation. Original Csource/flags/binaries/timers untouched; all kernel bytes preserved.",
+  "limits": [
+    "Warm CPU shares and allocator requests are diagnostics, not cacheflushed latency comparisons or an explanation of the1.5percent probe regression by themselves. No speedup forecasts or claim that static byte identity proves noise.",
+    "Capture all registered JIT map entries; any additional generated range not bound to a genuine Object is explicitly unresolved, never automatically classified as host overhead.",
+    "No sameFPprobe repeat, no formal or Hrun, no Hprofile/diagnosis/selection/veto/rollback. Keep R156source and gain; no compiler source edits while any owned build/test/profile/timing job lives.",
+    "No compiler optimization selected yet. Depending on the dominant measured unit, separately preregister a source-general larger operator/call change or independent-output kernel grouping; preserve strict per-output FP order and all original fees/errors/owners."
+  ],
+  "compiler_source_changes": false,
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}
