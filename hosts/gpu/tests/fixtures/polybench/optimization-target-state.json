@@ -130,7 +130,7 @@
     "accepted_round": 68
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/matrix-vector-cost-profile-plan.json",
+  "latest_diagnostic": "training-experiments/matrix-vector-cost-profile.json",
   "latest_diagnostic_compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
@@ -147,12 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Preregistered current independent-output matrix-vector and C cost comparison",
+    "status": "Current accepted68 MVT/BiCG and C profiles complete;ordinary-product consumed-input validation investigation",
     "cases": [
       "mvt",
       "bicg"
     ],
-    "holdout_used": false,
-    "performance_observations": 0
+    "evidence": "training-experiments/matrix-vector-cost-profile.json",
+    "performance_observations": 0,
+    "holdout_used": false
   }
 }
