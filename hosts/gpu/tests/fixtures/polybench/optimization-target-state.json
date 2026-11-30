@@ -136,8 +136,8 @@
   "latest_training_diagnostic": "training-experiments/consumed-input-validation-development.json",
   "latest_training_diagnostic_at": "2026-11-29T17:18:49.704224+00:00",
   "latest_training_diagnostic_scope": "R120 native unary expressions:952broad+30focused checks,4features,all30original/decoded/restored;210O probe selected. Formal65 completed once with900observations;all raw outputs/source/driver/C hashes audited. Correlation formal44us,1.64109x faster than accepted59;aggregate raw regressions and C drift retained.",
-  "latest_source_candidate": "training-experiments/numeric-output-regions-plan.json",
-  "latest_source_candidate_status": "Complete native output-region implementation typechecked and27focused release checks passed;full correctness/Object/physical gates pending,no performance observations",
+  "latest_source_candidate": "training-experiments/numeric-output-regions-development.json",
+  "latest_source_candidate_status": "Fully qualified;actual canonical child publication/aggregate repacking removal bound to same-process native code. Sole O15 probe pending;accepted70 unchanged,Hreport-only.",
   "working_compiler_fingerprint": "000da255b774c6b65f13008a6391854496c156ec81eb90cc194f8e1fe4a18e57",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,13 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Broader qualification and actual physical-work census before one fixed O15 probe",
+    "status": "Qualified candidate awaiting sole O15 probe",
     "cases": [
       "mvt",
       "bicg"
     ],
-    "basis": "training-experiments/tuple-output-cost-profile.json",
-    "native_checkpoint": "training-experiments/numeric-output-regions-native-integration.json",
+    "mechanism": "A source-closed flat tuple/record of2to4 independent strict ordered F64 product/epilogue results uses one checked region and final aggregate publication. Keep raw initialized final field banks until consumer construction. No intermediate canonical child Values,arena publications,or child payload clone/repacking. Deduplicate immutable input pin/current-owner checks across the closed region. Retain existing ordered native product/epilogue arithmetic as separate kernels for clear attribution;shared-matrix one-pass traversal is explicitly deferred.",
+    "evidence": "training-experiments/numeric-output-regions-development.json",
     "performance_observations": 0,
     "holdout_used": false
   }
