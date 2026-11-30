@@ -1,0 +1,6 @@
+{
+  "schema": "mech.polybench.component-retention-ledger.v1",
+  "append_only": true,
+  "production_ledger_separate": true,
+  "entries": []
+}

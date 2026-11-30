@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 import platform
 import statistics
@@ -99,9 +100,22 @@ def freeze(args):
     if incumbent_driver is None or args.reference_driver is None:
         raise ValueError("future formal freezes require incumbent and original reference drivers")
     control_fields = control_freeze_fields(incumbent_driver)
+    component_fields = {}
+    component_receipt = getattr(args, "component_selection_receipt", None)
+    if component_receipt is not None:
+        if "MECH_NATIVE_GENERATOR_F64_HOMES" in os.environ:
+            raise ValueError("component formal candidate uses the normal absent-setting Typed default")
+        component_spec = importlib.util.spec_from_file_location(
+            "polybench_component", Path(__file__).with_name("polybench_component.py"))
+        component = importlib.util.module_from_spec(component_spec)
+        component_spec.loader.exec_module(component)
+        component_fields["component_selection"] = component.verify_selection(
+            component_receipt, compiler_fingerprint(), digest(args.driver),
+            control_fields["incumbent"]["driver_sha256"], FIXTURE)
     write(args.output, {
         "schema": "mech.polybench.frozen-candidate.v2",
         **control_fields,
+        **component_fields,
         "created_at": utc(), "label": args.label,
         "source_commit": command(["git", "rev-parse", "HEAD"]),
         "compiler_fingerprint": compiler_fingerprint(),
@@ -173,6 +187,17 @@ def run(args):
     }.items():
         if frozen[key] != value:
             raise ValueError(f"candidate changed after freeze: {key}")
+    if "component_selection" in frozen:
+        selected = frozen["component_selection"]
+        if "MECH_NATIVE_GENERATOR_F64_HOMES" in os.environ:
+            raise ValueError("component formal candidate must keep its absent-setting Typed default")
+        if digest(selected["receipt_path"]) != selected["receipt_sha256"]:
+            raise ValueError("component selection receipt changed after freeze")
+        for key, path in (("statistics_module_sha256", Path(__file__).with_name("polybench_component.py")),
+                          ("component_policy_sha256", FIXTURE / "component-retention-policy-v1.json"),
+                          ("target_policy_sha256", FIXTURE / "optimization-target-policy-v10.json")):
+            if digest(path) != selected[key]:
+                raise ValueError("component handoff changed after freeze: " + key)
     if args.samples < 5:
         raise ValueError("qualification requires at least five samples")
     if args.output.exists():
@@ -350,6 +375,7 @@ def main():
     frozen.add_argument("--driver", type=Path, required=True)
     frozen.add_argument("--reference-driver", type=Path)
     frozen.add_argument("--incumbent-driver", type=Path, required=True)
+    frozen.add_argument("--component-selection-receipt", type=Path)
     frozen.add_argument("--output", type=Path, required=True)
     frozen.set_defaults(action=freeze)
     runner = modes.add_parser("run")

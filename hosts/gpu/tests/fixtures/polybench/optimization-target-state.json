@@ -1,7 +1,7 @@
 {
   "schema": "mech.polybench.optimization-target-state.v2",
   "created_at": "2026-11-28T15:12:22.997557+00:00",
-  "policy": "optimization-target-policy-v9.json",
+  "policy": "optimization-target-policy-v10.json",
   "accepted_history_index": 70,
   "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
   "accepted_source_commit": "ba2cd69f96b8e3be3dabd07cda5cf133ee399fd2",
@@ -165,5 +165,11 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Current R156 O15probe only; no new formal/H timings"
+  "new_performance_observations_scope": "Current R156 O15probe only; no new formal/H timings",
+  "component_research": {
+    "campaign_id": "r158-typed-f64-residence-component-v1",
+    "status": "Qualifying isolated common host on accepted70; no component performance observations yet.",
+    "qualification_plan": "training-experiments/typed-f64-residence-component-qualification-plan.json",
+    "working_transaction_preserved": true
+  }
 }

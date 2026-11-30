@@ -86,7 +86,7 @@ class PolybenchAcceptanceTests(unittest.TestCase):
             self.assertEqual(gate.returncode, 1)
             rows.append(prospective("confirmed", 1.1, [1.05, 1.15])); save()
             third = ACCEPTANCE.record(history, output)
-            self.assertEqual(third["accepted_history_index"], 72)
+            self.assertEqual(third["accepted_history_index"], len(rows) - 1)
             # Confirmation decides even if historical C and holdout clocks rise.
             self.assertEqual(third["entries"][-1]["performance_gate"], "accepted")
             rows[0]["aggregates"]["holdout"][ACCEPTANCE.METRIC] *= 1.01; save()
