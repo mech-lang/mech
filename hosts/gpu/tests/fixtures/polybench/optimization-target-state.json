@@ -130,14 +130,14 @@
     "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/phase-state-borrow-loss-counters.json",
-  "latest_diagnostic_compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
+  "latest_diagnostic": "training-experiments/shared-shape-resolution-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "69c88f2d3ab0469446fbf5a648a4c1fc99fe43c817ee2aabc9b216afb00a7422",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/phase-state-borrow-screen.json",
   "latest_training_diagnostic_at": "2026-12-01T00:30:06.761321+00:00",
   "latest_training_diagnostic_scope": "Fixed optimization15, every case in seven interleaved blocks with the freshly executed round 73 working compiler, source candidate and pinned C.",
-  "latest_source_candidate": "training-experiments/phase-state-borrow-qualification.json",
-  "latest_source_candidate_status": "Retain the candidate as the working source and keep round 73 as its executable comparator. Seven optimization medians improved, led by MVT. The aggregate screen did not select a formal run. The accepted compiler remains round 70.",
+  "latest_source_candidate": "training-experiments/shared-shape-resolution-qualification.json",
+  "latest_source_candidate_status": "Both native matrix paths now resolve a proved-equal pair of schemas once. Physical qualification measured fewer real allocations in the three previously slower programs and in MVT.",
   "working_compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,12 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Retain the candidate as the working source and keep round 73 as its executable comparator. Seven optimization medians improved, led by MVT. The aggregate screen did not select a formal run. The accepted compiler remains round 70.",
-    "source_plan": "training-experiments/phase-state-borrow-plan.json",
+    "status": "Qualified one shape resolution for equal schemas. Freshly remeasure the retained in-place-state compiler for the next training comparison.",
+    "source_plan": "training-experiments/shared-shape-resolution-plan.json",
     "cases": [
       "bicg",
+      "3mm",
       "doitgen",
-      "3mm"
+      "mvt"
     ],
     "holdout_used": false,
     "working_gain_retained": true,
@@ -185,11 +186,10 @@
       "speedup_percent": -2.0192614811264886
     },
     "working_at_or_below_C": [],
-    "physical_diagnostic": "training-experiments/doitgen-working-regression-diagnostic.json",
+    "physical_diagnostic": "training-experiments/shared-shape-resolution-qualification.json",
     "physical_observations": {
-      "complete_instruction_censuses": 3,
-      "hardware_counter_brackets": 18,
-      "cold_allocation_censuses": 2
+      "cold_allocation_censuses": 8,
+      "complete_matching_optimization_objects": 15
     },
     "phase_diagnostic": "training-experiments/doitgen-product-phase-counters.json",
     "phase_hardware_brackets": 90,
@@ -197,7 +197,7 @@
       "training-experiments/phase-state-borrow-doitgen-counters.json",
       "training-experiments/phase-state-borrow-loss-counters.json"
     ],
-    "allocation_diagnostic": "training-experiments/phase-state-borrow-family-allocations.json",
+    "allocation_diagnostic": "training-experiments/shared-shape-resolution-qualification.json",
     "diagnostic_brackets": 126
   },
   "measurement_controls": "optimization-confirmation-v1.json",
@@ -290,7 +290,7 @@
       }
     }
   },
-  "latest_diagnostic_findings": "Calibrated median checked-call retired instructions fell for BiCG, Doitgen and 3mm while their separately timed medians slowed. The observed instruction counts alone do not explain the wall-clock losses. MVT allocated two 16-byte shape witnesses at each of five source nodes in the fused product helper.",
+  "latest_diagnostic_findings": "Eight checked calls showed shape allocations per invocation falling from 6 to 3 in BiCG and 3mm, 2 to 1 in Doitgen, and 10 to 5 in MVT. The requested-size histograms for all other allocations matched. The timing comparison follows separately.",
   "next_source_question": "What reached cost separates BiCG, Doitgen and the regressing three-product chain from MVT, and can a change preserve MVT while recovering those losses?",
   "latest_formal_audit": "round-73-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
