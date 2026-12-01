@@ -115,12 +115,12 @@ fn empty_activation_one_shot_matches_the_explicit_phase_and_prior_output() {
     for (variants, empty) in [
         (
             artifacts(
-                "(seed<bool>? | true => (true, 21u64, 2.75) | false => (false, 2u64, 0.0)).2\\n",
+                "(seed<bool>? | true => (true, 21u64, 2.75) | false => (false, 2u64, 0.0)).2\n",
             ),
             true,
         ),
         (packed_choice(), true),
-        (artifacts("1u64 + 2u64\\n"), false),
+        (artifacts("1u64 + 2u64\n"), false),
     ] {
         for artifact in variants {
             let jit =
