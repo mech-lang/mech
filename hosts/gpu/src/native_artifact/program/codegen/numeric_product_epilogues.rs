@@ -258,15 +258,16 @@ pub(super) fn emit_at(
     cancelled: Block,
     complete: Block,
 ) -> Value {
+    if let Some(roots) = recipe.product_tree_roots() {
+        return tiles::emit(b, frame, roots, row_pairs, row_quartets, cancelled, complete);
+    }
     let left = get(b, frame, offset_of!(NumericBinaryFrame, left));
     let right = get(b, frame, offset_of!(NumericBinaryFrame, right));
     let output = get(b, frame, offset_of!(NumericBinaryFrame, output));
     let count = get(b, frame, offset_of!(NumericBinaryFrame, count));
     let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
     let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
-    if let Some(roots) = recipe.product_tree_roots() {
-        tiles::emit(b, frame, roots, left, right, output, count, columns, inner, row_pairs, row_quartets, cancelled, complete);
-    } else if let Some(roots) = recipe.chain_roots() {
+    if let Some(roots) = recipe.chain_roots() {
         chains::emit(
             b, frame, roots, output, count, columns, inner, cancelled, complete,
         );

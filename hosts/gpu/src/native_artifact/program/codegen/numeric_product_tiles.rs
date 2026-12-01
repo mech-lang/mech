@@ -13,23 +13,21 @@ pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,
     frame: Value,
     roots: [[usize; 2]; 2],
-    left_tile: Value,
-    right_bank: Value,
-    output: Value,
-    count: Value,
-    columns: Value,
-    inner: Value,
     row_pairs: bool,
     row_quartets: bool,
     cancelled: Block,
     done: Block,
-) {
+) -> Value {
     let leaf =
         |index| offset_of!(NumericProductFrame, leaves) + index * size_of::<NumericProductLeaf>();
     let [[a, second], [c, fourth]] = roots.map(|pair| pair.map(leaf));
     // Each stage has fixed operand roles. The two producer results remain
     // private until the complete output is checked. Read the next stage's
     // pointers from the pinned frame only when its predecessor has finished.
+    let count = get(b, frame, offset_of!(NumericBinaryFrame, count));
+    let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
+    let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
+    let right_bank = get(b, frame, offset_of!(NumericBinaryFrame, right));
     let right_inner = get(b, frame, c + offset_of!(NumericProductLeaf, mode));
     let right_left = get(b, frame, c + offset_of!(NumericProductLeaf, pointer));
     let right_right = get(b, frame, fourth + offset_of!(NumericProductLeaf, pointer));
@@ -50,6 +48,9 @@ pub(super) fn emit(
     );
 
     b.switch_to_block(right_ready);
+    // All remaining tiles share these two pinned destination addresses.
+    let left_tile = get(b, frame, offset_of!(NumericBinaryFrame, left));
+    let output = get(b, frame, offset_of!(NumericBinaryFrame, output));
     let rows = b.ins().udiv(count, columns);
     let tile_width = get(b, frame, offset_of!(NumericBinaryFrame, left_mode));
     let zero = b.ins().iconst(types::I64, 0);
@@ -106,4 +107,5 @@ pub(super) fn emit(
     let next_row = b.ins().iadd(row, tile_rows);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next_row, rows);
     b.ins().brif(more, produce, &[next_row.into()], done, &[]);
+    count
 }
