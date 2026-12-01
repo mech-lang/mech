@@ -1,0 +1,111 @@
+{
+  "schema": "mech.polybench.post-write-recurrence-checked-cost.v1",
+  "complete": true,
+  "compiler_fingerprint": "887c3a3cf17d0b2077a624e49481d560fde0e40dbdd59a786467767e650e9f3a",
+  "process_brackets": 70,
+  "accepted_control": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+  "candidate_driver": "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891",
+  "instructions": {
+    "C": {
+      "original_kernel": {
+        "median": 10012,
+        "paired_calibrated_counts": [
+          1248,
+          -8815,
+          10012,
+          12704,
+          18493,
+          8011,
+          11186
+        ]
+      }
+    },
+    "candidate": {
+      "checked": {
+        "median": 124119,
+        "paired_calibrated_counts": [
+          124119,
+          136617,
+          122364,
+          123776,
+          123713,
+          136769,
+          129835
+        ]
+      },
+      "numeric_recurrence": {
+        "median": 43226,
+        "paired_calibrated_counts": [
+          42253,
+          43474,
+          41304,
+          60447,
+          39792,
+          43226,
+          50178
+        ]
+      },
+      "outside_recurrence_estimate": {
+        "median": 81866,
+        "per_block_estimates": [
+          81866,
+          93143,
+          81060,
+          63329,
+          83921,
+          93543,
+          79657
+        ]
+      }
+    },
+    "working181": {
+      "checked": {
+        "median": 168970,
+        "paired_calibrated_counts": [
+          168970,
+          176993,
+          170800,
+          167444,
+          168746,
+          195533,
+          168552
+        ]
+      },
+      "numeric_recurrence": {
+        "median": 86581,
+        "paired_calibrated_counts": [
+          79251,
+          86407,
+          77742,
+          97077,
+          111651,
+          86581,
+          92992
+        ]
+      },
+      "outside_recurrence_estimate": {
+        "median": 89719,
+        "per_block_estimates": [
+          89719,
+          90586,
+          93058,
+          70367,
+          57095,
+          108952,
+          75560
+        ]
+      }
+    }
+  },
+  "measurement": "The original C interval includes its libc copies; the Mech numeric interval includes its source helpers. Whole checked calls and numeric intervals are measured in different fresh processes. Their difference is an estimate. Every full interval uses a one-instruction control and the executed bytes were compared with the Object.",
+  "archive": {
+    "path": "qualification/round-182-post-write-recurrence/checked-and-original-instructions.tar.gz",
+    "sha256": "13ece313fefccb83968195ec3998dd40e358242339fe3524da5f457504c2da7d",
+    "bytes": 248230,
+    "files": 441
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "created_at": "2026-12-01T07:48:51.708436+00:00",
+  "source_commit": "97393fa73fc6f22e313f26bb89482ab892ff3af5"
+}
