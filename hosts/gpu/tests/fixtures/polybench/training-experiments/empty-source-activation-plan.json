@@ -1,0 +1,30 @@
+{
+  "schema": "mech.polybench.empty-source-activation-plan.v1",
+  "foundation_commit": "96545346081748b94d64afa872c3d06c3839d795",
+  "compiler_fingerprint": "7acab4b9677c31fa40a3336a4af7e81c28ba31dff614b34ed20fc59d58022a90",
+  "accepted_index": 89,
+  "working_formal_index": 90,
+  "optimization_cases_with_empty_source_activation": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "selection_cost": "training-experiments/empty-source-activation-cost.json",
+  "coverage": "training-experiments/empty-source-activation-coverage.json",
+  "implementation": "For non-hosted single evaluations with a proven no-operation entry that jumps directly to the activation boundary, derive the original literal transport at preparation and independent image restoration. Charge the original phase work and admit its single exact visit before reading caller inputs. Begin ordinary generated computation at the existing turn boundary in one native entry. Explicit hosted activation and every source with real activation retain the two-phase protocol.",
+  "physical_expectation": "Bind each release executable's actual JIT code for all 15 optimization programs. Count actual phase tags and calls, require one fewer full activation entry where the proof applies, unchanged generated output code, and byte-identical full outputs and execution reports. Cover literal scalars, tuple fields, original and decoded plans, work denial, prior output and nonempty activation.",
+  "timing": "Register a fresh balanced optimization comparison with C, accepted89, the round90 working compiler and each program's retained winners. Select independent two-set evaluation from the optimization15 geometric mean. Holdout is reporting only.",
+  "elapsed_observations": 0,
+  "holdout_observations": 0
+}
