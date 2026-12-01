@@ -1,0 +1,139 @@
+{
+  "qualification": {
+    "schema": "mech.polybench.ordered-reduction-broadcast-qualification.v1",
+    "complete": true,
+    "passed": true,
+    "created_at": "2026-12-01T10:26:41.309421+00:00",
+    "source_commit": "187b8e668752c329f6184e3bf0195b6f8a639eea",
+    "compiler_fingerprint": "3bafd31dcacd8de29ba14d3de38770f51e1d6be036aeec0db1f5a3ad329de4a5",
+    "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+    "screen_sha256": "bbb5337cabeae4dc9f0ff3e5ddc6c4040e61f40d626f174fa752bb8980ae6dd0",
+    "passing_focused": 70,
+    "new_focused_tests": [
+      "numeric_reduction_broadcasts_closed_sources_axes_and_consumed_intermediates ... ok",
+      "numeric_reduction_broadcasts_decline_escaping_and_matrix_normalization ... ok",
+      "numeric_reduction_broadcasts_distinct_source_and_consumer_extents ... ok",
+      "numeric_reduction_broadcasts_replay_and_retained_input_authority ... ok"
+    ],
+    "passing_maintained": 1064,
+    "maintained_command_count": 16,
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-186/runtime-and-codegen-broadcasts/reduction-broadcast-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "33b2eb5ba1a6a46651b681d964888ad17b8bd5bf987d18cfa8bdae94094926dd"
+    },
+    "benchmark_protocol_checks": {
+      "passing": 27,
+      "log_sha256": "615dc9e61bfa48b4762b3e20e22e0da807cf29ea7b9f820a41d42fc4461ed9a6"
+    },
+    "all30_original_decoded_and_restored": true,
+    "matched_source_reports": 13,
+    "changed_source_reports": {
+      "correlation": {
+        "work": [
+          110916666304,
+          110926627744
+        ],
+        "comparison_work": [
+          5210282219,
+          5210318619
+        ],
+        "visits": [
+          25,
+          23
+        ]
+      },
+      "covariance": {
+        "work": [
+          21320590328,
+          21330554328
+        ],
+        "comparison_work": [
+          896979634,
+          897016034
+        ],
+        "visits": [
+          9,
+          7
+        ]
+      }
+    },
+    "source_report_interpretation": "Successful fused evaluation visits two fewer physical source sites. It conservatively charges at least the previous logical work and comparison work. Every other counter agrees.",
+    "bit_identical_optimization_results": 17002,
+    "controls_checked": 270,
+    "only_changed_generated_text": [
+      "correlation",
+      "covariance"
+    ],
+    "physical": {
+      "receipt": "training-experiments/reduction-broadcasts-physical.json",
+      "sha256": "8962f5fa6ef925cff5f302ef3e17a15cf86c2f1a3a406d468cda04bcb8c1b946"
+    },
+    "coefficient_trace": {
+      "receipt": "training-experiments/reduction-broadcasts-coefficients.json",
+      "sha256": "94f7fe8a42e9aea85788d19099412b2b850de44e77afa431d1ec2de316b3330a"
+    },
+    "calibrated_instructions": {
+      "receipt": "training-experiments/reduction-broadcasts-instructions.json",
+      "sha256": "0aa52a611f42fff5125a620f71b7a6864eaed8a68b72063d0ab6da090e479b63"
+    },
+    "test_version_pin_repair": {
+      "implementation_commit": "722d33b980c1b1000348d6a2123c7aa6bf0c2a7f",
+      "initial_test_failures": [
+        "native_artifact::program::runtime::composition_tests::huffman_parent_cleanup_selects_funded_retirement_batches",
+        "native_artifact::program::runtime::composition_tests::huffman_parent_cleanup_selects_funded_retirement_batches_latest_phase"
+      ],
+      "expected_policy_version": [
+        160,
+        161
+      ],
+      "original_broad_log_sha256": "252fecd33c63069a305422bc7de4cae85adc58acebc7567369feb98c7c81d33a",
+      "original_compiler_fingerprint": "5343104b2c3208c7024afe546fc35eb7996ef0c00872cb8c9555e21a551f7ab1",
+      "byte_identical_driver_after_test_only_repair": true,
+      "byte_identical_optimization_objects": 15,
+      "freshly_rerun": true
+    },
+    "runtime_feature_repair": {
+      "previous_source_commit": "21e9691abee53a559ead5d1568a311050bab17c7",
+      "initial_runtime_only_log_sha256": "e8ef26b65049c63edaf1ad708eceeb91ce149ec7340be900d7d0d753ab2291fd",
+      "previous_driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+      "same_driver_bytes": false,
+      "byte_identical_optimization_objects": 15,
+      "both_configurations_passed": true,
+      "repair": "Compile the operand order, opcode and normalization descriptor only when the emitter is enabled. The runtime derives and validates the same source relation."
+    },
+    "timing_plan_sha256": "67edfdb5877ad5d3c2dced35b8f25ac890fc43b3d2612d01f700033edce8f483",
+    "holdout_observations": 0,
+    "initial_performance_observations": 0
+  },
+  "archive": {
+    "path": "qualification/round-186-reduction-broadcasts/qualification.tar.gz",
+    "sha256": "e32ab9b0b76ee14d974ca015f20743ccd7fc2239f1c45814e980dae0c042d3cf",
+    "bytes": 624457,
+    "files": 189
+  }
+}
