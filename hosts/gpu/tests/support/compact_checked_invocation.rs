@@ -55,6 +55,17 @@ fn linked_source_and_decoded_checked_calls() {
     )
     .unwrap();
     let parent = std::env::var_os("MECH_TEST_COMPACT_PARENT_OBJECTS").map(std::path::PathBuf::from);
+    if let Some(parent) = &parent {
+        for form in ["source", "bytecode"] {
+            let dir = parent.join(form);
+            fs::copy(dir.join("origins.rs"), host.project().join("src/origins.rs")).unwrap();
+            for (name, _) in WITNESSES {
+                let file = format!("{name}.o");
+                fs::copy(dir.join(&file), host.project().join(file)).unwrap();
+            }
+            host.run(&format!("parent-{form}"));
+        }
+    }
     let config = configuration();
     let catalog = mech_stdlib::source_catalog();
     let mut sources = Vec::new();
@@ -224,18 +235,11 @@ fn linked_source_and_decoded_checked_calls() {
         if let Some(dir) = std::env::var_os("MECH_TEST_COMPACT_EXPORT") {
             fs::write(std::path::PathBuf::from(dir).join(form).join("origins.rs"), &origins).unwrap();
         }
+        if let Some(parent) = &parent {
+            assert_eq!(fs::read_to_string(parent.join(form).join("origins.rs")).unwrap(), origins);
+        }
         fs::write(host.project().join("src/origins.rs"), &origins).unwrap();
         host.run(form);
-        if let Some(parent)=&parent{
-            let dir=parent.join(form);
-            assert_eq!(fs::read_to_string(dir.join("origins.rs")).unwrap(),origins);
-            fs::copy(dir.join("origins.rs"),host.project().join("src/origins.rs")).unwrap();
-            for (name,_) in &sources{
-                let filename=format!("{name}.o");
-                fs::copy(dir.join(&filename),host.project().join(filename)).unwrap();
-            }
-            host.run(&format!("parent-{form}"));
-        }
     }
 }
 const LINK: &str = r#"
