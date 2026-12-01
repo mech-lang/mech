@@ -300,13 +300,12 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             replay = replay.checked_add(node_replay)?;
             // Each admitted operation shares its factory's output schema.
             // Resolve that node's current extents before using its dimensions.
-            let source_shape = mech_core::shape_for_resolved_extents(
-                m.plan.values()[node.output.get() as usize].definition(),
-                &[rows, columns],
-            )
-            .ok()?;
+            let schema = m.plan.values()[node.output.get() as usize].definition();
+            let axes = [rows, columns];
             if index + 1 == recipe.nodes.len() && node.output == recipe.output {
-                output_shape = Some(source_shape);
+                output_shape = Some(node.output_shape.resolve(schema, axes)?);
+            } else if !node.output_shape.admits(schema, axes) {
+                return None;
             }
             node_dims.push([usize::try_from(rows).ok()?, usize::try_from(columns).ok()?]);
             demands.push(demand);
@@ -386,11 +385,10 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
         // a differently named alias retains its original validation.
         let shape = match output_shape {
             Some(shape) => shape,
-            None => mech_core::shape_for_resolved_extents(
+            None => recipe.output_shape.resolve(
                 m.plan.values()[recipe.output.get() as usize].definition(),
-                &[rows, columns],
-            )
-            .ok()?,
+                [rows, columns],
+            )?,
         };
         let metadata = (core::mem::size_of::<Loan>() as u64)
             .checked_add(
@@ -449,7 +447,9 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             if step.site() != recipe.entry {
                 compute = compute.checked_add(m.visits[step.site() as usize].work)?;
             }
-            if let Step::Alias { source, output, .. } = *step {
+            if let Step::Alias {
+                source, output, shape, ..
+            } = *step {
                 let retained = match source {
                     Source::External(at) => external_bytes[at],
                     Source::Node(at) => demands[at].persistent_bytes,
@@ -460,11 +460,12 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                     .is_none()
                 {
                     let ds = source_dims(source, &external_dims, &node_dims);
-                    mech_core::shape_for_resolved_extents(
+                    if !shape.admits(
                         m.plan.values()[output.get() as usize].definition(),
-                        &ds.map(|v| v as u64),
-                    )
-                    .ok()?;
+                        ds.map(|v| v as u64),
+                    ) {
+                        return None;
+                    }
                 }
             }
         }

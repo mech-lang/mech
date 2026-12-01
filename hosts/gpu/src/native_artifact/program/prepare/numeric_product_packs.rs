@@ -1,6 +1,7 @@
 //! Source-closed numeric aggregate outputs. These are descriptive source facts,
 //! never current owners, geometry, buffers, admission or execution authority.
 use super::numeric_binary::{Kind, Layout};
+use super::numeric_product_shape::OutputShape;
 use super::numeric_product_epilogues::{
     Candidate as Field, InputValidation, MAX_INPUTS, Node, Source, Step,
 };
@@ -87,6 +88,7 @@ fn singleton(plan: &Plan, operators: &Layout, at: u32) -> Option<Field> {
         external.push(operands[1]);
         1
     };
+    let output_shape = OutputShape::derive(plan.values()[output.get() as usize].definition());
     Some(Field {
         entry: at,
         end: at,
@@ -99,9 +101,11 @@ fn singleton(plan: &Plan, operators: &Layout, at: u32) -> Option<Field> {
             inputs: [Source::External(0), Source::External(right)],
             output: *output,
             kind: Kind::Product,
+            output_shape,
         }],
         steps: vec![Step::Operator { site: at, node: 0 }],
         output: *output,
+        output_shape,
         elided_values: Vec::new(),
         input_validation: InputValidation::Consumed,
     })

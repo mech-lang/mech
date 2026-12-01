@@ -2,6 +2,7 @@
 //! Private facts only; no pointers,
 //! current shape, owners, fees, serialized authority or execution permission.
 use super::numeric_binary::{Kind, Layout};
+use super::numeric_product_shape::OutputShape;
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeIterationTerminator as Terminator,
     NativeMatchAction as Scalar, NativeMatchTerminator as Term, NativeMatchValue as Value,
@@ -25,6 +26,7 @@ pub(in crate::native_artifact) struct Node {
     pub inputs: [Source; 2],
     pub output: Value,
     pub kind: Kind,
+    pub output_shape: OutputShape,
 }
 impl Node {
     pub fn operands(&self) -> &[Source] {
@@ -48,6 +50,7 @@ pub(in crate::native_artifact) enum Step {
         site: u32,
         source: Source,
         output: Value,
+        shape: OutputShape,
     },
     Empty {
         site: u32,
@@ -122,6 +125,7 @@ pub(in crate::native_artifact) struct Candidate {
     pub nodes: Vec<Node>,
     pub steps: Vec<Step>,
     pub output: Value,
+    pub output_shape: OutputShape,
     pub elided_values: Vec<u32>,
     /// Source-only proof: every external contributes through NaN-propagating
     /// arithmetic to a checked product or epilogue result. Runtime additionally
@@ -544,6 +548,9 @@ fn discover(
                     inputs: [left, right],
                     output: *output,
                     kind: op.kind,
+                    output_shape: OutputShape::derive(
+                        plan.values()[output.get() as usize].definition(),
+                    ),
                 });
                 bindings.insert(output.get(), (*output, Source::Node(node)));
                 Step::Operator { site: at, node }
@@ -567,6 +574,7 @@ fn discover(
                     site: at,
                     source,
                     output: *output,
+                    shape: OutputShape::derive(b.definition()),
                 }
             }
             Action::Scalar(Scalar::None) => Step::Empty { site: at },
@@ -599,6 +607,7 @@ fn discover(
                 nodes: nodes.clone(),
                 steps: steps.clone(),
                 output,
+                output_shape: OutputShape::derive(plan.values()[output.get() as usize].definition()),
                 elided_values: bindings
                     .keys()
                     .copied()
