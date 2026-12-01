@@ -130,7 +130,7 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/shared-matrix-outputs-qualification.json",
+  "latest_diagnostic": "training-experiments/shared-matrix-outputs-doitgen-cost.json",
   "latest_diagnostic_compiler_fingerprint": "b957dbbc39c6b94863b7c79f5837435107769ab13f2aae84c4a4db99dd02c05c",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/shared-matrix-outputs-screen.json",
@@ -163,19 +163,23 @@
       "speedup_percent": -0.0852538855606988
     },
     "training_comparison": {
-      "total_runtime": {
-        "previous_mech_over_c": 3.6764899179822335,
-        "new_mech_over_c": 3.683143485612435,
-        "speedup_percent": -0.18064915624906863
-      },
+      "receipt": "training-experiments/shared-matrix-outputs-screen.json",
+      "baseline": "accepted74",
       "equal_weight_geometric_mean": {
-        "previous_mech_over_c": 6.628154549736913,
-        "new_mech_over_c": 6.480757334311567,
-        "speedup_percent": 2.274382573236755
+        "previous_mech_over_c": 6.090850847991018,
+        "new_mech_over_c": 5.969187607926684,
+        "speedup_percent": 2.038187573511241
+      },
+      "total_runtime": {
+        "previous_mech_over_c": 3.3682945364437153,
+        "new_mech_over_c": 3.3261659394436496,
+        "speedup_percent": 1.2665813362009448
       },
       "parity": {
-        "working_at_or_below_C": [],
-        "candidate_at_or_below_C": []
+        "count": 15,
+        "candidate_at_or_below_C": [],
+        "previous_at_or_below_C": [],
+        "largest_candidate_ratio": 17.83926115747591
       }
     },
     "equal_weight_ratios": {
@@ -184,7 +188,7 @@
       "speedup_percent": -1.116918009247525
     },
     "working_at_or_below_C": [],
-    "physical_diagnostic": "training-experiments/shared-matrix-outputs-qualification.json",
+    "physical_diagnostic": "training-experiments/shared-matrix-outputs-doitgen-cost.json",
     "physical_observations": {
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
@@ -262,7 +266,21 @@
       "holdout_used": false,
       "dynamic_block_receipt": "training-experiments/retained-durbin-dynamic-blocks.json"
     },
-    "repeated_training_evidence": "training-experiments/shared-matrix-outputs-regressions.json"
+    "repeated_training_evidence": "training-experiments/shared-matrix-outputs-regressions.json",
+    "doitgen_reached_call_sites": {
+      "receipt": "training-experiments/shared-matrix-outputs-doitgen-cost.json",
+      "exact_callback_calls_per_executable": 7,
+      "scoped_allocation_calls": 3,
+      "fresh_counter_process_brackets": 380,
+      "exact_whole_call_traces": 5,
+      "same_generated_math_all_three": true
+    },
+    "repeated_median_gains": [
+      "bicg",
+      "cholesky",
+      "covariance",
+      "deriche"
+    ]
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
@@ -355,8 +373,12 @@
     }
   },
   "latest_diagnostic_findings": [
-    "In 36 blocks the 3mm and Doitgen losses reproduced against accepted74. The 2mm point improvement from the full optimization screen reversed. ATAX was inconclusive. Both labels for each repeated build and every C measurement are recorded.",
-    "All three actual executions used the same 4,964 bytes and the same three successful product call intervals for 3mm. The diagnostic brackets the surrounding checked runtime separately against the reached original C kernel."
+    "The checked call reaches an activation admission and six turn callbacks. The generated kernel bytes are identical in the working compiler, the accepted compiler and the earlier fastest training executable.",
+    "The accepted and working executables make the same 17 heap requests for 9568 bytes. Ten occur before the activation entry and ten releases occur after the generated turn. The earlier faster executable makes one additional 16-byte request in product preparation.",
+    "In the complete working call, 26244 of 68955 instructions (38.1%) execute outside the ordered product. The product itself executes 42711 instructions. The original timed C region executes 65096 instructions.",
+    "The complete working call executes code on 82 pages in 735 aligned 128-byte spans. The original timed C region uses 1 page in 4 spans. Page size is 16384 bytes.",
+    "The four admission callbacks together execute 2407 of 15449 instructions in the independent callback trace. Product preparation and finish together execute 11875.",
+    "Eight setup requests come from four fixed typed banks. Each requests its payload and a separate 80-byte owner for its exclusive projection. The other two setup requests create the shared budget and the call-cache entry lane."
   ],
   "next_source_question": "Which measured physical work in doitgen explains its remaining optimization-set gap versus C and the retained compiler, and can it be removed while preserving both shared matrix results?",
   "latest_formal_audit": "round-75-audit.json",
