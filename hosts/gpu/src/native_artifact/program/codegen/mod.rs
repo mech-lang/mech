@@ -92,6 +92,8 @@ mod numeric_map_dots;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_phase_maps;
 #[cfg(feature = "canonical-native-program")]
+mod numeric_paired_maps;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_phase_reductions;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_phase_summary;

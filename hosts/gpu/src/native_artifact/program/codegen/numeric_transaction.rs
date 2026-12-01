@@ -3,6 +3,7 @@
 //! Source proofs supply prices, loop maxima and already-paid traversal edges.
 //! This module independently checks their coverage against the emitted CFG. An
 //! unsuccessful certificate disables the optional path; it is not a source error.
+use super::readonly_numeric::post_write_calls::SourceCalls;
 use cranelift_codegen::flowgraph::ControlFlowGraph;
 use cranelift_codegen::ir::{Block, Function, Opcode};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -76,7 +77,11 @@ struct Graph {
     dominators: Vec<Vec<u64>>,
 }
 impl Graph {
-    fn new(function: &Function, coverage: &Coverage) -> Result<Self, &'static str> {
+    fn new(
+        function: &Function,
+        coverage: &Coverage,
+        source_calls: &SourceCalls,
+    ) -> Result<Self, &'static str> {
         // Bound compiler-only audit storage; larger graphs retain the baseline.
         if coverage.blocks.is_empty() || coverage.blocks.len() > 8192 {
             return Err("transaction certificate graph size is unsupported");
@@ -110,7 +115,7 @@ impl Graph {
             for inst in function.layout.block_insts(block) {
                 let opcode = function.dfg.insts[inst].opcode();
                 if opcode == Opcode::Debugtrap
-                    || opcode.is_call()
+                    || (opcode.is_call() && !source_calls.contains(inst, block))
                     || opcode.is_return()
                     || function.dfg.insts[inst].trap_code().is_some()
                 {
@@ -246,9 +251,10 @@ pub(super) fn certify_with_context(
     coverage: &Coverage,
     parts: &[Part],
     loops: &[LoopBound],
+    source_calls: &SourceCalls,
     detail: &mut Option<String>,
 ) -> Result<CertificateReport, &'static str> {
-    let graph = Graph::new(function, coverage)?;
+    let graph = Graph::new(function, coverage, source_calls)?;
     let mut owners = BTreeMap::<Block, (usize, usize)>::new();
     for (part, price) in parts.iter().enumerate() {
         for (epoch, blocks) in [&price.speculative, &price.baseline, &price.auxiliary]
@@ -263,6 +269,12 @@ pub(super) fn certify_with_context(
                 }
             }
         }
+    }
+    if source_calls
+        .blocks()
+        .any(|block| !matches!(owners.get(&block), Some((_, 1))))
+    {
+        return Err("a canonical source hook is outside the baseline epoch");
     }
     if owners.len() != coverage.blocks.len() {
         return Err("transaction certificate leaves emitted work unpriced");
@@ -414,7 +426,14 @@ fn certify(
     parts: &[Part],
     loops: &[LoopBound],
 ) -> Result<CertificateReport, &'static str> {
-    certify_with_context(function, coverage, parts, loops, &mut None)
+    certify_with_context(
+        function,
+        coverage,
+        parts,
+        loops,
+        &SourceCalls::default(),
+        &mut None,
+    )
 }
 
 #[cfg(test)]

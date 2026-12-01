@@ -778,3 +778,171 @@ fn transactional_map_first_use_facts_ablation_preserves_skips_aliases_caps_late_
         }
     }
 }
+
+#[test]
+fn transactional_numeric_phases_post_write_recurrence_keeps_paid_prefix_and_aliases() {
+    use crate::native_artifact::program::prepare::numeric_phase::post_write::PostWrite;
+    let source = include_str!("../../../../../tests/fixtures/polybench/durbin.mec");
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts(source) {
+        let object = crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
+        let (fast, baseline) = pair(&artifact);
+        let m = fast.descriptor().metadata();
+        let mut supported = 0;
+        for r in &m.closed_tails.regions {
+            let Some(proof) = r.numeric.as_ref() else {
+                continue;
+            };
+            let derive = |p| {
+                PostWrite::derive(
+                    &m.plan.facts(),
+                    &m.buffer_frames,
+                    &m.scalar_aggregates,
+                    &r.tail,
+                    p,
+                )
+            };
+            if let Some(prefix) = derive(proof) {
+                supported += 1;
+                assert!(prefix.write_site < prefix.first_constructor);
+                assert_ne!(prefix.seed_tag, prefix.recurring_tag);
+                let mut writable_capture = proof.clone();
+                let other = writable_capture
+                    .arrays
+                    .iter_mut()
+                    .find(|a| a.immutable_capture())
+                    .unwrap();
+                other.writable = true;
+                assert!(derive(&writable_capture).is_none());
+                let mut additional = proof.clone();
+                additional.actions.push((
+                    prefix.map_site,
+                    proof.action(prefix.write_site).unwrap().clone(),
+                ));
+                assert!(derive(&additional).is_none());
+            }
+        }
+        assert_eq!(supported, 1, "one source-proved paid continuation");
+        let metadata = object.metadata();
+        let rows = metadata["compiled_numeric_write_loops"].as_array().unwrap();
+        assert!(
+            rows.iter()
+                .any(|r| r["transactional_phase_certified"] == true
+                    && r["transactional_post_write_recurrence"]
+                        .as_array()
+                        .is_some_and(|sites| sites.len() == 2)),
+            "post-write certification: {:?}",
+            rows.iter()
+                .map(|r| &r["transactional_phase_decline"])
+                .collect::<Vec<_>>()
+        );
+        let memory = NativeProgramLimitMode::NoLimits.memory_budget();
+        for restored in [false, true] {
+            let mut outputs = vec![None; artifact.outputs().len()];
+            let mut old = outputs.clone();
+            for (n, seed, alias, nan) in [
+                (0, 0., false, false),
+                (1, 1., false, false),
+                (2, 0.25, false, false),
+                (19, 0.25, false, false),
+                (40, 0.25, false, false),
+                (40, -0., false, false),
+                (40, 0.25, true, false),
+                (40, 0.25, false, true),
+                (41, 0.25, false, false),
+                (84, 0.25, false, false),
+                (40, 0.25, false, false),
+            ] {
+                let mut r = (0..40).map(|i| seed / (1 + i) as f64).collect::<Vec<_>>();
+                if nan {
+                    r[18] = f64::from_bits(0x7ff8_0000_0000_0031);
+                }
+                let mut y = vec![0.5; 40];
+                if seed == 0.0 {
+                    y[0] = 0.0 - seed;
+                }
+                let mut args = super::numeric_maps::typed_arguments(
+                    &artifact,
+                    &memory,
+                    &[
+                        ("r", matrix(&r), &[40, 1]),
+                        ("y", matrix(&y), &[40, 1]),
+                        ("n", Data::U64(n), &[]),
+                    ],
+                );
+                if alias {
+                    let ix = |name| {
+                        artifact
+                            .inputs()
+                            .iter()
+                            .position(|a| {
+                                mech_engine::decode_source_input_name(&a.name).as_deref()
+                                    == Some(name)
+                            })
+                            .unwrap()
+                    };
+                    args[ix("y")] = args[ix("r")].clone();
+                }
+                let inputs = args.clone();
+                let before = contents(&inputs);
+                let success = compare(
+                    &fast,
+                    &baseline,
+                    &args,
+                    &memory,
+                    finite_limits(),
+                    restored,
+                    &mut outputs,
+                    &mut old,
+                );
+                if !nan && n <= 40 {
+                    assert!(
+                        success,
+                        "finite input within the source extent must complete"
+                    );
+                }
+                if n > 40 {
+                    assert!(!success, "the original out-of-range read must fail");
+                }
+                if n == 19 || n == 41 {
+                    for cap in [0, 1, 65536, 1 << 28] {
+                        let mut limits = finite_limits();
+                        limits.execution.max_work = cap;
+                        let success = compare(
+                            &fast,
+                            &baseline,
+                            &args,
+                            &memory,
+                            limits,
+                            restored,
+                            &mut outputs,
+                            &mut old,
+                        );
+                        if cap == 0 {
+                            assert!(!success, "zero work must preserve the original failure");
+                        }
+                    }
+                    for cap in [0, 319, 320, 1 << 28] {
+                        let mut limits = finite_limits();
+                        limits.library.max_temporary_bytes = Some(cap);
+                        compare(
+                            &fast,
+                            &baseline,
+                            &args,
+                            &memory,
+                            limits,
+                            restored,
+                            &mut outputs,
+                            &mut old,
+                        );
+                    }
+                }
+                assert_eq!(contents(&inputs), before);
+            }
+        }
+        assert_eq!(
+            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+            (0, 0)
+        );
+    }
+}

@@ -80,7 +80,7 @@ pub(super) fn materialize(
     error: Block,
     fuel_debits: Option<&super::super::numeric_fuel_debits::Anchors>,
     retirement: Option<&super::super::numeric_retirement::ScalarHomes>,
-) -> Result<(), NativeCompileError> {
+) -> Result<[Value; 2], NativeCompileError> {
     let options = controls.options();
     if let Some(anchors) = fuel_debits {
         anchors.publish(b, words);
@@ -271,7 +271,7 @@ pub(super) fn materialize(
     if let Some(retirement) = retirement {
         retirement.materialized(b);
     }
-    Ok(())
+    Ok([compute, comparison])
 }
 
 pub(super) fn tree_owner_handoff(

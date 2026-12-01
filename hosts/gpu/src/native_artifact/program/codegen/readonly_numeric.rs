@@ -20,6 +20,10 @@ use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeScalarOp as Op,
 };
 use std::collections::{BTreeMap, BTreeSet};
+#[path = "numeric_post_write_calls.rs"]
+pub(super) mod post_write_calls;
+#[path = "numeric_post_write_bank.rs"]
+mod post_write_bank;
 #[path = "numeric_boundary.rs"]
 mod boundary;
 #[path = "numeric_child_fuel.rs"]
@@ -242,6 +246,9 @@ pub(in crate::native_artifact) struct Report {
     pub maximum_source_instructions: usize,
     /// True only when the complete optional transaction was certified and enabled.
     pub transactional_phase_certified: bool,
+    /// Source write and reflected map, populated only for a certified paid continuation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transactional_post_write_recurrence: Option<(usize, usize)>,
     /// Compiler-only reason the optional route was declined or held closed.
     pub transactional_phase_decline: Option<String>,
     pub transactional_phase_prices: Vec<TransactionPartReport>,
@@ -788,6 +795,7 @@ pub(in crate::native_artifact) fn emit_entry(
     // gate remains closed unless all work is certified. The
     // post-debit entry values stay in the existing synchronous loan.
     let mut transaction_decline = None;
+    let mut prefix_recipe = None;
     let transaction_recipe = if controls.enabled(OptimizationPass::TransactionalNumericPhases) {
         let admitted = (|| -> Result<_, &'static str> {
             if !controls.enabled(OptimizationPass::AffineMapCells) {
@@ -815,16 +823,31 @@ pub(in crate::native_artifact) fn emit_entry(
             if proof.arrays.iter().any(|array| array.appends) {
                 return Err("append-capable arrays are unsupported");
             }
-            if !proof.actions.iter().all(|(_, action)| {
-                matches!(
-                    action,
-                    Operation::Frame
-                        | Operation::ArrayCopy
-                        | Operation::Reduce { .. }
-                        | Operation::Map { .. }
-                        | Operation::Fallback
-                )
-            }) {
+            let prefix = crate::native_artifact::program::prepare::numeric_phase::post_write::PostWrite::derive(
+                &program.metadata().plan.facts(), &program.metadata().buffer_frames,
+                &program.metadata().scalar_aggregates, &region.tail, proof,
+            );
+            let paired = prefix.and_then(|prefix| {
+                let Operation::Map { replacement } = proof.action(prefix.map_site)? else { return None; };
+                let recipe = crate::native_artifact::program::prepare::numeric_phase::paired_maps::Recipe::derive(
+                    &program.metadata().plan, proof, replacement,
+                )?;
+                (slots.contains(&(shadow + proof.view(prefix.array)))
+                    && slots.contains(&(shadow + prefix.tag_word)))
+                    .then_some((prefix, recipe))
+            });
+            if paired.is_none()
+                && !proof.actions.iter().all(|(_, action)| {
+                    matches!(
+                        action,
+                        Operation::Frame
+                            | Operation::ArrayCopy
+                            | Operation::Reduce { .. }
+                            | Operation::Map { .. }
+                            | Operation::Fallback
+                    )
+                })
+            {
                 return Err("the phase contains an unsupported source action");
             }
             let mut targets = BTreeSet::new();
@@ -833,8 +856,11 @@ pub(in crate::native_artifact) fn emit_entry(
                 let Operation::Map { replacement } = action else {
                     continue;
                 };
+                let post_target = paired
+                    .as_ref()
+                    .is_some_and(|(p, _)| p.array == replacement.target);
                 if !targets.insert(replacement.target)
-                    || proof.map_bank(replacement.target).is_none()
+                    || (!post_target && proof.map_bank(replacement.target).is_none())
                 {
                     return Err("a map target lacks a unique private bank");
                 }
@@ -855,18 +881,26 @@ pub(in crate::native_artifact) fn emit_entry(
             {
                 return Err("a private bank has no source map owner");
             }
-            if direct == 0 {
+            if direct == 0 && paired.is_none() {
                 return Err("no source-proved same-cell affine map was admitted");
             }
-            let root = crate::native_artifact::program::prepare::numeric_transaction::derive_root(
-                &program.metadata().plan.facts(),
-                &program.metadata().buffer_frames,
-                &program.metadata().scalar_aggregates,
-                &region.tail,
-            )?;
+            let root = if let Some((post, _)) = &paired {
+                crate::native_artifact::program::prepare::numeric_transaction::derive_root_after_write(
+                    &program.metadata().plan.facts(), &program.metadata().buffer_frames,
+                    &program.metadata().scalar_aggregates, &region.tail, post,
+                )
+            } else {
+                crate::native_artifact::program::prepare::numeric_transaction::derive_root(
+                    &program.metadata().plan.facts(),
+                    &program.metadata().buffer_frames,
+                    &program.metadata().scalar_aggregates,
+                    &region.tail,
+                )
+            }?;
             if let crate::native_artifact::program::prepare::numeric_transaction::RootLimit::Capture(value) = root.limit {
                 if !slots.contains(&(value as usize)) { return Err("immutable root bound has no entry word"); }
             }
+            prefix_recipe = paired;
             Ok(root)
         })();
         match admitted {
@@ -938,6 +972,14 @@ pub(in crate::native_artifact) fn emit_entry(
         b.ins().jump(target(region.tail.header()), &[]);
         None
     };
+    let working_bank = transaction
+        .as_ref()
+        .and(prefix_recipe.as_ref())
+        .map(|(p, _)| post_write_bank::WorkingBank::new(b, *p));
+    let mut bank_controls = BTreeSet::new();
+    let mut scalar_failure_entries = BTreeMap::new();
+    let mut first_write_debits = None;
+    let mut bank_pointers = None;
     let mut transaction_snapshot = None;
     let mut transaction_gate_inst = None;
     let mut transaction_candidate_paid_edge = None;
@@ -995,6 +1037,7 @@ pub(in crate::native_artifact) fn emit_entry(
         successful_backedge_helpers: 0,
         maximum_source_instructions: 0,
         transactional_phase_certified: false,
+        transactional_post_write_recurrence: None,
         transactional_phase_decline: transaction_decline.map(str::to_owned),
         transactional_phase_prices: Vec::new(),
         transactional_map_first_use_facts: Vec::new(),
@@ -1132,9 +1175,47 @@ pub(in crate::native_artifact) fn emit_entry(
                     Some("candidate source stack inventory differs from baseline".into());
                 let (_, _, _, _, baseline_post, candidate_post, _, _, _) =
                     transaction.as_ref().unwrap();
+                if let Some(bank) = &working_bank {
+                    b.switch_to_block(bank.entry);
+                    b.ins().jump(*baseline_post, &[]);
+                }
                 b.switch_to_block(*candidate_post);
                 b.ins().jump(*baseline_post, &[]);
                 break;
+            }
+            if let (Some(bank), Some((prefix, _))) = (&working_bank, &prefix_recipe) {
+                let (_, _, _, _, ordinary, ready, _, _, _) = transaction.as_ref().unwrap();
+                let before = b.func.layout.blocks().collect::<BTreeSet<_>>();
+                b.switch_to_block(bank.entry);
+                let bindings: &Vec<(usize, Value)> = transaction_snapshot
+                    .as_ref()
+                    .ok_or_else(|| backend("post-write entry lost its paid source words"))?;
+                let original = bindings
+                    .iter()
+                    .find(|(word, _)| *word == shadow + proof.view(prefix.array))
+                    .map(|(_, pointer)| *pointer)
+                    .ok_or_else(|| backend("post-write source pointer is absent"))?;
+                let scratch = transaction_slots
+                    .source(prefix.map_site, true)
+                    .scratch(b, bank.bytes())?;
+                bank.materialize(
+                    b,
+                    &words,
+                    proof,
+                    shadow,
+                    scratch,
+                    original,
+                    *ordinary,
+                    *ready,
+                    &mut transaction_loops,
+                )?;
+                bank_pointers = Some((scratch, original));
+                bank_controls.extend(
+                    b.func
+                        .layout
+                        .blocks()
+                        .filter(|block| !before.contains(block)),
+                );
             }
         }
         let source_slots = (transaction.is_some() && version.is_none())
@@ -1155,7 +1236,12 @@ pub(in crate::native_artifact) fn emit_entry(
             continue;
         }
         let target = |site| {
-            if transactional && site != region.tail.exit() {
+            if transactional
+                && site == region.tail.exit()
+                && let Some(bank) = &working_bank
+            {
+                bank.finish
+            } else if transactional && site != region.tail.exit() {
                 transaction.as_ref().unwrap().0[&site]
             } else if let Some(block) = version.and_then(|v| v.blocks.get(&site)) {
                 *block
@@ -1167,6 +1253,20 @@ pub(in crate::native_artifact) fn emit_entry(
         };
         let traversal = version.map_or(&traversal, |v| &v.facts);
         b.switch_to_block(target(site as u32));
+        // A cold action may hand off the loan or publish its private pointer.
+        // Rewind to the paid source continuation while the canonical owner is intact.
+        if transactional
+            && working_bank.is_some()
+            && matches!(
+                proof.action(site),
+                Some(Operation::Write { .. } | Operation::Fallback)
+            )
+        {
+            let here = target(site as u32);
+            b.ins().jump(transaction.as_ref().unwrap().1, &[]);
+            transaction_site_blocks.insert((true, site), BTreeSet::from([here]));
+            continue;
+        }
         let reduction_miss = proof
             .action(site)
             .and_then(Operation::summary_after)
@@ -1521,6 +1621,18 @@ pub(in crate::native_artifact) fn emit_entry(
                     let phase = proof.phase.as_ref().unwrap();
                     let count = words.read(b, shadow + phase.loops[0].counter);
                     let first = b.ins().icmp_imm(IntCC::Equal, count, 1);
+                    let first = if let Some((prefix, _)) = &prefix_recipe {
+                        // The canonical first-write hook settles the initial loan and
+                        // restarts its counters at zero. Admit the first paid visit of
+                        // that new loan only in the proved recurring source state.
+                        let tag = words.read(b, shadow + prefix.tag_word);
+                        let recurring =
+                            b.ins()
+                                .icmp_imm(IntCC::Equal, tag, i64::from(prefix.recurring_tag));
+                        b.ins().band(first, recurring)
+                    } else {
+                        first
+                    };
                     b.ins().brif(first, *entry, &[], *baseline_post, &[]);
                     b.switch_to_block(*entry);
                     let snapshot = slots
@@ -1565,8 +1677,15 @@ pub(in crate::native_artifact) fn emit_entry(
                     });
                     transaction_snapshot = Some(snapshot);
                     let ready = b.ins().band(ready, flag);
-                    b.ins()
-                        .brif(ready, *candidate_post, &[], *baseline_post, &[]);
+                    b.ins().brif(
+                        ready,
+                        working_bank
+                            .as_ref()
+                            .map_or(*candidate_post, |bank| bank.entry),
+                        &[],
+                        *baseline_post,
+                        &[],
+                    );
                     b.switch_to_block(*baseline_post);
                 }
             }
@@ -1670,6 +1789,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         controls.enabled(OptimizationPass::AffineMapCells),
                         miss,
                         source_slots.as_ref(),
+                        working_bank.as_ref().map(|_| &movable_captures),
                     )?;
                     transaction_loops.extend(loops);
                 } else {
@@ -1703,7 +1823,28 @@ pub(in crate::native_artifact) fn emit_entry(
                         )
                     })
                     .flatten();
-                let mask = if let Some((mask, same_cell)) = transactional_cell.as_ref() {
+                let paired = prefix_recipe
+                    .as_ref()
+                    .filter(|(prefix, _)| transactional && prefix.map_site == site);
+                let mask = if let Some((_, recipe)) = paired {
+                    let (scratch, _) = bank_pointers
+                        .ok_or_else(|| backend("post-write map lacks its admitted working bank"))?;
+                    let bound = super::numeric_paired_maps::emit_private(
+                        b,
+                        &words,
+                        recipe,
+                        scratch,
+                        replacement.source.elements,
+                        reduction_miss.ok_or_else(|| backend("post-write map lost rollback"))?,
+                    )?;
+                    super::numeric_phase_maps::MapEmission {
+                        mask: None,
+                        source_selector: replacement.source.region.header,
+                        guarded_initialization_bytes: None,
+                        compound: None,
+                        loop_bounds: vec![bound],
+                    }
+                } else if let Some((mask, same_cell)) = transactional_cell.as_ref() {
                     let first_use = controls.enabled(OptimizationPass::TransactionalMapFacts).then(|| {
                         crate::native_artifact::program::prepare::numeric_transaction::derive_map_first_use(
                             &program.metadata().plan.facts(), proof, site, replacement, &entry_zero_words,
@@ -2185,8 +2326,14 @@ pub(in crate::native_artifact) fn emit_entry(
                     b.set_cold_block(bad);
                     boundaries.insert(bad);
                     b.ins().brif(valid, good, &[], bad, &[]);
+                    if !transactional && working_bank.is_some() && version.is_none() {
+                        scalar_failure_entries.insert(site, bad);
+                    }
                     b.switch_to_block(bad);
-                    if region.numeric_tree.is_some() || proof.boundary_values.candidates.is_empty()
+                    if transactional && working_bank.is_some() {
+                        b.ins().jump(transaction.as_ref().unwrap().1, &[]);
+                    } else if region.numeric_tree.is_some()
+                        || proof.boundary_values.candidates.is_empty()
                     {
                         set_origin(b, frame, site as u64);
                         super::numeric_fuel_debits::spill_live(
@@ -2363,7 +2510,7 @@ pub(in crate::native_artifact) fn emit_entry(
                             b.ins().brif(private, store, &[], materialize, &[]);
                         }
                         b.switch_to_block(materialize);
-                        boundary::materialize(
+                        let paid_debits = boundary::materialize(
                             controls,
                             b,
                             &words,
@@ -2381,6 +2528,14 @@ pub(in crate::native_artifact) fn emit_entry(
                             fuel_debits.as_ref(),
                             retirement.as_ref(),
                         )?;
+                        if !transactional
+                            && version.is_none()
+                            && prefix_recipe
+                                .as_ref()
+                                .is_some_and(|(prefix, _)| prefix.write_site == site)
+                        {
+                            first_write_debits = Some(paid_debits);
+                        }
                         b.ins().jump(done, &[]);
                         b.switch_to_block(store);
                         let narrowed = if width < 8 {
@@ -2587,6 +2742,26 @@ pub(in crate::native_artifact) fn emit_entry(
         }
         b.ins().jump(*baseline_post, &[]);
     }
+    if let (Some(bank), Some((scratch, original))) = (&working_bank, bank_pointers) {
+        let before = b.func.layout.blocks().collect::<BTreeSet<_>>();
+        b.switch_to_block(bank.finish);
+        bank.commit(
+            b,
+            &words,
+            proof,
+            shadow,
+            scratch,
+            original,
+            exit,
+            &mut transaction_loops,
+        )?;
+        bank_controls.extend(
+            b.func
+                .layout
+                .blocks()
+                .filter(|block| !before.contains(block)),
+        );
+    }
     let transaction_body_layout = b
         .func
         .layout
@@ -2747,6 +2922,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 };
                 boundary_part.auxiliary.insert(*entry);
                 boundary_part.auxiliary.insert(*rollback);
+                boundary_part.auxiliary.extend(&bank_controls);
                 let mut root_part = Part {
                     name: "source root traversal".into(),
                     static_limit: root_price,
@@ -2881,6 +3057,27 @@ pub(in crate::native_artifact) fn emit_entry(
                         "an emitted transaction block has no source price or canonical exit",
                     );
                 }
+                let source_calls = if let Some((prefix, _)) = &prefix_recipe {
+                    post_write_calls::SourceCalls::derive(
+                        b.func,
+                        &cfg,
+                        proof,
+                        *prefix,
+                        code,
+                        &transaction_site_blocks,
+                        &scalar_failure_entries,
+                        hooks.numeric_outline_arguments(frame, locals),
+                        first_write_debits.ok_or("canonical first-write debits are absent")?,
+                        region.words,
+                        error,
+                    )
+                    .map_err(|reason| {
+                        unowned_detail = Some(reason);
+                        "canonical scalar hook proof declined"
+                    })?
+                } else {
+                    post_write_calls::SourceCalls::default()
+                };
                 let mut exits = BTreeSet::new();
                 for &block in &covered {
                     for next in cfg.succ_iter(block) {
@@ -2889,6 +3086,7 @@ pub(in crate::native_artifact) fn emit_entry(
                                 && !bailouts.values().any(|&bailout| bailout == next)
                                 && next != exit
                                 && next != failed
+                                && !(next == error && source_calls.exits_to_error(block))
                             {
                                 return Err("transaction has an unproved outgoing edge");
                             }
@@ -2931,7 +3129,14 @@ pub(in crate::native_artifact) fn emit_entry(
                     exits,
                     paid_backedges,
                 };
-                certify_with_context(b.func, &coverage, &parts, &loops, &mut unowned_detail)
+                certify_with_context(
+                    b.func,
+                    &coverage,
+                    &parts,
+                    &loops,
+                    &source_calls,
+                    &mut unowned_detail,
+                )
             })();
         // Only the complete source, two-epoch, boundary and emitted-CFG
         // certificate can enable the paid-entry transaction.
@@ -2956,6 +3161,9 @@ pub(in crate::native_artifact) fn emit_entry(
                 if let Some(gate) = gate_inst {
                     b.func.dfg.replace(gate).iconst(types::I8, 1);
                     report.transactional_phase_certified = true;
+                    report.transactional_post_write_recurrence = prefix_recipe
+                        .as_ref()
+                        .map(|(prefix, _)| (prefix.write_site, prefix.map_site));
                     None
                 } else {
                     Some("certified transaction lost its entry gate".to_owned())

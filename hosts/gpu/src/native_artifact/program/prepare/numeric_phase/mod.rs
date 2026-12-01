@@ -23,6 +23,10 @@ mod homes;
 mod intervals;
 pub(in crate::native_artifact) mod map_banks;
 #[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod post_write;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod paired_maps;
+#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod masks;
 pub(in crate::native_artifact) mod matrix_maps;
 mod reductions;

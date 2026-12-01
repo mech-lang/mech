@@ -83,6 +83,26 @@ pub(in crate::native_artifact) fn derive_root(
     aggregates: &NativeScalarAggregates,
     tail: &NativeTailLoop,
 ) -> Result<RootBound, &'static str> {
+    derive_root_from(facts, frames, aggregates, tail, None)
+}
+
+pub(in crate::native_artifact) fn derive_root_after_write(
+    facts: &NativeProgramFacts<'_>,
+    frames: &NativeBufferFrames,
+    aggregates: &NativeScalarAggregates,
+    tail: &NativeTailLoop,
+    prefix: &super::numeric_phase::post_write::PostWrite,
+) -> Result<RootBound, &'static str> {
+    derive_root_from(facts, frames, aggregates, tail, Some(prefix))
+}
+
+fn derive_root_from(
+    facts: &NativeProgramFacts<'_>,
+    frames: &NativeBufferFrames,
+    aggregates: &NativeScalarAggregates,
+    tail: &NativeTailLoop,
+    prefix: Option<&super::numeric_phase::post_write::PostWrite>,
+) -> Result<RootBound, &'static str> {
     let plan = facts.plan();
     let forest = Forest::derive(plan, tail)?;
     let loop_ = forest
@@ -109,12 +129,16 @@ pub(in crate::native_artifact) fn derive_root(
     let recurring = tags
         .iter()
         .copied()
+        .filter(|&tag| prefix.is_none_or(|initial| tag != Some(initial.seed_tag)))
         .filter(|&tag| source.reaches(&forest, aggregates, loop_.latch, tag))
         .collect::<Vec<_>>();
     let [tag] = recurring.as_slice() else {
         return Err("transaction root requires exactly one recurring state");
     };
     let tag = *tag;
+    if prefix.is_some_and(|p| tag != Some(p.recurring_tag)) {
+        return Err("post-write recurrence has a different continuing state");
+    }
     for &site in &loop_.sites {
         let conditions = match plan.blocks()[site].terminator() {
             Term::Scalar(Branch::Branch { condition, .. }) => vec![condition],
@@ -194,7 +218,13 @@ pub(in crate::native_artifact) fn derive_root(
                 guard: site,
                 predicate: predicate.get(),
                 tag,
-                terminal_tags: tags.iter().copied().filter(|&other| other != tag).collect(),
+                terminal_tags: tags
+                    .iter()
+                    .copied()
+                    .filter(|&other| {
+                        other != tag && prefix.is_none_or(|p| other != Some(p.seed_tag))
+                    })
+                    .collect(),
                 limit,
                 padding,
             });

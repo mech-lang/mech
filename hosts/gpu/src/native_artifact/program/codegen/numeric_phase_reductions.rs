@@ -342,6 +342,7 @@ pub(super) fn emit_recorded(
     affine_cells: bool,
     miss: Block,
     slots: Option<&SourceSlots<'_>>,
+    stable: Option<&std::collections::BTreeSet<usize>>,
 ) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
     emit_fold(
         b,
@@ -356,7 +357,7 @@ pub(super) fn emit_recorded(
         miss,
         slots,
         true,
-        None,
+        stable,
     )
 }
 fn emit_fold(
@@ -841,6 +842,7 @@ fn emit_region_selected(
             whole_output_initialized,
             maximum,
             slots,
+            matrices.captured,
             complete,
             arithmetic,
             miss,

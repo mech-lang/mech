@@ -734,7 +734,7 @@ fn cell_type(width: u8) -> Result<cranelift_codegen::ir::Type, NativeCompileErro
         _ => return Err(backend("masked map lost its exact cell width")),
     })
 }
-fn initialize_scratch(
+pub(super) fn initialize_scratch(
     b: &mut FunctionBuilder<'_>,
     source: cranelift_codegen::ir::Value,
     scratch: cranelift_codegen::ir::Value,
