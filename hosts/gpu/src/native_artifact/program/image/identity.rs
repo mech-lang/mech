@@ -575,7 +575,8 @@ fn selected_template(
 // IR491 groups four shared product rows in independent ordered accumulators.
 // IR492 carries the admitted scratch height into closed product trees.
 // IR493 can enter private numeric recurrences after an owned source write.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 493;
+// IR494 emits private product stages with fixed operand roles.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 494;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses
