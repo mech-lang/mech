@@ -258,7 +258,8 @@
         "working173"
       ],
       "calibrated_process_brackets": 50,
-      "holdout_used": false
+      "holdout_used": false,
+      "dynamic_block_receipt": "training-experiments/retained-durbin-dynamic-blocks.json"
     }
   },
   "measurement_controls": "optimization-confirmation-v1.json",
