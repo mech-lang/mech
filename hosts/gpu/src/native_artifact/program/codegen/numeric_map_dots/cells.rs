@@ -2,6 +2,7 @@
 //! admission is unchanged. A failed speculative window restarts the checked
 //! DAG over immutable sources; only its private disjoint scratch was touched.
 use super::*;
+mod row_pairs;
 use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
 use crate::native_artifact::program::prepare::numeric_maps::dots::{
@@ -115,11 +116,8 @@ fn evaluate(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,
     path: &CellPath,
-    prepared: &[streams::Prepared],
-    row_reads: &[Option<Value>],
-    x: Value,
-    y: Value,
     vector: bool,
+    mut read: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
 ) -> Result<Value, NativeCompileError> {
     let kind = if vector {
         types::F64.by(2).unwrap()
@@ -151,16 +149,7 @@ fn evaluate(
                     value
                 }
             }
-            CellValue::Read(at) => match row_reads[at] {
-                Some(value) => {
-                    if vector {
-                        b.ins().splat(kind, value)
-                    } else {
-                        value
-                    }
-                }
-                None => prepared[at].cell(b, x, y, vector),
-            },
+            CellValue::Read(at) => read(b, at),
             CellValue::Unary(NativeScalarOp::F64Neg, at) => b.ins().fneg(values[at]),
             CellValue::Unary(NativeScalarOp::F64Sqrt, at) => b.ins().sqrt(values[at]),
             CellValue::Binary(op, [a, c]) => f64_arithmetic(b, op, values[a], values[c]),
@@ -222,7 +211,32 @@ fn window(
     let x = b.declare_var(types::I64);
     let y = b.declare_var(types::I64);
     let zero = b.ins().iconst(types::I64, 0);
-    b.def_var(y, zero);
+    // A row-only input and a column-only input permit two rows to reuse a
+    // column load. Other cell paths keep their existing traversal.
+    let has_rows = prepared
+        .iter()
+        .any(|s| s.inner_invariant() && !s.outer_invariant());
+    let has_columns = prepared
+        .iter()
+        .any(|s| !s.inner_invariant() && s.outer_invariant());
+    let start_row = if rectangular && has_rows && has_columns {
+        row_pairs::emit(
+            b,
+            context,
+            path,
+            masks,
+            &prepared,
+            packed,
+            counts,
+            base,
+            source_columns,
+            maximum,
+            loop_bounds,
+        )?
+    } else {
+        zero
+    };
+    b.def_var(y, start_row);
     let rows = b.create_block();
     let row_body = b.create_block();
     let head = b.create_block();
@@ -262,7 +276,11 @@ fn window(
     b.ins().brif(two, pair, &[], single, &[]);
     for (block, vector, step) in [(pair, true, 2), (single, false, 1)] {
         b.switch_to_block(block);
-        let result = evaluate(b, context, path, &prepared, &row_reads, at_x, at_y, vector)?;
+        let result = evaluate(b, context, path, vector, |b, at| match row_reads[at] {
+            Some(value) if vector => b.ins().splat(types::F64.by(2).unwrap(), value),
+            Some(value) => value,
+            None => prepared[at].cell(b, at_x, at_y, vector),
+        })?;
         masks.push(b, result, vector);
         let row = b.ins().imul(at_y, source_columns);
         let at = b.ins().iadd(row, at_x);
@@ -902,7 +920,7 @@ mod tests {
         );
         assert_eq!(frame.next, 0);
         assert!(out.iter().all(|&v| v != sentinel));
-        for bad in [0, 3, 14] {
+        for bad in [0, 3, 8, 14] {
             a.fill(1.0);
             a[bad] = f64::from_bits(0x7ff0_0000_0000_0123);
             out.fill(sentinel);
@@ -947,6 +965,45 @@ mod tests {
             },
             0
         );
+    }
+    #[test]
+    fn affine_map_cells_transposed_input_keeps_its_strided_columns() {
+        let source = SOURCE.replace("a[i,j] -", "a[j,i] -");
+        let (_module, kernel, _assembly) = compile(&source);
+        let length = 5usize;
+        let a = (0..length * length).map(|i| i as f64).collect::<Vec<_>>();
+        let x = [0.5, 1.25, -3.0, 2.0, 0.125];
+        let y = [2.0, -1.0, 3.5, 0.25, 2.25];
+        let sentinel = u64::MAX;
+        let mut out = vec![sentinel; a.len() + 2];
+        let mut frame = Frame::default();
+        // SAFETY: square live input, two complete vectors and disjoint output.
+        let status = unsafe {
+            kernel(
+                &mut frame,
+                a.as_ptr(),
+                x.as_ptr(),
+                y.as_ptr(),
+                out.as_mut_ptr().add(1),
+                5,
+                5,
+                0,
+                5,
+                5,
+            )
+        };
+        assert_eq!(status, 0);
+        assert_eq!(frame.next, 25);
+        assert_eq!([out[0], out[26]], [sentinel; 2]);
+        for row in 0..length {
+            for col in 0..length {
+                let term = std::hint::black_box(x[row] * y[col]);
+                assert_eq!(
+                    out[1 + row * length + col],
+                    (a[col * length + row] - term).to_bits()
+                );
+            }
+        }
     }
     #[test]
     fn affine_map_cells_result_boundary_accepts_finite_results_after_infinite_intermediates() {

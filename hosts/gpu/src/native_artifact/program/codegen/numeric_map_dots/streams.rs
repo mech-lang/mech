@@ -23,6 +23,17 @@ impl Prepared {
             vector: vector && self.outer_dependent,
         }
     }
+    pub fn row_base(&self, b: &mut FunctionBuilder<'_>, row: Value) -> Value {
+        if self.outer_invariant() {
+            self.pointer
+        } else {
+            let offset = b.ins().imul(row, self.outer_step);
+            b.ins().iadd(self.pointer, offset)
+        }
+    }
+    pub fn outer_invariant(&self) -> bool {
+        !self.outer_dependent
+    }
     pub fn inner_invariant(&self) -> bool {
         !self.inner_dependent
     }
