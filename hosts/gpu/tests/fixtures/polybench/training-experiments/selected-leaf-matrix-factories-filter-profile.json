@@ -1,0 +1,2822 @@
+{
+  "schema": "mech.polybench.filter-current-warm-profile.v1",
+  "created_at": "2026-12-01T19:53:27.528317+00:00",
+  "complete": true,
+  "program": "deriche",
+  "compiler_fingerprint": "946a6803a6a3b74ee0c114afde2a54d514c23c4b40e38fb375b1f837e95f6bbd",
+  "official_driver_sha256": "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+  "sample_pid": 61360,
+  "scope": "Identify the hot program counters inside the checked Deriche turn. Source, outputs, limits and checked call implementation match the registered benchmark. This CPU-residence diagnostic has no scored duration.",
+  "checked_calls": 185344,
+  "valid_finite_outputs": 4096,
+  "execution_samples": 5624,
+  "jit_self_samples": 4866,
+  "jit_functions": [
+    {
+      "name": "mech_canonical_program_entry_v1",
+      "samples": 4866,
+      "percent": 86.52204836415363
+    }
+  ],
+  "self_time_mechanisms": [
+    {
+      "name": "Generated code, resolved function",
+      "samples": 4866,
+      "percent": 86.52204836415363
+    },
+    {
+      "name": "Other runtime self time",
+      "samples": 326,
+      "percent": 5.796586059743954
+    },
+    {
+      "name": "Allocation and deallocation",
+      "samples": 157,
+      "percent": 2.7916073968705546
+    },
+    {
+      "name": "Byte copy and zeroing",
+      "samples": 96,
+      "percent": 1.7069701280227596
+    },
+    {
+      "name": "Resource bookkeeping and locks",
+      "samples": 95,
+      "percent": 1.6891891891891893
+    },
+    {
+      "name": "Memory planning, schema and snapshot validation",
+      "samples": 84,
+      "percent": 1.4935988620199145
+    }
+  ],
+  "top_self_functions": [
+    {
+      "name": "JIT::mech_canonical_program_entry_v1",
+      "samples": 4866,
+      "percent": 86.52204836415363
+    },
+    {
+      "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+      "samples": 80,
+      "percent": 1.422475106685633
+    },
+    {
+      "name": "_platform_memset",
+      "samples": 67,
+      "percent": 1.1913229018492177
+    },
+    {
+      "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+      "samples": 33,
+      "percent": 0.5867709815078236
+    },
+    {
+      "name": "_platform_memmove",
+      "samples": 28,
+      "percent": 0.49786628733997157
+    },
+    {
+      "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+      "samples": 25,
+      "percent": 0.4445234708392603
+    },
+    {
+      "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+      "samples": 18,
+      "percent": 0.3200568990042674
+    },
+    {
+      "name": "_xzm_free",
+      "samples": 18,
+      "percent": 0.3200568990042674
+    },
+    {
+      "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+      "samples": 17,
+      "percent": 0.302275960170697
+    },
+    {
+      "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+      "samples": 16,
+      "percent": 0.2844950213371266
+    },
+    {
+      "name": "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+      "samples": 15,
+      "percent": 0.26671408250355616
+    },
+    {
+      "name": "_malloc_zone_malloc",
+      "samples": 13,
+      "percent": 0.23115220483641535
+    },
+    {
+      "name": "_xzm_xzone_malloc",
+      "samples": 13,
+      "percent": 0.23115220483641535
+    },
+    {
+      "name": "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+      "samples": 11,
+      "percent": 0.19559032716927455
+    },
+    {
+      "name": "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once",
+      "samples": 10,
+      "percent": 0.17780938833570412
+    },
+    {
+      "name": "_free",
+      "samples": 10,
+      "percent": 0.17780938833570412
+    },
+    {
+      "name": "_xzm_xzone_malloc_tiny",
+      "samples": 10,
+      "percent": 0.17780938833570412
+    },
+    {
+      "name": "<mech_gpu::native_artifact::program::runtime::collections::State>::helper",
+      "samples": 9,
+      "percent": 0.1600284495021337
+    },
+    {
+      "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation",
+      "samples": 9,
+      "percent": 0.1600284495021337
+    },
+    {
+      "name": "_platform_memcmp",
+      "samples": 9,
+      "percent": 0.1600284495021337
+    },
+    {
+      "name": "mach_absolute_time",
+      "samples": 9,
+      "percent": 0.1600284495021337
+    },
+    {
+      "name": "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+      "samples": 9,
+      "percent": 0.1600284495021337
+    },
+    {
+      "name": "<deduplicated_symbol>",
+      "samples": 8,
+      "percent": 0.1422475106685633
+    },
+    {
+      "name": "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_capacity",
+      "samples": 8,
+      "percent": 0.1422475106685633
+    },
+    {
+      "name": "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_nodes",
+      "samples": 7,
+      "percent": 0.12446657183499289
+    }
+  ],
+  "hot_program_counters": [
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29004,
+      "samples": 275,
+      "percent": 4.889758179231864,
+      "before_and_after": [
+        {
+          "offset": 28980,
+          "absolute": 40756,
+          "op": "fmov",
+          "operands": "d16, x0"
+        },
+        {
+          "offset": 28984,
+          "absolute": 40760,
+          "op": "ldur",
+          "operands": "x0, [sp, #168]"
+        },
+        {
+          "offset": 28988,
+          "absolute": 40764,
+          "op": "mov",
+          "operands": "x22, x1"
+        },
+        {
+          "offset": 28992,
+          "absolute": 40768,
+          "op": "ldur",
+          "operands": "q19, [sp, #152]"
+        },
+        {
+          "offset": 28996,
+          "absolute": 40772,
+          "op": "ldur",
+          "operands": "q20, [sp, #152]"
+        },
+        {
+          "offset": 29000,
+          "absolute": 40776,
+          "op": "ldur",
+          "operands": "q28, [sp, #152]"
+        },
+        {
+          "offset": 29004,
+          "absolute": 40780,
+          "op": "mov",
+          "operands": "x2, #1"
+        },
+        {
+          "offset": 29008,
+          "absolute": 40784,
+          "op": "adds",
+          "operands": "x13, x13, x2"
+        },
+        {
+          "offset": 29012,
+          "absolute": 40788,
+          "op": "cset",
+          "operands": "x2, hs"
+        },
+        {
+          "offset": 29016,
+          "absolute": 40792,
+          "op": "uxtb",
+          "operands": "w2, w2"
+        },
+        {
+          "offset": 29020,
+          "absolute": 40796,
+          "op": "cmp",
+          "operands": "w2, #0"
+        },
+        {
+          "offset": 29024,
+          "absolute": 40800,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29028,
+          "absolute": 40804,
+          "op": "mov",
+          "operands": "x2, #4288"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4108,
+      "samples": 174,
+      "percent": 3.0938833570412516,
+      "before_and_after": [
+        {
+          "offset": 4084,
+          "absolute": 15860,
+          "op": "fmov",
+          "operands": "d1, x0"
+        },
+        {
+          "offset": 4088,
+          "absolute": 15864,
+          "op": "ldur",
+          "operands": "x0, [sp, #168]"
+        },
+        {
+          "offset": 4092,
+          "absolute": 15868,
+          "op": "mov",
+          "operands": "x19, x1"
+        },
+        {
+          "offset": 4096,
+          "absolute": 15872,
+          "op": "ldur",
+          "operands": "q4, [sp, #152]"
+        },
+        {
+          "offset": 4100,
+          "absolute": 15876,
+          "op": "ldur",
+          "operands": "q5, [sp, #152]"
+        },
+        {
+          "offset": 4104,
+          "absolute": 15880,
+          "op": "ldur",
+          "operands": "q6, [sp, #152]"
+        },
+        {
+          "offset": 4108,
+          "absolute": 15884,
+          "op": "mov",
+          "operands": "x5, #1"
+        },
+        {
+          "offset": 4112,
+          "absolute": 15888,
+          "op": "adds",
+          "operands": "x12, x12, x5"
+        },
+        {
+          "offset": 4116,
+          "absolute": 15892,
+          "op": "cset",
+          "operands": "x5, hs"
+        },
+        {
+          "offset": 4120,
+          "absolute": 15896,
+          "op": "uxtb",
+          "operands": "w5, w5"
+        },
+        {
+          "offset": 4124,
+          "absolute": 15900,
+          "op": "cmp",
+          "operands": "w5, #0"
+        },
+        {
+          "offset": 4128,
+          "absolute": 15904,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4132,
+          "absolute": 15908,
+          "op": "mov",
+          "operands": "x5, #4288"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 28748,
+      "samples": 142,
+      "percent": 2.5248933143669987,
+      "before_and_after": [
+        {
+          "offset": 28724,
+          "absolute": 40500,
+          "op": "str",
+          "operands": "x10, [x3, #624]"
+        },
+        {
+          "offset": 28728,
+          "absolute": 40504,
+          "op": "ldur",
+          "operands": "x10, [sp, #168]"
+        },
+        {
+          "offset": 28732,
+          "absolute": 40508,
+          "op": "str",
+          "operands": "x10, [x3, #48]"
+        },
+        {
+          "offset": 28736,
+          "absolute": 40512,
+          "op": "mov",
+          "operands": "x4, #0"
+        },
+        {
+          "offset": 28740,
+          "absolute": 40516,
+          "op": "b",
+          "operands": "0xa29c"
+        },
+        {
+          "offset": 28744,
+          "absolute": 40520,
+          "op": "mov",
+          "operands": "x1, #0"
+        },
+        {
+          "offset": 28748,
+          "absolute": 40524,
+          "op": "mov",
+          "operands": "x0, #1"
+        },
+        {
+          "offset": 28752,
+          "absolute": 40528,
+          "op": "adds",
+          "operands": "x27, x27, x0"
+        },
+        {
+          "offset": 28756,
+          "absolute": 40532,
+          "op": "cset",
+          "operands": "x0, hs"
+        },
+        {
+          "offset": 28760,
+          "absolute": 40536,
+          "op": "uxtb",
+          "operands": "w0, w0"
+        },
+        {
+          "offset": 28764,
+          "absolute": 40540,
+          "op": "cmp",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 28768,
+          "absolute": 40544,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 28772,
+          "absolute": 40548,
+          "op": "mov",
+          "operands": "x0, #4160"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4588,
+      "samples": 128,
+      "percent": 2.275960170697013,
+      "before_and_after": [
+        {
+          "offset": 4564,
+          "absolute": 16340,
+          "op": "mov",
+          "operands": "x2, #1"
+        },
+        {
+          "offset": 4568,
+          "absolute": 16344,
+          "op": "adds",
+          "operands": "x10, x10, x2"
+        },
+        {
+          "offset": 4572,
+          "absolute": 16348,
+          "op": "cset",
+          "operands": "x2, hs"
+        },
+        {
+          "offset": 4576,
+          "absolute": 16352,
+          "op": "uxtb",
+          "operands": "w2, w2"
+        },
+        {
+          "offset": 4580,
+          "absolute": 16356,
+          "op": "cmp",
+          "operands": "w2, #0"
+        },
+        {
+          "offset": 4584,
+          "absolute": 16360,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4588,
+          "absolute": 16364,
+          "op": "mov",
+          "operands": "x2, #4224"
+        },
+        {
+          "offset": 4592,
+          "absolute": 16368,
+          "op": "cmp",
+          "operands": "x10, x2"
+        },
+        {
+          "offset": 4596,
+          "absolute": 16372,
+          "op": "b.hi",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4600,
+          "absolute": 16376,
+          "op": "tbnz",
+          "operands": "w1, #0, 0x4058"
+        },
+        {
+          "offset": 4604,
+          "absolute": 16380,
+          "op": "cmp",
+          "operands": "x4, #0"
+        },
+        {
+          "offset": 4608,
+          "absolute": 16384,
+          "op": "b.eq",
+          "operands": "0x4058"
+        },
+        {
+          "offset": 4612,
+          "absolute": 16388,
+          "op": "sub",
+          "operands": "x1, x4, #1"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 27688,
+      "samples": 124,
+      "percent": 2.204836415362731,
+      "before_and_after": [
+        {
+          "offset": 27664,
+          "absolute": 39440,
+          "op": "b.ne",
+          "operands": "0x100b4"
+        },
+        {
+          "offset": 27668,
+          "absolute": 39444,
+          "op": "mov",
+          "operands": "x0, #9"
+        },
+        {
+          "offset": 27672,
+          "absolute": 39448,
+          "op": "stur",
+          "operands": "x0, [sp, #8]"
+        },
+        {
+          "offset": 27676,
+          "absolute": 39452,
+          "op": "cmp",
+          "operands": "x8, #64"
+        },
+        {
+          "offset": 27680,
+          "absolute": 39456,
+          "op": "b.ne",
+          "operands": "0x100b4"
+        },
+        {
+          "offset": 27684,
+          "absolute": 39460,
+          "op": "mov",
+          "operands": "x0, #0"
+        },
+        {
+          "offset": 27688,
+          "absolute": 39464,
+          "op": "cmp",
+          "operands": "x0, x4"
+        },
+        {
+          "offset": 27692,
+          "absolute": 39468,
+          "op": "b.lo",
+          "operands": "0xfe80"
+        },
+        {
+          "offset": 27696,
+          "absolute": 39472,
+          "op": "mov",
+          "operands": "x1, #194"
+        },
+        {
+          "offset": 27700,
+          "absolute": 39476,
+          "op": "mov",
+          "operands": "x2, #-56"
+        },
+        {
+          "offset": 27704,
+          "absolute": 39480,
+          "op": "mov",
+          "operands": "x5, #0"
+        },
+        {
+          "offset": 27708,
+          "absolute": 39484,
+          "op": "ldur",
+          "operands": "x0, [sp, #192]"
+        },
+        {
+          "offset": 27712,
+          "absolute": 39488,
+          "op": "ldur",
+          "operands": "x6, [sp, #184]"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4600,
+      "samples": 122,
+      "percent": 2.1692745376955904,
+      "before_and_after": [
+        {
+          "offset": 4576,
+          "absolute": 16352,
+          "op": "uxtb",
+          "operands": "w2, w2"
+        },
+        {
+          "offset": 4580,
+          "absolute": 16356,
+          "op": "cmp",
+          "operands": "w2, #0"
+        },
+        {
+          "offset": 4584,
+          "absolute": 16360,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4588,
+          "absolute": 16364,
+          "op": "mov",
+          "operands": "x2, #4224"
+        },
+        {
+          "offset": 4592,
+          "absolute": 16368,
+          "op": "cmp",
+          "operands": "x10, x2"
+        },
+        {
+          "offset": 4596,
+          "absolute": 16372,
+          "op": "b.hi",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4600,
+          "absolute": 16376,
+          "op": "tbnz",
+          "operands": "w1, #0, 0x4058"
+        },
+        {
+          "offset": 4604,
+          "absolute": 16380,
+          "op": "cmp",
+          "operands": "x4, #0"
+        },
+        {
+          "offset": 4608,
+          "absolute": 16384,
+          "op": "b.eq",
+          "operands": "0x4058"
+        },
+        {
+          "offset": 4612,
+          "absolute": 16388,
+          "op": "sub",
+          "operands": "x1, x4, #1"
+        },
+        {
+          "offset": 4616,
+          "absolute": 16392,
+          "op": "cmp",
+          "operands": "x1, x24"
+        },
+        {
+          "offset": 4620,
+          "absolute": 16396,
+          "op": "b.hs",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4624,
+          "absolute": 16400,
+          "op": "fmul",
+          "operands": "d22, d2, d17"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4612,
+      "samples": 120,
+      "percent": 2.1337126600284493,
+      "before_and_after": [
+        {
+          "offset": 4588,
+          "absolute": 16364,
+          "op": "mov",
+          "operands": "x2, #4224"
+        },
+        {
+          "offset": 4592,
+          "absolute": 16368,
+          "op": "cmp",
+          "operands": "x10, x2"
+        },
+        {
+          "offset": 4596,
+          "absolute": 16372,
+          "op": "b.hi",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4600,
+          "absolute": 16376,
+          "op": "tbnz",
+          "operands": "w1, #0, 0x4058"
+        },
+        {
+          "offset": 4604,
+          "absolute": 16380,
+          "op": "cmp",
+          "operands": "x4, #0"
+        },
+        {
+          "offset": 4608,
+          "absolute": 16384,
+          "op": "b.eq",
+          "operands": "0x4058"
+        },
+        {
+          "offset": 4612,
+          "absolute": 16388,
+          "op": "sub",
+          "operands": "x1, x4, #1"
+        },
+        {
+          "offset": 4616,
+          "absolute": 16392,
+          "op": "cmp",
+          "operands": "x1, x24"
+        },
+        {
+          "offset": 4620,
+          "absolute": 16396,
+          "op": "b.hs",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4624,
+          "absolute": 16400,
+          "op": "fmul",
+          "operands": "d22, d2, d17"
+        },
+        {
+          "offset": 4628,
+          "absolute": 16404,
+          "op": "fmul",
+          "operands": "d23, d3, d5"
+        },
+        {
+          "offset": 4632,
+          "absolute": 16408,
+          "op": "fadd",
+          "operands": "d22, d22, d23"
+        },
+        {
+          "offset": 4636,
+          "absolute": 16412,
+          "op": "fmul",
+          "operands": "d23, d0, d16"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 52000,
+      "samples": 119,
+      "percent": 2.115931721194879,
+      "before_and_after": [
+        {
+          "offset": 51976,
+          "absolute": 63752,
+          "op": "b.ne",
+          "operands": "0x100b4"
+        },
+        {
+          "offset": 51980,
+          "absolute": 63756,
+          "op": "mov",
+          "operands": "x2, #9"
+        },
+        {
+          "offset": 51984,
+          "absolute": 63760,
+          "op": "stur",
+          "operands": "x2, [sp, #8]"
+        },
+        {
+          "offset": 51988,
+          "absolute": 63764,
+          "op": "cmp",
+          "operands": "x5, #64"
+        },
+        {
+          "offset": 51992,
+          "absolute": 63768,
+          "op": "b.ne",
+          "operands": "0x100b4"
+        },
+        {
+          "offset": 51996,
+          "absolute": 63772,
+          "op": "mov",
+          "operands": "x2, #0"
+        },
+        {
+          "offset": 52000,
+          "absolute": 63776,
+          "op": "cmp",
+          "operands": "x2, x4"
+        },
+        {
+          "offset": 52004,
+          "absolute": 63780,
+          "op": "b.lo",
+          "operands": "0xfe48"
+        },
+        {
+          "offset": 52008,
+          "absolute": 63784,
+          "op": "mov",
+          "operands": "x1, #358"
+        },
+        {
+          "offset": 52012,
+          "absolute": 63788,
+          "op": "mov",
+          "operands": "x2, #-56"
+        },
+        {
+          "offset": 52016,
+          "absolute": 63792,
+          "op": "mov",
+          "operands": "x5, #0"
+        },
+        {
+          "offset": 52020,
+          "absolute": 63796,
+          "op": "ldur",
+          "operands": "x0, [sp, #192]"
+        },
+        {
+          "offset": 52024,
+          "absolute": 63800,
+          "op": "ldur",
+          "operands": "x6, [sp, #184]"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 3852,
+      "samples": 115,
+      "percent": 2.0448079658605973,
+      "before_and_after": [
+        {
+          "offset": 3828,
+          "absolute": 15604,
+          "op": "str",
+          "operands": "x10, [x3, #624]"
+        },
+        {
+          "offset": 3832,
+          "absolute": 15608,
+          "op": "ldur",
+          "operands": "x0, [sp, #168]"
+        },
+        {
+          "offset": 3836,
+          "absolute": 15612,
+          "op": "str",
+          "operands": "x0, [x3, #48]"
+        },
+        {
+          "offset": 3840,
+          "absolute": 15616,
+          "op": "mov",
+          "operands": "x4, #0"
+        },
+        {
+          "offset": 3844,
+          "absolute": 15620,
+          "op": "b",
+          "operands": "0x4178"
+        },
+        {
+          "offset": 3848,
+          "absolute": 15624,
+          "op": "mov",
+          "operands": "x1, #0"
+        },
+        {
+          "offset": 3852,
+          "absolute": 15628,
+          "op": "mov",
+          "operands": "x0, #1"
+        },
+        {
+          "offset": 3856,
+          "absolute": 15632,
+          "op": "adds",
+          "operands": "x27, x27, x0"
+        },
+        {
+          "offset": 3860,
+          "absolute": 15636,
+          "op": "cset",
+          "operands": "x0, hs"
+        },
+        {
+          "offset": 3864,
+          "absolute": 15640,
+          "op": "uxtb",
+          "operands": "w0, w0"
+        },
+        {
+          "offset": 3868,
+          "absolute": 15644,
+          "op": "cmp",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 3872,
+          "absolute": 15648,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 3876,
+          "absolute": 15652,
+          "op": "mov",
+          "operands": "x0, #4160"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4564,
+      "samples": 113,
+      "percent": 2.0092460881934566,
+      "before_and_after": [
+        {
+          "offset": 4540,
+          "absolute": 16316,
+          "op": "mov",
+          "operands": "x6, x1"
+        },
+        {
+          "offset": 4544,
+          "absolute": 16320,
+          "op": "ldur",
+          "operands": "x24, [sp, #168]"
+        },
+        {
+          "offset": 4548,
+          "absolute": 16324,
+          "op": "ldur",
+          "operands": "q4, [sp, #152]"
+        },
+        {
+          "offset": 4552,
+          "absolute": 16328,
+          "op": "ldur",
+          "operands": "q5, [sp, #152]"
+        },
+        {
+          "offset": 4556,
+          "absolute": 16332,
+          "op": "ldur",
+          "operands": "q16, [sp, #152]"
+        },
+        {
+          "offset": 4560,
+          "absolute": 16336,
+          "op": "ldur",
+          "operands": "q17, [sp, #152]"
+        },
+        {
+          "offset": 4564,
+          "absolute": 16340,
+          "op": "mov",
+          "operands": "x2, #1"
+        },
+        {
+          "offset": 4568,
+          "absolute": 16344,
+          "op": "adds",
+          "operands": "x10, x10, x2"
+        },
+        {
+          "offset": 4572,
+          "absolute": 16348,
+          "op": "cset",
+          "operands": "x2, hs"
+        },
+        {
+          "offset": 4576,
+          "absolute": 16352,
+          "op": "uxtb",
+          "operands": "w2, w2"
+        },
+        {
+          "offset": 4580,
+          "absolute": 16356,
+          "op": "cmp",
+          "operands": "w2, #0"
+        },
+        {
+          "offset": 4584,
+          "absolute": 16360,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4588,
+          "absolute": 16364,
+          "op": "mov",
+          "operands": "x2, #4224"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 27120,
+      "samples": 111,
+      "percent": 1.9736842105263157,
+      "before_and_after": [
+        {
+          "offset": 27096,
+          "absolute": 38872,
+          "op": "b.ne",
+          "operands": "0x100b4"
+        },
+        {
+          "offset": 27100,
+          "absolute": 38876,
+          "op": "mov",
+          "operands": "x2, #9"
+        },
+        {
+          "offset": 27104,
+          "absolute": 38880,
+          "op": "stur",
+          "operands": "x2, [sp, #8]"
+        },
+        {
+          "offset": 27108,
+          "absolute": 38884,
+          "op": "cmp",
+          "operands": "x5, #64"
+        },
+        {
+          "offset": 27112,
+          "absolute": 38888,
+          "op": "b.ne",
+          "operands": "0x100b4"
+        },
+        {
+          "offset": 27116,
+          "absolute": 38892,
+          "op": "mov",
+          "operands": "x13, #0"
+        },
+        {
+          "offset": 27120,
+          "absolute": 38896,
+          "op": "cmp",
+          "operands": "x13, x4"
+        },
+        {
+          "offset": 27124,
+          "absolute": 38900,
+          "op": "b.lo",
+          "operands": "0xfea0"
+        },
+        {
+          "offset": 27128,
+          "absolute": 38904,
+          "op": "mov",
+          "operands": "x1, #193"
+        },
+        {
+          "offset": 27132,
+          "absolute": 38908,
+          "op": "mov",
+          "operands": "x2, #-56"
+        },
+        {
+          "offset": 27136,
+          "absolute": 38912,
+          "op": "mov",
+          "operands": "x5, #0"
+        },
+        {
+          "offset": 27140,
+          "absolute": 38916,
+          "op": "ldur",
+          "operands": "x0, [sp, #192]"
+        },
+        {
+          "offset": 27144,
+          "absolute": 38920,
+          "op": "ldur",
+          "operands": "x6, [sp, #184]"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 52568,
+      "samples": 106,
+      "percent": 1.8847795163584637,
+      "before_and_after": [
+        {
+          "offset": 52544,
+          "absolute": 64320,
+          "op": "b.ne",
+          "operands": "0x100b4"
+        },
+        {
+          "offset": 52548,
+          "absolute": 64324,
+          "op": "mov",
+          "operands": "x2, #9"
+        },
+        {
+          "offset": 52552,
+          "absolute": 64328,
+          "op": "stur",
+          "operands": "x2, [sp, #8]"
+        },
+        {
+          "offset": 52556,
+          "absolute": 64332,
+          "op": "cmp",
+          "operands": "x5, #64"
+        },
+        {
+          "offset": 52560,
+          "absolute": 64336,
+          "op": "b.ne",
+          "operands": "0x100b4"
+        },
+        {
+          "offset": 52564,
+          "absolute": 64340,
+          "op": "mov",
+          "operands": "x2, #0"
+        },
+        {
+          "offset": 52568,
+          "absolute": 64344,
+          "op": "cmp",
+          "operands": "x2, x4"
+        },
+        {
+          "offset": 52572,
+          "absolute": 64348,
+          "op": "b.lo",
+          "operands": "0xfe28"
+        },
+        {
+          "offset": 52576,
+          "absolute": 64352,
+          "op": "mov",
+          "operands": "x1, #359"
+        },
+        {
+          "offset": 52580,
+          "absolute": 64356,
+          "op": "mov",
+          "operands": "x2, #-56"
+        },
+        {
+          "offset": 52584,
+          "absolute": 64360,
+          "op": "mov",
+          "operands": "x5, #0"
+        },
+        {
+          "offset": 52588,
+          "absolute": 64364,
+          "op": "ldur",
+          "operands": "x0, [sp, #192]"
+        },
+        {
+          "offset": 52592,
+          "absolute": 64368,
+          "op": "ldur",
+          "operands": "x6, [sp, #184]"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29456,
+      "samples": 100,
+      "percent": 1.7780938833570412,
+      "before_and_after": [
+        {
+          "offset": 29432,
+          "absolute": 41208,
+          "op": "ldur",
+          "operands": "x4, [sp, #168]"
+        },
+        {
+          "offset": 29436,
+          "absolute": 41212,
+          "op": "ldur",
+          "operands": "x24, [sp, #168]"
+        },
+        {
+          "offset": 29440,
+          "absolute": 41216,
+          "op": "ldur",
+          "operands": "q0, [sp, #152]"
+        },
+        {
+          "offset": 29444,
+          "absolute": 41220,
+          "op": "ldur",
+          "operands": "q1, [sp, #152]"
+        },
+        {
+          "offset": 29448,
+          "absolute": 41224,
+          "op": "ldur",
+          "operands": "q2, [sp, #152]"
+        },
+        {
+          "offset": 29452,
+          "absolute": 41228,
+          "op": "ldur",
+          "operands": "q3, [sp, #152]"
+        },
+        {
+          "offset": 29456,
+          "absolute": 41232,
+          "op": "mov",
+          "operands": "x6, #1"
+        },
+        {
+          "offset": 29460,
+          "absolute": 41236,
+          "op": "adds",
+          "operands": "x10, x10, x6"
+        },
+        {
+          "offset": 29464,
+          "absolute": 41240,
+          "op": "cset",
+          "operands": "x6, hs"
+        },
+        {
+          "offset": 29468,
+          "absolute": 41244,
+          "op": "uxtb",
+          "operands": "w6, w6"
+        },
+        {
+          "offset": 29472,
+          "absolute": 41248,
+          "op": "cmp",
+          "operands": "w6, #0"
+        },
+        {
+          "offset": 29476,
+          "absolute": 41252,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29480,
+          "absolute": 41256,
+          "op": "mov",
+          "operands": "x6, #4224"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4320,
+      "samples": 96,
+      "percent": 1.7069701280227596,
+      "before_and_after": [
+        {
+          "offset": 4296,
+          "absolute": 16072,
+          "op": "ldur",
+          "operands": "q6, [sp, #152]"
+        },
+        {
+          "offset": 4300,
+          "absolute": 16076,
+          "op": "mov.16b",
+          "operands": "v7, v4"
+        },
+        {
+          "offset": 4304,
+          "absolute": 16080,
+          "op": "mov.16b",
+          "operands": "v4, v5"
+        },
+        {
+          "offset": 4308,
+          "absolute": 16084,
+          "op": "mov.16b",
+          "operands": "v5, v7"
+        },
+        {
+          "offset": 4312,
+          "absolute": 16088,
+          "op": "b",
+          "operands": "0x3e0c"
+        },
+        {
+          "offset": 4316,
+          "absolute": 16092,
+          "op": "mov",
+          "operands": "x1, #0"
+        },
+        {
+          "offset": 4320,
+          "absolute": 16096,
+          "op": "mov",
+          "operands": "x0, #1"
+        },
+        {
+          "offset": 4324,
+          "absolute": 16100,
+          "op": "adds",
+          "operands": "x15, x15, x0"
+        },
+        {
+          "offset": 4328,
+          "absolute": 16104,
+          "op": "cset",
+          "operands": "x0, hs"
+        },
+        {
+          "offset": 4332,
+          "absolute": 16108,
+          "op": "uxtb",
+          "operands": "w0, w0"
+        },
+        {
+          "offset": 4336,
+          "absolute": 16112,
+          "op": "cmp",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 4340,
+          "absolute": 16116,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4344,
+          "absolute": 16120,
+          "op": "mov",
+          "operands": "x0, #4160"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29480,
+      "samples": 91,
+      "percent": 1.6180654338549076,
+      "before_and_after": [
+        {
+          "offset": 29456,
+          "absolute": 41232,
+          "op": "mov",
+          "operands": "x6, #1"
+        },
+        {
+          "offset": 29460,
+          "absolute": 41236,
+          "op": "adds",
+          "operands": "x10, x10, x6"
+        },
+        {
+          "offset": 29464,
+          "absolute": 41240,
+          "op": "cset",
+          "operands": "x6, hs"
+        },
+        {
+          "offset": 29468,
+          "absolute": 41244,
+          "op": "uxtb",
+          "operands": "w6, w6"
+        },
+        {
+          "offset": 29472,
+          "absolute": 41248,
+          "op": "cmp",
+          "operands": "w6, #0"
+        },
+        {
+          "offset": 29476,
+          "absolute": 41252,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29480,
+          "absolute": 41256,
+          "op": "mov",
+          "operands": "x6, #4224"
+        },
+        {
+          "offset": 29484,
+          "absolute": 41260,
+          "op": "cmp",
+          "operands": "x10, x6"
+        },
+        {
+          "offset": 29488,
+          "absolute": 41264,
+          "op": "b.hi",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29492,
+          "absolute": 41268,
+          "op": "tbnz",
+          "operands": "w2, #0, 0xa194"
+        },
+        {
+          "offset": 29496,
+          "absolute": 41272,
+          "op": "cmp",
+          "operands": "x4, #0"
+        },
+        {
+          "offset": 29500,
+          "absolute": 41276,
+          "op": "b.eq",
+          "operands": "0xa194"
+        },
+        {
+          "offset": 29504,
+          "absolute": 41280,
+          "op": "sub",
+          "operands": "x1, x4, #1"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4132,
+      "samples": 88,
+      "percent": 1.5647226173541964,
+      "before_and_after": [
+        {
+          "offset": 4108,
+          "absolute": 15884,
+          "op": "mov",
+          "operands": "x5, #1"
+        },
+        {
+          "offset": 4112,
+          "absolute": 15888,
+          "op": "adds",
+          "operands": "x12, x12, x5"
+        },
+        {
+          "offset": 4116,
+          "absolute": 15892,
+          "op": "cset",
+          "operands": "x5, hs"
+        },
+        {
+          "offset": 4120,
+          "absolute": 15896,
+          "op": "uxtb",
+          "operands": "w5, w5"
+        },
+        {
+          "offset": 4124,
+          "absolute": 15900,
+          "op": "cmp",
+          "operands": "w5, #0"
+        },
+        {
+          "offset": 4128,
+          "absolute": 15904,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4132,
+          "absolute": 15908,
+          "op": "mov",
+          "operands": "x5, #4288"
+        },
+        {
+          "offset": 4136,
+          "absolute": 15912,
+          "op": "cmp",
+          "operands": "x12, x5"
+        },
+        {
+          "offset": 4140,
+          "absolute": 15916,
+          "op": "b.hi",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4144,
+          "absolute": 15920,
+          "op": "tbnz",
+          "operands": "w1, #0, 0x3ea8"
+        },
+        {
+          "offset": 4148,
+          "absolute": 15924,
+          "op": "cmp",
+          "operands": "x4, #64"
+        },
+        {
+          "offset": 4152,
+          "absolute": 15928,
+          "op": "b.hi",
+          "operands": "0x3ea8"
+        },
+        {
+          "offset": 4156,
+          "absolute": 15932,
+          "op": "sub",
+          "operands": "x5, x4, #1"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29216,
+      "samples": 86,
+      "percent": 1.5291607396870555,
+      "before_and_after": [
+        {
+          "offset": 29192,
+          "absolute": 40968,
+          "op": "ldur",
+          "operands": "q28, [sp, #152]"
+        },
+        {
+          "offset": 29196,
+          "absolute": 40972,
+          "op": "mov.16b",
+          "operands": "v0, v20"
+        },
+        {
+          "offset": 29200,
+          "absolute": 40976,
+          "op": "mov.16b",
+          "operands": "v20, v28"
+        },
+        {
+          "offset": 29204,
+          "absolute": 40980,
+          "op": "mov.16b",
+          "operands": "v28, v0"
+        },
+        {
+          "offset": 29208,
+          "absolute": 40984,
+          "op": "b",
+          "operands": "0x9f4c"
+        },
+        {
+          "offset": 29212,
+          "absolute": 40988,
+          "op": "mov",
+          "operands": "x1, #0"
+        },
+        {
+          "offset": 29216,
+          "absolute": 40992,
+          "op": "mov",
+          "operands": "x0, #1"
+        },
+        {
+          "offset": 29220,
+          "absolute": 40996,
+          "op": "adds",
+          "operands": "x12, x12, x0"
+        },
+        {
+          "offset": 29224,
+          "absolute": 41000,
+          "op": "cset",
+          "operands": "x0, hs"
+        },
+        {
+          "offset": 29228,
+          "absolute": 41004,
+          "op": "uxtb",
+          "operands": "w0, w0"
+        },
+        {
+          "offset": 29232,
+          "absolute": 41008,
+          "op": "cmp",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 29236,
+          "absolute": 41012,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29240,
+          "absolute": 41016,
+          "op": "mov",
+          "operands": "x0, #4160"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29028,
+      "samples": 81,
+      "percent": 1.4402560455192035,
+      "before_and_after": [
+        {
+          "offset": 29004,
+          "absolute": 40780,
+          "op": "mov",
+          "operands": "x2, #1"
+        },
+        {
+          "offset": 29008,
+          "absolute": 40784,
+          "op": "adds",
+          "operands": "x13, x13, x2"
+        },
+        {
+          "offset": 29012,
+          "absolute": 40788,
+          "op": "cset",
+          "operands": "x2, hs"
+        },
+        {
+          "offset": 29016,
+          "absolute": 40792,
+          "op": "uxtb",
+          "operands": "w2, w2"
+        },
+        {
+          "offset": 29020,
+          "absolute": 40796,
+          "op": "cmp",
+          "operands": "w2, #0"
+        },
+        {
+          "offset": 29024,
+          "absolute": 40800,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29028,
+          "absolute": 40804,
+          "op": "mov",
+          "operands": "x2, #4288"
+        },
+        {
+          "offset": 29032,
+          "absolute": 40808,
+          "op": "cmp",
+          "operands": "x13, x2"
+        },
+        {
+          "offset": 29036,
+          "absolute": 40812,
+          "op": "b.hi",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29040,
+          "absolute": 40816,
+          "op": "tbnz",
+          "operands": "w1, #0, 0x9fe8"
+        },
+        {
+          "offset": 29044,
+          "absolute": 40820,
+          "op": "cmp",
+          "operands": "x4, #64"
+        },
+        {
+          "offset": 29048,
+          "absolute": 40824,
+          "op": "b.hi",
+          "operands": "0x9fe8"
+        },
+        {
+          "offset": 29052,
+          "absolute": 40828,
+          "op": "sub",
+          "operands": "x1, x4, #1"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29664,
+      "samples": 73,
+      "percent": 1.29800853485064,
+      "before_and_after": [
+        {
+          "offset": 29640,
+          "absolute": 41416,
+          "op": "mov.16b",
+          "operands": "v2, v0"
+        },
+        {
+          "offset": 29644,
+          "absolute": 41420,
+          "op": "mov.16b",
+          "operands": "v0, v31"
+        },
+        {
+          "offset": 29648,
+          "absolute": 41424,
+          "op": "b",
+          "operands": "0xa110"
+        },
+        {
+          "offset": 29652,
+          "absolute": 41428,
+          "op": "ldr",
+          "operands": "d21, [x22, x4, lsl #3]"
+        },
+        {
+          "offset": 29656,
+          "absolute": 41432,
+          "op": "fcmp",
+          "operands": "d21, d21"
+        },
+        {
+          "offset": 29660,
+          "absolute": 41436,
+          "op": "b.vs",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29664,
+          "absolute": 41440,
+          "op": "ldr",
+          "operands": "d24, [x1, x4, lsl #3]"
+        },
+        {
+          "offset": 29668,
+          "absolute": 41444,
+          "op": "fcmp",
+          "operands": "d24, d24"
+        },
+        {
+          "offset": 29672,
+          "absolute": 41448,
+          "op": "b.vs",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29676,
+          "absolute": 41452,
+          "op": "fadd",
+          "operands": "d27, d21, d24"
+        },
+        {
+          "offset": 29680,
+          "absolute": 41456,
+          "op": "add",
+          "operands": "x2, x8, #3072"
+        },
+        {
+          "offset": 29684,
+          "absolute": 41460,
+          "op": "str",
+          "operands": "d27, [x2, x4, lsl #3]"
+        },
+        {
+          "offset": 29688,
+          "absolute": 41464,
+          "op": "add",
+          "operands": "x4, x4, #1"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29504,
+      "samples": 71,
+      "percent": 1.2624466571834994,
+      "before_and_after": [
+        {
+          "offset": 29480,
+          "absolute": 41256,
+          "op": "mov",
+          "operands": "x6, #4224"
+        },
+        {
+          "offset": 29484,
+          "absolute": 41260,
+          "op": "cmp",
+          "operands": "x10, x6"
+        },
+        {
+          "offset": 29488,
+          "absolute": 41264,
+          "op": "b.hi",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29492,
+          "absolute": 41268,
+          "op": "tbnz",
+          "operands": "w2, #0, 0xa194"
+        },
+        {
+          "offset": 29496,
+          "absolute": 41272,
+          "op": "cmp",
+          "operands": "x4, #0"
+        },
+        {
+          "offset": 29500,
+          "absolute": 41276,
+          "op": "b.eq",
+          "operands": "0xa194"
+        },
+        {
+          "offset": 29504,
+          "absolute": 41280,
+          "op": "sub",
+          "operands": "x1, x4, #1"
+        },
+        {
+          "offset": 29508,
+          "absolute": 41284,
+          "op": "cmp",
+          "operands": "x1, x24"
+        },
+        {
+          "offset": 29512,
+          "absolute": 41288,
+          "op": "b.hs",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29516,
+          "absolute": 41292,
+          "op": "fmul",
+          "operands": "d4, d17, d1"
+        },
+        {
+          "offset": 29520,
+          "absolute": 41296,
+          "op": "fmul",
+          "operands": "d3, d18, d3"
+        },
+        {
+          "offset": 29524,
+          "absolute": 41300,
+          "op": "fadd",
+          "operands": "d3, d4, d3"
+        },
+        {
+          "offset": 29528,
+          "absolute": 41304,
+          "op": "fmul",
+          "operands": "d4, d7, d0"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 28812,
+      "samples": 70,
+      "percent": 1.2446657183499288,
+      "before_and_after": [
+        {
+          "offset": 28788,
+          "absolute": 40564,
+          "op": "cset",
+          "operands": "x2, lo"
+        },
+        {
+          "offset": 28792,
+          "absolute": 40568,
+          "op": "cmp",
+          "operands": "x1, #64"
+        },
+        {
+          "offset": 28796,
+          "absolute": 40572,
+          "op": "b.lo",
+          "operands": "0xa288"
+        },
+        {
+          "offset": 28800,
+          "absolute": 40576,
+          "op": "cmp",
+          "operands": "x1, #64"
+        },
+        {
+          "offset": 28804,
+          "absolute": 40580,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 28808,
+          "absolute": 40584,
+          "op": "mov",
+          "operands": "x1, #0"
+        },
+        {
+          "offset": 28812,
+          "absolute": 40588,
+          "op": "mov",
+          "operands": "x0, #1"
+        },
+        {
+          "offset": 28816,
+          "absolute": 40592,
+          "op": "adds",
+          "operands": "x14, x14, x0"
+        },
+        {
+          "offset": 28820,
+          "absolute": 40596,
+          "op": "cset",
+          "operands": "x0, hs"
+        },
+        {
+          "offset": 28824,
+          "absolute": 40600,
+          "op": "uxtb",
+          "operands": "w0, w0"
+        },
+        {
+          "offset": 28828,
+          "absolute": 40604,
+          "op": "cmp",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 28832,
+          "absolute": 40608,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 28836,
+          "absolute": 40612,
+          "op": "mov",
+          "operands": "x0, #4160"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4420,
+      "samples": 67,
+      "percent": 1.1913229018492177,
+      "before_and_after": [
+        {
+          "offset": 4396,
+          "absolute": 16172,
+          "op": "uxtb",
+          "operands": "w0, w0"
+        },
+        {
+          "offset": 4400,
+          "absolute": 16176,
+          "op": "cmp",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 4404,
+          "absolute": 16180,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4408,
+          "absolute": 16184,
+          "op": "mov",
+          "operands": "x0, #4160"
+        },
+        {
+          "offset": 4412,
+          "absolute": 16188,
+          "op": "cmp",
+          "operands": "x11, x0"
+        },
+        {
+          "offset": 4416,
+          "absolute": 16192,
+          "op": "b.hi",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4420,
+          "absolute": 16196,
+          "op": "cmp",
+          "operands": "x6, #64"
+        },
+        {
+          "offset": 4424,
+          "absolute": 16200,
+          "op": "b.lo",
+          "operands": "0x40fc"
+        },
+        {
+          "offset": 4428,
+          "absolute": 16204,
+          "op": "cmp",
+          "operands": "x6, #64"
+        },
+        {
+          "offset": 4432,
+          "absolute": 16208,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4436,
+          "absolute": 16212,
+          "op": "mov",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 4440,
+          "absolute": 16216,
+          "op": "cmp",
+          "operands": "w0, #2"
+        },
+        {
+          "offset": 4444,
+          "absolute": 16220,
+          "op": "b.hs",
+          "operands": "0x4174"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4496,
+      "samples": 67,
+      "percent": 1.1913229018492177,
+      "before_and_after": [
+        {
+          "offset": 4472,
+          "absolute": 16248,
+          "op": "udf",
+          "operands": "#512"
+        },
+        {
+          "offset": 4476,
+          "absolute": 16252,
+          "op": "b",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4480,
+          "absolute": 16256,
+          "op": "mov",
+          "operands": "x0, #0"
+        },
+        {
+          "offset": 4484,
+          "absolute": 16260,
+          "op": "add",
+          "operands": "x1, x8, #1536"
+        },
+        {
+          "offset": 4488,
+          "absolute": 16264,
+          "op": "ldr",
+          "operands": "x1, [x1, x0, lsl #3]"
+        },
+        {
+          "offset": 4492,
+          "absolute": 16268,
+          "op": "add",
+          "operands": "x4, x8, #2560"
+        },
+        {
+          "offset": 4496,
+          "absolute": 16272,
+          "op": "str",
+          "operands": "x1, [x4, x0, lsl #3]"
+        },
+        {
+          "offset": 4500,
+          "absolute": 16276,
+          "op": "add",
+          "operands": "x0, x0, #1"
+        },
+        {
+          "offset": 4504,
+          "absolute": 16280,
+          "op": "cmp",
+          "operands": "x0, #64"
+        },
+        {
+          "offset": 4508,
+          "absolute": 16284,
+          "op": "b.lo",
+          "operands": "0x3f84"
+        },
+        {
+          "offset": 4512,
+          "absolute": 16288,
+          "op": "mov",
+          "operands": "x1, #0"
+        },
+        {
+          "offset": 4516,
+          "absolute": 16292,
+          "op": "add",
+          "operands": "x22, x8, #2560"
+        },
+        {
+          "offset": 4520,
+          "absolute": 16296,
+          "op": "ldur",
+          "operands": "x0, [sp, #128]"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 28924,
+      "samples": 65,
+      "percent": 1.1557610241820768,
+      "before_and_after": [
+        {
+          "offset": 28900,
+          "absolute": 40676,
+          "op": "udf",
+          "operands": "#952"
+        },
+        {
+          "offset": 28904,
+          "absolute": 40680,
+          "op": "b",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 28908,
+          "absolute": 40684,
+          "op": "mov",
+          "operands": "x0, #0"
+        },
+        {
+          "offset": 28912,
+          "absolute": 40688,
+          "op": "add",
+          "operands": "x1, x8, #512"
+        },
+        {
+          "offset": 28916,
+          "absolute": 40692,
+          "op": "ldr",
+          "operands": "x1, [x1, x0, lsl #3]"
+        },
+        {
+          "offset": 28920,
+          "absolute": 40696,
+          "op": "add",
+          "operands": "x2, x8, #2048"
+        },
+        {
+          "offset": 28924,
+          "absolute": 40700,
+          "op": "str",
+          "operands": "x1, [x2, x0, lsl #3]"
+        },
+        {
+          "offset": 28928,
+          "absolute": 40704,
+          "op": "add",
+          "operands": "x0, x0, #1"
+        },
+        {
+          "offset": 28932,
+          "absolute": 40708,
+          "op": "cmp",
+          "operands": "x0, #64"
+        },
+        {
+          "offset": 28936,
+          "absolute": 40712,
+          "op": "b.lo",
+          "operands": "0x9ef0"
+        },
+        {
+          "offset": 28940,
+          "absolute": 40716,
+          "op": "mov",
+          "operands": "x1, #0"
+        },
+        {
+          "offset": 28944,
+          "absolute": 40720,
+          "op": "add",
+          "operands": "x24, x8, #2048"
+        },
+        {
+          "offset": 28948,
+          "absolute": 40724,
+          "op": "mov",
+          "operands": "x4, #1"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4764,
+      "samples": 64,
+      "percent": 1.1379800853485065,
+      "before_and_after": [
+        {
+          "offset": 4740,
+          "absolute": 16516,
+          "op": "mov.16b",
+          "operands": "v5, v17"
+        },
+        {
+          "offset": 4744,
+          "absolute": 16520,
+          "op": "mov.16b",
+          "operands": "v17, v18"
+        },
+        {
+          "offset": 4748,
+          "absolute": 16524,
+          "op": "mov.16b",
+          "operands": "v6, v4"
+        },
+        {
+          "offset": 4752,
+          "absolute": 16528,
+          "op": "mov.16b",
+          "operands": "v4, v16"
+        },
+        {
+          "offset": 4756,
+          "absolute": 16532,
+          "op": "mov.16b",
+          "operands": "v16, v6"
+        },
+        {
+          "offset": 4760,
+          "absolute": 16536,
+          "op": "b",
+          "operands": "0x3fd4"
+        },
+        {
+          "offset": 4764,
+          "absolute": 16540,
+          "op": "ldr",
+          "operands": "d0, [x19, x4, lsl #3]"
+        },
+        {
+          "offset": 4768,
+          "absolute": 16544,
+          "op": "fcmp",
+          "operands": "d0, d0"
+        },
+        {
+          "offset": 4772,
+          "absolute": 16548,
+          "op": "b.vs",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4776,
+          "absolute": 16552,
+          "op": "ldr",
+          "operands": "d1, [x6, x4, lsl #3]"
+        },
+        {
+          "offset": 4780,
+          "absolute": 16556,
+          "op": "fcmp",
+          "operands": "d1, d1"
+        },
+        {
+          "offset": 4784,
+          "absolute": 16560,
+          "op": "b.vs",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4788,
+          "absolute": 16564,
+          "op": "fadd",
+          "operands": "d0, d0, d1"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29496,
+      "samples": 64,
+      "percent": 1.1379800853485065,
+      "before_and_after": [
+        {
+          "offset": 29472,
+          "absolute": 41248,
+          "op": "cmp",
+          "operands": "w6, #0"
+        },
+        {
+          "offset": 29476,
+          "absolute": 41252,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29480,
+          "absolute": 41256,
+          "op": "mov",
+          "operands": "x6, #4224"
+        },
+        {
+          "offset": 29484,
+          "absolute": 41260,
+          "op": "cmp",
+          "operands": "x10, x6"
+        },
+        {
+          "offset": 29488,
+          "absolute": 41264,
+          "op": "b.hi",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29492,
+          "absolute": 41268,
+          "op": "tbnz",
+          "operands": "w2, #0, 0xa194"
+        },
+        {
+          "offset": 29496,
+          "absolute": 41272,
+          "op": "cmp",
+          "operands": "x4, #0"
+        },
+        {
+          "offset": 29500,
+          "absolute": 41276,
+          "op": "b.eq",
+          "operands": "0xa194"
+        },
+        {
+          "offset": 29504,
+          "absolute": 41280,
+          "op": "sub",
+          "operands": "x1, x4, #1"
+        },
+        {
+          "offset": 29508,
+          "absolute": 41284,
+          "op": "cmp",
+          "operands": "x1, x24"
+        },
+        {
+          "offset": 29512,
+          "absolute": 41288,
+          "op": "b.hs",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29516,
+          "absolute": 41292,
+          "op": "fmul",
+          "operands": "d4, d17, d1"
+        },
+        {
+          "offset": 29520,
+          "absolute": 41296,
+          "op": "fmul",
+          "operands": "d3, d18, d3"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 3952,
+      "samples": 61,
+      "percent": 1.0846372688477952,
+      "before_and_after": [
+        {
+          "offset": 3928,
+          "absolute": 15704,
+          "op": "uxtb",
+          "operands": "w0, w0"
+        },
+        {
+          "offset": 3932,
+          "absolute": 15708,
+          "op": "cmp",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 3936,
+          "absolute": 15712,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 3940,
+          "absolute": 15716,
+          "op": "mov",
+          "operands": "x0, #4160"
+        },
+        {
+          "offset": 3944,
+          "absolute": 15720,
+          "op": "cmp",
+          "operands": "x13, x0"
+        },
+        {
+          "offset": 3948,
+          "absolute": 15724,
+          "op": "b.hi",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 3952,
+          "absolute": 15728,
+          "op": "cmp",
+          "operands": "x1, #64"
+        },
+        {
+          "offset": 3956,
+          "absolute": 15732,
+          "op": "b.lo",
+          "operands": "0x4144"
+        },
+        {
+          "offset": 3960,
+          "absolute": 15736,
+          "op": "cmp",
+          "operands": "x1, #64"
+        },
+        {
+          "offset": 3964,
+          "absolute": 15740,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 3968,
+          "absolute": 15744,
+          "op": "mov",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 3972,
+          "absolute": 15748,
+          "op": "cmp",
+          "operands": "w0, #2"
+        },
+        {
+          "offset": 3976,
+          "absolute": 15752,
+          "op": "b.hs",
+          "operands": "0x4174"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29492,
+      "samples": 61,
+      "percent": 1.0846372688477952,
+      "before_and_after": [
+        {
+          "offset": 29468,
+          "absolute": 41244,
+          "op": "uxtb",
+          "operands": "w6, w6"
+        },
+        {
+          "offset": 29472,
+          "absolute": 41248,
+          "op": "cmp",
+          "operands": "w6, #0"
+        },
+        {
+          "offset": 29476,
+          "absolute": 41252,
+          "op": "b.ne",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29480,
+          "absolute": 41256,
+          "op": "mov",
+          "operands": "x6, #4224"
+        },
+        {
+          "offset": 29484,
+          "absolute": 41260,
+          "op": "cmp",
+          "operands": "x10, x6"
+        },
+        {
+          "offset": 29488,
+          "absolute": 41264,
+          "op": "b.hi",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29492,
+          "absolute": 41268,
+          "op": "tbnz",
+          "operands": "w2, #0, 0xa194"
+        },
+        {
+          "offset": 29496,
+          "absolute": 41272,
+          "op": "cmp",
+          "operands": "x4, #0"
+        },
+        {
+          "offset": 29500,
+          "absolute": 41276,
+          "op": "b.eq",
+          "operands": "0xa194"
+        },
+        {
+          "offset": 29504,
+          "absolute": 41280,
+          "op": "sub",
+          "operands": "x1, x4, #1"
+        },
+        {
+          "offset": 29508,
+          "absolute": 41284,
+          "op": "cmp",
+          "operands": "x1, x24"
+        },
+        {
+          "offset": 29512,
+          "absolute": 41288,
+          "op": "b.hs",
+          "operands": "0xa298"
+        },
+        {
+          "offset": 29516,
+          "absolute": 41292,
+          "op": "fmul",
+          "operands": "d4, d17, d1"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 4384,
+      "samples": 59,
+      "percent": 1.0490753911806543,
+      "before_and_after": [
+        {
+          "offset": 4360,
+          "absolute": 16136,
+          "op": "cset",
+          "operands": "x4, lo"
+        },
+        {
+          "offset": 4364,
+          "absolute": 16140,
+          "op": "cmp",
+          "operands": "x1, #64"
+        },
+        {
+          "offset": 4368,
+          "absolute": 16144,
+          "op": "b.lo",
+          "operands": "0x4118"
+        },
+        {
+          "offset": 4372,
+          "absolute": 16148,
+          "op": "cmp",
+          "operands": "x1, #64"
+        },
+        {
+          "offset": 4376,
+          "absolute": 16152,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4380,
+          "absolute": 16156,
+          "op": "mov",
+          "operands": "x6, #0"
+        },
+        {
+          "offset": 4384,
+          "absolute": 16160,
+          "op": "mov",
+          "operands": "x0, #1"
+        },
+        {
+          "offset": 4388,
+          "absolute": 16164,
+          "op": "adds",
+          "operands": "x11, x11, x0"
+        },
+        {
+          "offset": 4392,
+          "absolute": 16168,
+          "op": "cset",
+          "operands": "x0, hs"
+        },
+        {
+          "offset": 4396,
+          "absolute": 16172,
+          "op": "uxtb",
+          "operands": "w0, w0"
+        },
+        {
+          "offset": 4400,
+          "absolute": 16176,
+          "op": "cmp",
+          "operands": "w0, #0"
+        },
+        {
+          "offset": 4404,
+          "absolute": 16180,
+          "op": "b.ne",
+          "operands": "0x4174"
+        },
+        {
+          "offset": 4408,
+          "absolute": 16184,
+          "op": "mov",
+          "operands": "x0, #4160"
+        }
+      ]
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "offset": 29716,
+      "samples": 59,
+      "percent": 1.0490753911806543,
+      "before_and_after": [
+        {
+          "offset": 29692,
+          "absolute": 41468,
+          "op": "mov",
+          "operands": "x2, #0"
+        },
+        {
+          "offset": 29696,
+          "absolute": 41472,
+          "op": "cmp",
+          "operands": "x4, #64"
+        },
+        {
+          "offset": 29700,
+          "absolute": 41476,
+          "op": "b.lo",
+          "operands": "0xa1d4"
+        },
+        {
+          "offset": 29704,
+          "absolute": 41480,
+          "op": "add",
+          "operands": "x1, x8, #3072"
+        },
+        {
+          "offset": 29708,
+          "absolute": 41484,
+          "op": "ldr",
+          "operands": "x1, [x1, x2, lsl #3]"
+        },
+        {
+          "offset": 29712,
+          "absolute": 41488,
+          "op": "add",
+          "operands": "x4, x28, x2, lsl #6"
+        },
+        {
+          "offset": 29716,
+          "absolute": 41492,
+          "op": "str",
+          "operands": "x1, [x7, x4, lsl #3]"
+        },
+        {
+          "offset": 29720,
+          "absolute": 41496,
+          "op": "add",
+          "operands": "x2, x2, #1"
+        },
+        {
+          "offset": 29724,
+          "absolute": 41500,
+          "op": "cmp",
+          "operands": "x2, #64"
+        },
+        {
+          "offset": 29728,
+          "absolute": 41504,
+          "op": "b.lo",
+          "operands": "0xa208"
+        },
+        {
+          "offset": 29732,
+          "absolute": 41508,
+          "op": "add",
+          "operands": "x28, x28, #1"
+        },
+        {
+          "offset": 29736,
+          "absolute": 41512,
+          "op": "stur",
+          "operands": "x0, [sp, #72]"
+        },
+        {
+          "offset": 29740,
+          "absolute": 41516,
+          "op": "b",
+          "operands": "0x9dec"
+        }
+      ]
+    }
+  ],
+  "executing_bytes_bound_to_frozen_object": [
+    {
+      "symbol": "mech_canonical_program_entry_v1_numeric_67",
+      "bytes": 3012,
+      "all_nonrelocation_bytes_identical": true,
+      "call_bindings": []
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1_numeric_142",
+      "bytes": 2744,
+      "all_nonrelocation_bytes_identical": true,
+      "call_bindings": []
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1_numeric_232",
+      "bytes": 3012,
+      "all_nonrelocation_bytes_identical": true,
+      "call_bindings": []
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1_numeric_307",
+      "bytes": 2744,
+      "all_nonrelocation_bytes_identical": true,
+      "call_bindings": []
+    },
+    {
+      "symbol": "mech_canonical_program_entry_v1",
+      "bytes": 54080,
+      "all_nonrelocation_bytes_identical": true,
+      "call_bindings": [
+        {
+          "offset": 42376,
+          "target": "mech_canonical_program_entry_v1_numeric_307",
+          "actual_address": 52614046464
+        },
+        {
+          "offset": 35136,
+          "target": "mech_canonical_program_entry_v1_numeric_232",
+          "actual_address": 52614043392
+        },
+        {
+          "offset": 17480,
+          "target": "mech_canonical_program_entry_v1_numeric_142",
+          "actual_address": 52614040576
+        },
+        {
+          "offset": 10256,
+          "target": "mech_canonical_program_entry_v1_numeric_67",
+          "actual_address": 52614037504
+        }
+      ]
+    }
+  ],
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-190-selected-leaf-matrix-factories/filter-current-warm-profile.tar.gz",
+    "sha256": "739d6938c13ad3064154bdef5e1b11b7300f36357dc883340df767a929a8f8fb",
+    "bytes": 248889
+  }
+}
