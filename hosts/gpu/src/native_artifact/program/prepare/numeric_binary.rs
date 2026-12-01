@@ -129,6 +129,7 @@ impl Layout {
         self.transpose_epilogue(site)
             .or_else(|| self.epilogues.get(site)?.as_ref())
     }
+    #[cfg(feature = "canonical-native-program")]
     pub fn has_product_tree(&self) -> bool {
         (0..self.epilogues.len()).any(|site| {
             self.epilogue(site)
