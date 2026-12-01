@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.source-axis-witnesses-plan.v1",
+  "created_at": "2026-12-01T12:36:49.578543+00:00",
+  "base": "c1be9cdb8f5bf0b7a3b9345d74cc32f9ce8df33f",
+  "base_compiler_fingerprint": "dc4da9a6e297ead2869b69f109aaf448fdd4b6c93c2bac013ca90fe3fd4a2fdc",
+  "based_on": [
+    "training-experiments/pooled-literal-owners-checked-costs.json",
+    "training-experiments/source-axis-witnesses-coverage.json",
+    "training-experiments/reduction-broadcasts-reached-geometry.json",
+    "training-experiments/pooled-literal-owners-regressions.json"
+  ],
+  "choice": "2mm had the largest loss against the current accepted executable in both fresh optimization comparisons. Its two dynamic preparation callbacks together used 1.102 times the instructions of its complete original C kernel. Their cost persisted even when the elapsed difference changed.",
+  "eligibility": "A rank-two primitive F64 matrix with row and column declared as its two independent parameters in declaration order, zero constant lower bounds and no upper bounds. Derive from each exact source output at compilation and restoration. The current rows and columns, product overflow, current owners and source work checks still belong to each invocation.",
+  "work_removed": "For certified intermediate product-expression outputs and aliases, check cell-count overflow without allocating a shape or solving dimensions. Instantiate only the final current shape from the two actual runtime axes. Use the complete existing solver for all other schemas.",
+  "coverage": {
+    "optimization_programs_with_compiled_matrix_regions": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "gemm",
+      "mvt"
+    ],
+    "actual_direct_matrix_values_across_optimization_source": 59
+  },
+  "qualification": "Compare the compiled proof with the canonical solver on asymmetric and empty shapes, overflow, fixed/shared/permuted/bounded/compound cases. Verify actual JIT/decoded/restored execution, all finite results and resource reports. Inspect reached helper instructions on the same unchanged sources, especially 2mm, using the new and previous production executables before inferring elapsed benefit.",
+  "timing": "Select only on the fixed optimization15 using fresh C, accepted and working controls and retained earlier executables. Retain local gains and diagnose regressions. Freeze the source before reporting fresh holdout timing if the training comparison selects confirmation.",
+  "holdout_observations_used": 0,
+  "elapsed_observations": 0
+}
