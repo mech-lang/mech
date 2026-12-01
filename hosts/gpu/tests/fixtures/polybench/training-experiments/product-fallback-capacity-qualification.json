@@ -1,0 +1,99 @@
+{
+  "qualification": {
+    "schema": "mech.polybench.private-capacity-snapshot-qualification.v1",
+    "complete": true,
+    "passed": true,
+    "created_at": "2026-12-01T09:14:16.662548+00:00",
+    "source_commit": "1e0bf3c8e9ed825de8a523394b1ac8daff4dadc1",
+    "compiler_fingerprint": "21d965443b4e5896808bbe07a9b3191b86d87aba73c4bfcae337d0b8b477de49",
+    "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+    "screen_sha256": "f614d4b996f63bc10c22ee700fdc3cd421f642cb91900f7340b15e3c1e6286a2",
+    "passing_focused": 56,
+    "passing_maintained": 1060,
+    "maintained_command_count": 16,
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-185/capacity-feature-fix/capacity-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "60589f9ec7263733480ba78dce50fc542695c3fc895c1f29c609707e2712b48e"
+    },
+    "all30_original_decoded_and_restored": true,
+    "matched_source_reports": 15,
+    "bit_identical_optimization_results": 17002,
+    "controls_checked": 255,
+    "only_changed_generated_text": [
+      "3mm"
+    ],
+    "physical": {
+      "receipt": "training-experiments/product-fallback-capacity-physical.json",
+      "sha256": "fc7e34887255a9636c60919fa07665a133347a2e427a900b18f3e627ed496310"
+    },
+    "stopped_cost_receipt": "training-experiments/product-fallback-capacity-cost.json",
+    "cost_sha256": "9341108556f71f8491faecff964271c85c4cf01ac5757148ebb24e871af4eb87",
+    "holdout_observations": 0,
+    "initial_performance_observations": 0,
+    "feature_configuration_repair": {
+      "prior_source": "d4d80128fd69b31f676817ddce05d81be248eb46",
+      "prior_compiler_fingerprint": "be713218ec09989767a8d1a8b12f855ec02105ff3fd7470c26a5c5f94541698f",
+      "prior_driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+      "prior_failure_log_sha256": "770f3d121fa07f4d05dc2c212cb884d7d01048999781a447d5b1f9883b3f4316",
+      "prior_issue": "The product inventory accessor had no caller in runtime-only builds with warnings denied.",
+      "change": "Compile this inventory accessor only in native code-generation builds.",
+      "command": [
+        "cargo",
+        "check",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program-runtime",
+        "--lib"
+      ],
+      "exit_code": 0,
+      "pass_log_sha256": "c73c5a31ae605220183f4f0be882845028cdcb6663f4956cf578e49a80ee6e32",
+      "compiler_fingerprint": "21d965443b4e5896808bbe07a9b3191b86d87aba73c4bfcae337d0b8b477de49",
+      "timing_plan_sha256": "3c342f2ff9c7195202e24401257a92af9f1f66b75e41edffc85f01e8199502a9",
+      "prior_elapsed_observations": 0,
+      "repaired_driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+      "matched_generated_texts": 15,
+      "matched_finite_outputs": 17002,
+      "matched_reports": 15,
+      "preserved_timing_inputs": {
+        "schedule.py": "439363d3f57fa3a23cbe9f4197d7c8d0896fc559d480f0619b42a1b43f2d3625",
+        "schedule.json": "870d931f0b06b62d56c8e1c9d718517a34e6db853fbe8bc9e2321e7740c7a78a",
+        "timing-plan.json": "3c342f2ff9c7195202e24401257a92af9f1f66b75e41edffc85f01e8199502a9",
+        "screen.py": "f614d4b996f63bc10c22ee700fdc3cd421f642cb91900f7340b15e3c1e6286a2"
+      }
+    }
+  },
+  "archive": {
+    "path": "qualification/round-185-product-fallback-capacity/qualification.tar.gz",
+    "sha256": "9a4e74753ea11fd5cdf8b0a854a9300afbebcce4423b234e7aef2934db3bd206",
+    "bytes": 544649,
+    "files": 167
+  }
+}
