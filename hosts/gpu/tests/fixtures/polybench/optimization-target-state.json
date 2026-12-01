@@ -133,9 +133,9 @@
   "latest_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
   "latest_diagnostic_compiler_fingerprint": "1590cc5df210078aa3f8bb772175e38e06af06775197488625feebc69a73906d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/source-axis-witnesses-executed.json",
+  "latest_training_diagnostic": "training-experiments/source-axis-witnesses-calibrated-calls.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
-  "latest_training_diagnostic_scope": "32 exact host geometry traces covering every optimization program with compiled matrix regions.",
+  "latest_training_diagnostic_scope": "308 fresh calibrated instruction and cycle observations in 2mm and BiCG, their original C kernels, the preceding working compiler and the current compiler. The subjects were chosen from round 83 optimization evidence.",
   "latest_source_candidate": "training-experiments/immutable-reduction-views-qualification.json",
   "latest_source_candidate_status": "Retained working compiler after independent inconclusive.",
   "working_compiler_fingerprint": "7bf18913880290eaa45fca3cf6d59a3324e7e72639b0d9ed56f762da40a7a674",
@@ -2291,5 +2291,6 @@
       ]
     }
   },
-  "latest_training_diagnostic_sha256": "fc3859e12c26b8ece9558bc36e858a7be3722093313a9ffb1c9aabc5f4807ee9"
+  "latest_training_diagnostic_sha256": "b3878296306e8a8ef987a393dd20a7ee661b0943a7a09e12781565f3fdc3ee4a",
+  "latest_geometry_trace": "training-experiments/source-axis-witnesses-executed.json"
 }
