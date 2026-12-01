@@ -78,7 +78,14 @@ impl Invocation<'_, '_, '_> {
                 let call = descriptor.metadata().calls[site]
                     .as_ref()
                     .ok_or_else(|| invalid("private enum lost selected factory"))?;
-                let coexistence = self.selected_join_coexistence(None)?;
+                let coexistence = super::joins::current_coexistence(
+                    self.state.collections.as_ref(),
+                    &self.state.line_matrices,
+                    descriptor,
+                    &mut self.state.control.work,
+                    &self.state.library,
+                    None,
+                )?;
                 let admitted = if let Some(selector) = selector_claim {
                     call.admit_buffer_frame_index_claim(
                         &self.state.call_inputs.values()[..2],
