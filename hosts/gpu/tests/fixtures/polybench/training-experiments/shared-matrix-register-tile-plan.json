@@ -1,0 +1,45 @@
+{
+  "schema": "mech.polybench.shared-matrix-register-tile-plan.v1",
+  "created_at": "2026-12-01T06:22:03.385505+00:00",
+  "prior_shared_qualification": "training-experiments/shared-matrix-outputs-qualification.json",
+  "sha256": "e1b90c4bea86e50f881576905e4a579512cc812a64ef01a45316442afa33bdfb",
+  "scope": "The existing shared product proof admits forward and transposed outputs over the same immutable F64 owner. Group four independent forward dots. For each adjacent column pair, consume four rows in order before storing the reverse pair. Tail rows and columns retain ordered dot semantics.",
+  "qualification": {
+    "expected": {
+      "mvt": {
+        "shape": [
+          40,
+          40
+        ],
+        "matrix_elements": 1600,
+        "ordered_products": 3200,
+        "untiled_reverse_elements_read_and_written_by_products": 1600,
+        "tiled_reverse_elements_read_and_written_by_products": 400,
+        "fewer_reverse_element_loads_and_stores_each": 1200,
+        "earlier_original_shared_allocations": {
+          "previous": 47,
+          "shared": 41
+        }
+      },
+      "bicg": {
+        "shape": [
+          42,
+          38
+        ],
+        "matrix_elements": 1596,
+        "ordered_products": 3192,
+        "untiled_reverse_elements_read_and_written_by_products": 1596,
+        "tiled_reverse_elements_read_and_written_by_products": 456,
+        "fewer_reverse_element_loads_and_stores_each": 1140,
+        "earlier_original_shared_allocations": {
+          "previous": 42,
+          "shared": 39
+        }
+      }
+    },
+    "work": "Bind both real release JIT entries to their native Objects. Observe loads/stores between the reached single pack-prepare and finish, address-matched to both input vectors, output banks, and original matrix. Check every matrix element is read once, equal multiply/add lane counts, computed output bits, original/decoded images and fallback. Attribute executed stack accesses by instruction and compare code size, stack allocation, and spill traffic. Require reduced reverse-bank traffic and no new hot spill traffic before timing.",
+    "comparators": "Freshly remeasure the immediately preceding working compiler, accepted compiler and C on optimization15. Retain the separately executable lexical retirement change. Holdout is reporting only after freeze."
+  },
+  "holdout_inputs_used": 0,
+  "elapsed_observations": 0
+}
