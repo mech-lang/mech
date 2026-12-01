@@ -133,9 +133,9 @@
   "latest_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
   "latest_diagnostic_compiler_fingerprint": "1590cc5df210078aa3f8bb772175e38e06af06775197488625feebc69a73906d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/pooled-literal-owners-screen.json",
+  "latest_training_diagnostic": "training-experiments/pooled-literal-owners-checked-costs.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
-  "latest_training_diagnostic_scope": "10,140 fresh-process optimization15 comparisons with duplicate labels for working181, working183, working186 and the candidate, seventeen other retained executables and C.",
+  "latest_training_diagnostic_scope": "574 fresh calibrated instruction/cycle observations on Durbin, 2mm, 3mm, their original C programs and the relevant retained compilers.",
   "latest_source_candidate": "training-experiments/immutable-reduction-views-qualification.json",
   "latest_source_candidate_status": "Retained working compiler after independent inconclusive.",
   "working_compiler_fingerprint": "dc4da9a6e297ead2869b69f109aaf448fdd4b6c93c2bac013ca90fe3fd4a2fdc",
@@ -376,7 +376,7 @@
     "All 13 optimization product recipes have parameterized source axes and retain dynamic geometry.",
     "Published paired elapsed ratios still refer to the independently measured round 76 compiler."
   ],
-  "next_source_question": "Which measured physical work in 2mm explains its remaining optimization-set gap versus C and the retained compiler, and can it be removed while preserving the earlier private recurrence and shared matrix gains?",
+  "next_source_question": "Can the compiler derive rank-two axis witnesses from the source schema and avoid reconstructing intermediate shapes in the dynamic geometry callback? In 2mm this callback alone costs 1.10 times the instructions of its complete C kernel. The callback counts alone do not explain the recent elapsed regression.",
   "latest_formal_audit": "round-83-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-83-holdout.json",
@@ -2284,5 +2284,6 @@
         }
       ]
     }
-  }
+  },
+  "latest_training_diagnostic_sha256": "465d9f172d776bc49e5cde2923e4560ea9fbd17a5689b3e3186ea669ee3084e0"
 }
