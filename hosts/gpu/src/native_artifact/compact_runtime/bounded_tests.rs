@@ -1,0 +1,487 @@
+use super::*;
+use mech_core::ManagedMemoryBudget;
+use std::{
+    alloc::{GlobalAlloc, System},
+    cell::Cell,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+#[derive(Clone, Copy, Default)]
+struct Backing {
+    allocated: usize,
+    freed: usize,
+}
+
+thread_local! {
+    static DENY_AFTER: Cell<Option<usize>> = const { Cell::new(None) };
+    static BACKING: Cell<Option<Backing>> = const { Cell::new(None) };
+}
+
+pub(super) fn deny_backing_allocation() -> bool {
+    DENY_AFTER.with(|remaining| match remaining.get() {
+        Some(0) => {
+            remaining.set(None);
+            true
+        }
+        Some(steps) => {
+            remaining.set(Some(steps - 1));
+            false
+        }
+        None => false,
+    })
+}
+
+struct ObservedAllocator;
+
+#[global_allocator]
+static ALLOCATOR: ObservedAllocator = ObservedAllocator;
+
+fn observe(allocated: usize, freed: usize) {
+    let _ = BACKING.try_with(|current| {
+        if let Some(mut backing) = current.get() {
+            backing.allocated = backing.allocated.saturating_add(allocated);
+            backing.freed = backing.freed.saturating_add(freed);
+            current.set(Some(backing));
+        }
+    });
+}
+
+// SAFETY: all requests and deallocations retain their original pointer and
+// layout. Thread-local counters observe sizes without inspecting allocations.
+unsafe impl GlobalAlloc for ObservedAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let data = unsafe { System.alloc(layout) };
+        if !data.is_null() {
+            observe(layout.size(), 0);
+        }
+        data
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        let data = unsafe { System.alloc_zeroed(layout) };
+        if !data.is_null() {
+            observe(layout.size(), 0);
+        }
+        data
+    }
+
+    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        let data = unsafe { System.realloc(pointer, layout, size) };
+        if !data.is_null() {
+            observe(size, layout.size());
+        }
+        data
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(pointer, layout) };
+        observe(0, layout.size());
+    }
+}
+
+fn measured<T>(run: impl FnOnce() -> T) -> (T, Backing) {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            BACKING.with(|state| state.set(None));
+        }
+    }
+    BACKING.with(|state| assert!(state.replace(Some(Backing::default())).is_none()));
+    let _reset = Reset;
+    let result = run();
+    let backing = BACKING.with(|state| state.get().unwrap());
+    (result, backing)
+}
+
+fn reserve_except(budget: &ManagedMemoryBudget, bytes: u64) -> mech_core::ManagedMemoryReservation {
+    budget
+        .reserve_capacity(budget.limit_bytes() - budget.used_bytes() - bytes)
+        .unwrap()
+}
+
+fn allocate_bytes(heap: &mut Heap<'_>, len: u64, output: &mut View) -> u64 {
+    // SAFETY: both the heap and the disjoint output lane are live.
+    unsafe { mech_compact_allocate(heap, len, 1, 1, 1, output.as_mut_ptr()) }
+}
+
+fn initialize(view: &mut View, bytes: &[u8], references: u64) {
+    assert!(bytes.len() as u64 <= view[2]);
+    // SAFETY: the test supplies a fresh live U8 backing with sufficient
+    // capacity. The owner and view stay live for all later checks.
+    unsafe {
+        ptr::copy_nonoverlapping(bytes.as_ptr(), view[0] as *mut u8, bytes.len());
+        (*(view[5] as *mut Owner)).references = references;
+    }
+    view[1] = bytes.len() as u64;
+    view[4] = view[1];
+}
+
+#[test]
+fn exact_bookkeeping_admission_and_backing_failure_preserve_the_exclusive_storage() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let retained = budget.reserve_capacity(7).unwrap();
+    let mut storage = OwnerStorage::default();
+    let (heap, materialized) =
+        measured(|| Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap());
+    let infrastructure = budget.used_bytes() - retained.capacity_bytes();
+    assert!(infrastructure > 0);
+    assert_eq!(
+        (materialized.allocated as u64, materialized.freed),
+        (infrastructure, 0)
+    );
+    let (_, retired) = measured(|| drop(heap));
+    assert_eq!(
+        (retired.allocated, retired.freed as u64),
+        (0, infrastructure)
+    );
+    assert_eq!(budget.used_bytes(), 7);
+
+    let tight = budget.with_limits(7 + infrastructure - 1, 12);
+    let (attempt, backing) =
+        measured(|| Heap::try_with_owner_storage_and_budget(&mut storage, &tight));
+    assert!(matches!(attempt, Err(ALLOCATION)));
+    assert_eq!(
+        (backing.allocated, backing.freed, budget.used_bytes()),
+        (0, 0, 7)
+    );
+    drop(attempt);
+    for successful_steps in 0..=1 {
+        DENY_AFTER.set(Some(successful_steps));
+        let (attempt, backing) =
+            measured(|| Heap::try_with_owner_storage_and_budget(&mut storage, &budget));
+        assert!(matches!(attempt, Err(ALLOCATION)));
+        assert_eq!(backing.allocated, backing.freed);
+        assert_eq!(backing.allocated != 0, successful_steps != 0);
+        assert_eq!(budget.used_bytes(), 7);
+    }
+    let exact = budget.with_limits(7 + infrastructure, 12);
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &exact).unwrap();
+    let mut output = [71; 6];
+    assert_eq!(allocate_bytes(&mut heap, 1, &mut output), ALLOCATION);
+    assert_eq!(output, [71; 6]);
+    assert_eq!(budget.used_bytes(), 7 + infrastructure);
+    drop(heap);
+    assert_eq!(budget.used_bytes(), 7);
+    drop(retained);
+    assert_eq!(budget.used_bytes(), 0);
+}
+
+#[test]
+fn exact_payload_and_descriptor_admission_unwinds_a_failed_second_allocation() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let mut storage = OwnerStorage::default();
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+    let infrastructure = budget.used_bytes();
+    for index in 0..owner_storage::RECORDS {
+        let mut output = [0; 6];
+        let (status, backing) = measured(|| allocate_bytes(&mut heap, 2, &mut output));
+        assert_eq!(status, 0);
+        assert_eq!((backing.allocated, backing.freed), (2, 0));
+        assert_eq!(budget.used_bytes(), infrastructure + 2 * (index as u64 + 1));
+    }
+    let before = budget.used_bytes();
+    let exact = 17 + size_of::<Owner>() as u64;
+    let pressure = reserve_except(&budget, exact - 1);
+    let mut output = [81; 6];
+    let (status, backing) = measured(|| allocate_bytes(&mut heap, 17, &mut output));
+    assert_eq!((status, output), (ALLOCATION, [81; 6]));
+    assert_eq!((backing.allocated, backing.freed), (0, 0));
+    assert_eq!(budget.used_bytes(), before + pressure.capacity_bytes());
+    drop(pressure);
+    for successful_steps in 0..=1 {
+        DENY_AFTER.set(Some(successful_steps));
+        let (status, backing) = measured(|| allocate_bytes(&mut heap, 17, &mut output));
+        assert_eq!((status, output), (ALLOCATION, [81; 6]));
+        assert_eq!(backing.allocated, successful_steps * 17);
+        assert_eq!(backing.freed, backing.allocated);
+        assert_eq!(budget.used_bytes(), before);
+    }
+    let pressure = reserve_except(&budget, exact);
+    let (status, backing) = measured(|| allocate_bytes(&mut heap, 17, &mut output));
+    assert_eq!(status, 0);
+    assert_eq!((backing.allocated as u64, backing.freed), (exact, 0));
+    assert_eq!(budget.used_bytes(), budget.limit_bytes());
+    drop(pressure);
+    initialize(&mut output, &[42], 1);
+    let (result, backing) = measured(|| unsafe { heap.take_u8_owned(output).unwrap() });
+    assert_eq!((backing.allocated, backing.freed), (0, size_of::<Owner>()));
+    assert_eq!(result.as_slice(), [42]);
+    assert_eq!(budget.used_bytes(), before + 17);
+    drop(result);
+    heap.discard_private();
+    assert_eq!(budget.used_bytes(), infrastructure);
+    drop(heap);
+    assert_eq!(budget.used_bytes(), 0);
+}
+
+#[test]
+fn bounded_allocations_keep_geometry_status_and_reuse_a_released_inline_slot() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let mut storage = OwnerStorage::default();
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+    let infrastructure = budget.used_bytes();
+    for (capacity, stride, alignment, expected) in [
+        (1, 0, 1, INVALID),
+        (1, 1, 3, INVALID),
+        (u64::MAX, 4, 0, INVALID),
+        (u64::MAX, 4, 1, 1),
+        (isize::MAX as u64, 1, 8, 1),
+    ] {
+        let mut output = [18; 6];
+        let status = unsafe {
+            mech_compact_allocate(
+                &mut heap,
+                capacity,
+                stride,
+                alignment,
+                1,
+                output.as_mut_ptr(),
+            )
+        };
+        assert_eq!((status, output), (expected, [18; 6]));
+        assert_eq!(budget.used_bytes(), infrastructure);
+    }
+    let owners = std::array::from_fn::<_, { owner_registry::BOUNDED_OWNERS }, _>(|_| {
+        heap.allocate(4, 8, 8, true).unwrap()
+    });
+    let before = budget.used_bytes();
+    let descriptors = owner_registry::BOUNDED_OWNERS - owner_storage::RECORDS;
+    assert_eq!(
+        before - infrastructure,
+        (owners.len() * 32 + descriptors * size_of::<Owner>()) as u64
+    );
+    assert_eq!(heap.counters.mapped_payload_requests, 0);
+    let mut output = [93; 6];
+    DENY_AFTER.set(Some(0));
+    assert_eq!(allocate_bytes(&mut heap, 1, &mut output), ALLOCATION);
+    assert_eq!((output, budget.used_bytes()), ([93; 6], before));
+    assert_eq!(
+        DENY_AFTER.replace(None),
+        Some(0),
+        "full registry reached the backing allocator"
+    );
+    let released = owners[owner_storage::RECORDS][5] as *mut Owner;
+    unsafe { heap.release(released).unwrap() };
+    let fresh = heap.allocate(4, 8, 8, true).unwrap();
+    assert_eq!(
+        unsafe { (*(fresh[5] as *const Owner)).slot },
+        owner_storage::RECORDS
+    );
+    assert_eq!(
+        unsafe { std::slice::from_raw_parts(fresh[0] as *const u64, 4) },
+        [0; 4]
+    );
+    assert_eq!(budget.used_bytes(), before);
+    heap.discard_private();
+    assert_eq!(budget.used_bytes(), infrastructure);
+    drop(heap);
+    assert_eq!(budget.used_bytes(), 0);
+}
+
+#[test]
+fn copy_and_growth_admit_destination_while_aliased_source_is_live() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let mut storage = OwnerStorage::default();
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+    let infrastructure = budget.used_bytes();
+    let mut source = heap.allocate(8, 1, 1, false).unwrap();
+    initialize(&mut source, &[17, 29], 2);
+    let incoming = [21u8, 31];
+    let borrowed = [incoming.as_ptr() as u64, 2, 2, 1, 2, 0];
+    let mut output = source;
+    let pressure = reserve_except(&budget, 15);
+    let before = budget.used_bytes();
+    for (input, consume) in [(&source, 1), (&borrowed, 0)] {
+        let status = unsafe {
+            mech_compact_writable(
+                &mut heap,
+                input.as_ptr(),
+                consume,
+                16,
+                1,
+                1,
+                output.as_mut_ptr(),
+            )
+        };
+        assert_eq!(
+            (status, output, budget.used_bytes()),
+            (ALLOCATION, source, before)
+        );
+    }
+    assert_eq!(incoming, [21, 31]);
+    assert_eq!(
+        unsafe { std::slice::from_raw_parts(source[0] as *const u8, 2) },
+        [17, 29]
+    );
+    assert_eq!(unsafe { (*(source[5] as *const Owner)).references }, 2);
+    drop(pressure);
+    assert_eq!(
+        unsafe {
+            mech_compact_writable(&mut heap, source.as_ptr(), 1, 16, 1, 1, output.as_mut_ptr())
+        },
+        0
+    );
+    assert_ne!(output[0], source[0]);
+    assert_eq!(
+        unsafe { std::slice::from_raw_parts(output[0] as *const u8, 2) },
+        [17, 29]
+    );
+    let descriptor = if owner_storage::RECORDS == 1 {
+        size_of::<Owner>() as u64
+    } else {
+        0
+    };
+    assert_eq!(budget.used_bytes(), infrastructure + 8 + 16 + descriptor);
+    heap.discard_private();
+    assert_eq!(budget.used_bytes(), infrastructure);
+}
+
+#[test]
+fn terminal_append_with_vacant_borrowed_owner_still_admits_payload() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let mut storage = OwnerStorage::default();
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+    let infrastructure = budget.used_bytes();
+    let bytes = [42u8, 43, 44, 45];
+    let prefix = [bytes.as_ptr() as u64, 2, 5, 1, 2, 0];
+    let mut output = [19; 6];
+    let append = |heap: &mut Heap<'_>, output: &mut View| unsafe {
+        mech_compact_finish_byte_appends(heap, output, &prefix, 91, 1, bytes.as_ptr().add(2), 2)
+    };
+    let pressure = reserve_except(&budget, 4);
+    let (status, backing) = measured(|| append(&mut heap, &mut output));
+    assert_eq!(status, ALLOCATION);
+    assert_eq!(output, [19; 6]);
+    assert_eq!((backing.allocated, backing.freed), (0, 0));
+    assert_eq!(
+        budget.used_bytes(),
+        infrastructure + pressure.capacity_bytes()
+    );
+    drop(pressure);
+    assert_eq!(append(&mut heap, &mut output), 0);
+    assert_eq!(unsafe { (*(output[5] as *const Owner)).slot }, 0);
+    let result = unsafe { heap.take_u8_owned(output).unwrap() };
+    assert_eq!(result.as_slice(), [42, 43, 91, 44, 45]);
+    assert_eq!(bytes, [42, 43, 44, 45]);
+    assert_eq!(budget.used_bytes(), infrastructure + 5);
+}
+
+#[test]
+fn transfer_preserves_failed_views_and_covers_both_empty_representations() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let mut storage = OwnerStorage::default();
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+    let infrastructure = budget.used_bytes();
+    let canonical = heap.allocate(0, 1, 1, false).unwrap();
+    let (empty, backing) = measured(|| unsafe { heap.take_u8_owned(canonical).unwrap() });
+    assert_eq!(
+        (empty.is_empty(), empty.len(), empty.capacity()),
+        (true, 0, 0)
+    );
+    assert_eq!(
+        (backing.allocated, backing.freed, budget.used_bytes()),
+        (0, 0, infrastructure)
+    );
+    let borrowed = [9u8];
+    let borrowed = [borrowed.as_ptr() as u64, 1, 1, 1, 1, 0];
+    assert!(matches!(
+        unsafe { heap.take_u8_owned(borrowed) },
+        Err(INVALID)
+    ));
+    let mut view = heap.allocate(32, 1, 1, false).unwrap();
+    initialize(&mut view, &[], 2);
+    assert!(matches!(unsafe { heap.take_u8_owned(view) }, Err(INVALID)));
+    assert!(matches!(unsafe { heap.take_u8(view) }, Err(INVALID)));
+    initialize(&mut view, &[], 1);
+    let mut bad = view;
+    bad[3] = 2;
+    assert!(matches!(unsafe { heap.take_u8_owned(bad) }, Err(INVALID)));
+    bad = view;
+    bad[0] = borrowed[0];
+    assert!(matches!(unsafe { heap.take_u8_owned(bad) }, Err(INVALID)));
+    assert_eq!(budget.used_bytes(), infrastructure + 32);
+    let (result, backing) = measured(|| unsafe { heap.take_u8_owned(view).unwrap() });
+    assert_eq!((result.is_empty(), result.capacity()), (true, 32));
+    assert_eq!((backing.allocated, backing.freed), (0, 0));
+    assert_eq!(heap.counters.live_payload_bytes, 0);
+    drop(heap);
+    assert_eq!(budget.used_bytes(), 32);
+    drop((empty, result));
+    assert_eq!(budget.used_bytes(), 0);
+    assert!(matches!(
+        unsafe { Heap::new().take_u8_owned(canonical) },
+        Err(INVALID)
+    ));
+}
+
+#[test]
+fn retained_output_survives_heap_and_storage_and_denies_other_heap_backing() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let (output, infrastructure) = {
+        let original = budget.clone();
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &original).unwrap();
+        let infrastructure = original.used_bytes();
+        let mut source = heap.allocate(16, 1, 1, false).unwrap();
+        initialize(&mut source, &[42, 8], 1);
+        let result = unsafe { heap.take_u8_owned(source).unwrap() };
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+        (result, infrastructure)
+    };
+    assert_eq!(output.as_slice(), [42, 8]);
+    assert_eq!(budget.used_bytes(), 16);
+    let mut storage = OwnerStorage::default();
+    let view = budget.with_limits(infrastructure + 16, 3);
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &view).unwrap();
+    let mut packet = [68; 6];
+    assert_eq!(allocate_bytes(&mut heap, 16, &mut packet), ALLOCATION);
+    assert_eq!(packet, [68; 6]);
+    drop(output);
+    assert_eq!(allocate_bytes(&mut heap, 16, &mut packet), 0);
+    heap.discard_private();
+    assert_eq!(budget.used_bytes(), infrastructure);
+    drop(heap);
+    assert_eq!(budget.used_bytes(), 0);
+}
+
+#[test]
+fn bounded_parallel_refuses_before_workers_or_output_and_cannot_adopt() {
+    static WORKER_CALLS: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "C" fn worker(_: *mut Heap, _: *const u64, _: *mut u64) -> NativeStatus {
+        WORKER_CALLS.fetch_add(1, Ordering::Relaxed);
+        NativeStatus {
+            status: 0,
+            origin: 0,
+        }
+    }
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let mut storage = OwnerStorage::default();
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+    let before = budget.used_bytes();
+    let input = [1, 2];
+    let mut output = [25, 26];
+    let (status, backing) = measured(|| unsafe {
+        mech_compact_parallel(
+            &mut heap,
+            worker as *const () as usize,
+            input.as_ptr(),
+            1,
+            1,
+            2,
+            output.as_mut_ptr(),
+        )
+    });
+    assert_eq!((status.status, status.origin), (INVALID, u64::MAX));
+    assert_eq!(WORKER_CALLS.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        (backing.allocated, backing.freed, budget.used_bytes()),
+        (0, 0, before)
+    );
+    assert_eq!(output, [25, 26]);
+    assert_eq!(heap.parallel_batches, 0);
+    let mut diagnostic = Heap::new();
+    diagnostic.allocate(1, 1, 1, false).unwrap();
+    assert_eq!(heap.adopt(&mut diagnostic), Err(INVALID));
+    assert_eq!(diagnostic.counters.live_payload_bytes, 1);
+    assert_eq!(budget.used_bytes(), before);
+}

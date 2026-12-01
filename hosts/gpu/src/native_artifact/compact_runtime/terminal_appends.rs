@@ -27,7 +27,9 @@ pub unsafe extern "C" fn mech_compact_finish_byte_appends(
     let capacity = source[2] as usize;
     debug_assert!(source[5] == 0 && (1..=8).contains(&packed_len) && span_len < 16);
     debug_assert!(length + packed_len + span_len <= capacity);
-    let slot = heap.owner_storage.filter(|_| heap.first_owner.is_null());
+    let slot = heap
+        .owner_storage
+        .filter(|_| heap.first_owner.is_null() && !heap.is_bounded());
     let (dest, owner) = if let Some(owner) = slot {
         let Ok(layout) = super::Layout::from_size_align(capacity, 1) else {
             return 1;

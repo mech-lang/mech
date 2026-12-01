@@ -56,20 +56,41 @@ publication properties of the exact linked artifact. Load and entry admission
 verify target, object/descriptor binding and runtime ABI compatibility before
 invocation.
 
+## Compact backing admission
+
+Rust callers can opt in to finite serial backing with
+`Heap::try_with_owner_storage_and_budget`. The heap shares the caller's
+`ManagedMemoryBudget` and borrows exclusive `OwnerStorage`. It reserves
+capacity before materializing payloads, owned descriptors, and bookkeeping.
+The first slot and inline registry admit up to 25 private owners at once.
+Capacity and slot exhaustion return the existing checked allocation status.
+
+`discard_private` releases private backing and keeps the heap's bookkeeping
+available for retry. `take_u8_owned` transfers a unique initialized U8
+result into `CompactOwnedBytes`. The result retains the payload's full capacity
+claim after the heap and its owner storage are gone. Its backing is freed and
+the capacity is released when the result drops. [Rust contract](../../hosts/gpu/src/native_artifact/compact_runtime/bounded.rs)
+
+Bounded heaps use ordinary fallible backing and the existing native phase
+fallback. Native parallel entry returns checked refusal. This foundation
+covers heap-owned backing capacity. Work and stack bounds, foreign-call
+validation, target/runtime admission, and managed-route integration remain
+separate obligations.
+
 ## Guarantee and test-gap matrix
 
 | Area | Existing evidence | Proposed guarantee | Implementation and test gap |
 | --- | --- | --- | --- |
 | Input borrowing | Compact closed workers use initialized immutable U8 views. Output and alias fixtures exercise input preservation. | Inputs stay borrowed for the call and remain unmodified. The library retains no external borrow. | Exercise foreign buffers, empty input, lifetime boundaries, misalignment, invalid geometry and checked size multiplication through the library entry. |
-| Output ownership | Compact runtime `Heap::take_u8` transfers only a validated owner. The timed deployment exercises encoder release. | Committed outputs have one documented releasing owner and keep their exact logical length. | Define the caller-facing ownership token and release operation. Test transfer, rollback, release after return, and rejection of mismatched runtime or allocator. |
+| Output ownership | The bounded Rust result transfers the sole U8 payload and its reservation without copying. | Committed outputs have one documented releasing owner and keep their exact logical length. | Encapsulate the Rust owner in the foreign-call release operation and reject runtime or allocator mismatches. |
 | Layout | Canonical port metadata identifies kinds and sizes. The retained six-word U8 transport is exercised by linked codec tests. | Entry admits only its declared checked layout set and preserves element kinds and initialized extents. | Choose the public layout subset and test each supported layout, zero length, incompatible kind, alignment, size and overflow. |
 | Aliasing | Retained codec gates check borrowed input and prior output aliases. Compact owner checks cover adjacent permitted moves and refcounts. | Aliases to borrowed and older values survive copy-on-write and checked failure. Invalid overlaps are rejected before writes. | Specify and exercise every allowed and denied overlap, including slices and prior output ownership. |
-| Allocation failure | Compact runtime tests cover bookkeeping and supported allocation errors. The linked native gate includes checked failure/recovery. | Denied allocation or overflow exposes the first checked failure with complete cleanup. | Inject failure at each allocation and transfer boundary, including after partial initialization and before publication. |
+| Allocation failure | Bounded tests cover bookkeeping, payload and descriptor allocation failures. A linked compact append exercises denial and recovery. | Denied allocation or overflow exposes the first checked failure with complete cleanup. | Check partial initialization and publication across the supported library layout subset. |
 | Initialization and cleanup | Native preparation verifies all-path initialization of exposed lanes. The worker checks that temporary private owners retire. | Failed execution exposes no partial result and releases each initialized temporary exactly once. | Exercise partial aggregate initialization and nested failure cleanup under the closed library boundary. |
 | Retry | Linked codec tests exercise failed and successful calls on reusable state. The reconciled source and Wasm tests cover atomic set rejection and recovery. | A valid call can follow a checked failure without carrying over private owners, budgets or staged outputs. | Test repeated denial/success and failures during release and final publication across admitted layouts. |
 | Concurrency | Compiler jobs own separate contexts and publish in input order. Runtime alias tests use synchronous invocations. | Calls with independent mutable state and lawful input borrows can execute concurrently against immutable code. | Specify context sharing and reentrancy. Stress parallel invocation, teardown ordering and reclamation while another call remains active. |
 | Effects | Canonical plans distinguish managed provider execution from closed computation. | Entry admits only the declared checked effects and reserves authority for the host contract. | Test admission denial for unsupported providers, callbacks and unbounded capabilities. |
-| Resource bounds | The managed Program route carries finite stack, work and runtime limits. Compact diagnostics record measured stack and selected implementation sizes. | Entry enforces specified per-call resource bounds for its target, runtime and admitted layout. | Define the compact entry's finite resource admission and establish failure accounting and bounds under nested execution. |
+| Resource bounds | The managed Program route carries finite stack, work and runtime limits. The opt-in serial compact heap admits heap-owned backing. | Entry enforces specified per-call resource bounds for its target, runtime and admitted layout. | Establish work and stack bounds and bind the memory contract to the supported entry. |
 | Target/runtime | The current packet verifies the Apple arm64 object, descriptor and runtime support. Scalar emission has separate direct native coverage. | Linkage requires the exact compatible target, codegen ABI, runtime and allocation contract. | Define library admission based on those identities and test mismatches, including other operating systems and runtime versions. |
 
 The compact diagnostic supplies compiler and codec evidence. Its host report
