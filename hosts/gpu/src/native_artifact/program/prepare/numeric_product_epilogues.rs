@@ -472,11 +472,7 @@ fn discover(
                 end: steps.last()?.site(),
                 resume: next,
                 parent,
-                input_validation: if independent_product {
-                    InputValidation::Scan
-                } else {
-                    input_validation(plan, product, &nodes, &external)
-                },
+                input_validation: input_validation(plan, product, &nodes, &external),
                 external: external.clone(),
                 scalars: external
                     .iter()

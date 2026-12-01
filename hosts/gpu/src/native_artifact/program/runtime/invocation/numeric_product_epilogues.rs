@@ -520,7 +520,10 @@ impl Invocation<'_, '_, '_> {
         let guarded_inputs = recipe.input_validation != InputValidation::Scan
             && rows != 0
             && columns != 0
-            && inner != 0;
+            && inner != 0
+            // The inner product must also consume all its operands. In a
+            // streamed chain its left matrix's row stride is its inner extent.
+            && chain.is_none_or(|[_, left, _]| modes[left] != 0);
         let mut inputs = Vec::with_capacity(recipe.external.len());
         let mut frame = NumericProductFrame::default();
         for (at, &id) in recipe.external.iter().enumerate() {

@@ -566,7 +566,8 @@ fn selected_template(
 // IR467 selects broadcast classes once and traverses row-local SIMD cells.
 // IR483 shares the reached reduction-term address across adjacent matrix rows.
 // IR484 streams a sole-use ordered product directly into its transposed consumer.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 484;
+// IR485 admits fully consumed inputs to both checked positive-shape streamed products.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 485;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses

@@ -74,7 +74,7 @@ fn numeric_product_chains_source_graphs_and_escaping_or_intervening_declines() {
             assert!(recipe.transposed_left());
             assert!(recipe.scalars.is_empty());
             assert_eq!(recipe.input_validation,
-                crate::native_artifact::program::prepare::numeric_product_epilogues::InputValidation::Scan);
+                crate::native_artifact::program::prepare::numeric_product_epilogues::InputValidation::Consumed);
             let mut altered = recipe.clone();
             altered.nodes[2].inputs.swap(0, 1);
             assert!(altered.chain_roots().is_none());
@@ -105,6 +105,161 @@ fn numeric_product_chains_source_graphs_and_escaping_or_intervening_declines() {
                     .any(|r| r.chain_roots().is_some()),
                 "{source}"
             );
+        }
+    }
+}
+#[test]
+fn numeric_product_chains_shared_input_coverage() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/polybench");
+    let suite: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join("cases.json")).unwrap()).unwrap();
+    let case = suite["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "atax")
+        .unwrap();
+    let source = std::fs::read_to_string(root.join("atax.mec")).unwrap();
+    let input = |name: &str| {
+        let value = &case["inputs"][name];
+        let cells = value["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| Data::F64(mech_core::snapshot::F64Bits::from_f64(v.as_f64().unwrap())))
+            .collect();
+        let shape: Vec<u64> = value["shape"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect();
+        (Data::Matrix(cells), shape)
+    };
+    let (a, a_shape) = input("A");
+    let (x, x_shape) = input("x");
+    for artifact in artifacts(&source) {
+        let native =
+            JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        let args = numeric_maps::typed_arguments(
+            &artifact,
+            &memory,
+            &[("A", a.clone(), &a_shape), ("x", x.clone(), &x_shape)],
+        );
+        for restored in [false, true] {
+            let mut out = vec![None; artifact.outputs().len()];
+            let (result, counts) = if restored {
+                observe::run_restored(&native, &args, &mut out, mode.execution(), &memory)
+            } else {
+                observe::run(&native, &args, &mut out, mode.execution(), &memory)
+            };
+            result.unwrap();
+            let mut covered = counts
+                .product_input_validation
+                .iter()
+                .map(|&(_, cells, guarded)| {
+                    assert!(guarded);
+                    cells
+                })
+                .collect::<Vec<_>>();
+            covered.sort_unstable();
+            assert_eq!(covered, [42, 1596]);
+            assert!(counts.product_cancellations.is_empty());
+            let Data::Matrix(cells) = output_data(&out).pop().unwrap() else {
+                panic!("expected a matrix")
+            };
+            let expected = case["expected"].as_array().unwrap();
+            assert_eq!(cells.len(), expected.len());
+            for (value, reference) in cells.iter().zip(expected) {
+                let Data::F64(bits) = value else {
+                    panic!("expected F64")
+                };
+                let reference = reference.as_f64().unwrap();
+                assert!((bits.to_f64() - reference).abs() <= 1e-9 + 1e-10 * reference.abs());
+            }
+        }
+    }
+}
+#[test]
+fn numeric_product_chains_unread_nan_and_checked_tail_replay() {
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts(CHAIN) {
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let ordinary = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::NumericMatrixArithmetic,
+        )
+        .unwrap();
+        let m = native.descriptor().metadata();
+        let entry = (0..m.plan.blocks().len())
+            .find(|&s| {
+                m.numeric_binary
+                    .epilogue(s)
+                    .is_some_and(|c| c.chain_roots().is_some())
+            })
+            .unwrap();
+        for (rows, cols, inner, outputs) in [
+            (3, 5, 4, 3),
+            (3, 5, 4, 1),
+            (3, 0, 4, 3),
+            (3, 5, 4, 0),
+            (0, 5, 4, 3),
+            (3, 5, 0, 3),
+        ] {
+            let shapes = [[rows, cols], [rows, inner], [inner, outputs]];
+            let positive = [rows, cols, inner, outputs].into_iter().all(|n| n > 0);
+            for bank in 0..3 {
+                let mut data = shapes.map(|[r, c]| vec![1.0f64.to_bits(); (r * c) as usize]);
+                let Some(last) = data[bank].last_mut() else {
+                    continue;
+                };
+                *last = 0x7ff8_0000_0000_3701 + bank as u64;
+                let mode = NativeProgramLimitMode::NoLimits;
+                let memory = mode.memory_budget();
+                let args = arguments(
+                    &artifact,
+                    &memory,
+                    shapes,
+                    data.each_ref().map(|v| v.as_slice()),
+                );
+                let mut reference = vec![None; artifact.outputs().len()];
+                let expected =
+                    ordinary.evaluate_into(&args, &mut reference, mode.execution(), &memory);
+                for restored in [false, true] {
+                    let mut output = vec![None; artifact.outputs().len()];
+                    let (actual, counts) = if restored {
+                        observe::run_restored(
+                            &native,
+                            &args,
+                            &mut output,
+                            mode.execution(),
+                            &memory,
+                        )
+                    } else {
+                        observe::run(&native, &args, &mut output, mode.execution(), &memory)
+                    };
+                    assert_eq!(
+                        actual.as_ref().err().map(|e| format!("{e:?}")),
+                        expected.as_ref().err().map(|e| format!("{e:?}"))
+                    );
+                    if actual.is_ok() {
+                        assert_eq!(output_data(&output), output_data(&reference));
+                    } else {
+                        assert!(output.iter().all(Option::is_none));
+                    }
+                    let mut observed = counts
+                        .product_input_validation
+                        .iter()
+                        .filter(|&&(site, _, _)| site == entry)
+                        .peekable();
+                    assert!(observed.peek().is_some());
+                    assert!(observed.all(|&(_, _, guarded)| guarded == positive));
+                    assert_eq!(counts.product_cancellations.contains(&entry), positive);
+                }
+            }
         }
     }
 }
@@ -216,6 +371,16 @@ fn numeric_product_chains_ordered_banks_fees_empty_axes_aliases_and_restored_hel
                         )],
                         "{shapes:?}: {:?}",
                         counts.helpers
+                    );
+                    let covered = [rows, columns, inner, outputs].into_iter().all(|n| n > 0);
+                    let validation = &counts.product_input_validation;
+                    assert_eq!(validation.len(), 3);
+                    assert!(validation.iter().all(|&(site, _, guarded)| {
+                        site == recipe.entry as usize && guarded == covered
+                    }));
+                    assert_eq!(
+                        validation.iter().map(|&(_, cells, _)| cells).sum::<usize>(),
+                        (rows * columns + rows * inner + inner * outputs) as usize
                     );
                     assert!(counts.product_cancellations.is_empty());
                     for step in recipe.steps.iter().skip(1) {
