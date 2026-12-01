@@ -1,0 +1,140 @@
+mod binding;
+pub(in crate::native_artifact::program) mod contract;
+mod invoke;
+#[cfg(test)]
+mod tests;
+
+use crate::native_artifact::NativeExecutionError;
+pub use crate::native_artifact::compact_runtime::CompactOwnedBytes;
+pub use binding::{LinkedCompactProgram, NativeCompactModule};
+pub use contract::{CompactContract, CompactPort, CompactPortKind, CompactShape};
+use core::marker::PhantomData;
+pub use mech_engine::native_artifact::NativeScalarValue;
+
+/// A typed scalar or a shared loan of initialized bytes for one synchronous call.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CompactInput<'a> {
+    tag: u64,
+    payload: [u64; 2],
+    borrow: PhantomData<&'a [u8]>,
+}
+
+impl<'a> CompactInput<'a> {
+    fn scalar(tag: CompactPortKind, value: NativeScalarValue) -> Self {
+        Self {
+            tag: tag as u64,
+            payload: [value.to_bits(), 0],
+            borrow: PhantomData,
+        }
+    }
+    pub fn bool(value: bool) -> Self {
+        Self::scalar(CompactPortKind::Bool, NativeScalarValue::Bool(value))
+    }
+    pub fn u64(value: u64) -> Self {
+        Self::scalar(CompactPortKind::U64, NativeScalarValue::U64(value))
+    }
+    pub fn i64(value: i64) -> Self {
+        Self::scalar(CompactPortKind::I64, NativeScalarValue::I64(value))
+    }
+    pub fn f64(value: f64) -> Self {
+        Self::scalar(
+            CompactPortKind::F64,
+            NativeScalarValue::F64(mech_core::snapshot::F64Bits::from_bits(value.to_bits())),
+        )
+    }
+    pub fn bytes(value: &'a [u8]) -> Self {
+        Self {
+            tag: CompactPortKind::U8 as u64,
+            payload: [value.as_ptr() as u64, value.len() as u64],
+            borrow: PhantomData,
+        }
+    }
+}
+
+#[repr(C)]
+struct RawArgument {
+    tag: u64,
+    payload: [u64; 2],
+}
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<RawArgument>() == 24 && align_of::<RawArgument>() == 8);
+    assert!(offset_of!(RawArgument, tag) == 0 && offset_of!(RawArgument, payload) == 8);
+    assert!(size_of::<CompactInput>() == size_of::<RawArgument>());
+    assert!(align_of::<CompactInput>() == align_of::<RawArgument>());
+    assert!(offset_of!(CompactInput, tag) == offset_of!(RawArgument, tag));
+    assert!(offset_of!(CompactInput, payload) == offset_of!(RawArgument, payload));
+};
+
+pub enum CompactOutput {
+    Scalar(NativeScalarValue),
+    Bytes(CompactOwnedBytes),
+}
+
+/// Bounds generated frames. The host supplies stack for Rust, runtime helpers and the allocator.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CompactInvocationLimits {
+    pub max_native_stack_bytes: u64,
+}
+impl Default for CompactInvocationLimits {
+    fn default() -> Self {
+        Self {
+            max_native_stack_bytes: 64 * 1024,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CompactInvocationRequirements {
+    pub work: u64,
+    pub native_stack_bytes: u64,
+    pub uses_heap: bool,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CompactInvocationReport {
+    pub work_charged: u64,
+    pub native_stack_bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CompactLinkError {
+    Header,
+    Contract,
+    Target,
+    RuntimeAbi,
+    Binding,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CompactInvocationError {
+    ArgumentCount {
+        expected: usize,
+        actual: usize,
+    },
+    ArgumentKind {
+        index: usize,
+        expected: CompactPortKind,
+    },
+    ArgumentShape {
+        index: usize,
+        columns: u64,
+    },
+    ResourceOverflow,
+    StackLimit {
+        required: u64,
+        limit: u64,
+    },
+    Account(NativeExecutionError),
+    SetupAllocation,
+    InvalidResult,
+    Native {
+        status: u64,
+        origin: u64,
+    },
+}
+impl From<NativeExecutionError> for CompactInvocationError {
+    fn from(error: NativeExecutionError) -> Self {
+        Self::Account(error)
+    }
+}

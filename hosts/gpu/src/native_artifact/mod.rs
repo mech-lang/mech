@@ -96,6 +96,8 @@ mod iteration_runtime;
 mod program;
 
 #[cfg(feature = "canonical-native-program-runtime")]
+pub use crate::native_artifact::program::compact_invocation::*;
+#[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::compiled_module::NativeProgramModule;
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::linked::LinkedProgramArtifact;
@@ -133,13 +135,15 @@ pub use crate::native_artifact::program::application::{
     generate_linked_program_application, generate_linked_program_application_with_limits,
 };
 #[cfg(feature = "canonical-native-program")]
+pub use crate::native_artifact::program::compact::checked_entry::CheckedCompactObject;
+#[cfg(feature = "canonical-native-program")]
 pub use crate::native_artifact::program::compilation_report::{
     NativeCompilationReport, NativeCompilerConfiguration,
 };
 #[cfg(feature = "canonical-native-program")]
 pub use crate::native_artifact::program::compiler::{
     JitProgramArtifact, NativeProgramObject, compact_native_layout_for_diagnostic,
-    emit_compact_closed_object_for_diagnostic,
+    emit_checked_compact_object, emit_compact_closed_object_for_diagnostic,
     emit_compact_closed_object_with_configuration_for_diagnostic,
     emit_compact_closed_object_with_phase_observer_for_diagnostic,
     emit_minimal_numeric_object_for_diagnostic, emit_program_object,
