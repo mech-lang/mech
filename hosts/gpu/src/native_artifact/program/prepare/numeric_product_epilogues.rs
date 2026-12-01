@@ -72,24 +72,30 @@ pub(in crate::native_artifact) enum InputValidation {
 /// A pointwise consumer of a reduced value with one immutable external operand.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::native_artifact) struct ReducedOperand {
+    // Restored execution needs the input index. The emitter also uses the
+    // source opcode and operand order when it generates the scalar expression.
+    #[cfg(feature = "canonical-native-program")]
     pub operation: NativeScalarOp,
     pub external: usize,
+    #[cfg(feature = "canonical-native-program")]
     pub reduced_on_left: bool,
 }
 impl ReducedOperand {
     fn from_node(node: &Node, producer: usize) -> Option<Self> {
-        let Kind::Elementwise(operation) = node.kind else {
+        let Kind::Elementwise(_operation) = node.kind else {
             return None;
         };
-        let (external, reduced_on_left) = match node.inputs {
+        let (external, _reduced_on_left) = match node.inputs {
             [Source::Node(at), Source::External(external)] if at == producer => (external, true),
             [Source::External(external), Source::Node(at)] if at == producer => (external, false),
             _ => return None,
         };
         Some(Self {
-            operation,
+            #[cfg(feature = "canonical-native-program")]
+            operation: _operation,
             external,
-            reduced_on_left,
+            #[cfg(feature = "canonical-native-program")]
+            reduced_on_left: _reduced_on_left,
         })
     }
 }
@@ -100,6 +106,7 @@ impl ReducedOperand {
 pub(in crate::native_artifact) struct ReductionBroadcast {
     pub axis: usize,
     pub input: usize,
+    #[cfg(feature = "canonical-native-program")]
     pub normalize: Option<ReducedOperand>,
     pub broadcast: ReducedOperand,
 }
@@ -178,7 +185,7 @@ impl Candidate {
             return None;
         };
         let scalar = |external| self.scalars.iter().any(|&(index, _)| index == external);
-        let (normalize, broadcast) = match self.nodes.as_slice() {
+        let (_normalize, broadcast) = match self.nodes.as_slice() {
             [_, last] => (None, ReducedOperand::from_node(last, 0)?),
             [_, middle, last] => {
                 let normalize = ReducedOperand::from_node(middle, 0)?;
@@ -195,7 +202,8 @@ impl Candidate {
         Some(ReductionBroadcast {
             axis,
             input,
-            normalize,
+            #[cfg(feature = "canonical-native-program")]
+            normalize: _normalize,
             broadcast,
         })
     }
