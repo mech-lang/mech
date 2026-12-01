@@ -1,0 +1,33 @@
+{
+  "schema": "mech.polybench.gramschmidt-computation-plan.v1",
+  "created_at": "2026-12-01T13:25:19.297066+00:00",
+  "source_commit": "d045c03fa2d9986edf8092b77ddcb1f2cce181e1",
+  "compiler_fingerprint": "7bf18913880290eaa45fca3cf6d59a3324e7e72639b0d9ed56f762da40a7a674",
+  "selection_receipt": "training-experiments/source-axis-witnesses-regressions.json",
+  "selection_receipt_sha256": "b86d5f9de1b45e607c060c07b15127e116ec27d3aebf076d4333f920413c8846",
+  "selection": {
+    "gramschmidt": "Only program with lower median performance against the accepted compiler in both R188 optimization comparisons. The source output has identical generated text in accepted79 and working188. The training screen's paired central interval also includes zero.",
+    "durbin": "Largest ratio to C in the independent optimization comparison. The two training-side comparisons give opposite directions versus accepted79."
+  },
+  "questions": [
+    "How much of the complete checked call is accounted for by the generated numeric function for each unchanged program?",
+    "Which actual blocks and instruction families account for the largest differential versus C in Gram\u2013Schmidt?",
+    "Which candidate would remove a reached region or repeated family of work beyond the documented earlier experiments?"
+  ],
+  "actors": {
+    "working188": "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52",
+    "accepted79": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1"
+  },
+  "C": {
+    "gramschmidt": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+    "durbin": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748"
+  },
+  "diagnostic": {
+    "fresh_process_counter_intervals": 252,
+    "calibration": "Seven interleaved pairs per scope. Entire checked call, prefix before the first generated instruction, generated root including callbacks, generated numerical function including callbacks, and the original C kernel.",
+    "dynamic_blocks": "All reached basic blocks of the second original C kernel and all visits to the generated numerical function inside working188's second checked call. Byte binding and verified edge sequence required.",
+    "executable_text_equality": true
+  },
+  "holdout_observations": 0,
+  "scored_elapsed_observations": 0
+}
