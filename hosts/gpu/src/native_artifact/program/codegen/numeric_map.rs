@@ -216,6 +216,7 @@ pub(super) fn emit(
         affine_cells,
         None,
         None,
+        &[],
         complete,
         miss,
         malformed,
@@ -232,6 +233,7 @@ pub(super) fn emit_with_selection(
     affine_cells: bool,
     selection: Option<&selection::Selection>,
     whole_output_initialized: Option<Value>,
+    captured: &[super::numeric_phase_reductions::CapturedView],
     complete: Block,
     miss: Block,
     malformed: Block,
@@ -252,6 +254,7 @@ pub(super) fn emit_with_selection(
         None,
         &mut loops,
         None,
+        captured,
         complete,
         miss,
         malformed,
@@ -290,6 +293,7 @@ pub(super) fn emit_recorded(
         Some(maximum),
         &mut loops,
         slots,
+        &[],
         complete,
         miss,
         malformed,
@@ -329,6 +333,7 @@ pub(super) fn emit_transactional(
         None,
         &mut loops,
         slots,
+        &[],
         complete,
         miss,
         malformed,
@@ -350,6 +355,7 @@ fn emit_selected(
     recorded: Option<u64>,
     loop_bounds: &mut Vec<super::numeric_transaction::LoopBound>,
     slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
+    captured: &[super::numeric_phase_reductions::CapturedView],
     complete: Block,
     miss: Block,
     malformed: Block,
@@ -488,6 +494,10 @@ fn emit_selected(
     // source is genuinely pinned through the exact same synchronous loan.
     let mut matrices = Vec::new();
     for (at, matrix) in region.matrices.iter().enumerate() {
+        if let Some(view) = captured.iter().find(|v| v.index == at) {
+            matrices.push(view.words(b));
+            continue;
+        }
         let base = offset_of!(Frame, matrices) + at * std::mem::size_of::<MatrixView>();
         let pointer = get(b, frame, base + offset_of!(MatrixView, input));
         let cells = get(b, frame, base + offset_of!(MatrixView, count));

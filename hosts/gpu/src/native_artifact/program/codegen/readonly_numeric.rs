@@ -1683,6 +1683,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         controls.enabled(OptimizationPass::TypedMapFolds),
                         controls.enabled(OptimizationPass::OrderedMapDots),
                         controls.enabled(OptimizationPass::AffineMapCells),
+                        transaction.is_none().then_some(&movable_captures),
                         miss,
                     )?;
                 }

@@ -103,6 +103,198 @@ impl SourceSlots<'_> {
     }
 }
 
+// These SSA values exist only during emission of the synchronous parent loan.
+// An imported fixed view can bypass the child's header checks only when both
+// selected source factories name the very same immutable matrix value.
+#[derive(Clone, Copy)]
+pub(super) struct CapturedView {
+    pub(super) index: usize,
+    pointer: Value,
+    geometry: [u64; 3],
+}
+
+impl CapturedView {
+    fn from_fold(
+        plan: &Plan,
+        proof: &Proof,
+        fold: &Fold,
+        stable: &std::collections::BTreeSet<usize>,
+        index: usize,
+        pointer: Value,
+    ) -> Option<Self> {
+        Some(Self {
+            index,
+            pointer,
+            geometry: Self::geometry(plan, proof, fold, stable, index)?,
+        })
+    }
+
+    fn geometry(
+        plan: &Plan,
+        proof: &Proof,
+        fold: &Fold,
+        stable: &std::collections::BTreeSet<usize>,
+        index: usize,
+    ) -> Option<[u64; 3]> {
+        use crate::native_artifact::program::prepare::readonly_numeric::ArrayStorage;
+        use mech_engine::native_artifact::NativeIterationAction;
+        let root = *fold.arrays.get(index)?;
+        let array = proof.arrays.get(root)?;
+        let child = fold.source.region.matrices.get(index)?;
+        let ArrayStorage::Capture { value } = array.storage else {
+            return None;
+        };
+        if !stable.contains(&root)
+            || !array.immutable_capture()
+            || child.value != value
+            || child.width != 8
+            || array.width != child.width
+        {
+            return None;
+        }
+        let ty = plan.values().get(value as usize)?;
+        if array.schema != ty.schema() {
+            return None;
+        }
+        let definition = ty.definition();
+        let mech_core::SchemaBody::Matrix { element, .. } = definition.body() else {
+            return None;
+        };
+        if element.as_ref() != &mech_core::SchemaBody::FloatingPoint(mech_core::FloatWidth::W64) {
+            return None;
+        }
+        for site in [array.witness, child.witness as usize] {
+            let NativeIterationAction::LibraryCall { template, .. } =
+                plan.blocks().get(site)?.action()
+            else {
+                return None;
+            };
+            if template.inputs().first()? != definition {
+                return None;
+            }
+        }
+        let geometry = super::numeric_map::fixed_geometry(definition.body())?;
+        if geometry[0] > (isize::MAX as u64) / u64::from(child.width) {
+            return None;
+        }
+        Some(geometry)
+    }
+
+    pub(super) fn words(self, b: &mut FunctionBuilder<'_>) -> (Value, Value, Value, Value) {
+        let [cells, rows, columns] = self.geometry.map(|n| b.ins().iconst(types::I64, n as i64));
+        (self.pointer, cells, rows, columns)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct FoldViews<'a> {
+    words: &'a [[Value; 4]],
+    captured: &'a [CapturedView],
+}
+
+impl<'a> From<&'a [[Value; 4]]> for FoldViews<'a> {
+    fn from(words: &'a [[Value; 4]]) -> Self {
+        Self {
+            words,
+            captured: &[],
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn immutable_reduction_view_requires_a_stable_binding_and_both_source_schemas() {
+    use crate::native_artifact::codegen::control::plan::CodePlan;
+    use crate::native_artifact::program::prepare::{
+        PreparedNativeProgram, readonly_numeric::Operation,
+    };
+    use mech_engine::{CanonicalSourceFrontend, native_artifact::lower_native_program_artifact};
+    use mech_syntax::document::{
+        AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
+        parse_canonical_document,
+    };
+
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/polybench/durbin.mec"
+    ));
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(1), Revision(1), source).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean());
+    let catalog = mech_stdlib::source_catalog();
+    let artifact = CanonicalSourceFrontend
+        .compile_document_with_catalog(
+            &DocumentSyntax::cast(parsed.syntax()).unwrap(),
+            catalog.clone(),
+        )
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(
+        &mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap(),
+    )
+    .unwrap();
+    for artifact in [artifact, decoded] {
+        let plan = lower_native_program_artifact(&artifact, &catalog).unwrap();
+        let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
+        let mut captured = 0;
+        let mut carried = 0;
+        for region in &prepared.metadata().closed_tails.regions {
+            let Some(proof) = &region.numeric else {
+                continue;
+            };
+            let stable = super::numeric_captured_reads::stable_arrays(
+                CodePlan::Program(&prepared),
+                region,
+                proof,
+            );
+            for (_, operation) in &proof.actions {
+                let Operation::Reduce { fold } = operation else {
+                    continue;
+                };
+                for (i, &root) in fold.arrays.iter().enumerate() {
+                    let axes = |proof: &Proof, fold: &Fold| {
+                        CapturedView::geometry(prepared.plan(), proof, fold, &stable, i)
+                    };
+                    if proof.arrays[root].immutable_capture() {
+                        assert_eq!(axes(proof, fold), Some([40, 40, 1]));
+                        assert_eq!(
+                            CapturedView::geometry(
+                                prepared.plan(),
+                                proof,
+                                fold,
+                                &Default::default(),
+                                i
+                            ),
+                            None
+                        );
+                        let mut changed = proof.clone();
+                        changed.arrays[root].writable = true;
+                        assert_eq!(axes(&changed, fold), None);
+                        let mut changed = fold.as_ref().clone();
+                        changed.source.region.matrices[i].witness = u32::MAX;
+                        assert_eq!(axes(proof, &changed), None);
+                        changed = fold.as_ref().clone();
+                        changed.source.region.matrices[i].value ^= 1;
+                        assert_eq!(axes(proof, &changed), None);
+                        changed = fold.as_ref().clone();
+                        changed.source.region.matrices[i].width = 4;
+                        assert_eq!(axes(proof, &changed), None);
+                        captured += 1;
+                    } else {
+                        assert!(proof.arrays[root].writable);
+                        assert_eq!(axes(proof, fold), None);
+                        carried += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!((captured, carried), (1, 1));
+    }
+}
+
 fn require(b: &mut FunctionBuilder<'_>, good: Value, miss: Block) {
     let next = b.create_block();
     b.ins().brif(good, next, &[], miss, &[]);
@@ -118,6 +310,7 @@ pub(super) fn emit(
     typed_folds: bool,
     ordered_dots: bool,
     affine_cells: bool,
+    stable: Option<&std::collections::BTreeSet<usize>>,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
     emit_fold(
@@ -133,6 +326,7 @@ pub(super) fn emit(
         miss,
         None,
         false,
+        stable,
     )
     .map(|_| ())
 }
@@ -162,6 +356,7 @@ pub(super) fn emit_recorded(
         miss,
         slots,
         true,
+        None,
     )
 }
 fn emit_fold(
@@ -177,6 +372,7 @@ fn emit_fold(
     miss: Block,
     slots: Option<&SourceSlots<'_>>,
     recorded: bool,
+    stable: Option<&std::collections::BTreeSet<usize>>,
 ) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
     let source = &fold.source;
     let first = words.read(b, source.first as usize);
@@ -189,6 +385,10 @@ fn emit_fold(
         .iter()
         .map(|&array| std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane)))
         .collect::<Vec<[Value; 4]>>();
+    let captured: Vec<_> = stable.into_iter().flat_map(|stable| {
+        matrices.iter().enumerate().filter_map(move |(at, view)|
+            CapturedView::from_fold(plan, proof, fold, stable, at, view[0]))
+    }).collect();
     let captures = source
         .region
         .captures
@@ -201,7 +401,7 @@ fn emit_fold(
         plan,
         first,
         last,
-        &matrices,
+        FoldViews { words: &matrices, captured: &captured },
         &captures,
         typed_folds,
         ordered_dots,
@@ -244,7 +444,7 @@ pub(super) fn emit_from_views(
         plan,
         first,
         last,
-        matrices,
+        matrices.into(),
         captures,
         typed_folds,
         ordered_dots,
@@ -275,7 +475,7 @@ pub(super) fn emit_from_views_recorded(
         plan,
         first,
         last,
-        matrices,
+        matrices.into(),
         captures,
         typed_folds,
         ordered_dots,
@@ -291,7 +491,7 @@ fn emit_from_views_inner(
     plan: &Plan,
     first: Value,
     last: Value,
-    matrices: &[[Value; 4]],
+    matrices: FoldViews<'_>,
     captures: &BTreeMap<u32, Value>,
     typed_folds: bool,
     ordered_dots: bool,
@@ -380,7 +580,7 @@ pub(super) fn emit_region_with_selection(
         plan,
         first,
         count,
-        matrices,
+        matrices.into(),
         captures,
         typed_folds,
         ordered_dots,
@@ -419,7 +619,7 @@ pub(super) fn emit_region_recorded(
         plan,
         first,
         count,
-        matrices,
+        matrices.into(),
         captures,
         typed_folds,
         ordered_dots,
@@ -457,7 +657,7 @@ pub(super) fn emit_region_transactional(
         plan,
         first,
         count,
-        matrices,
+        matrices.into(),
         captures,
         typed_folds,
         ordered_dots,
@@ -477,7 +677,7 @@ fn emit_region_selected(
     plan: &Plan,
     first: Value,
     count: Value,
-    matrices: &[[Value; 4]],
+    matrices: FoldViews<'_>,
     captures: &BTreeMap<u32, Value>,
     typed_folds: bool,
     ordered_dots: bool,
@@ -588,10 +788,11 @@ fn emit_region_selected(
         let value = b.ins().iconst(types::I64, i64::from(width));
         b.ins().store(MemFlags::new(), value, frame, at as i32);
     }
-    if matrices.len() != region.matrices.len() {
+    if matrices.words.len() != region.matrices.len() {
         return Err(backend("fold lost its exact matrix inventory"));
     }
-    for (index, view) in matrices.iter().enumerate() {
+    for (index, view) in matrices.words.iter().enumerate() {
+        if matrices.captured.iter().any(|v| v.index == index) { continue; }
         for (lane, field) in [
             offset_of!(Matrix, input),
             offset_of!(Matrix, count),
@@ -656,6 +857,7 @@ fn emit_region_selected(
             affine_cells,
             selection,
             whole_output_initialized,
+            matrices.captured,
             complete,
             arithmetic,
             miss,

@@ -1,0 +1,393 @@
+{
+  "schema": "mech.polybench.immutable-reduction-views-executed.v1",
+  "created_at": "2026-12-01T06:05:15.896651+00:00",
+  "source_plan": "training-experiments/immutable-reduction-views-plan.json",
+  "compiler_fingerprint": "1590cc5df210078aa3f8bb772175e38e06af06775197488625feebc69a73906d",
+  "driver_sha256": "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+  "source_only_fixed_capture": true,
+  "cases": {
+    "working177": {
+      "exclusive_machine_instructions": 70903,
+      "direct_external_calls": 1,
+      "stack": {
+        "stack_stores": 2500,
+        "other_address_loads": 4014,
+        "stack_loads": 2464,
+        "other_address_stores": 1660
+      },
+      "executed_divisions": 39,
+      "scans": {
+        "frame_setup": {
+          "range_hex": [
+            "0x588",
+            "0x614"
+          ],
+          "instructions": 35,
+          "executions_per_instruction": 39,
+          "total_executed": 1365,
+          "branches": [],
+          "executed_branches": 0,
+          "immutable_field_stores": [
+            [
+              "0x5d8",
+              112
+            ],
+            [
+              "0x5e0",
+              120
+            ],
+            [
+              "0x5e8",
+              128
+            ],
+            [
+              "0x5f0",
+              136
+            ]
+          ],
+          "writable_field_stores": [
+            [
+              "0x5f8",
+              144
+            ],
+            [
+              "0x600",
+              152
+            ],
+            [
+              "0x608",
+              160
+            ],
+            [
+              "0x610",
+              168
+            ]
+          ]
+        },
+        "immutable_validation": {
+          "range_hex": [
+            "0x760",
+            "0x81c"
+          ],
+          "instructions": 47,
+          "executions_per_instruction": 39,
+          "total_executed": 1833,
+          "branches": [
+            [
+              "0x790",
+              "b.ne"
+            ],
+            [
+              "0x7a0",
+              "b.ne"
+            ],
+            [
+              "0x7b4",
+              "b.hi"
+            ],
+            [
+              "0x7d8",
+              "cbz"
+            ],
+            [
+              "0x7f8",
+              "b.ne"
+            ],
+            [
+              "0x808",
+              "b.ne"
+            ],
+            [
+              "0x818",
+              "b.ne"
+            ]
+          ],
+          "executed_branches": 273
+        },
+        "writable_validation": {
+          "range_hex": [
+            "0x81c",
+            "0x8d4"
+          ],
+          "instructions": 46,
+          "executions_per_instruction": 39,
+          "total_executed": 1794,
+          "branches": [
+            [
+              "0x848",
+              "b.ne"
+            ],
+            [
+              "0x858",
+              "b.ne"
+            ],
+            [
+              "0x86c",
+              "b.hi"
+            ],
+            [
+              "0x890",
+              "cbz"
+            ],
+            [
+              "0x8b0",
+              "b.ne"
+            ],
+            [
+              "0x8c0",
+              "b.ne"
+            ],
+            [
+              "0x8d0",
+              "b.ne"
+            ]
+          ],
+          "executed_branches": 273
+        },
+        "range_guard": {
+          "range_hex": [
+            "0x8d4",
+            "0x90c"
+          ],
+          "instructions": 14,
+          "executions_per_instruction": 39,
+          "total_executed": 546,
+          "branches": [
+            [
+              "0x908",
+              "cbz"
+            ]
+          ],
+          "executed_branches": 39
+        }
+      },
+      "per_cell_stack_references": []
+    },
+    "C": {
+      "exclusive_machine_instructions": 8694,
+      "direct_external_calls": 39,
+      "stack": {
+        "other_address_loads": 1645,
+        "other_address_stores": 442,
+        "stack_stores": 39,
+        "stack_loads": 39
+      },
+      "executed_divisions": 39
+    },
+    "candidate": {
+      "exclusive_machine_instructions": 68798,
+      "direct_external_calls": 1,
+      "stack": {
+        "stack_stores": 2384,
+        "other_address_loads": 4014,
+        "stack_loads": 3093,
+        "other_address_stores": 1660
+      },
+      "executed_divisions": 39,
+      "scans": {
+        "frame_setup": {
+          "range_hex": [
+            "0x580",
+            "0x5ec"
+          ],
+          "instructions": 27,
+          "executions_per_instruction": 39,
+          "total_executed": 1053,
+          "branches": [],
+          "executed_branches": 0,
+          "immutable_field_stores": [],
+          "writable_field_stores": [
+            [
+              "0x5d0",
+              144
+            ],
+            [
+              "0x5d8",
+              152
+            ],
+            [
+              "0x5e0",
+              160
+            ],
+            [
+              "0x5e8",
+              168
+            ]
+          ]
+        },
+        "immutable_validation": {
+          "range_hex": [
+            "0x738",
+            "0x738"
+          ],
+          "instructions": 0,
+          "executions_per_instruction": 0,
+          "total_executed": 0,
+          "branches": [],
+          "executed_branches": 0
+        },
+        "writable_validation": {
+          "range_hex": [
+            "0x738",
+            "0x7f0"
+          ],
+          "instructions": 46,
+          "executions_per_instruction": 39,
+          "total_executed": 1794,
+          "branches": [
+            [
+              "0x764",
+              "b.ne"
+            ],
+            [
+              "0x774",
+              "b.ne"
+            ],
+            [
+              "0x788",
+              "b.hi"
+            ],
+            [
+              "0x7ac",
+              "cbz"
+            ],
+            [
+              "0x7cc",
+              "b.ne"
+            ],
+            [
+              "0x7dc",
+              "b.ne"
+            ],
+            [
+              "0x7ec",
+              "b.ne"
+            ]
+          ],
+          "executed_branches": 273
+        },
+        "range_guard": {
+          "range_hex": [
+            "0x7f0",
+            "0x828"
+          ],
+          "instructions": 14,
+          "executions_per_instruction": 39,
+          "total_executed": 546,
+          "branches": [
+            [
+              "0x824",
+              "cbz"
+            ]
+          ],
+          "executed_branches": 39
+        }
+      },
+      "per_cell_stack_references": [
+        {
+          "pc": "0xadc",
+          "op": "ldr",
+          "operand": "x26, [sp, #1720]",
+          "executed": 780
+        }
+      ]
+    }
+  },
+  "coverage": {
+    "changed_native_programs": [
+      "durbin"
+    ],
+    "identical_optimization_reports": 15,
+    "bit_identical_optimization_values": 17002,
+    "durbin_machine_text_and_stack": {
+      "code_bytes": 23552,
+      "previous_code_bytes": 23864,
+      "stack_bytes": 2160,
+      "previous_stack_bytes": 2176
+    }
+  },
+  "source_boundary_checks": {
+    "cases": {
+      "zero": {
+        "status": "ok",
+        "error": null,
+        "checked_report": "NativeProgramExecutionReport { work: 14266675360, comparison_work: 7, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "matched_bits_in_serialized_finite_values": 40,
+        "encoded_null_positions": []
+      },
+      "one": {
+        "status": "ok",
+        "error": null,
+        "checked_report": "NativeProgramExecutionReport { work: 14266675360, comparison_work: 7, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "matched_bits_in_serialized_finite_values": 40,
+        "encoded_null_positions": []
+      },
+      "first-pivot": {
+        "status": "ok",
+        "error": null,
+        "checked_report": "NativeProgramExecutionReport { work: 37250472664, comparison_work: 529820297, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "matched_bits_in_serialized_finite_values": 40,
+        "encoded_null_positions": []
+      },
+      "interior": {
+        "status": "ok",
+        "error": null,
+        "checked_report": "NativeProgramExecutionReport { work: 427975026832, comparison_work: 9536765227, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "matched_bits_in_serialized_finite_values": 40,
+        "encoded_null_positions": []
+      },
+      "full": {
+        "status": "ok",
+        "error": null,
+        "checked_report": "NativeProgramExecutionReport { work: 910634770216, comparison_work: 20662991317, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "matched_bits_in_serialized_finite_values": 40,
+        "encoded_null_positions": []
+      },
+      "one-past": {
+        "status": "error",
+        "error": "execution: Library { origin: NativeMatchOrigin { node: NodeId(1), block: Some(2), local: Some(6) }, error: Kernel(IndexOutOfRange { index: 41, upper_bound: 40 }) }",
+        "checked_report": null,
+        "matched_bits_in_serialized_finite_values": 0,
+        "encoded_null_positions": []
+      },
+      "late-outside": {
+        "status": "error",
+        "error": "execution: Library { origin: NativeMatchOrigin { node: NodeId(1), block: Some(2), local: Some(6) }, error: Kernel(IndexOutOfRange { index: 41, upper_bound: 40 }) }",
+        "checked_report": null,
+        "matched_bits_in_serialized_finite_values": 0,
+        "encoded_null_positions": []
+      },
+      "negative-zero": {
+        "status": "ok",
+        "error": null,
+        "checked_report": "NativeProgramExecutionReport { work: 60234269968, comparison_work: 1059640587, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "matched_bits_in_serialized_finite_values": 40,
+        "encoded_null_positions": []
+      },
+      "zero-denominator": {
+        "status": "ok",
+        "error": null,
+        "checked_report": "NativeProgramExecutionReport { work: 37250472664, comparison_work: 529820297, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "matched_bits_in_serialized_finite_values": 38,
+        "encoded_null_positions": []
+      }
+    },
+    "source_sha256": "62da21e96d894e89a7f94f39d14795e70413a86053487aa7cb2e2c35fa4edf77",
+    "old_and_new_reports_or_errors_identical": true,
+    "performance_observations": 0
+  },
+  "physical_gate_passed": true,
+  "findings": [
+    "Each of 39 pivots now skips the 47-instruction validation chain for the immutable capture (seven conditional branches per pivot) and all four of its frame-field stores. Both bounds on the source range and the complete seven-branch carried-matrix validation remain. All three binaries execute 39 divisions.",
+    "One new reload of the captured matrix base pointer executes in each of 780 ordered dot terms. The exclusive numeric routine nevertheless executes 2,105 fewer instructions. The loop reload is kept visible as a separate cost when selecting and refining the candidate.",
+    "C instruction counts are exclusive of 39 libc copy calls. The compiler and C intervals include their actual reached kernel blocks. All elapsed timing remains separate."
+  ],
+  "performance_observations": 0,
+  "holdout_used": false,
+  "archive": {
+    "path": "qualification/round-178-immutable-reduction-views/executed-immutable-view.tar.gz",
+    "sha256": "ff9bc80257d393d6e9d489a2362b5bd8b69879b61a8f6e8062553691aedf955c",
+    "bytes": 279475,
+    "files": 71
+  }
+}
