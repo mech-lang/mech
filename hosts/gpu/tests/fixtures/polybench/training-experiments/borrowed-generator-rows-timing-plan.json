@@ -1,0 +1,643 @@
+{
+  "schema": "mech.polybench.borrowed-generator-rows-timing-plan.v1",
+  "created_at": "2026-12-01T20:11:39.839714+00:00",
+  "compiler_fingerprint": "0a433ad411fa3f920ac8c988d993e38f694fd125abd1f14e5d8128653b849ffa",
+  "source_commit": "a1172449d220c6668b9dfa88040de3cc88f95497",
+  "accepted_index": 79,
+  "accepted_actor": "working181",
+  "preceding_actor": "working190",
+  "accepted_registry_sha256": "e2315accceed98d6f1857d88c54db66b01768cf522c893fdda081016b27f60b7",
+  "method": "Within each optimization program, freshly rerun C, the accepted compiler, its immediate working predecessor, the candidate, and every recorded historical winning executable for that program. Duplicate the four common labels. Randomize balanced Williams rows with a fixed seed. Every label occupies every position equally, and every distinct directed predecessor pair occurs equally often. Pool duplicate labels for medians and pair within the same block for direction checks. Equal-weight aggregate ratios use all 15 programs regardless of their number of blocks.",
+  "seed": 1911002,
+  "programs": {
+    "2mm": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted70",
+        "prototype184",
+        "working172",
+        "working174",
+        "working178",
+        "working179",
+        "working183",
+        "working188",
+        "working189"
+      ],
+      "historical_winner_sha256": [
+        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+        "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52",
+        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad"
+      ],
+      "latest_winner_sha256": [
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
+      ],
+      "blocks": 34
+    },
+    "3mm": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted74",
+        "working171",
+        "working174",
+        "working176",
+        "working178",
+        "working179",
+        "working183",
+        "working188",
+        "working189"
+      ],
+      "historical_winner_sha256": [
+        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad"
+      ],
+      "latest_winner_sha256": [
+        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c"
+      ],
+      "blocks": 34
+    },
+    "atax": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "prototype184",
+        "working172",
+        "working173",
+        "working174",
+        "working176",
+        "working177",
+        "working180",
+        "working183",
+        "working188",
+        "working189"
+      ],
+      "historical_winner_sha256": [
+        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4",
+        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+        "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7",
+        "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd"
+      ],
+      "latest_winner_sha256": [
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
+      ],
+      "blocks": 36
+    },
+    "bicg": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "working172",
+        "working174",
+        "working178",
+        "working179",
+        "working180",
+        "working183",
+        "working185",
+        "working189"
+      ],
+      "historical_winner_sha256": [
+        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+        "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+        "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd",
+        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad"
+      ],
+      "latest_winner_sha256": [
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
+      ],
+      "blocks": 32
+    },
+    "cholesky": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted70",
+        "literal133",
+        "phase169",
+        "prototype184",
+        "working171",
+        "working172",
+        "working174",
+        "working179",
+        "working183"
+      ],
+      "historical_winner_sha256": [
+        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092",
+        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad",
+        "ee2965b14fccb9305ba2ab576eb3c5e54f1def2b346c1bbee04194cda02b9cad"
+      ],
+      "latest_winner_sha256": [
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
+      ],
+      "blocks": 34
+    },
+    "correlation": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted70",
+        "accepted74",
+        "prototype184",
+        "working177",
+        "working178",
+        "working179",
+        "working182",
+        "working186",
+        "working188",
+        "working189"
+      ],
+      "historical_winner_sha256": [
+        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+        "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891",
+        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4",
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52",
+        "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092",
+        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad"
+      ],
+      "latest_winner_sha256": [
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
+      ],
+      "blocks": 36
+    },
+    "covariance": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted70",
+        "accepted74",
+        "working174",
+        "working178",
+        "working182",
+        "working183",
+        "working189"
+      ],
+      "historical_winner_sha256": [
+        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+        "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891",
+        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973"
+      ],
+      "latest_winner_sha256": [
+        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c"
+      ],
+      "blocks": 30
+    },
+    "deriche": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "phase169",
+        "working171",
+        "working173",
+        "working73"
+      ],
+      "historical_winner_sha256": [
+        "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7"
+      ],
+      "latest_winner_sha256": [
+        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+      ],
+      "blocks": 36
+    },
+    "doitgen": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted74",
+        "phase169",
+        "working174",
+        "working178",
+        "working183"
+      ],
+      "historical_winner_sha256": [
+        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973"
+      ],
+      "latest_winner_sha256": [
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
+      ],
+      "blocks": 52
+    },
+    "durbin": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted70",
+        "working171",
+        "working172",
+        "working176",
+        "working182",
+        "working183",
+        "working185",
+        "working188"
+      ],
+      "historical_winner_sha256": [
+        "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891",
+        "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52",
+        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f"
+      ],
+      "latest_winner_sha256": [
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
+      ],
+      "blocks": 32
+    },
+    "gemm": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "phase169",
+        "working172",
+        "working174",
+        "working176",
+        "working183",
+        "working188"
+      ],
+      "historical_winner_sha256": [
+        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973"
+      ],
+      "latest_winner_sha256": [
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
+      ],
+      "blocks": 28
+    },
+    "gramschmidt": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "phase169",
+        "working171",
+        "working172",
+        "working177",
+        "working182",
+        "working189",
+        "working73"
+      ],
+      "historical_winner_sha256": [
+        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+        "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891",
+        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4",
+        "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+      ],
+      "latest_winner_sha256": [
+        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
+      ],
+      "blocks": 30
+    },
+    "mvt": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted74",
+        "working174",
+        "working176",
+        "working177",
+        "working179",
+        "working183",
+        "working185"
+      ],
+      "historical_winner_sha256": [
+        "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+        "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4",
+        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad"
+      ],
+      "latest_winner_sha256": [
+        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
+      ],
+      "blocks": 30
+    },
+    "nussinov": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted70",
+        "accepted74",
+        "working172",
+        "working176",
+        "working180",
+        "working188",
+        "working73"
+      ],
+      "historical_winner_sha256": [
+        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+        "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52",
+        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+        "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd"
+      ],
+      "latest_winner_sha256": [
+        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+      ],
+      "blocks": 30
+    },
+    "seidel-2d": {
+      "labels": [
+        "C",
+        "C_repeat",
+        "candidate",
+        "candidate_repeat",
+        "working181",
+        "working181_repeat",
+        "working190",
+        "working190_repeat",
+        "accepted70",
+        "working171",
+        "working173",
+        "working174",
+        "working176",
+        "working177",
+        "working178",
+        "working179"
+      ],
+      "historical_winner_sha256": [
+        "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4",
+        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+        "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7",
+        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad"
+      ],
+      "latest_winner_sha256": [
+        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986"
+      ],
+      "blocks": 32
+    }
+  },
+  "observations": 7866,
+  "registry": {
+    "accepted70": {
+      "path": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+      "sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "accepted74": {
+      "path": "/private/tmp/mech-polybench-optimization/round-170/shared-shape-resolution/shared-shape-driver",
+      "sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f"
+    },
+    "candidate": {
+      "path": "/private/tmp/mech-polybench-optimization/round-191/borrowed-generator-rows/borrowed-generator-rows-driver",
+      "sha256": "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc"
+    },
+    "literal133": {
+      "path": "/private/tmp/mech-polybench-optimization/round-133/native-literal-claims/native-literal-claims-complete-driver",
+      "sha256": "ee2965b14fccb9305ba2ab576eb3c5e54f1def2b346c1bbee04194cda02b9cad"
+    },
+    "phase169": {
+      "path": "/private/tmp/mech-polybench-optimization/round-169/phase-state-borrow/phase-state-borrow-driver",
+      "sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+    },
+    "prototype184": {
+      "path": "/private/tmp/mech-polybench-optimization/round-184/private-product-bank-lifetimes/stage-bank-driver",
+      "sha256": "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092"
+    },
+    "working171": {
+      "path": "/private/tmp/mech-polybench-optimization/round-171/streamed-matrix-products/streamed-products-driver",
+      "sha256": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f"
+    },
+    "working172": {
+      "path": "/private/tmp/mech-polybench-optimization/round-172/covered-streamed-inputs/covered-streamed-inputs-driver",
+      "sha256": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25"
+    },
+    "working173": {
+      "path": "/private/tmp/mech-polybench-optimization/round-173/tiled-product-tree/tiled-products-driver",
+      "sha256": "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7"
+    },
+    "working174": {
+      "path": "/private/tmp/mech-polybench-optimization/round-174/shared-matrix-outputs/shared-matrix-outputs-driver",
+      "sha256": "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973"
+    },
+    "working176": {
+      "path": "/private/tmp/mech-polybench-optimization/round-176/division-placement/captured-division-driver",
+      "sha256": "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571"
+    },
+    "working177": {
+      "path": "/private/tmp/mech-polybench-optimization/round-177/fixed-product-geometry/fixed-geometry-driver",
+      "sha256": "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4"
+    },
+    "working178": {
+      "path": "/private/tmp/mech-polybench-optimization/round-178/immutable-reduction-views/borrowed-views-driver",
+      "sha256": "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986"
+    },
+    "working179": {
+      "path": "/private/tmp/mech-polybench-optimization/round-179/lexical-invocation-retirement/lexical-invocation-driver",
+      "sha256": "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad"
+    },
+    "working180": {
+      "path": "/private/tmp/mech-polybench-optimization/round-180/shared-matrix-register-tile/shared-tile-driver",
+      "sha256": "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd"
+    },
+    "working181": {
+      "path": "/private/tmp/mech-polybench-optimization/round-181/whole-private-product-schedule/whole-product-driver",
+      "sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1"
+    },
+    "working182": {
+      "path": "/private/tmp/mech-polybench-optimization/round-182/post-write-recurrence/post-write-driver",
+      "sha256": "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891"
+    },
+    "working183": {
+      "path": "/private/tmp/mech-polybench-optimization/round-183/stage-specialized-products/stage-specialized-driver",
+      "sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
+    },
+    "working185": {
+      "path": "/private/tmp/mech-polybench-optimization/round-185/capacity-feature-fix/capacity-driver",
+      "sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462"
+    },
+    "working186": {
+      "path": "/private/tmp/mech-polybench-optimization/round-186/runtime-and-codegen-broadcasts/reduction-broadcast-driver",
+      "sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23"
+    },
+    "working188": {
+      "path": "/private/tmp/mech-polybench-optimization/round-188/source-axis-witnesses/source-axis-driver",
+      "sha256": "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52"
+    },
+    "working189": {
+      "path": "/private/tmp/mech-polybench-optimization/round-189/paired-affine-rows/paired-rows-driver",
+      "sha256": "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c"
+    },
+    "working190": {
+      "path": "/private/tmp/mech-polybench-optimization/round-190/selected-leaf-matrix-factories/selected-leaf-factory-driver",
+      "sha256": "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
+    },
+    "working73": {
+      "path": "/private/tmp/mech-polybench-optimization/round-167/relative-tile-rows/relative-tile-rows-driver",
+      "sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+    }
+  },
+  "c_build": "/private/tmp/mech-polybench-optimization/rebuilt-c",
+  "c_sha256": {
+    "2mm": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+    "3mm": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "atax": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+    "bicg": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+    "cholesky": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f",
+    "correlation": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+    "covariance": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+    "deriche": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+    "doitgen": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "durbin": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+    "gemm": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+    "gramschmidt": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+    "mvt": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+    "nussinov": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+    "seidel-2d": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4"
+  },
+  "schedule_sha256": "ce98119f079a0a0f8af035171681b32332145f8c0759f99c141c59eb01b7d8db",
+  "generator_sha256": "9f2fbe6d08a699ff5c3a5477884c97e0e8b43fee159a771b35435ac59a4c07aa",
+  "selection": "If the optimization15 geometric mean falls against fresh accepted79, select independent confirmation on a frozen source. Individual losses are diagnosed and local gains retained. Holdout for reporting only.",
+  "elapsed_observations": 0,
+  "holdout_observations": 0
+}
