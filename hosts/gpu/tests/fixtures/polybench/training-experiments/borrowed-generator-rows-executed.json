@@ -1,0 +1,432 @@
+{
+  "schema": "mech.polybench.borrowed-generator-rows-executed.v1",
+  "created_at": "2026-12-01T20:18:16.871578+00:00",
+  "complete": true,
+  "program": "deriche",
+  "compiler_fingerprint": "0a433ad411fa3f920ac8c988d993e38f694fd125abd1f14e5d8128653b849ffa",
+  "scope": "Measure the selected projection before and after the implementation alongside the accepted compiler. Original timed C kernel; each Mech checked call, its initial setup to first generated entry, and both generated phases. No elapsed measurement.",
+  "method": "Seven counterbalanced blocks, separate inclusive call and single-instruction control in independently launched processes. Two reached generated entries are recorded individually. All executed JIT functions are verified against each executable's Object, including relocations, and C against the untouched timed binary. Read block dispersion with each median. Instruction and cycle ratios are physical quantities, not a new elapsed comparison.",
+  "drivers": {
+    "working181": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+    "working190": "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+    "candidate": "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc"
+  },
+  "selection": "training-experiments/borrowed-generator-rows-plan.json",
+  "changes": [
+    "deriche"
+  ],
+  "source_accounted_projection": {
+    "views": 256,
+    "source_cells": 16384,
+    "copy_traffic_bytes": 262144
+  },
+  "physical_witness": {
+    "paired_executable_sha256": "9f585ee7785d7de0767123583225b21d309eb8a3f76e22e0b6cc14831dc38de7",
+    "test_log_sha256": "b9a43c6d192867869d8f8b522b2565bf6b6895d4b42bcd8058655d015f7dfcd3",
+    "test_name": "numeric_generator_row_views_preserve_private_banks_and_exact_traversals",
+    "observation": "For original and decoded artifacts, separately run the two real filter roots with row views enabled and disabled. All four disabled projection banks equal the pinned input's last row; all four enabled banks retain their poison words. Both routes return the same output bits and the same complete traversal ledger. The 256 consecutive projections of 64 cells describe the removed source copies, not a measured DRAM counter."
+  },
+  "instructions_retired_in_generated_turn": {
+    "previous": 1962600,
+    "current": 1603049,
+    "delta": 359551,
+    "percent_reduction": 18.320136553551414
+  },
+  "target_physical_gate": true,
+  "text_by_actor": {
+    "working181": {
+      "bytes": 65856,
+      "sha256": "adac05177d577e3f8d5041178d210bf662e3677dd391cb0fccd0d212d069ee2e"
+    },
+    "working190": {
+      "bytes": 65856,
+      "sha256": "adac05177d577e3f8d5041178d210bf662e3677dd391cb0fccd0d212d069ee2e"
+    },
+    "candidate": {
+      "bytes": 65536,
+      "sha256": "4148aa4ee1b7b86f348e921158ba076ebd0574d57d81dd38272d3ea2b20e58b1"
+    }
+  },
+  "instruction_and_cycle_costs": {
+    "C": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 258945,
+          "blocks": [
+            256975,
+            259688,
+            257434,
+            258945,
+            260193,
+            258842,
+            259927
+          ],
+          "ratio_to_original_C": 1.0
+        },
+        "ri_cycles": {
+          "median": 115605,
+          "blocks": [
+            113623,
+            111129,
+            115503,
+            121299,
+            119312,
+            135040,
+            115605
+          ],
+          "ratio_to_original_C": 1.0
+        }
+      }
+    },
+    "candidate": {
+      "before_first_jit": {
+        "ri_instructions": {
+          "median": 32895,
+          "blocks": [
+            35189,
+            32895,
+            34442,
+            31938,
+            31846,
+            31847,
+            32915
+          ],
+          "ratio_to_original_C": 0.12703469848809593
+        },
+        "ri_cycles": {
+          "median": 37547,
+          "blocks": [
+            29166,
+            43064,
+            34485,
+            29093,
+            42618,
+            45219,
+            37547
+          ],
+          "ratio_to_original_C": 0.32478699018208557
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 1656260,
+          "blocks": [
+            1675430,
+            1626346,
+            1626303,
+            1677495,
+            1653933,
+            1673774,
+            1656260
+          ],
+          "ratio_to_original_C": 6.396184517947827
+        },
+        "ri_cycles": {
+          "median": 432904,
+          "blocks": [
+            536168,
+            424396,
+            406094,
+            432904,
+            423595,
+            456161,
+            452119
+          ],
+          "ratio_to_original_C": 3.7446823234289175
+        }
+      },
+      "generated_activation": {
+        "ri_instructions": {
+          "median": 7156,
+          "blocks": [
+            6718,
+            6203,
+            7972,
+            7187,
+            7156,
+            7146,
+            8491
+          ],
+          "ratio_to_original_C": 0.027635212110679874
+        },
+        "ri_cycles": {
+          "median": 10038,
+          "blocks": [
+            10038,
+            10532,
+            7371,
+            20078,
+            4861,
+            8885,
+            12253
+          ],
+          "ratio_to_original_C": 0.08683015440508629
+        }
+      },
+      "generated_turn": {
+        "ri_instructions": {
+          "median": 1603049,
+          "blocks": [
+            1600286,
+            1582378,
+            1603049,
+            1578807,
+            1608541,
+            1628568,
+            1781402
+          ],
+          "ratio_to_original_C": 6.190693004305934
+        },
+        "ri_cycles": {
+          "median": 407618,
+          "blocks": [
+            407618,
+            369113,
+            404571,
+            414871,
+            381089,
+            431050,
+            564659
+          ],
+          "ratio_to_original_C": 3.5259547597422256
+        }
+      }
+    },
+    "working181": {
+      "before_first_jit": {
+        "ri_instructions": {
+          "median": 41675,
+          "blocks": [
+            62100,
+            37327,
+            51207,
+            41675,
+            38615,
+            37861,
+            44640
+          ],
+          "ratio_to_original_C": 0.16094151267643708
+        },
+        "ri_cycles": {
+          "median": 37005,
+          "blocks": [
+            46834,
+            37005,
+            53186,
+            35396,
+            36727,
+            30266,
+            38139
+          ],
+          "ratio_to_original_C": 0.3200986116517452
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 2039244,
+          "blocks": [
+            2065645,
+            2025857,
+            2024201,
+            2039244,
+            2021830,
+            2054498,
+            2041916
+          ],
+          "ratio_to_original_C": 7.875201297572843
+        },
+        "ri_cycles": {
+          "median": 479717,
+          "blocks": [
+            569618,
+            452169,
+            450136,
+            495948,
+            473850,
+            528223,
+            479717
+          ],
+          "ratio_to_original_C": 4.149621556161065
+        }
+      },
+      "generated_activation": {
+        "ri_instructions": {
+          "median": 6422,
+          "blocks": [
+            5734,
+            5462,
+            6397,
+            6946,
+            6422,
+            7306,
+            7152
+          ],
+          "ratio_to_original_C": 0.02480063333912607
+        },
+        "ri_cycles": {
+          "median": 2382,
+          "blocks": [
+            -3449,
+            -1499,
+            2001,
+            6306,
+            10252,
+            10819,
+            2382
+          ],
+          "ratio_to_original_C": 0.020604645127805892
+        }
+      },
+      "generated_turn": {
+        "ri_instructions": {
+          "median": 1968825,
+          "blocks": [
+            1983206,
+            1968825,
+            1959320,
+            1962073,
+            1985924,
+            1969800,
+            1960744
+          ],
+          "ratio_to_original_C": 7.603255517580953
+        },
+        "ri_cycles": {
+          "median": 454314,
+          "blocks": [
+            462194,
+            432381,
+            435405,
+            474744,
+            467971,
+            454314,
+            429438
+          ],
+          "ratio_to_original_C": 3.9298819255222526
+        }
+      }
+    },
+    "working190": {
+      "before_first_jit": {
+        "ri_instructions": {
+          "median": 34232,
+          "blocks": [
+            33999,
+            31084,
+            32318,
+            40190,
+            43337,
+            36586,
+            34232
+          ],
+          "ratio_to_original_C": 0.13219795709513604
+        },
+        "ri_cycles": {
+          "median": 38736,
+          "blocks": [
+            55672,
+            45619,
+            38736,
+            24453,
+            33118,
+            35820,
+            73037
+          ],
+          "ratio_to_original_C": 0.33507201245620866
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 2014637,
+          "blocks": [
+            2014634,
+            2012466,
+            2013293,
+            2020148,
+            2021721,
+            2016455,
+            2014637
+          ],
+          "ratio_to_original_C": 7.780173395894881
+        },
+        "ri_cycles": {
+          "median": 477212,
+          "blocks": [
+            484132,
+            466127,
+            511197,
+            480984,
+            475043,
+            477212,
+            469825
+          ],
+          "ratio_to_original_C": 4.127952943211799
+        }
+      },
+      "generated_activation": {
+        "ri_instructions": {
+          "median": 7161,
+          "blocks": [
+            4981,
+            10605,
+            9306,
+            10013,
+            7052,
+            7161,
+            6876
+          ],
+          "ratio_to_original_C": 0.027654521230377108
+        },
+        "ri_cycles": {
+          "median": 11335,
+          "blocks": [
+            12114,
+            11456,
+            5720,
+            5970,
+            7040,
+            11335,
+            13385
+          ],
+          "ratio_to_original_C": 0.09804939232732149
+        }
+      },
+      "generated_turn": {
+        "ri_instructions": {
+          "median": 1962600,
+          "blocks": [
+            1960480,
+            1967839,
+            1959532,
+            1987845,
+            1962600,
+            1984032,
+            1960595
+          ],
+          "ratio_to_original_C": 7.579215663557898
+        },
+        "ri_cycles": {
+          "median": 455576,
+          "blocks": [
+            456650,
+            436323,
+            421901,
+            485402,
+            455576,
+            465053,
+            454063
+          ],
+          "ratio_to_original_C": 3.94079840837334
+        }
+      }
+    }
+  },
+  "distinct_processes": 140,
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-191-borrowed-generator-rows/repeated-filter-cost.tar.gz",
+    "sha256": "24cc3648289f36e0074cbf41c3686cae3e70aa602b2b70b42827466c00cb31c0",
+    "bytes": 2910307
+  }
+}
