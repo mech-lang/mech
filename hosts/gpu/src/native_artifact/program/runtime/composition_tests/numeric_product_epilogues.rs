@@ -1211,3 +1211,77 @@ mod chains;
 
 #[path = "numeric_product_tiles.rs"]
 mod tiles;
+
+#[test]
+fn numeric_product_epilogues_fixed_geometry_uses_live_fees_and_rederives_on_restore() {
+    use crate::native_artifact::program::prepare::numeric_product_epilogues::MAX_INPUTS;
+    use mech_core::{DimensionExpr, SchemaBody};
+    let catalog = mech_stdlib::source_catalog();
+    let fixed = "p := a<[f64]:2,3> ** b<[f64]:3,2>\ns := c<[f64]:2,2>\np + s\n";
+    let dynamic = "p := a<[f64]> ** b<[f64]>\ns := c<[f64]>\np + s\n";
+    for (source, eligible) in [(fixed, true), (dynamic, false)] {
+        for artifact in artifacts(source) {
+            let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let restored = super::super::tests::restore_admitted_helper_descriptor(&jit);
+            for m in [jit.descriptor().metadata(), restored.metadata()] {
+                let (site, recipe) = (0..m.plan.blocks().len())
+                    .find_map(|s| Some((s, m.numeric_binary.epilogue(s)?)))
+                    .unwrap();
+                assert_eq!(m.fixed_product_geometries.contains(site, None), eligible);
+                if eligible {
+                    let mut axes = [[1usize; 2]; MAX_INPUTS];
+                    for (at, &id) in recipe.external.iter().enumerate() {
+                        let schema = m.plan.values()[id.get() as usize].definition();
+                        if let SchemaBody::Matrix { dimensions, .. } = schema.body() {
+                            let [DimensionExpr::Constant(r), DimensionExpr::Constant(c)] =
+                                dimensions.as_ref()
+                            else {
+                                unreachable!()
+                            };
+                            axes[at] = [*r as usize, *c as usize];
+                        }
+                    }
+                    for bytes in [[0; MAX_INPUTS], [37; MAX_INPUTS], [u64::MAX; MAX_INPUTS]] {
+                        assert_eq!(
+                            m.product_geometry(site, None, recipe, axes, bytes),
+                            m.derive_product_geometry(recipe, axes, bytes)
+                        );
+                    }
+                }
+            }
+            let mode = NativeProgramLimitMode::NoLimits;
+            let memory = mode.memory_budget();
+            let one = [1.0f64.to_bits()];
+            let args = numeric_maps::typed_arguments(
+                &artifact,
+                &memory,
+                &[
+                    ("a", bits_matrix(&one, [2, 3]), &[2, 3]),
+                    ("b", bits_matrix(&one, [3, 2]), &[3, 2]),
+                    ("c", bits_matrix(&one, [2, 2]), &[2, 2]),
+                ],
+            );
+            let before = contents(&args);
+            let mut expected_report = None;
+            for decoded in [false, true] {
+                let mut out = vec![None; artifact.outputs().len()];
+                let (result, counts) = if decoded {
+                    observe::run_restored(&jit, &args, &mut out, mode.execution(), &memory)
+                } else {
+                    observe::run(&jit, &args, &mut out, mode.execution(), &memory)
+                };
+                let report = result.unwrap();
+                assert_eq!(counts.product_epilogues.len(), 1);
+                assert_eq!(
+                    output_data(&out),
+                    vec![bits_matrix(&[4.0f64.to_bits()], [2, 2])]
+                );
+                if let Some(previous) = &expected_report {
+                    assert_eq!(&report, previous);
+                }
+                expected_report = Some(report);
+            }
+            assert_eq!(contents(&args), before);
+        }
+    }
+}

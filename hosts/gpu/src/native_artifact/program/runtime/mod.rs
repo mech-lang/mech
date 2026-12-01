@@ -337,6 +337,7 @@ mod invocation;
 mod hooks;
 mod state;
 use self::hooks::{admit, helper};
+pub(in crate::native_artifact) use self::invocation::FixedProductGeometries;
 use self::invocation::Invocation;
 use self::state::{ExecutionState, RuntimeStats};
 

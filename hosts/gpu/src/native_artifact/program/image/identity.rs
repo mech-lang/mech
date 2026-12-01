@@ -570,7 +570,8 @@ fn selected_template(
 // IR486 admits source-closed pairs of product producers and a tiled final consumer.
 // IR487 emits one ordered traversal for compatible forward/transposed aggregate fields.
 // IR488 keeps a phase-map scalar division at its shared source definition.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 488;
+// IR489 prepares immutable product geometry for fixed source schemas.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 489;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses

@@ -132,7 +132,7 @@ impl Invocation<'_, '_, '_> {
             let mut credit = 0u64;
             let mut raw_bytes = 0u64;
             let mut old_copies = recipe.fields.len() as u64;
-            for (field, indexes) in recipe.fields.iter().zip(&recipe.field_inputs) {
+            for (field_index, (field, indexes)) in recipe.fields.iter().zip(&recipe.field_inputs).enumerate() {
                 let mut ds = [[1usize; 2]; MAX_INPUTS];
                 let mut bs = [0u64; MAX_INPUTS];
                 for (local, &global) in indexes.iter().enumerate() {
@@ -141,8 +141,10 @@ impl Invocation<'_, '_, '_> {
                 }
                 // The very same complete source/geometry envelope also funds
                 // standalone product regions. No logical factory is dropped.
-                let (axes, count, shape, modes, None, w, c, t, n, cl, out, e, cr) =
-                    self.numeric_product_geometry(field, ds, bs)?
+                let super::numeric_product_epilogues::ProductGeometry {
+                    axes, count, shape, modes, scratch: None, compute: w, comparison: c,
+                    temporary: t, nodes: n, cloned: cl, max_output: out, max_elements: e, credit: cr,
+                } = m.product_geometry(site, Some(field_index), field, ds, bs)?
                 else {
                     return None;
                 };

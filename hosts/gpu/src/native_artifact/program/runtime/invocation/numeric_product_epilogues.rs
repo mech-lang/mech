@@ -19,6 +19,9 @@ use mech_core::{
 };
 use mech_engine::native_artifact::NativeScalarKind;
 
+const ALIAS_BYTE_WORK: u64 = 4;
+const COMPUTE_CREDIT: u64 = 3;
+
 // Old epilogues retain only their immutable leaves. A product tree also
 // owns disjoint initialized storage for the right product and the left tile.
 enum InputOwners {
@@ -48,21 +51,25 @@ pub(in crate::native_artifact::program::runtime) struct SingleLoan {
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
 }
-pub(super) type ProductGeometry = (
-    [u64; 3],
-    u64,
-    ShapeInstance,
-    [u64; MAX_INPUTS],
-    Option<(usize, usize)>,
-    u64,
-    u64,
-    u64,
-    u64,
-    u64,
-    u64,
-    u64,
-    u64,
-);
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact::program::runtime) struct ProductGeometry {
+    pub(super) axes: [u64; 3],
+    pub(super) count: u64,
+    pub(super) shape: ShapeInstance,
+    pub(super) modes: [u64; MAX_INPUTS],
+    pub(super) scratch: Option<(usize, usize)>,
+    pub(super) compute: u64,
+    pub(super) comparison: u64,
+    pub(super) temporary: u64,
+    pub(super) nodes: u64,
+    pub(super) cloned: u64,
+    pub(super) max_output: u64,
+    pub(super) max_elements: u64,
+    pub(super) credit: u64,
+}
+#[path = "numeric_fixed_product_geometry.rs"]
+mod fixed;
+pub(in crate::native_artifact) use fixed::FixedProductGeometries;
 // The invocation retains its original one-pointer pending lane. The large
 // multi-output state is boxed only when that strategy is actually selected.
 pub(in crate::native_artifact::program::runtime) enum Loan {
@@ -84,14 +91,14 @@ fn source_dims(source: Source, external: &[[usize; 2]], nodes: &[[usize; 2]]) ->
         Source::Node(at) => nodes[at],
     }
 }
-impl Invocation<'_, '_, '_> {
-    pub(super) fn numeric_product_geometry(
+impl crate::native_artifact::program::prepare::ProgramMetadata {
+    pub(in crate::native_artifact::program::runtime) fn derive_product_geometry(
         &self,
         recipe: &crate::native_artifact::program::prepare::numeric_product_epilogues::Candidate,
         external_dims: [[usize; 2]; MAX_INPUTS],
         external_bytes: [u64; MAX_INPUTS],
     ) -> Option<ProductGeometry> {
-        let m = self.descriptor.metadata();
+        let m = self;
         let reduction_axis = recipe.reduction_axis();
         let product_index = recipe.product_index();
         let chain = recipe.chain_roots();
@@ -365,7 +372,7 @@ impl Invocation<'_, '_, '_> {
                     Source::External(at) => external_bytes[at],
                     Source::Node(at) => demands[at].persistent_bytes,
                 };
-                compute = compute.checked_add(retained.checked_mul(4)?.checked_add(128)?)?;
+                compute = compute.checked_add(retained.checked_mul(ALIAS_BYTE_WORK)?.checked_add(128)?)?;
                 if m.plan.values()[output.get() as usize]
                     .scalar_kind()
                     .is_none()
@@ -402,10 +409,10 @@ impl Invocation<'_, '_, '_> {
         comparison = comparison
             .checked_add(physical_cells.checked_mul(native_steps.checked_mul(4)?)?)?;
         let credit = compute
-            .checked_mul(3)?
+            .checked_mul(COMPUTE_CREDIT)?
             .checked_add(replay.checked_mul(2)?)?;
-        Some((
-            [rows, columns, inner],
+        Some(ProductGeometry {
+            axes: [rows, columns, inner],
             count,
             shape,
             modes,
@@ -418,9 +425,11 @@ impl Invocation<'_, '_, '_> {
             max_output,
             max_elements,
             credit,
-        ))
+        })
     }
+}
 
+impl Invocation<'_, '_, '_> {
     pub(super) fn numeric_product_helper(
         &mut self,
         site: usize,
@@ -503,9 +512,9 @@ impl Invocation<'_, '_, '_> {
             };
             external_dims[at] = dimensions;
         }
-        let admitted = self.numeric_product_geometry(recipe, external_dims, external_bytes);
-        let Some((
-            [rows, columns, inner],
+        let admitted = m.product_geometry(site, None, recipe, external_dims, external_bytes);
+        let Some(ProductGeometry {
+            axes: [rows, columns, inner],
             count,
             shape,
             modes,
@@ -518,7 +527,7 @@ impl Invocation<'_, '_, '_> {
             max_output,
             max_elements,
             credit,
-        )) = admitted
+        }) = admitted
         else {
             return Ok(Some(0));
         };
