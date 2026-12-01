@@ -11,8 +11,8 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1050,
-  "latest_experiment": "training-experiments/pooled-literal-owners-formal.json",
+  "new_performance_observations": 7324,
+  "latest_experiment": "training-experiments/source-axis-witnesses-screen.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -133,12 +133,12 @@
   "latest_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
   "latest_diagnostic_compiler_fingerprint": "1590cc5df210078aa3f8bb772175e38e06af06775197488625feebc69a73906d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/pooled-literal-owners-checked-costs.json",
+  "latest_training_diagnostic": "training-experiments/source-axis-witnesses-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
-  "latest_training_diagnostic_scope": "574 fresh calibrated instruction/cycle observations on Durbin, 2mm, 3mm, their original C programs and the relevant retained compilers.",
+  "latest_training_diagnostic_scope": "32 exact host geometry traces covering every optimization program with compiled matrix regions.",
   "latest_source_candidate": "training-experiments/immutable-reduction-views-qualification.json",
-  "latest_source_candidate_status": "Retained working compiler after independent inconclusive.",
-  "working_compiler_fingerprint": "dc4da9a6e297ead2869b69f109aaf448fdd4b6c93c2bac013ca90fe3fd4a2fdc",
+  "latest_source_candidate_status": "Selected for independent confirmation.",
+  "working_compiler_fingerprint": "7bf18913880290eaa45fca3cf6d59a3324e7e72639b0d9ed56f762da40a7a674",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,44 +147,25 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Retained working compiler after independent inconclusive.",
-    "source_plan": "training-experiments/immutable-reduction-views-plan.json",
+    "status": "Selected for independent confirmation.",
+    "source_plan": "training-experiments/source-axis-witnesses-plan.json",
     "cases": [
       "2mm",
-      "durbin"
+      "bicg"
     ],
     "holdout_used": false,
-    "performance_observations": 525,
+    "performance_observations": 7324,
     "raw_O15_speedup": 1.0027292323904056,
     "total_runtime_ratios": {
-      "previous_mech_over_c": 3.761570478645544,
-      "new_mech_over_c": 3.7959108797003287,
-      "speedup_percent": -0.9046682639054948
+      "previous_mech_over_c": 3.3637008228542693,
+      "new_mech_over_c": 3.3033684090921756,
+      "speedup_percent": 1.826390710646586
     },
-    "training_comparison": {
-      "receipt": "training-experiments/shared-matrix-outputs-screen.json",
-      "baseline": "accepted74",
-      "equal_weight_geometric_mean": {
-        "previous_mech_over_c": 6.090850847991018,
-        "new_mech_over_c": 5.969187607926684,
-        "speedup_percent": 2.038187573511241
-      },
-      "total_runtime": {
-        "previous_mech_over_c": 3.3682945364437153,
-        "new_mech_over_c": 3.3261659394436496,
-        "speedup_percent": 1.2665813362009448
-      },
-      "parity": {
-        "count": 15,
-        "candidate_at_or_below_C": [],
-        "previous_at_or_below_C": [],
-        "largest_candidate_ratio": 17.83926115747591
-      }
-    },
+    "training_comparison": "training-experiments/source-axis-witnesses-screen.json",
     "equal_weight_ratios": {
-      "previous_mech_over_c": 6.793637755614155,
-      "new_mech_over_c": 6.775146805502823,
-      "speedup_percent": 0.2729232390405567
+      "previous_mech_over_c": 6.084758326457464,
+      "new_mech_over_c": 5.83635078794958,
+      "speedup_percent": 4.256213300625711
     },
     "working_at_or_below_C": [],
     "physical_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
@@ -283,7 +264,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "525 optimization, 525 reporting-only holdout, freshly interleaved reference, accepted and C controls.",
+  "new_performance_observations_scope": "Fresh optimization-only matched measurements with all earlier winning binaries for each program.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -376,103 +357,283 @@
     "All 13 optimization product recipes have parameterized source axes and retain dynamic geometry.",
     "Published paired elapsed ratios still refer to the independently measured round 76 compiler."
   ],
-  "next_source_question": "Can the compiler derive rank-two axis witnesses from the source schema and avoid reconstructing intermediate shapes in the dynamic geometry callback? In 2mm this callback alone costs 1.10 times the instructions of its complete C kernel. The callback counts alone do not explain the recent elapsed regression.",
+  "next_source_question": "Which measured cost remains in the largest optimization-set margins after direct matrix witnesses, and which earlier per-program gains can be combined under a source-derived rule?",
   "latest_formal_audit": "round-83-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-83-holdout.json",
   "working_cases_by_margin": {
-    "receipt": "round-83-optimization.json",
-    "baseline": "Fresh accepted79 from this formal campaign",
+    "receipt": "training-experiments/source-axis-witnesses-screen.json",
+    "baseline": "Fresh accepted79",
     "cases": [
       {
-        "program": "bicg",
-        "previous_mech_over_c": 12.270164202503818,
-        "new_mech_over_c": 13.660642300649945,
-        "speedup_percent": -10.178716838811974
-      },
-      {
         "program": "durbin",
-        "previous_mech_over_c": 14.75521080200655,
-        "new_mech_over_c": 13.375956230164514,
-        "speedup_percent": 10.311446509757861
-      },
-      {
-        "program": "mvt",
-        "previous_mech_over_c": 12.889017155290961,
-        "new_mech_over_c": 12.831403413217503,
-        "speedup_percent": 0.4490057729313657
+        "previous_mech_over_c": 17.900993090560775,
+        "new_mech_over_c": 16.199023942387438,
+        "speedup_percent": 10.506615424648214,
+        "previous_median_seconds": 2.7604000000000002e-05,
+        "new_median_seconds": 2.49795e-05,
+        "c_median_seconds": 1.5420373529195786e-06,
+        "candidate_faster_blocks": 19,
+        "previous_faster_blocks": 11,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 4.611286458546216,
+        "central_median_interval_percent": [
+          -0.46736160804381477,
+          15.162078138782832
+        ],
+        "two_sided_sign_p": 0.20048842206597328
       },
       {
         "program": "gramschmidt",
-        "previous_mech_over_c": 12.432391362566733,
-        "new_mech_over_c": 12.236374062678061,
-        "speedup_percent": 1.601923076923084
+        "previous_mech_over_c": 12.585328832038869,
+        "new_mech_over_c": 12.69970652906887,
+        "speedup_percent": -0.9006325994084796,
+        "previous_median_seconds": 4.82495e-05,
+        "new_median_seconds": 4.8688e-05,
+        "c_median_seconds": 3.833789378404617e-06,
+        "candidate_faster_blocks": 12,
+        "previous_faster_blocks": 16,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": -0.6714622426823524,
+        "central_median_interval_percent": [
+          -3.0664823700065624,
+          0.9473270366260556
+        ],
+        "two_sided_sign_p": 0.5715881884098053
+      },
+      {
+        "program": "mvt",
+        "previous_mech_over_c": 11.032200312533705,
+        "new_mech_over_c": 10.782423136570031,
+        "speedup_percent": 2.3165217391304394,
+        "previous_median_seconds": 1.4707999999999999e-05,
+        "new_median_seconds": 1.4375e-05,
+        "c_median_seconds": 1.3331882655620575e-06,
+        "candidate_faster_blocks": 18,
+        "previous_faster_blocks": 12,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 3.525368707139609,
+        "central_median_interval_percent": [
+          -2.2921377215141314,
+          5.926787467368411
+        ],
+        "two_sided_sign_p": 0.361594608053565
       },
       {
         "program": "atax",
-        "previous_mech_over_c": 13.574209159236027,
-        "new_mech_over_c": 12.002862931970615,
-        "speedup_percent": 13.091428571428576
+        "previous_mech_over_c": 10.264329788827695,
+        "new_mech_over_c": 9.461769023446106,
+        "speedup_percent": 8.482142857142861,
+        "previous_median_seconds": 1.51875e-05,
+        "new_median_seconds": 1.4e-05,
+        "c_median_seconds": 1.4796387404203415e-06,
+        "candidate_faster_blocks": 27,
+        "previous_faster_blocks": 5,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 11.074515616629688,
+        "central_median_interval_percent": [
+          4.335467674759141,
+          14.374044102172556
+        ],
+        "two_sided_sign_p": 0.00011307420209050179
       },
       {
-        "program": "2mm",
-        "previous_mech_over_c": 9.33064419251337,
-        "new_mech_over_c": 10.788051665827904,
-        "speedup_percent": -13.509459524846356
+        "program": "bicg",
+        "previous_mech_over_c": 9.310061441001118,
+        "new_mech_over_c": 8.760293629997767,
+        "speedup_percent": 6.275677896466703,
+        "previous_median_seconds": 1.55205e-05,
+        "new_median_seconds": 1.4604000000000001e-05,
+        "c_median_seconds": 1.6670674085617065e-06,
+        "candidate_faster_blocks": 21,
+        "previous_faster_blocks": 9,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 9.837419467759089,
+        "central_median_interval_percent": [
+          2.586734440901717,
+          13.133210270428064
+        ],
+        "two_sided_sign_p": 0.04277394525706768
       },
       {
         "program": "correlation",
-        "previous_mech_over_c": 7.5098589913294,
-        "new_mech_over_c": 8.10234490725282,
-        "speedup_percent": -7.312524000219445
+        "previous_mech_over_c": 7.976318854580523,
+        "new_mech_over_c": 7.471505907629164,
+        "speedup_percent": 6.756508703766051,
+        "previous_median_seconds": 3.4895500000000005e-05,
+        "new_median_seconds": 3.2687e-05,
+        "c_median_seconds": 4.37488779425621e-06,
+        "candidate_faster_blocks": 30,
+        "previous_faster_blocks": 2,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 7.230420089067713,
+        "central_median_interval_percent": [
+          4.261150377064515,
+          8.370637355634813
+        ],
+        "two_sided_sign_p": 2.4633482098579407e-07
       },
       {
-        "program": "3mm",
-        "previous_mech_over_c": 8.086976808551992,
-        "new_mech_over_c": 7.536366731651442,
-        "speedup_percent": 7.306041445516209
+        "program": "2mm",
+        "previous_mech_over_c": 7.999069957784952,
+        "new_mech_over_c": 7.243691118104793,
+        "speedup_percent": 10.428092906835506,
+        "previous_median_seconds": 1.5e-05,
+        "new_median_seconds": 1.35835e-05,
+        "c_median_seconds": 1.875218003988266e-06,
+        "candidate_faster_blocks": 20,
+        "previous_faster_blocks": 10,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 8.583529238197073,
+        "central_median_interval_percent": [
+          -2.0289339544544815,
+          16.408307041269477
+        ],
+        "two_sided_sign_p": 0.09873714670538902
       },
       {
         "program": "nussinov",
-        "previous_mech_over_c": 6.350017699755707,
-        "new_mech_over_c": 6.306129756276714,
-        "speedup_percent": 0.695956873315362
+        "previous_mech_over_c": 5.722368922718326,
+        "new_mech_over_c": 5.690612054200069,
+        "speedup_percent": 0.5580571688210245,
+        "previous_median_seconds": 0.00017262499999999998,
+        "new_median_seconds": 0.000171667,
+        "c_median_seconds": 3.016670234501362e-05,
+        "candidate_faster_blocks": 19,
+        "previous_faster_blocks": 9,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 0.36404849559146246,
+        "central_median_interval_percent": [
+          -0.03706233352263055,
+          0.9979034589150393
+        ],
+        "two_sided_sign_p": 0.08715855330228806
+      },
+      {
+        "program": "3mm",
+        "previous_mech_over_c": 6.006271100249628,
+        "new_mech_over_c": 5.4877965264029145,
+        "speedup_percent": 9.447773279352223,
+        "previous_median_seconds": 1.6896000000000002e-05,
+        "new_median_seconds": 1.5437500000000003e-05,
+        "c_median_seconds": 2.813059836626053e-06,
+        "candidate_faster_blocks": 24,
+        "previous_faster_blocks": 6,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 6.793172091325895,
+        "central_median_interval_percent": [
+          4.276355878306637,
+          10.763304709930832
+        ],
+        "two_sided_sign_p": 0.001430906355381012
       },
       {
         "program": "cholesky",
-        "previous_mech_over_c": 5.689223925431444,
-        "new_mech_over_c": 5.684515538823529,
-        "speedup_percent": 0.08282828282828447
+        "previous_mech_over_c": 5.216660442581928,
+        "new_mech_over_c": 5.202835321885613,
+        "speedup_percent": 0.26572281921282137,
+        "previous_median_seconds": 4.7166499999999996e-05,
+        "new_median_seconds": 4.70415e-05,
+        "c_median_seconds": 9.04151238501072e-06,
+        "candidate_faster_blocks": 16,
+        "previous_faster_blocks": 18,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": -0.7823151059304645,
+        "central_median_interval_percent": [
+          -3.5674655566131586,
+          2.487283066215773
+        ],
+        "two_sided_sign_p": 0.8641662404406816
       },
       {
         "program": "covariance",
-        "previous_mech_over_c": 4.817756998265239,
-        "new_mech_over_c": 4.536727784263022,
-        "speedup_percent": 6.194535519125699
+        "previous_mech_over_c": 4.229067797791292,
+        "new_mech_over_c": 3.9790697014001397,
+        "speedup_percent": 6.282827775125033,
+        "previous_median_seconds": 2.11455e-05,
+        "new_median_seconds": 1.98955e-05,
+        "c_median_seconds": 5.00003807246685e-06,
+        "candidate_faster_blocks": 23,
+        "previous_faster_blocks": 5,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 5.051792712613567,
+        "central_median_interval_percent": [
+          2.1832314428409827,
+          9.342188818738318
+        ],
+        "two_sided_sign_p": 0.0009122341871261597
       },
       {
         "program": "doitgen",
-        "previous_mech_over_c": 4.145714548591987,
-        "new_mech_over_c": 4.4140768414805125,
-        "speedup_percent": -6.079692368892131
+        "previous_mech_over_c": 3.6724213146267544,
+        "new_mech_over_c": 3.6961346310351892,
+        "speedup_percent": -0.6415706887222705,
+        "previous_median_seconds": 1.2854e-05,
+        "new_median_seconds": 1.2937e-05,
+        "c_median_seconds": 3.500143066048622e-06,
+        "candidate_faster_blocks": 24,
+        "previous_faster_blocks": 28,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": -1.8604235741436326,
+        "central_median_interval_percent": [
+          -7.474517004898528,
+          4.712101994059847
+        ],
+        "two_sided_sign_p": 0.6778086391424605
       },
       {
         "program": "deriche",
-        "previous_mech_over_c": 3.3341767080888935,
-        "new_mech_over_c": 3.4816077951943964,
-        "speedup_percent": -4.2345690777978895
+        "previous_mech_over_c": 3.048519556811166,
+        "new_mech_over_c": 3.047957062263616,
+        "speedup_percent": 0.01845480549953482,
+        "previous_median_seconds": 0.00011381250000000001,
+        "new_median_seconds": 0.0001137915,
+        "c_median_seconds": 3.733369521796703e-05,
+        "candidate_faster_blocks": 20,
+        "previous_faster_blocks": 16,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 0.3869207009970954,
+        "central_median_interval_percent": [
+          -1.4784934843447894,
+          0.9960562559117925
+        ],
+        "two_sided_sign_p": 0.617719317029696
       },
       {
         "program": "gemm",
-        "previous_mech_over_c": 3.424802079319553,
-        "new_mech_over_c": 3.008940840788844,
-        "speedup_percent": 13.820851274087653
+        "previous_mech_over_c": 2.9743540831024933,
+        "new_mech_over_c": 2.835133439353064,
+        "speedup_percent": 4.910549952146082,
+        "previous_median_seconds": 1.425e-05,
+        "new_median_seconds": 1.3583e-05,
+        "c_median_seconds": 4.790956154465675e-06,
+        "candidate_faster_blocks": 35,
+        "previous_faster_blocks": 17,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 3.700174365597575,
+        "central_median_interval_percent": [
+          1.5337300998031766,
+          8.102261066981775
+        ],
+        "two_sided_sign_p": 0.017533235299084904
       },
       {
         "program": "seidel-2d",
-        "previous_mech_over_c": 1.6482574062049622,
-        "new_mech_over_c": 1.7053939074932816,
-        "speedup_percent": -3.350340413277475
+        "previous_mech_over_c": 1.516592396552034,
+        "new_mech_over_c": 1.5113118548317088,
+        "speedup_percent": 0.3494011976048039,
+        "previous_median_seconds": 0.00016758350000000002,
+        "new_median_seconds": 0.000167,
+        "c_median_seconds": 0.0001105000264942646,
+        "candidate_faster_blocks": 18,
+        "previous_faster_blocks": 14,
+        "tied_blocks": 0,
+        "median_paired_speedup_percent": 0.4423906106055586,
+        "central_median_interval_percent": [
+          -1.0729305350465235,
+          1.7120422946462988
+        ],
+        "two_sided_sign_p": 0.5966148958541453
       }
     ]
   },
@@ -849,40 +1010,40 @@
       }
     },
     "across_all_freshly_measured_binaries": {
-      "receipt": "training-experiments/pooled-literal-owners-screen.json",
+      "receipt": "training-experiments/source-axis-witnesses-screen.json",
       "cases": {
         "2mm": {
           "fastest_actors_in_this_screen": [
             {
-              "actor": "working183",
-              "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
+              "actor": "candidate",
+              "driver_sha256": "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52"
             }
           ],
-          "same_case_fresh_c_median_seconds": 2.0205043256282806e-06
+          "same_case_fresh_c_median_seconds": 1.875218003988266e-06
         },
         "3mm": {
           "fastest_actors_in_this_screen": [
             {
-              "actor": "working183",
-              "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
+              "actor": "candidate",
+              "driver_sha256": "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52"
             }
           ],
-          "same_case_fresh_c_median_seconds": 2.854038029909134e-06
+          "same_case_fresh_c_median_seconds": 2.813059836626053e-06
         },
         "atax": {
           "fastest_actors_in_this_screen": [
             {
-              "actor": "prototype184",
-              "driver_sha256": "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092"
+              "actor": "candidate",
+              "driver_sha256": "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52"
             }
           ],
-          "same_case_fresh_c_median_seconds": 1.4579854905605316e-06
+          "same_case_fresh_c_median_seconds": 1.4796387404203415e-06
         },
         "bicg": {
           "fastest_actors_in_this_screen": [
             {
-              "actor": "working185",
-              "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462"
+              "actor": "working183",
+              "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
             }
           ],
           "same_case_fresh_c_median_seconds": 1.6670674085617065e-06
@@ -890,20 +1051,20 @@
         "cholesky": {
           "fastest_actors_in_this_screen": [
             {
-              "actor": "literal133",
-              "driver_sha256": "ee2965b14fccb9305ba2ab576eb3c5e54f1def2b346c1bbee04194cda02b9cad"
+              "actor": "working171",
+              "driver_sha256": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f"
             }
           ],
-          "same_case_fresh_c_median_seconds": 8.93743708729744e-06
+          "same_case_fresh_c_median_seconds": 9.04151238501072e-06
         },
         "correlation": {
           "fastest_actors_in_this_screen": [
             {
-              "actor": "working186",
-              "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23"
+              "actor": "candidate",
+              "driver_sha256": "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52"
             }
           ],
-          "same_case_fresh_c_median_seconds": 4.457775503396988e-06
+          "same_case_fresh_c_median_seconds": 4.37488779425621e-06
         },
         "covariance": {
           "fastest_actors_in_this_screen": [
@@ -912,7 +1073,7 @@
               "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
             }
           ],
-          "same_case_fresh_c_median_seconds": 4.916451871395111e-06
+          "same_case_fresh_c_median_seconds": 5.00003807246685e-06
         },
         "deriche": {
           "fastest_actors_in_this_screen": [
@@ -921,16 +1082,16 @@
               "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
             }
           ],
-          "same_case_fresh_c_median_seconds": 3.729132004082203e-05
+          "same_case_fresh_c_median_seconds": 3.733369521796703e-05
         },
         "doitgen": {
           "fastest_actors_in_this_screen": [
             {
-              "actor": "accepted74",
-              "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f"
+              "actor": "working183",
+              "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
             }
           ],
-          "same_case_fresh_c_median_seconds": 3.458932042121887e-06
+          "same_case_fresh_c_median_seconds": 3.500143066048622e-06
         },
         "durbin": {
           "fastest_actors_in_this_screen": [
@@ -939,54 +1100,55 @@
               "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
             }
           ],
-          "same_case_fresh_c_median_seconds": 1.5830155462026596e-06
+          "same_case_fresh_c_median_seconds": 1.5420373529195786e-06
         },
         "gemm": {
+          "fastest_actors_in_this_screen": [
+            {
+              "actor": "candidate",
+              "driver_sha256": "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52"
+            }
+          ],
+          "same_case_fresh_c_median_seconds": 4.790956154465675e-06
+        },
+        "gramschmidt": {
+          "fastest_actors_in_this_screen": [
+            {
+              "actor": "working171",
+              "driver_sha256": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f"
+            }
+          ],
+          "same_case_fresh_c_median_seconds": 3.833789378404617e-06
+        },
+        "mvt": {
           "fastest_actors_in_this_screen": [
             {
               "actor": "working183",
               "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006"
             }
           ],
-          "same_case_fresh_c_median_seconds": 4.665926098823547e-06
-        },
-        "gramschmidt": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "phase169",
-              "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 3.7499703466892242e-06
-        },
-        "mvt": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working185",
-              "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 1.3748649507761002e-06
+          "same_case_fresh_c_median_seconds": 1.3331882655620575e-06
         },
         "nussinov": {
           "fastest_actors_in_this_screen": [
             {
-              "actor": "working180",
-              "driver_sha256": "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd"
+              "actor": "accepted70",
+              "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
             }
           ],
-          "same_case_fresh_c_median_seconds": 2.9354356229305267e-05
+          "same_case_fresh_c_median_seconds": 3.016670234501362e-05
         },
         "seidel-2d": {
           "fastest_actors_in_this_screen": [
             {
-              "actor": "working179",
-              "driver_sha256": "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad"
+              "actor": "accepted70",
+              "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
             }
           ],
-          "same_case_fresh_c_median_seconds": 0.00011031213216483593
+          "same_case_fresh_c_median_seconds": 0.0001105000264942646
         }
-      }
+      },
+      "scope": "Fresh per-program comparison over every previously recorded winning executable for that program plus accepted79 and the preceding working compiler."
     },
     "direct_remeasurement": {
       "receipt": "training-experiments/pooled-literal-owners-screen.json",
@@ -1531,7 +1693,7 @@
       }
     },
     "paired_retention": {
-      "receipt": "training-experiments/pooled-literal-owners-screen.json",
+      "receipt": "training-experiments/source-axis-witnesses-screen.json",
       "families": {
         "unresolved": [
           "2mm",
@@ -1541,6 +1703,7 @@
           "cholesky",
           "correlation",
           "covariance",
+          "deriche",
           "doitgen",
           "durbin",
           "gemm",
@@ -1548,9 +1711,6 @@
           "mvt",
           "nussinov",
           "seidel-2d"
-        ],
-        "slower": [
-          "deriche"
         ]
       },
       "selection_gate": false
@@ -1583,6 +1743,9 @@
         ],
         "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092": [
           "training-experiments/reduction-broadcasts-screen.json"
+        ],
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
+          "training-experiments/source-axis-witnesses-screen.json"
         ]
       },
       "3mm": {
@@ -1610,6 +1773,9 @@
           "training-experiments/product-fallback-capacity-screen.json",
           "training-experiments/reduction-broadcasts-screen.json",
           "training-experiments/pooled-literal-owners-screen.json"
+        ],
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
+          "training-experiments/source-axis-witnesses-screen.json"
         ]
       },
       "atax": {
@@ -1639,6 +1805,9 @@
         "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092": [
           "training-experiments/reduction-broadcasts-screen.json",
           "training-experiments/pooled-literal-owners-screen.json"
+        ],
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
+          "training-experiments/source-axis-witnesses-screen.json"
         ]
       },
       "bicg": {
@@ -1663,7 +1832,8 @@
         "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
           "training-experiments/private-product-stage-liveness-screen.json",
           "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json"
+          "training-experiments/reduction-broadcasts-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ],
         "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462": [
           "training-experiments/pooled-literal-owners-screen.json"
@@ -1688,7 +1858,8 @@
           "training-experiments/whole-private-product-schedule-screen.json"
         ],
         "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f": [
-          "training-experiments/private-product-stage-liveness-screen.json"
+          "training-experiments/private-product-stage-liveness-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ],
         "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
           "training-experiments/product-fallback-capacity-screen.json"
@@ -1727,6 +1898,9 @@
         "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23": [
           "training-experiments/reduction-broadcasts-screen.json",
           "training-experiments/pooled-literal-owners-screen.json"
+        ],
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
+          "training-experiments/source-axis-witnesses-screen.json"
         ]
       },
       "covariance": {
@@ -1752,7 +1926,8 @@
         ],
         "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
           "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json"
+          "training-experiments/pooled-literal-owners-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ]
       },
       "deriche": {
@@ -1761,7 +1936,8 @@
           "training-experiments/immutable-reduction-views-screen.json",
           "training-experiments/whole-private-product-schedule-screen.json",
           "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json"
+          "training-experiments/pooled-literal-owners-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ],
         "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7": [
           "training-experiments/shared-matrix-outputs-screen.json"
@@ -1796,7 +1972,8 @@
         "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
           "training-experiments/private-product-stage-liveness-screen.json",
           "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json"
+          "training-experiments/reduction-broadcasts-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ]
       },
       "durbin": {
@@ -1820,7 +1997,8 @@
         ],
         "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
           "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json"
+          "training-experiments/pooled-literal-owners-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ],
         "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462": [
           "training-experiments/reduction-broadcasts-screen.json"
@@ -1847,6 +2025,9 @@
           "training-experiments/product-fallback-capacity-screen.json",
           "training-experiments/reduction-broadcasts-screen.json",
           "training-experiments/pooled-literal-owners-screen.json"
+        ],
+        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
+          "training-experiments/source-axis-witnesses-screen.json"
         ]
       },
       "gramschmidt": {
@@ -1865,7 +2046,8 @@
           "training-experiments/reduction-broadcasts-screen.json"
         ],
         "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f": [
-          "training-experiments/whole-private-product-schedule-screen.json"
+          "training-experiments/whole-private-product-schedule-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ],
         "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25": [
           "training-experiments/private-product-stage-liveness-screen.json"
@@ -1897,7 +2079,8 @@
         "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
           "training-experiments/private-product-stage-liveness-screen.json",
           "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json"
+          "training-experiments/reduction-broadcasts-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ],
         "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462": [
           "training-experiments/pooled-literal-owners-screen.json"
@@ -1909,7 +2092,8 @@
           "training-experiments/immutable-reduction-views-screen.json"
         ],
         "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379": [
-          "training-experiments/shared-matrix-outputs-screen.json"
+          "training-experiments/shared-matrix-outputs-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ],
         "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f": [
           "training-experiments/division-placement-screen.json",
@@ -1944,7 +2128,8 @@
           "training-experiments/shared-matrix-register-tile-screen.json"
         ],
         "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379": [
-          "training-experiments/whole-private-product-schedule-screen.json"
+          "training-experiments/whole-private-product-schedule-screen.json",
+          "training-experiments/source-axis-witnesses-screen.json"
         ],
         "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1": [
           "training-experiments/post-write-recurrence-screen.json"
@@ -2143,7 +2328,8 @@
         "nussinov",
         "doitgen"
       ]
-    }
+    },
+    "previous_fresh_winner_receipt": "training-experiments/pooled-literal-owners-screen.json"
   },
   "immediate_working_comparison": {
     "receipt": "training-experiments/pooled-literal-owners-screen.json",
@@ -2285,5 +2471,5 @@
       ]
     }
   },
-  "latest_training_diagnostic_sha256": "465d9f172d776bc49e5cde2923e4560ea9fbd17a5689b3e3186ea669ee3084e0"
+  "latest_training_diagnostic_sha256": "fc3859e12c26b8ece9558bc36e858a7be3722093313a9ffb1c9aabc5f4807ee9"
 }
