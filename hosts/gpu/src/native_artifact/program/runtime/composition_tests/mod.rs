@@ -185,8 +185,9 @@ fn huffman_parent_cleanup_selects_funded_retirement_batches() {
             assert_eq!(report.work, *expected_work.get_or_insert(report.work));
             assert_eq!(
                 crate::native_artifact::NATIVE_PROGRAM_WORK_POLICY_VERSION,
-                161
+                162
             );
+            // Policy162's private F64 product operands do not change the unsigned tree.
             // Policy152 adds ordered product fees. This unsigned fixture has no
             // selected products. Policy151 adds F64 matrix arithmetic fees. This unsigned fixture
             // has no selected elementwise calls; its exact equations remain.
@@ -709,7 +710,7 @@ fn huffman_parent_cleanup_selects_funded_retirement_batches_latest_phase() {
             assert_eq!(report.work, *expected_work.get_or_insert(report.work));
             assert_eq!(
                 crate::native_artifact::NATIVE_PROGRAM_WORK_POLICY_VERSION,
-                161
+                162
             );
             assert_eq!(
                 report.work,
