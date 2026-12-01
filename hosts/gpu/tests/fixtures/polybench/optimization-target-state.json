@@ -130,14 +130,14 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/fixed-product-geometry-qualification.json",
-  "latest_diagnostic_compiler_fingerprint": "84dab4bd0fde417187bd9fe7490c62c6fdded4063a81e2546695cffdaa76fa04",
+  "latest_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
+  "latest_diagnostic_compiler_fingerprint": "1590cc5df210078aa3f8bb772175e38e06af06775197488625feebc69a73906d",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/division-placement-screen.json",
   "latest_training_diagnostic_at": "2026-12-01T05:32:07.931279+00:00",
   "latest_training_diagnostic_scope": "2,160 fresh-process optimization15 comparisons with duplicate labels for accepted74 and the candidate, seven additional historical executables and C.",
-  "latest_source_candidate": "training-experiments/fixed-product-geometry-qualification.json",
-  "latest_source_candidate_status": "Retain the source-fixed preparation feature. The unchanged PolyBench programs have zero matching recipes, so this result has no new PolyBench elapsed measurement or production promotion.",
+  "latest_source_candidate": "training-experiments/immutable-reduction-views-qualification.json",
+  "latest_source_candidate_status": "The ordinary captured-view route passed physical and source qualification. The integrated compiler is ready for its fresh optimization screen.",
   "working_compiler_fingerprint": "84dab4bd0fde417187bd9fe7490c62c6fdded4063a81e2546695cffdaa76fa04",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -148,9 +148,8 @@
   },
   "research_focus": {
     "status": "Retained working compiler after independent inconclusive.",
-    "source_plan": "training-experiments/fixed-product-geometry-plan.json",
+    "source_plan": "training-experiments/immutable-reduction-views-plan.json",
     "cases": [
-      "doitgen",
       "durbin"
     ],
     "holdout_used": false,
@@ -187,7 +186,7 @@
       "speedup_percent": 0.8704216577792634
     },
     "working_at_or_below_C": [],
-    "physical_diagnostic": "training-experiments/fixed-product-geometry-qualification.json",
+    "physical_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
     "physical_observations": {
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
