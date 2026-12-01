@@ -1,0 +1,77 @@
+{
+  "qualification": {
+    "schema": "mech.polybench.division-placement-qualification.v1",
+    "complete": true,
+    "passed": true,
+    "created_at": "2026-12-01T05:27:43.913137+00:00",
+    "source_commit": "7ba550b9e721ca5d226e0ba408744922d70e186e",
+    "driver_sha256": "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+    "compiler_fingerprint": "9bf57bc0345c58403f1386c7edacb309eb6e5fb8f6873f1b614cc4409187028f",
+    "screen_sha256": "9c69bb260152fa1c519bdf3c53d503f66e5cf39e33ad4a76f552943fcd39a83d",
+    "passing_focused": 34,
+    "passing_maintained": 1054,
+    "maintained_command_count": 16,
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-176/division-placement/captured-division-library-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "a5f3351b17f8eb74e047296992fb599d24093d0c6780d21520851ea717f5e57b"
+    },
+    "all30_original_decoded_and_restored": true,
+    "optimization_finite_liveouts": 17002,
+    "bit_identical_optimization_results": 17002,
+    "matching_source_reports": 15,
+    "optimization_controls": [
+      "accepted74",
+      "working174",
+      "working173",
+      "working172",
+      "working171",
+      "phase169",
+      "working73",
+      "accepted70"
+    ],
+    "optimization_controls_checked_programs": 120,
+    "changed_optimization_native_text": [
+      "durbin"
+    ],
+    "executed_divisions": {
+      "working174": 117,
+      "candidate": 39,
+      "C": 39
+    },
+    "physical": "training-experiments/division-placement-executed.json",
+    "physical_sha256": "21b3b7fd20331aa2711b39ac84b8f58b79d7ef297e1aba8ce5947eebc986ef96",
+    "initial_performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "archive": {
+    "path": "qualification/round-176-division-placement/qualification.tar.gz",
+    "sha256": "0c15c5088d35d6c4aa4b60a79d59b84b458cb969076baebd98e1ea23e69730e5",
+    "bytes": 1040514,
+    "files": 365
+  }
+}

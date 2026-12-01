@@ -130,14 +130,14 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/shared-matrix-outputs-doitgen-cost.json",
-  "latest_diagnostic_compiler_fingerprint": "b957dbbc39c6b94863b7c79f5837435107769ab13f2aae84c4a4db99dd02c05c",
+  "latest_diagnostic": "training-experiments/division-placement-executed.json",
+  "latest_diagnostic_compiler_fingerprint": "9bf57bc0345c58403f1386c7edacb309eb6e5fb8f6873f1b614cc4409187028f",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/shared-matrix-outputs-screen.json",
   "latest_training_diagnostic_at": "2026-12-01T04:34:06.111465+00:00",
   "latest_training_diagnostic_scope": "2,160 fresh-process optimization15 comparisons with duplicate labels for accepted74 and the candidate, seven additional historical executables and C.",
-  "latest_source_candidate": "training-experiments/shared-matrix-outputs-qualification.json",
-  "latest_source_candidate_status": "Retained working compiler after independent inconclusive.",
+  "latest_source_candidate": "training-experiments/division-placement-qualification.json",
+  "latest_source_candidate_status": "The captured division passed physical and correctness qualification. Fresh optimization-set measurements follow.",
   "working_compiler_fingerprint": "b957dbbc39c6b94863b7c79f5837435107769ab13f2aae84c4a4db99dd02c05c",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -148,11 +148,9 @@
   },
   "research_focus": {
     "status": "Retained working compiler after independent inconclusive.",
-    "source_plan": "training-experiments/shared-matrix-outputs-plan.json",
+    "source_plan": "training-experiments/division-placement-plan.json",
     "cases": [
-      "doitgen",
-      "mvt",
-      "bicg"
+      "durbin"
     ],
     "holdout_used": false,
     "performance_observations": 525,
@@ -188,7 +186,7 @@
       "speedup_percent": -1.116918009247525
     },
     "working_at_or_below_C": [],
-    "physical_diagnostic": "training-experiments/shared-matrix-outputs-doitgen-cost.json",
+    "physical_diagnostic": "training-experiments/division-placement-executed.json",
     "physical_observations": {
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
