@@ -36,11 +36,15 @@ pub(super) struct Bounded {
     pub(super) infrastructure: Option<ManagedMemoryReservation>,
     // Each claim covers the payload and any heap-owned descriptor in that slot.
     owners: [Option<ManagedMemoryReservation>; BOUNDED_OWNERS],
+    // Total payload capacity in registered private owners. Returned payloads
+    // retain their own claims outside the heap.
+    live_payload_bytes: u64,
 }
 
 pub(super) struct OwnerAdmission {
     slot: usize,
     reservation: ManagedMemoryReservation,
+    next_live_payload_bytes: u64,
 }
 
 fn reserve(budget: &ManagedMemoryBudget, bytes: usize) -> Result<ManagedMemoryReservation, u64> {
@@ -73,12 +77,27 @@ fn owner_bytes(slot: usize, payload_bytes: usize) -> Option<usize> {
 }
 
 impl Bounded {
-    fn validate_owner(&self, slot: usize, bytes: usize) -> Result<(), u64> {
+    pub(super) fn live_payload_bytes(&self) -> u64 {
+        self.live_payload_bytes
+    }
+
+    pub(super) fn assert_empty(&self) {
+        assert_eq!(self.live_payload_bytes, 0, "bounded private payload census");
+        assert!(
+            self.owners.iter().all(Option::is_none),
+            "bounded private owner claims"
+        );
+    }
+
+    fn payload_after_retirement(&self, slot: usize, bytes: usize) -> Result<u64, u64> {
         let expected = owner_bytes(slot, bytes)
             .and_then(|bytes| u64::try_from(bytes).ok())
             .ok_or(INVALID)?;
         match self.owners.get(slot).and_then(Option::as_ref) {
-            Some(claim) if claim.capacity_bytes() == expected => Ok(()),
+            Some(claim) if claim.capacity_bytes() == expected => self
+                .live_payload_bytes
+                .checked_sub(bytes as u64)
+                .ok_or(INVALID),
             _ => Err(INVALID),
         }
     }
@@ -88,8 +107,10 @@ impl Bounded {
         slot: usize,
         bytes: usize,
     ) -> Result<ManagedMemoryReservation, u64> {
-        self.validate_owner(slot, bytes)?;
-        self.owners[slot].take().ok_or(INVALID)
+        let remaining = self.payload_after_retirement(slot, bytes)?;
+        let claim = self.owners[slot].take().ok_or(INVALID)?;
+        self.live_payload_bytes = remaining;
+        Ok(claim)
     }
 
     fn split_payload(
@@ -97,10 +118,12 @@ impl Bounded {
         slot: usize,
         bytes: usize,
     ) -> Result<(ManagedMemoryReservation, Option<ManagedMemoryReservation>), u64> {
-        self.validate_owner(slot, bytes)?;
+        let remaining = self.payload_after_retirement(slot, bytes)?;
         let claim = self.owners[slot].as_mut().ok_or(INVALID)?;
         let payload = claim.split_capacity(bytes as u64).map_err(|_| INVALID)?;
-        Ok((payload, self.owners[slot].take()))
+        let descriptor = self.owners[slot].take();
+        self.live_payload_bytes = remaining;
+        Ok((payload, descriptor))
     }
 }
 
@@ -115,6 +138,8 @@ impl<'storage> Heap<'storage> {
     /// The capacity of the first owner slot and the inline registry is fixed.
     /// A request that exceeds available backing or owner slots returns
     /// [`ALLOCATION`]. The caller retains exclusive control of the heap.
+    /// Public counters observe the private state. Cleanup visits the registered
+    /// slots even after their diagnostic observations are reset.
     pub fn try_with_owner_storage_and_budget(
         storage: &'storage mut OwnerStorage,
         budget: &ManagedMemoryBudget,
@@ -127,6 +152,7 @@ impl<'storage> Heap<'storage> {
         let mut bounded = try_box(Bounded {
             infrastructure: None,
             owners: [const { None }; BOUNDED_OWNERS],
+            live_payload_bytes: 0,
         })?;
         bounded.infrastructure = Some(reservation);
         registry.bounded = Some(bounded);
@@ -150,10 +176,19 @@ impl<'storage> Heap<'storage> {
         if bounded.owners[slot].is_some() || self.owner_storage.is_none() {
             return Err(INVALID);
         }
+        let payload_bytes = u64::try_from(layout.size()).map_err(|_| ALLOCATION)?;
+        let next_live_payload_bytes = bounded
+            .live_payload_bytes
+            .checked_add(payload_bytes)
+            .ok_or(ALLOCATION)?;
         let bytes = owner_bytes(slot, layout.size()).ok_or(ALLOCATION)?;
         let budget = bounded.infrastructure.as_ref().ok_or(INVALID)?.budget();
         let reservation = reserve(&budget, bytes)?;
-        Ok(Some(OwnerAdmission { slot, reservation }))
+        Ok(Some(OwnerAdmission {
+            slot,
+            reservation,
+            next_live_payload_bytes,
+        }))
     }
 
     pub(super) fn install_bounded_owner(
@@ -162,7 +197,11 @@ impl<'storage> Heap<'storage> {
         mut record: Owner,
         layout: Layout,
     ) -> Result<*mut Owner, u64> {
-        let OwnerAdmission { slot, reservation } = admission;
+        let OwnerAdmission {
+            slot,
+            reservation,
+            next_live_payload_bytes,
+        } = admission;
         record.slot = slot;
         let data = record.data;
         // The admission was just acquired for this vacant slot. It holds the
@@ -181,13 +220,14 @@ impl<'storage> Heap<'storage> {
             },
         };
         let registry = self.registry.as_mut().expect("admitted registry");
-        let bounded = registry.bounded.as_mut().expect("admitted sidecar");
-        bounded.owners[slot] = Some(reservation);
         if slot == 0 {
             self.first_owner = owner;
         } else {
             registry.insert_inline(slot, owner);
         }
+        let bounded = registry.bounded.as_mut().expect("admitted sidecar");
+        bounded.owners[slot] = Some(reservation);
+        bounded.live_payload_bytes = next_live_payload_bytes;
         Ok(owner)
     }
 
@@ -216,6 +256,7 @@ impl<'storage> Heap<'storage> {
                 .ok_or(INVALID)?
                 .split_capacity(0)
                 .map_err(|_| INVALID)?;
+            self.sync_bounded_payload_observation();
             return Ok(CompactOwnedBytes {
                 payload: Vec::new(),
                 _reservation: reservation,
@@ -228,7 +269,6 @@ impl<'storage> Heap<'storage> {
             .ok_or(INVALID)?
             .split_payload(slot, capacity as usize)?;
         self.remove_slot(slot);
-        self.counters.live_payload_bytes -= capacity;
         // SAFETY: the checked sole owner belongs to this heap and the payload
         // claim has moved out of its slot. Free the record before its claim.
         unsafe { self.retire_record(owner as *mut Owner) };
@@ -237,6 +277,7 @@ impl<'storage> Heap<'storage> {
         // allocation and the extracted claim retains the entire capacity.
         let payload =
             unsafe { Vec::from_raw_parts(pointer as *mut u8, length as usize, capacity as usize) };
+        self.sync_bounded_payload_observation();
         Ok(CompactOwnedBytes {
             payload,
             _reservation: reservation,
