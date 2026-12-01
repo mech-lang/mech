@@ -6,7 +6,9 @@ use crate::native_artifact::program::{
     prepare::numeric_product_packs::Candidate,
     protocol::abi::{NumericBinaryFrame, NumericProductFrame},
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    Block, BlockArg, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeMatchValue,
@@ -22,46 +24,67 @@ struct Products {
     reverse: Value,
     columns: Value,
 }
+#[derive(Clone, Copy)]
+struct InputRow {
+    matrix: Value,
+    reverse_factor: Value,
+}
+
 impl Products {
-    fn terms(
+    fn column_group<const ROWS: usize>(
         &self,
         b: &mut FunctionBuilder<'_>,
-        matrix_row: Value,
-        y: Value,
-        j: Value,
-        sum: Value,
+        rows: &[InputRow; ROWS],
+        column: Value,
+        sums: [Value; ROWS],
         pair: bool,
-    ) -> Value {
-        let kind = if pair {
+    ) -> [Value; ROWS] {
+        let ty = if pair {
             types::F64.by(2).unwrap()
         } else {
             types::F64
         };
-        let a = address(b, matrix_row, j);
-        let x = address(b, self.x, j);
-        let out = address(b, self.reverse, j);
-        let a = b.ins().load(kind, MemFlags::new(), a, 0);
-        let x = b.ins().load(kind, MemFlags::new(), x, 0);
-        let old = b.ins().load(kind, MemFlags::new(), out, 0);
-        let y = if pair { b.ins().splat(kind, y) } else { y };
-        let reverse_term = f64_arithmetic(b, F64Mul, a, y);
-        let reverse = f64_arithmetic(b, F64Add, old, reverse_term);
-        b.ins().store(MemFlags::new(), reverse, out, 0);
-        let terms = f64_arithmetic(b, F64Mul, a, x);
-        if pair {
-            let first = b.ins().extractlane(terms, 0);
-            let second = b.ins().extractlane(terms, 1);
-            let partial = f64_arithmetic(b, F64Add, sum, first);
-            f64_arithmetic(b, F64Add, partial, second)
-        } else {
-            f64_arithmetic(b, F64Add, sum, terms)
-        }
+        let x_addr = address(b, self.x, column);
+        let x = b.ins().load(ty, MemFlags::new(), x_addr, 0);
+        let reverse_addr = address(b, self.reverse, column);
+        let mut reverse = b.ins().load(ty, MemFlags::new(), reverse_addr, 0);
+        let next = std::array::from_fn(|i| {
+            let matrix_addr = address(b, rows[i].matrix, column);
+            let cells = b.ins().load(ty, MemFlags::new(), matrix_addr, 0);
+            let y = if pair {
+                b.ins().splat(ty, rows[i].reverse_factor)
+            } else {
+                rows[i].reverse_factor
+            };
+            // The row sequence is the source reduction order for each reverse output.
+            let reverse_term = f64_arithmetic(b, F64Mul, cells, y);
+            reverse = f64_arithmetic(b, F64Add, reverse, reverse_term);
+            let terms = f64_arithmetic(b, F64Mul, cells, x);
+            if pair {
+                let low = b.ins().extractlane(terms, 0);
+                let high = b.ins().extractlane(terms, 1);
+                let partial = f64_arithmetic(b, F64Add, sums[i], low);
+                f64_arithmetic(b, F64Add, partial, high)
+            } else {
+                f64_arithmetic(b, F64Add, sums[i], terms)
+            }
+        });
+        b.ins().store(MemFlags::new(), reverse, reverse_addr, 0);
+        next
     }
-    fn row(&self, b: &mut FunctionBuilder<'_>, row: Value) {
-        let start = b.ins().imul(row, self.columns);
-        let matrix_row = address(b, self.matrix, start);
-        let y = address(b, self.y, row);
-        let y = b.ins().load(types::F64, MemFlags::new(), y, 0);
+
+    fn row_group<const ROWS: usize>(&self, b: &mut FunctionBuilder<'_>, first: Value) {
+        let rows: [InputRow; ROWS] = std::array::from_fn(|i| {
+            let index = b.ins().iadd_imm(first, i as i64);
+            let start = b.ins().imul(index, self.columns);
+            let matrix = address(b, self.matrix, start);
+            let y = address(b, self.y, index);
+            let reverse_factor = b.ins().load(types::F64, MemFlags::new(), y, 0);
+            InputRow {
+                matrix,
+                reverse_factor,
+            }
+        });
         let zero = b.ins().iconst(types::I64, 0);
         let initial = b.ins().f64const(0.0);
         let even = b.ins().band_imm(self.columns, -2);
@@ -71,28 +94,40 @@ impl Products {
         let tail = b.create_block();
         let store = b.create_block();
         b.append_block_param(head, types::I64);
-        b.append_block_param(head, types::F64);
-        b.append_block_param(store, types::F64);
-        b.ins().jump(head, &[zero.into(), initial.into()]);
+        for _ in 0..ROWS {
+            b.append_block_param(head, types::F64);
+            b.append_block_param(store, types::F64);
+        }
+        let head_args = |column: Value, sums: [Value; ROWS]| {
+            std::iter::once(column)
+                .chain(sums)
+                .map(BlockArg::from)
+                .collect::<Vec<_>>()
+        };
+        b.ins().jump(head, &head_args(zero, [initial; ROWS]));
         b.switch_to_block(head);
         let j = b.block_params(head)[0];
-        let sum = b.block_params(head)[1];
+        let sums = std::array::from_fn(|i| b.block_params(head)[1 + i]);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, j, even);
         b.ins().brif(more, pair, &[], remainder, &[]);
         b.switch_to_block(pair);
-        let next_sum = self.terms(b, matrix_row, y, j, sum, true);
+        let next_sums = self.column_group(b, &rows, j, sums, true);
         let next_j = b.ins().iadd_imm(j, 2);
-        b.ins().jump(head, &[next_j.into(), next_sum.into()]);
+        b.ins().jump(head, &head_args(next_j, next_sums));
         b.switch_to_block(remainder);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, j, self.columns);
-        b.ins().brif(more, tail, &[], store, &[sum.into()]);
+        b.ins()
+            .brif(more, tail, &[], store, &sums.map(BlockArg::from));
         b.switch_to_block(tail);
-        let final_sum = self.terms(b, matrix_row, y, j, sum, false);
-        b.ins().jump(store, &[final_sum.into()]);
+        let last = self.column_group(b, &rows, j, sums, false);
+        b.ins().jump(store, &last.map(BlockArg::from));
         b.switch_to_block(store);
-        let sum = b.block_params(store)[0];
-        let out = address(b, self.forward, row);
-        b.ins().store(MemFlags::new(), sum, out, 0);
+        for i in 0..ROWS {
+            let sum = b.block_params(store)[i];
+            let row = b.ins().iadd_imm(first, i as i64);
+            let out = address(b, self.forward, row);
+            b.ins().store(MemFlags::new(), sum, out, 0);
+        }
     }
 }
 
@@ -140,7 +175,17 @@ pub(in crate::native_artifact::program::codegen) fn emit(
         reverse: outputs[1],
         columns: cols,
     };
-    indices(b, rows, |b, i| products.row(b, i));
+    let groups = b.ins().ushr_imm(rows, 2);
+    indices(b, groups, |b, group| {
+        let first = b.ins().ishl_imm(group, 2);
+        products.row_group::<4>(b, first);
+    });
+    let after_groups = b.ins().band_imm(rows, -4);
+    let remaining = b.ins().band_imm(rows, 3);
+    indices(b, remaining, |b, tail| {
+        let first = b.ins().iadd(after_groups, tail);
+        products.row_group::<1>(b, first);
+    });
     // Products are private until checked in their original evaluation order.
     // Scalar epilogue indices are logical rows of single-column result banks.
     for (field, recipe_field) in recipe.fields.iter().enumerate() {

@@ -927,6 +927,8 @@ fn numeric_output_regions_shared_matvec_proves_origin_and_replays_in_source_orde
         let mode = NativeProgramLimitMode::NoLimits;
         let memory = mode.memory_budget();
         for (m, n, width, words) in [
+            (9, 5, 1, vec![1e16f64.to_bits(), 1.0f64.to_bits(), (-1e16f64).to_bits(), (-0.0f64).to_bits()]),
+            (4, 1, 1, vec![(-0.0f64).to_bits(), 1.0f64.to_bits()]),
             (
                 6,
                 4,
