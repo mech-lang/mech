@@ -1,0 +1,85 @@
+{
+  "schema": "mech.polybench.prepared-f64-factories.plan.v1",
+  "created_at": "2026-12-01T14:28:25.807837+00:00",
+  "source_commit": "be46b568e6c2ec65a03a9ce405f4a65c70e89b71",
+  "selection_partition": "optimization",
+  "holdout_timing_observations": 0,
+  "opening_working": "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+  "accepted": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+  "seidel_generated_text": {
+    "working171": {
+      "object_sha256": "66572524dab1b30a6ae1c38d0f0ad8d73cd28dbf87302b9d8a561c0b520de1e9",
+      "text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+      "text_bytes": 16396
+    },
+    "accepted79": {
+      "object_sha256": "07799c4e326800eb08c0832824cafcbf81ed145b257c37edfcbad78ffebf7d5e",
+      "text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+      "text_bytes": 16396
+    },
+    "working189": {
+      "object_sha256": "63bf8039596ec997c3ab8321a7eefe4e35f47856804261119bc886f910f8253b",
+      "text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+      "text_bytes": 16396
+    }
+  },
+  "seidel_finding": "The complete code section is byte-identical in the retained working171, accepted79 and working189 executables' emitted Objects. The recent small runtime differences are unresolved; there is no changed stencil instruction to revert.",
+  "prior_reached_geometry": {
+    "2mm": {
+      "geometry_visits": 2,
+      "all_geometry_executable_instructions": 6219,
+      "factory_classification_self_instructions": 1185,
+      "schema_body_equality_self_instructions": 1170
+    },
+    "3mm": {
+      "geometry_visits": 1,
+      "all_geometry_executable_instructions": 3039,
+      "factory_classification_self_instructions": 378,
+      "schema_body_equality_self_instructions": 540
+    },
+    "atax": {
+      "geometry_visits": 1,
+      "all_geometry_executable_instructions": 3033,
+      "factory_classification_self_instructions": 350,
+      "schema_body_equality_self_instructions": 544
+    },
+    "bicg": {
+      "geometry_visits": 2,
+      "all_geometry_executable_instructions": 3557,
+      "factory_classification_self_instructions": 350,
+      "schema_body_equality_self_instructions": 544
+    },
+    "correlation": {
+      "geometry_visits": 4,
+      "all_geometry_executable_instructions": 15585,
+      "factory_classification_self_instructions": 1923,
+      "schema_body_equality_self_instructions": 2104
+    },
+    "covariance": {
+      "geometry_visits": 2,
+      "all_geometry_executable_instructions": 7505,
+      "factory_classification_self_instructions": 851,
+      "schema_body_equality_self_instructions": 994
+    },
+    "gemm": {
+      "geometry_visits": 1,
+      "all_geometry_executable_instructions": 4848,
+      "factory_classification_self_instructions": 1059,
+      "schema_body_equality_self_instructions": 990
+    },
+    "mvt": {
+      "geometry_visits": 2,
+      "all_geometry_executable_instructions": 6069,
+      "factory_classification_self_instructions": 942,
+      "schema_body_equality_self_instructions": 1264
+    }
+  },
+  "prior_trace_sha256": "579ac36cc1bbf28b5981d19e055fb9a118ddefb94f897fb7536d57d594db856c",
+  "hypothesis": "Bind the sealed F64 matrix operation to immutable schemas at compiler template construction. Reuse that identity for preparation, live geometry, source bounds and epilogue checks. Preserve checked dynamic geometry, operand ownership, ordered arithmetic, resource admission and ordinary replay.",
+  "admission": [
+    "Current and restored root and lexical templates derive from the same validated constructor. Serialized images contain only existing source fields.",
+    "Differentially check scalar, matrix and unsupported factory schemas and both reduction axes. Verify original and decoded programs, source fees and finite C outputs.",
+    "Count actual reached immutable classifier and schema equality work with current releases on the optimization sources. Compare with fresh C and historical program winners in balanced optimization blocks.",
+    "Keep the working lineage for measured local wins, investigate regressions. Formal confirmation times both fixed partitions after freezing. Holdout observations report generalization."
+  ]
+}
