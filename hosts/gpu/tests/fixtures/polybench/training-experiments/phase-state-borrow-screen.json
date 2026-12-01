@@ -1,0 +1,178 @@
+{
+  "schema": "mech.polybench.fresh-working-screen.v1",
+  "started": "2026-12-01T00:29:36.338687+00:00",
+  "complete": true,
+  "compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
+  "qualification_sha256": "59822873e0765ed25428f8075a15ea4bad83b1d320a5fd161bf5a3e9465686fd",
+  "working_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+  "candidate_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+  "partition": "optimization",
+  "plan_sha256": "a9ed48ecd3ac5d16a66c298271db5b61bbe5ef95df675e4c898c86230494e949",
+  "holdout_performance_observations": 0,
+  "completed_at": "2026-12-01T00:30:06.761321+00:00",
+  "performance_observations": 315,
+  "previous": "retained working round 73",
+  "comparison": "Each of the two Mech/C ratios uses the C kernel measured in the identical seven-block campaign.",
+  "total_runtime": {
+    "previous_mech_over_c": 3.6055959945657743,
+    "new_mech_over_c": 3.6183515900126415,
+    "speedup_percent": -0.35252504157072817
+  },
+  "equal_weight_geometric_mean": {
+    "previous_mech_over_c": 6.476249222856267,
+    "new_mech_over_c": 6.609716685906364,
+    "speedup_percent": -2.0192614811264886
+  },
+  "programs_by_descending_new_ratio": [
+    {
+      "program": "durbin",
+      "previous_mech_over_c": 18.501203240357647,
+      "new_mech_over_c": 18.44877937483294,
+      "speedup_percent": 0.28415899209146556,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "mvt",
+      "previous_mech_over_c": 15.15310650922905,
+      "new_mech_over_c": 13.30929984357542,
+      "speedup_percent": 13.853521126760548,
+      "candidate_faster_blocks": 5,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "gramschmidt",
+      "previous_mech_over_c": 12.669705196759915,
+      "new_mech_over_c": 12.48272669910156,
+      "speedup_percent": 1.4978978725202152,
+      "candidate_faster_blocks": 6,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "atax",
+      "previous_mech_over_c": 11.497235545623836,
+      "new_mech_over_c": 11.636535384988207,
+      "speedup_percent": -1.1970903259064247,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "bicg",
+      "previous_mech_over_c": 9.928763404773388,
+      "new_mech_over_c": 11.41771516487318,
+      "speedup_percent": -13.040715577496453,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "2mm",
+      "previous_mech_over_c": 8.934513438648784,
+      "new_mech_over_c": 9.134539858917039,
+      "speedup_percent": -2.1897810218977964,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "correlation",
+      "previous_mech_over_c": 8.275674266755214,
+      "new_mech_over_c": 8.151798560367817,
+      "speedup_percent": 1.5196119662432839,
+      "candidate_faster_blocks": 5,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "3mm",
+      "previous_mech_over_c": 5.498569787525894,
+      "new_mech_over_c": 6.20121165151744,
+      "speedup_percent": -11.330718954248386,
+      "candidate_faster_blocks": 1,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "nussinov",
+      "previous_mech_over_c": 5.735509552082968,
+      "new_mech_over_c": 5.806113939934183,
+      "speedup_percent": -1.2160351757067867,
+      "candidate_faster_blocks": 2,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "cholesky",
+      "previous_mech_over_c": 5.527089282319775,
+      "new_mech_over_c": 5.2703296335078536,
+      "speedup_percent": 4.871794871794877,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "covariance",
+      "previous_mech_over_c": 4.431625346327273,
+      "new_mech_over_c": 4.838345734206061,
+      "speedup_percent": -8.40618695359785,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.4516057379454743,
+      "new_mech_over_c": 3.951885121046892,
+      "speedup_percent": -12.659259259259258,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "deriche",
+      "previous_mech_over_c": 3.83760052676155,
+      "new_mech_over_c": 3.819070642703601,
+      "speedup_percent": 0.4851935403014984,
+      "candidate_faster_blocks": 6,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "gemm",
+      "previous_mech_over_c": 3.115801209895031,
+      "new_mech_over_c": 3.124800842025943,
+      "speedup_percent": -0.28800658300761617,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "seidel-2d",
+      "previous_mech_over_c": 1.5469999408949524,
+      "new_mech_over_c": 1.5292772030805604,
+      "speedup_percent": 1.1588963582724876,
+      "candidate_faster_blocks": 6,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    }
+  ],
+  "parity": {
+    "working_at_or_below_C": [],
+    "candidate_at_or_below_C": []
+  },
+  "observations_sha256": "2a97b79bd93c2ad25f4707185c6ed36f3c80f5ad04dd2820cd3013818195bafd",
+  "formal_selected_on_optimization_geomean": false,
+  "holdout_used_for_selection": false,
+  "archive": {
+    "path": "qualification/round-169-phase-state-borrow/optimization-screen.tar.gz",
+    "sha256": "dcf3f7a156289397d03e96eba7d5a28c3408cfbf19edc3d4e28af02115b68fdb",
+    "bytes": 1240702,
+    "files": 637
+  },
+  "physical_evidence": "training-experiments/phase-state-borrow-qualification.json",
+  "raw_observations_reconciled": 315
+}

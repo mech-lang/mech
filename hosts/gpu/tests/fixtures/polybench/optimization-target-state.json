@@ -11,9 +11,9 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1050,
-  "latest_experiment": "training-experiments/relative-tile-rows-formal.json",
-  "latest_experiment_selected": true,
+  "new_performance_observations": 315,
+  "latest_experiment": "training-experiments/phase-state-borrow-screen.json",
+  "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
   "remaining_cases_by_margin": [
@@ -133,12 +133,12 @@
   "latest_diagnostic": "training-experiments/phase-state-borrow-qualification.json",
   "latest_diagnostic_compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/relative-tile-rows-screen.json",
-  "latest_training_diagnostic_at": "2026-11-30T22:57:46.782686+00:00",
-  "latest_training_diagnostic_scope": "315 contemporaneous working, candidate and C kernel observations on fixed optimization15",
+  "latest_training_diagnostic": "training-experiments/phase-state-borrow-screen.json",
+  "latest_training_diagnostic_at": "2026-12-01T00:30:06.761321+00:00",
+  "latest_training_diagnostic_scope": "Fixed optimization15, every case in seven interleaved blocks with the freshly executed round 73 working compiler, source candidate and pinned C.",
   "latest_source_candidate": "training-experiments/phase-state-borrow-qualification.json",
-  "latest_source_candidate_status": "The physical copy reduction and required qualification passed. The additional complete native-library suite reproduced eight failures on the exact previous compiler. The prospective optimization screen is next.",
-  "working_compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
+  "latest_source_candidate_status": "Retain the candidate as the working source and keep round 73 as its executable comparator. Seven optimization medians improved, led by MVT. The aggregate screen did not select a formal run. The accepted compiler remains round 70.",
+  "working_compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,32 +147,32 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Qualified the common checked phase and completion path across native programs. Retained round 73 is the screen baseline.",
+    "status": "Retain the candidate as the working source and keep round 73 as its executable comparator. Seven optimization medians improved, led by MVT. The aggregate screen did not select a formal run. The accepted compiler remains round 70.",
     "source_plan": "training-experiments/phase-state-borrow-plan.json",
     "cases": [
+      "bicg",
       "doitgen",
-      "mvt",
-      "durbin"
+      "3mm"
     ],
     "holdout_used": false,
     "working_gain_retained": true,
-    "performance_observations": 525,
-    "raw_O15_speedup": 1.0135254550436772,
+    "performance_observations": 315,
+    "raw_O15_speedup": 0.9798073851887351,
     "total_runtime_ratios": {
-      "previous_mech_over_c": 4.128211928004285,
-      "new_mech_over_c": 3.6980335402162083,
-      "speedup_percent": 11.632625369939898
+      "previous_mech_over_c": 3.6055959945657743,
+      "new_mech_over_c": 3.6183515900126415,
+      "speedup_percent": -0.35252504157072817
     },
     "training_comparison": {
       "total_runtime": {
-        "previous_mech_over_c": 3.579213875479723,
-        "new_mech_over_c": 3.534625011444633,
-        "speedup_percent": 1.2614878209348257
+        "previous_mech_over_c": 3.6055959945657743,
+        "new_mech_over_c": 3.6183515900126415,
+        "speedup_percent": -0.35252504157072817
       },
       "equal_weight_geometric_mean": {
-        "previous_mech_over_c": 6.645617034390629,
-        "new_mech_over_c": 6.43172235288033,
-        "speedup_percent": 3.3256205690301632
+        "previous_mech_over_c": 6.476249222856267,
+        "new_mech_over_c": 6.609716685906364,
+        "speedup_percent": -2.0192614811264886
       },
       "parity": {
         "working_at_or_below_C": [],
@@ -180,9 +180,9 @@
       }
     },
     "equal_weight_ratios": {
-      "previous_mech_over_c": 6.632564672698193,
-      "new_mech_over_c": 6.544053372998279,
-      "speedup_percent": 1.3525455043677415
+      "previous_mech_over_c": 6.476249222856267,
+      "new_mech_over_c": 6.609716685906364,
+      "speedup_percent": -2.0192614811264886
     },
     "working_at_or_below_C": [],
     "physical_diagnostic": "training-experiments/doitgen-working-regression-diagnostic.json",
@@ -196,7 +196,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Formal round 73 includes 525 optimization and 525 reporting-only holdout observations with freshly interleaved incumbent, original Mech and C controls.",
+  "new_performance_observations_scope": "Working-to-candidate training comparison, with 315 optimization observations.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -285,104 +285,376 @@
     }
   },
   "latest_diagnostic_findings": "Observed the large stack copies in three different optimization programs. The qualification record reports matched before/after data for the cold checked call and compares allocator requests on the actual Doitgen invocation.",
-  "next_source_question": "Which parts of preparing the checked session and constructing the canonical result can an admitted pure matrix expression discharge once or eliminate while preserving logical work, memory ownership, fresh-input checks, fallback and prior per-program gains?",
+  "next_source_question": "What reached cost separates BiCG, Doitgen and the regressing three-product chain from MVT, and can a change preserve MVT while recovering those losses?",
   "latest_formal_audit": "round-73-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-73-holdout.json",
   "working_cases_by_margin": {
-    "receipt": "round-73-optimization.json",
-    "baseline": "Fresh accepted round 70 in the same campaign",
+    "receipt": "training-experiments/phase-state-borrow-screen.json",
+    "baseline": "Retained round 73 and C freshly interleaved in this seven-block comparison",
     "cases": [
       {
         "program": "durbin",
-        "previous_mech_over_c": 18.054247179357212,
-        "new_mech_over_c": 21.994946716140653,
-        "speedup_percent": -17.916385921006206
+        "previous_mech_over_c": 18.501203240357647,
+        "new_mech_over_c": 18.44877937483294,
+        "speedup_percent": 0.28415899209146556,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "mvt",
-        "previous_mech_over_c": 12.659933942760778,
-        "new_mech_over_c": 12.402729737075694,
-        "speedup_percent": 2.0737709450865394
-      },
-      {
-        "program": "bicg",
-        "previous_mech_over_c": 12.548321827150613,
-        "new_mech_over_c": 11.286003738158595,
-        "speedup_percent": 11.184810126582278
+        "previous_mech_over_c": 15.15310650922905,
+        "new_mech_over_c": 13.30929984357542,
+        "speedup_percent": 13.853521126760548,
+        "candidate_faster_blocks": 5,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "gramschmidt",
-        "previous_mech_over_c": 11.832020308335075,
-        "new_mech_over_c": 10.785194928638395,
-        "speedup_percent": 9.706133144770511
+        "previous_mech_over_c": 12.669705196759915,
+        "new_mech_over_c": 12.48272669910156,
+        "speedup_percent": 1.4978978725202152,
+        "candidate_faster_blocks": 6,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "atax",
-        "previous_mech_over_c": 9.697268338985475,
-        "new_mech_over_c": 9.89762016536313,
-        "speedup_percent": -2.0242424242424284
+        "previous_mech_over_c": 11.497235545623836,
+        "new_mech_over_c": 11.636535384988207,
+        "speedup_percent": -1.1970903259064247,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
+      },
+      {
+        "program": "bicg",
+        "previous_mech_over_c": 9.928763404773388,
+        "new_mech_over_c": 11.41771516487318,
+        "speedup_percent": -13.040715577496453,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "2mm",
-        "previous_mech_over_c": 7.876773976711691,
-        "new_mech_over_c": 8.459905307305077,
-        "speedup_percent": -6.892882478127205
+        "previous_mech_over_c": 8.934513438648784,
+        "new_mech_over_c": 9.134539858917039,
+        "speedup_percent": -2.1897810218977964,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "correlation",
-        "previous_mech_over_c": 8.093531336683418,
-        "new_mech_over_c": 8.33204274995221,
-        "speedup_percent": -2.8625802870509864
-      },
-      {
-        "program": "nussinov",
-        "previous_mech_over_c": 6.241455103582107,
-        "new_mech_over_c": 6.172625067336368,
-        "speedup_percent": 1.1150853242321013
+        "previous_mech_over_c": 8.275674266755214,
+        "new_mech_over_c": 8.151798560367817,
+        "speedup_percent": 1.5196119662432839,
+        "candidate_faster_blocks": 5,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "3mm",
-        "previous_mech_over_c": 5.5614926638527145,
-        "new_mech_over_c": 5.688550705024705,
-        "speedup_percent": -2.2335749079244294
+        "previous_mech_over_c": 5.498569787525894,
+        "new_mech_over_c": 6.20121165151744,
+        "speedup_percent": -11.330718954248386,
+        "candidate_faster_blocks": 1,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
+      },
+      {
+        "program": "nussinov",
+        "previous_mech_over_c": 5.735509552082968,
+        "new_mech_over_c": 5.806113939934183,
+        "speedup_percent": -1.2160351757067867,
+        "candidate_faster_blocks": 2,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "cholesky",
-        "previous_mech_over_c": 5.422511703657064,
-        "new_mech_over_c": 5.633778393409938,
-        "speedup_percent": -3.75000000000002
+        "previous_mech_over_c": 5.527089282319775,
+        "new_mech_over_c": 5.2703296335078536,
+        "speedup_percent": 4.871794871794877,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "covariance",
-        "previous_mech_over_c": 4.448925542191495,
-        "new_mech_over_c": 4.9319517439151435,
-        "speedup_percent": -9.79381443298969
+        "previous_mech_over_c": 4.431625346327273,
+        "new_mech_over_c": 4.838345734206061,
+        "speedup_percent": -8.40618695359785,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "doitgen",
-        "previous_mech_over_c": 3.489660928,
-        "new_mech_over_c": 4.160203967479675,
-        "speedup_percent": -16.11803278688525
+        "previous_mech_over_c": 3.4516057379454743,
+        "new_mech_over_c": 3.951885121046892,
+        "speedup_percent": -12.659259259259258,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "deriche",
-        "previous_mech_over_c": 6.658325918290308,
-        "new_mech_over_c": 3.5944587491788904,
-        "speedup_percent": 85.23862375138734
+        "previous_mech_over_c": 3.83760052676155,
+        "new_mech_over_c": 3.819070642703601,
+        "speedup_percent": 0.4851935403014984,
+        "candidate_faster_blocks": 6,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "gemm",
-        "previous_mech_over_c": 3.155616478038138,
-        "new_mech_over_c": 3.1280959268796393,
-        "speedup_percent": 0.8797860360360232
+        "previous_mech_over_c": 3.115801209895031,
+        "new_mech_over_c": 3.124800842025943,
+        "speedup_percent": -0.28800658300761617,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       },
       {
         "program": "seidel-2d",
-        "previous_mech_over_c": 1.6415942487376083,
-        "new_mech_over_c": 1.6350386865683832,
-        "speedup_percent": 0.40094232773071337
+        "previous_mech_over_c": 1.5469999408949524,
+        "new_mech_over_c": 1.5292772030805604,
+        "speedup_percent": 1.1588963582724876,
+        "candidate_faster_blocks": 6,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
       }
     ]
+  },
+  "working_change_tracking": {
+    "earlier_reference": "round-73-progress.json",
+    "earlier_reference_sha256": "6bfbe79809ee396d649f259f50b6b217cf72793eb9201320d9603f93b82c8d36",
+    "fresh_reference": "training-experiments/phase-state-borrow-screen.json",
+    "interpretation": "Each pair uses its own fresh C control. The earlier direction compares retained round 73 to incumbent 70. The incremental direction and the ratios below compare this candidate to retained round 73. Counts describe measured medians.",
+    "previously_slower_now_faster": [
+      "durbin",
+      "correlation",
+      "cholesky"
+    ],
+    "previously_faster_now_slower": [
+      "bicg",
+      "nussinov",
+      "gemm"
+    ],
+    "programs": [
+      {
+        "program": "durbin",
+        "earlier_direction": "slower",
+        "incremental_direction": "faster",
+        "previous_mech_over_c": 18.501203240357647,
+        "new_mech_over_c": 18.44877937483294,
+        "speedup_percent": 0.28415899209146556,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0
+      },
+      {
+        "program": "mvt",
+        "earlier_direction": "faster",
+        "incremental_direction": "faster",
+        "previous_mech_over_c": 15.15310650922905,
+        "new_mech_over_c": 13.30929984357542,
+        "speedup_percent": 13.853521126760548,
+        "candidate_faster_blocks": 5,
+        "tied_blocks": 0
+      },
+      {
+        "program": "gramschmidt",
+        "earlier_direction": "faster",
+        "incremental_direction": "faster",
+        "previous_mech_over_c": 12.669705196759915,
+        "new_mech_over_c": 12.48272669910156,
+        "speedup_percent": 1.4978978725202152,
+        "candidate_faster_blocks": 6,
+        "tied_blocks": 0
+      },
+      {
+        "program": "atax",
+        "earlier_direction": "slower",
+        "incremental_direction": "slower",
+        "previous_mech_over_c": 11.497235545623836,
+        "new_mech_over_c": 11.636535384988207,
+        "speedup_percent": -1.1970903259064247,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0
+      },
+      {
+        "program": "bicg",
+        "earlier_direction": "faster",
+        "incremental_direction": "slower",
+        "previous_mech_over_c": 9.928763404773388,
+        "new_mech_over_c": 11.41771516487318,
+        "speedup_percent": -13.040715577496453,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0
+      },
+      {
+        "program": "2mm",
+        "earlier_direction": "slower",
+        "incremental_direction": "slower",
+        "previous_mech_over_c": 8.934513438648784,
+        "new_mech_over_c": 9.134539858917039,
+        "speedup_percent": -2.1897810218977964,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0
+      },
+      {
+        "program": "correlation",
+        "earlier_direction": "slower",
+        "incremental_direction": "faster",
+        "previous_mech_over_c": 8.275674266755214,
+        "new_mech_over_c": 8.151798560367817,
+        "speedup_percent": 1.5196119662432839,
+        "candidate_faster_blocks": 5,
+        "tied_blocks": 0
+      },
+      {
+        "program": "3mm",
+        "earlier_direction": "slower",
+        "incremental_direction": "slower",
+        "previous_mech_over_c": 5.498569787525894,
+        "new_mech_over_c": 6.20121165151744,
+        "speedup_percent": -11.330718954248386,
+        "candidate_faster_blocks": 1,
+        "tied_blocks": 0
+      },
+      {
+        "program": "nussinov",
+        "earlier_direction": "faster",
+        "incremental_direction": "slower",
+        "previous_mech_over_c": 5.735509552082968,
+        "new_mech_over_c": 5.806113939934183,
+        "speedup_percent": -1.2160351757067867,
+        "candidate_faster_blocks": 2,
+        "tied_blocks": 0
+      },
+      {
+        "program": "cholesky",
+        "earlier_direction": "slower",
+        "incremental_direction": "faster",
+        "previous_mech_over_c": 5.527089282319775,
+        "new_mech_over_c": 5.2703296335078536,
+        "speedup_percent": 4.871794871794877,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0
+      },
+      {
+        "program": "covariance",
+        "earlier_direction": "slower",
+        "incremental_direction": "slower",
+        "previous_mech_over_c": 4.431625346327273,
+        "new_mech_over_c": 4.838345734206061,
+        "speedup_percent": -8.40618695359785,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0
+      },
+      {
+        "program": "doitgen",
+        "earlier_direction": "slower",
+        "incremental_direction": "slower",
+        "previous_mech_over_c": 3.4516057379454743,
+        "new_mech_over_c": 3.951885121046892,
+        "speedup_percent": -12.659259259259258,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0
+      },
+      {
+        "program": "deriche",
+        "earlier_direction": "faster",
+        "incremental_direction": "faster",
+        "previous_mech_over_c": 3.83760052676155,
+        "new_mech_over_c": 3.819070642703601,
+        "speedup_percent": 0.4851935403014984,
+        "candidate_faster_blocks": 6,
+        "tied_blocks": 0
+      },
+      {
+        "program": "gemm",
+        "earlier_direction": "faster",
+        "incremental_direction": "slower",
+        "previous_mech_over_c": 3.115801209895031,
+        "new_mech_over_c": 3.124800842025943,
+        "speedup_percent": -0.28800658300761617,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0
+      },
+      {
+        "program": "seidel-2d",
+        "earlier_direction": "faster",
+        "incremental_direction": "faster",
+        "previous_mech_over_c": 1.5469999408949524,
+        "new_mech_over_c": 1.5292772030805604,
+        "speedup_percent": 1.1588963582724876,
+        "candidate_faster_blocks": 6,
+        "tied_blocks": 0
+      }
+    ]
+  },
+  "working_preservation": {
+    "code_commit": "f58fc0130c006877ea38a2851ed56d6c7bb1b498",
+    "working_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+    "performance_baseline": {
+      "label": "retained working round 73",
+      "compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
+      "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+      "source": "f8e91d5eed88e27424b59a2cfe1655808987affd"
+    },
+    "source_receipt": "training-experiments/phase-state-borrow-screen.json",
+    "largest_local_improvement": {
+      "program": "mvt",
+      "previous_mech_over_c": 15.15310650922905,
+      "new_mech_over_c": 13.30929984357542,
+      "speedup_percent": 13.853521126760548,
+      "candidate_faster_blocks": 5,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    "largest_percentage_losses": [
+      {
+        "program": "bicg",
+        "previous_mech_over_c": 9.928763404773388,
+        "new_mech_over_c": 11.41771516487318,
+        "speedup_percent": -13.040715577496453,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
+      },
+      {
+        "program": "doitgen",
+        "previous_mech_over_c": 3.4516057379454743,
+        "new_mech_over_c": 3.951885121046892,
+        "speedup_percent": -12.659259259259258,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
+      },
+      {
+        "program": "3mm",
+        "previous_mech_over_c": 5.498569787525894,
+        "new_mech_over_c": 6.20121165151744,
+        "speedup_percent": -11.330718954248386,
+        "candidate_faster_blocks": 1,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
+      }
+    ],
+    "most_consistent_slowdown": {
+      "program": "3mm",
+      "previous_mech_over_c": 5.498569787525894,
+      "new_mech_over_c": 6.20121165151744,
+      "speedup_percent": -11.330718954248386,
+      "candidate_faster_blocks": 1,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    "reason": "Preserve the shared copy reduction and the local MVT gain while diagnosing the losses. The next comparison must remeasure this working compiler and C on all fifteen programs."
   }
 }
