@@ -130,7 +130,7 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/streamed-products-qualification.json",
+  "latest_diagnostic": "training-experiments/streamed-products-regression-costs.json",
   "latest_diagnostic_compiler_fingerprint": "ab5f17c645560b4a5cd19543dbd3993afdd1d19390bbb72fa8fd6354d37ae731",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/streamed-products-screen.json",
@@ -189,8 +189,8 @@
       "cold_allocations": 6,
       "cold_hardware_brackets": 42
     },
-    "phase_diagnostic": "training-experiments/doitgen-product-phase-counters.json",
-    "phase_hardware_brackets": 90,
+    "phase_diagnostic": "training-experiments/streamed-products-regression-costs.json",
+    "phase_hardware_brackets": 252,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
       "training-experiments/phase-state-borrow-loss-counters.json"
@@ -311,8 +311,12 @@
       }
     }
   },
-  "latest_diagnostic_findings": "Current-shape admission and live allocation traces verify that the full transpose and first-product payloads disappear from the reached ATAX expression.",
-  "next_source_question": "Where did the checked call spend cycles in doitgen, which kept its machine code, and in the changed ATAX computation? Compare each reached phase to a fresh identical-binary control and preserve the earlier winners.",
+  "latest_diagnostic_findings": [
+    "ATAX entered three ordinary matrix computations on accepted74 and one streamed computation on the working compiler. Whole-call and generated instruction counts both fell. The surrounding-work estimate stayed well above the entire C body in both versions.",
+    "Doitgen entered exactly the same product addresses relative to byte-identical JIT code. Its checked instruction medians were similar across both compilers and the duplicate accepted74 control. The outside-product cycle estimate was over 4.6 times the complete C body in all three arms.",
+    "Doitgen and ATAX both retain full invocation preparation, operator admission and output publication. Independent debugger cycle brackets vary, including on the identical executable. They locate broad costs and do not assign a unique cause to the wall-time regression."
+  ],
+  "next_source_question": "Measure checked invocation setup and the reached host operator preparation/publication directly, since these costs persist around the generated numerical loops.",
   "latest_formal_audit": "round-74-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-74-holdout.json",

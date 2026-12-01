@@ -1,0 +1,1151 @@
+{
+  "schema": "mech.polybench.reached-operator-costs.v1",
+  "created_at": "2026-12-01T01:53:13.169018+00:00",
+  "source_training_receipt": "training-experiments/streamed-products-screen.json",
+  "source_training_receipt_sha256": "477841ebe41d6529c4daaceda2d8c240c9cb838d14812fedff6dffa3dc1899a0",
+  "selection": "The changed ATAX computation and the largest proportional loss on the optimization set, Doitgen.",
+  "driver_sha256": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+  "compiler_fingerprint": "ab5f17c645560b4a5cd19543dbd3993afdd1d19390bbb72fa8fd6354d37ae731",
+  "fresh_reporting_cycles_only": true,
+  "elapsed_time_observations": 0,
+  "holdout_observations": 0,
+  "physical_process_observations": 252,
+  "discovery_checked_calls": 4,
+  "same_binary_control": "accepted74_repeat runs the same frozen file in distinct processes.",
+  "timed_screen_outcomes": [
+    {
+      "program": "atax",
+      "previous_mech_over_c": 9.67502675240592,
+      "new_mech_over_c": 10.4851164764627,
+      "speedup_percent": -7.726091797599899,
+      "candidate_faster_blocks": 4
+    },
+    {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.839278850825607,
+      "new_mech_over_c": 4.3702240353200885,
+      "speedup_percent": -12.149152542372887,
+      "candidate_faster_blocks": 1
+    }
+  ],
+  "cost": {
+    "atax": {
+      "ri_instructions": {
+        "groups": {
+          "C": {
+            "C_inline": {
+              "blocks": [
+                11848,
+                15006,
+                12109,
+                11124,
+                11800,
+                11206,
+                13468
+              ],
+              "median": 11848,
+              "minimum": 11124,
+              "maximum": 15006,
+              "nonpositive_blocks": 0
+            }
+          },
+          "accepted74": {
+            "checked": {
+              "blocks": [
+                93073,
+                95276,
+                93778,
+                95977,
+                96240,
+                92840,
+                95886
+              ],
+              "median": 95276,
+              "minimum": 92840,
+              "maximum": 96240,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                20208,
+                20850,
+                20031,
+                20199,
+                20446,
+                18373,
+                18500
+              ],
+              "median": 20199,
+              "minimum": 18373,
+              "maximum": 20850,
+              "nonpositive_blocks": 0
+            },
+            "math_site_3": {
+              "blocks": [
+                9635,
+                9116,
+                10051,
+                8778,
+                11245,
+                10306,
+                11267
+              ],
+              "median": 10051,
+              "minimum": 8778,
+              "maximum": 11267,
+              "nonpositive_blocks": 0
+            },
+            "math_site_4": {
+              "blocks": [
+                9448,
+                10016,
+                11091,
+                10879,
+                9115,
+                8436,
+                12170
+              ],
+              "median": 10016,
+              "minimum": 8436,
+              "maximum": 12170,
+              "nonpositive_blocks": 0
+            },
+            "all_math": {
+              "blocks": [
+                39291,
+                39982,
+                41173,
+                39856,
+                40806,
+                37115,
+                41937
+              ],
+              "median": 39982,
+              "minimum": 37115,
+              "maximum": 41937,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                53782,
+                55294,
+                52605,
+                56121,
+                55434,
+                55725,
+                53949
+              ],
+              "median": 55294,
+              "minimum": 52605,
+              "maximum": 56121,
+              "nonpositive_blocks": 0
+            }
+          },
+          "candidate": {
+            "checked": {
+              "blocks": [
+                75205,
+                74991,
+                75444,
+                76865,
+                78184,
+                76176,
+                77681
+              ],
+              "median": 76176,
+              "minimum": 74991,
+              "maximum": 78184,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                29643,
+                29135,
+                30881,
+                29025,
+                31129,
+                29542,
+                30549
+              ],
+              "median": 29643,
+              "minimum": 29025,
+              "maximum": 31129,
+              "nonpositive_blocks": 0
+            },
+            "all_math": {
+              "blocks": [
+                29643,
+                29135,
+                30881,
+                29025,
+                31129,
+                29542,
+                30549
+              ],
+              "median": 29643,
+              "minimum": 29025,
+              "maximum": 31129,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                45562,
+                45856,
+                44563,
+                47840,
+                47055,
+                46634,
+                47132
+              ],
+              "median": 46634,
+              "minimum": 44563,
+              "maximum": 47840,
+              "nonpositive_blocks": 0
+            }
+          },
+          "accepted74_repeat": {
+            "checked": {
+              "blocks": [
+                94193,
+                95189,
+                93971,
+                96934,
+                96472,
+                96367,
+                96438
+              ],
+              "median": 96367,
+              "minimum": 93971,
+              "maximum": 96934,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                18299,
+                17804,
+                20076,
+                19695,
+                18775,
+                19359,
+                18105
+              ],
+              "median": 18775,
+              "minimum": 17804,
+              "maximum": 20076,
+              "nonpositive_blocks": 0
+            },
+            "math_site_3": {
+              "blocks": [
+                10120,
+                10434,
+                9639,
+                10385,
+                12450,
+                11879,
+                8327
+              ],
+              "median": 10385,
+              "minimum": 8327,
+              "maximum": 12450,
+              "nonpositive_blocks": 0
+            },
+            "math_site_4": {
+              "blocks": [
+                11544,
+                11344,
+                9896,
+                9098,
+                9755,
+                12553,
+                11046
+              ],
+              "median": 11046,
+              "minimum": 9098,
+              "maximum": 12553,
+              "nonpositive_blocks": 0
+            },
+            "all_math": {
+              "blocks": [
+                39963,
+                39582,
+                39611,
+                39178,
+                40980,
+                43791,
+                37478
+              ],
+              "median": 39611,
+              "minimum": 37478,
+              "maximum": 43791,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                54230,
+                55607,
+                54360,
+                57756,
+                55492,
+                52576,
+                58960
+              ],
+              "median": 55492,
+              "minimum": 52576,
+              "maximum": 58960,
+              "nonpositive_blocks": 0
+            }
+          }
+        },
+        "relative_to_original_C": {
+          "checked": {
+            "accepted74_over_C": 8.041525995948684,
+            "candidate_over_C": 6.429439567859554,
+            "identical_accepted74_repeat_over_C": 8.133609047940581,
+            "candidate_lower_blocks_vs_accepted74": 7,
+            "candidate_lower_blocks_vs_repeat": 7,
+            "primary_accepted_lower_than_identical_repeat_blocks": 6
+          },
+          "all_math": {
+            "accepted74_over_C": 3.37457798784605,
+            "candidate_over_C": 2.50194125590817,
+            "identical_accepted74_repeat_over_C": 3.3432646860229576,
+            "candidate_lower_blocks_vs_accepted74": 7,
+            "candidate_lower_blocks_vs_repeat": 7,
+            "primary_accepted_lower_than_identical_repeat_blocks": 3
+          },
+          "outside_math_estimate": {
+            "accepted74_over_C": 4.666948008102634,
+            "candidate_over_C": 3.9360229574611747,
+            "identical_accepted74_repeat_over_C": 4.683659689399055,
+            "candidate_lower_blocks_vs_accepted74": 7,
+            "candidate_lower_blocks_vs_repeat": 7,
+            "primary_accepted_lower_than_identical_repeat_blocks": 6
+          }
+        }
+      },
+      "ri_cycles": {
+        "groups": {
+          "C": {
+            "C_inline": {
+              "blocks": [
+                3927,
+                12070,
+                5669,
+                6044,
+                11222,
+                8025,
+                1938
+              ],
+              "median": 6044,
+              "minimum": 1938,
+              "maximum": 12070,
+              "nonpositive_blocks": 0
+            }
+          },
+          "accepted74": {
+            "checked": {
+              "blocks": [
+                86956,
+                82494,
+                78807,
+                87145,
+                95138,
+                107618,
+                104293
+              ],
+              "median": 87145,
+              "minimum": 78807,
+              "maximum": 107618,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                8907,
+                17596,
+                15751,
+                3572,
+                9173,
+                8258,
+                16879
+              ],
+              "median": 9173,
+              "minimum": 3572,
+              "maximum": 17596,
+              "nonpositive_blocks": 0
+            },
+            "math_site_3": {
+              "blocks": [
+                -1737,
+                -7449,
+                -1780,
+                -10290,
+                6831,
+                7995,
+                5209
+              ],
+              "median": -1737,
+              "minimum": -10290,
+              "maximum": 7995,
+              "nonpositive_blocks": 4
+            },
+            "math_site_4": {
+              "blocks": [
+                5345,
+                8596,
+                2407,
+                11931,
+                47,
+                -11574,
+                3266
+              ],
+              "median": 3266,
+              "minimum": -11574,
+              "maximum": 11931,
+              "nonpositive_blocks": 1
+            },
+            "all_math": {
+              "blocks": [
+                12515,
+                18743,
+                16378,
+                5213,
+                16051,
+                4679,
+                25354
+              ],
+              "median": 16051,
+              "minimum": 4679,
+              "maximum": 25354,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                74441,
+                63751,
+                62429,
+                81932,
+                79087,
+                102939,
+                78939
+              ],
+              "median": 78939,
+              "minimum": 62429,
+              "maximum": 102939,
+              "nonpositive_blocks": 0
+            }
+          },
+          "candidate": {
+            "checked": {
+              "blocks": [
+                75019,
+                87985,
+                80138,
+                96542,
+                123140,
+                60009,
+                91463
+              ],
+              "median": 87985,
+              "minimum": 60009,
+              "maximum": 123140,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                9177,
+                5963,
+                15053,
+                -6804,
+                10935,
+                4144,
+                10487
+              ],
+              "median": 9177,
+              "minimum": -6804,
+              "maximum": 15053,
+              "nonpositive_blocks": 1
+            },
+            "all_math": {
+              "blocks": [
+                9177,
+                5963,
+                15053,
+                -6804,
+                10935,
+                4144,
+                10487
+              ],
+              "median": 9177,
+              "minimum": -6804,
+              "maximum": 15053,
+              "nonpositive_blocks": 1
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                65842,
+                82022,
+                65085,
+                103346,
+                112205,
+                55865,
+                80976
+              ],
+              "median": 80976,
+              "minimum": 55865,
+              "maximum": 112205,
+              "nonpositive_blocks": 0
+            }
+          },
+          "accepted74_repeat": {
+            "checked": {
+              "blocks": [
+                64578,
+                82087,
+                94856,
+                98688,
+                84335,
+                101385,
+                85636
+              ],
+              "median": 85636,
+              "minimum": 64578,
+              "maximum": 101385,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                5288,
+                7492,
+                13882,
+                7197,
+                16543,
+                15385,
+                5532
+              ],
+              "median": 7492,
+              "minimum": 5288,
+              "maximum": 16543,
+              "nonpositive_blocks": 0
+            },
+            "math_site_3": {
+              "blocks": [
+                100,
+                5448,
+                2272,
+                4736,
+                12030,
+                3848,
+                -1846
+              ],
+              "median": 3848,
+              "minimum": -1846,
+              "maximum": 12030,
+              "nonpositive_blocks": 1
+            },
+            "math_site_4": {
+              "blocks": [
+                2833,
+                -441,
+                1849,
+                -5641,
+                -9010,
+                4887,
+                571
+              ],
+              "median": 571,
+              "minimum": -9010,
+              "maximum": 4887,
+              "nonpositive_blocks": 3
+            },
+            "all_math": {
+              "blocks": [
+                8221,
+                12499,
+                18003,
+                6292,
+                19563,
+                24120,
+                4257
+              ],
+              "median": 12499,
+              "minimum": 4257,
+              "maximum": 24120,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                56357,
+                69588,
+                76853,
+                92396,
+                64772,
+                77265,
+                81379
+              ],
+              "median": 76853,
+              "minimum": 56357,
+              "maximum": 92396,
+              "nonpositive_blocks": 0
+            }
+          }
+        },
+        "relative_to_original_C": {
+          "checked": {
+            "accepted74_over_C": 14.418431502316347,
+            "candidate_over_C": 14.557412309728656,
+            "identical_accepted74_repeat_over_C": 14.168762409000662,
+            "candidate_lower_blocks_vs_accepted74": 3,
+            "candidate_lower_blocks_vs_repeat": 3,
+            "primary_accepted_lower_than_identical_repeat_blocks": 2
+          },
+          "all_math": {
+            "accepted74_over_C": 2.6556915949702184,
+            "candidate_over_C": 1.5183653209794838,
+            "identical_accepted74_repeat_over_C": 2.068001323626737,
+            "candidate_lower_blocks_vs_accepted74": 7,
+            "candidate_lower_blocks_vs_repeat": 5,
+            "primary_accepted_lower_than_identical_repeat_blocks": 4
+          },
+          "outside_math_estimate": {
+            "accepted74_over_C": 13.060721376571808,
+            "candidate_over_C": 13.397749834546659,
+            "identical_accepted74_repeat_over_C": 12.715585704831238,
+            "candidate_lower_blocks_vs_accepted74": 2,
+            "candidate_lower_blocks_vs_repeat": 3,
+            "primary_accepted_lower_than_identical_repeat_blocks": 4
+          }
+        }
+      }
+    },
+    "doitgen": {
+      "ri_instructions": {
+        "groups": {
+          "C": {
+            "C_inline": {
+              "blocks": [
+                63086,
+                65403,
+                68686,
+                65017,
+                67498,
+                65349,
+                65094
+              ],
+              "median": 65349,
+              "minimum": 63086,
+              "maximum": 68686,
+              "nonpositive_blocks": 0
+            }
+          },
+          "accepted74": {
+            "checked": {
+              "blocks": [
+                74249,
+                74227,
+                74503,
+                74767,
+                75323,
+                75001,
+                75524
+              ],
+              "median": 74767,
+              "minimum": 74227,
+              "maximum": 75524,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                44515,
+                42735,
+                42074,
+                44682,
+                42047,
+                42577,
+                41880
+              ],
+              "median": 42577,
+              "minimum": 41880,
+              "maximum": 44682,
+              "nonpositive_blocks": 0
+            },
+            "all_math": {
+              "blocks": [
+                44515,
+                42735,
+                42074,
+                44682,
+                42047,
+                42577,
+                41880
+              ],
+              "median": 42577,
+              "minimum": 41880,
+              "maximum": 44682,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                29734,
+                31492,
+                32429,
+                30085,
+                33276,
+                32424,
+                33644
+              ],
+              "median": 32424,
+              "minimum": 29734,
+              "maximum": 33644,
+              "nonpositive_blocks": 0
+            }
+          },
+          "candidate": {
+            "checked": {
+              "blocks": [
+                73297,
+                75285,
+                73313,
+                75198,
+                75223,
+                73529,
+                74424
+              ],
+              "median": 74424,
+              "minimum": 73297,
+              "maximum": 75285,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                41707,
+                41412,
+                43758,
+                41771,
+                40523,
+                40941,
+                42476
+              ],
+              "median": 41707,
+              "minimum": 40523,
+              "maximum": 43758,
+              "nonpositive_blocks": 0
+            },
+            "all_math": {
+              "blocks": [
+                41707,
+                41412,
+                43758,
+                41771,
+                40523,
+                40941,
+                42476
+              ],
+              "median": 41707,
+              "minimum": 40523,
+              "maximum": 43758,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                31590,
+                33873,
+                29555,
+                33427,
+                34700,
+                32588,
+                31948
+              ],
+              "median": 32588,
+              "minimum": 29555,
+              "maximum": 34700,
+              "nonpositive_blocks": 0
+            }
+          },
+          "accepted74_repeat": {
+            "checked": {
+              "blocks": [
+                74940,
+                73597,
+                74522,
+                75257,
+                74841,
+                74353,
+                74572
+              ],
+              "median": 74572,
+              "minimum": 73597,
+              "maximum": 75257,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                41575,
+                41809,
+                43822,
+                43658,
+                41966,
+                41900,
+                41490
+              ],
+              "median": 41900,
+              "minimum": 41490,
+              "maximum": 43822,
+              "nonpositive_blocks": 0
+            },
+            "all_math": {
+              "blocks": [
+                41575,
+                41809,
+                43822,
+                43658,
+                41966,
+                41900,
+                41490
+              ],
+              "median": 41900,
+              "minimum": 41490,
+              "maximum": 43822,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                33365,
+                31788,
+                30700,
+                31599,
+                32875,
+                32453,
+                33082
+              ],
+              "median": 32453,
+              "minimum": 30700,
+              "maximum": 33365,
+              "nonpositive_blocks": 0
+            }
+          }
+        },
+        "relative_to_original_C": {
+          "checked": {
+            "accepted74_over_C": 1.144118502195902,
+            "candidate_over_C": 1.13886976082266,
+            "identical_accepted74_repeat_over_C": 1.1411345238641755,
+            "candidate_lower_blocks_vs_accepted74": 5,
+            "candidate_lower_blocks_vs_repeat": 5,
+            "primary_accepted_lower_than_identical_repeat_blocks": 3
+          },
+          "all_math": {
+            "accepted74_over_C": 0.6515325406662688,
+            "candidate_over_C": 0.6382194065708733,
+            "identical_accepted74_repeat_over_C": 0.6411727799966335,
+            "candidate_lower_blocks_vs_accepted74": 5,
+            "candidate_lower_blocks_vs_repeat": 5,
+            "primary_accepted_lower_than_identical_repeat_blocks": 1
+          },
+          "outside_math_estimate": {
+            "accepted74_over_C": 0.49616673552770507,
+            "candidate_over_C": 0.49867633781695203,
+            "identical_accepted74_repeat_over_C": 0.4966105066642183,
+            "candidate_lower_blocks_vs_accepted74": 2,
+            "candidate_lower_blocks_vs_repeat": 3,
+            "primary_accepted_lower_than_identical_repeat_blocks": 4
+          }
+        }
+      },
+      "ri_cycles": {
+        "groups": {
+          "C": {
+            "C_inline": {
+              "blocks": [
+                913,
+                13556,
+                34772,
+                14861,
+                21424,
+                13549,
+                5750
+              ],
+              "median": 13556,
+              "minimum": 913,
+              "maximum": 34772,
+              "nonpositive_blocks": 0
+            }
+          },
+          "accepted74": {
+            "checked": {
+              "blocks": [
+                49958,
+                58581,
+                63219,
+                72432,
+                78950,
+                82036,
+                76695
+              ],
+              "median": 72432,
+              "minimum": 49958,
+              "maximum": 82036,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                4751,
+                3892,
+                4441,
+                1870,
+                15718,
+                10625,
+                7023
+              ],
+              "median": 4751,
+              "minimum": 1870,
+              "maximum": 15718,
+              "nonpositive_blocks": 0
+            },
+            "all_math": {
+              "blocks": [
+                4751,
+                3892,
+                4441,
+                1870,
+                15718,
+                10625,
+                7023
+              ],
+              "median": 4751,
+              "minimum": 1870,
+              "maximum": 15718,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                45207,
+                54689,
+                58778,
+                70562,
+                63232,
+                71411,
+                69672
+              ],
+              "median": 63232,
+              "minimum": 45207,
+              "maximum": 71411,
+              "nonpositive_blocks": 0
+            }
+          },
+          "candidate": {
+            "checked": {
+              "blocks": [
+                75117,
+                60932,
+                76037,
+                61159,
+                76615,
+                105390,
+                68787
+              ],
+              "median": 75117,
+              "minimum": 60932,
+              "maximum": 105390,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                1018,
+                14,
+                8275,
+                12991,
+                23121,
+                17560,
+                5115
+              ],
+              "median": 8275,
+              "minimum": 14,
+              "maximum": 23121,
+              "nonpositive_blocks": 0
+            },
+            "all_math": {
+              "blocks": [
+                1018,
+                14,
+                8275,
+                12991,
+                23121,
+                17560,
+                5115
+              ],
+              "median": 8275,
+              "minimum": 14,
+              "maximum": 23121,
+              "nonpositive_blocks": 0
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                74099,
+                60918,
+                67762,
+                48168,
+                53494,
+                87830,
+                63672
+              ],
+              "median": 63672,
+              "minimum": 48168,
+              "maximum": 87830,
+              "nonpositive_blocks": 0
+            }
+          },
+          "accepted74_repeat": {
+            "checked": {
+              "blocks": [
+                78838,
+                39483,
+                64997,
+                75107,
+                68721,
+                82576,
+                73051
+              ],
+              "median": 73051,
+              "minimum": 39483,
+              "maximum": 82576,
+              "nonpositive_blocks": 0
+            },
+            "math_site_2": {
+              "blocks": [
+                2015,
+                3829,
+                -2649,
+                12701,
+                11471,
+                19963,
+                -1322
+              ],
+              "median": 3829,
+              "minimum": -2649,
+              "maximum": 19963,
+              "nonpositive_blocks": 2
+            },
+            "all_math": {
+              "blocks": [
+                2015,
+                3829,
+                -2649,
+                12701,
+                11471,
+                19963,
+                -1322
+              ],
+              "median": 3829,
+              "minimum": -2649,
+              "maximum": 19963,
+              "nonpositive_blocks": 2
+            },
+            "outside_math_estimate": {
+              "blocks": [
+                76823,
+                35654,
+                67646,
+                62406,
+                57250,
+                62613,
+                74373
+              ],
+              "median": 62613,
+              "minimum": 35654,
+              "maximum": 76823,
+              "nonpositive_blocks": 0
+            }
+          }
+        },
+        "relative_to_original_C": {
+          "checked": {
+            "accepted74_over_C": 5.343169076423724,
+            "candidate_over_C": 5.541236352906462,
+            "identical_accepted74_repeat_over_C": 5.388831513720862,
+            "candidate_lower_blocks_vs_accepted74": 3,
+            "candidate_lower_blocks_vs_repeat": 3,
+            "primary_accepted_lower_than_identical_repeat_blocks": 4
+          },
+          "all_math": {
+            "accepted74_over_C": 0.35047211566833875,
+            "candidate_over_C": 0.6104308055473591,
+            "identical_accepted74_repeat_over_C": 0.28245795219828856,
+            "candidate_lower_blocks_vs_accepted74": 3,
+            "candidate_lower_blocks_vs_repeat": 3,
+            "primary_accepted_lower_than_identical_repeat_blocks": 2
+          },
+          "outside_math_estimate": {
+            "accepted74_over_C": 4.664502803186781,
+            "candidate_over_C": 4.696960755385069,
+            "identical_accepted74_repeat_over_C": 4.618840365889643,
+            "candidate_lower_blocks_vs_accepted74": 3,
+            "candidate_lower_blocks_vs_repeat": 4,
+            "primary_accepted_lower_than_identical_repeat_blocks": 3
+          }
+        }
+      }
+    }
+  },
+  "observed_operator_spans": {
+    "atax": {
+      "accepted74": {
+        "math_site_2": {
+          "begin": 452,
+          "end": 876,
+          "finish_tag": -56,
+          "site": 2
+        },
+        "math_site_3": {
+          "begin": 1008,
+          "end": 1124,
+          "finish_tag": -56,
+          "site": 3
+        },
+        "math_site_4": {
+          "begin": 2348,
+          "end": 2468,
+          "finish_tag": -56,
+          "site": 4
+        }
+      },
+      "candidate": {
+        "math_site_2": {
+          "begin": 440,
+          "end": 940,
+          "finish_tag": -60,
+          "site": 2
+        }
+      }
+    },
+    "doitgen": {
+      "accepted74": {
+        "math_site_2": {
+          "begin": 456,
+          "end": 580,
+          "finish_tag": -56,
+          "site": 2
+        }
+      },
+      "candidate": {
+        "math_site_2": {
+          "begin": 456,
+          "end": 580,
+          "finish_tag": -56,
+          "site": 2
+        }
+      }
+    }
+  },
+  "method": "All seven blocks include the candidate and two independently launched runs of the identical accepted74 binary alongside the original timed C loop. For each reached successful math interval and full checked call we subtract a one-instruction control from a separate matched process. Math spans start after the prepare callback and end at the successful finish instruction. Their sum estimates native arithmetic plus its generated loop and guards. Checked minus this sum estimates surrounding work. It is a cross-process difference and does not give a percentage of uninstrumented wall time. All nonpositive differences and the same-binary repeat are retained.",
+  "findings": [
+    "ATAX entered three ordinary matrix computations on accepted74 and one streamed computation on the working compiler. Whole-call and generated instruction counts both fell. The surrounding-work estimate stayed well above the entire C body in both versions.",
+    "Doitgen entered exactly the same product addresses relative to byte-identical JIT code. Its checked instruction medians were similar across both compilers and the duplicate accepted74 control. The outside-product cycle estimate was over 4.6 times the complete C body in all three arms.",
+    "Doitgen and ATAX both retain full invocation preparation, operator admission and output publication. Independent debugger cycle brackets vary, including on the identical executable. They locate broad costs and do not assign a unique cause to the wall-time regression."
+  ],
+  "archive": {
+    "path": "qualification/round-171-streamed-products/checked-and-kernel-costs.tar.gz",
+    "sha256": "475a3a717a575c843652560408fefe3563980f63f49d9b11c049470aa17991cf",
+    "bytes": 155682,
+    "files": 1474
+  }
+}
