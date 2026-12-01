@@ -28,6 +28,13 @@ mod binding_pressure_qualification;
 #[path = "support/canonical_compilation_boundary.rs"]
 mod compilation_boundary;
 
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_bounded_memory.rs"]
+mod compact_bounded_memory;
+
 #[path = "support/canonical_program_argument_transport.rs"]
 mod argument_transport_qualification;
 

@@ -66,11 +66,17 @@ pub struct ScratchAudit {
 // cannot be a legal packed level-12 match/header.
 const CACHE_WORDS: usize = 1_500_513;
 
+#[cfg(feature = "canonical-native-program-runtime")]
+mod bounded;
+#[cfg(all(test, feature = "canonical-native-program-runtime"))]
+mod bounded_tests;
 mod fixed_transform;
 mod gap_kernel;
 mod owner_registry;
 mod owner_storage;
 mod small_scratch;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub use bounded::CompactOwnedBytes;
 use owner_registry::OwnerRegistry;
 pub use owner_storage::OwnerStorage;
 
@@ -124,6 +130,12 @@ impl<'storage> Heap<'storage> {
 
     fn registry(&mut self) -> &mut OwnerRegistry {
         self.registry.get_or_insert_with(Box::default)
+    }
+
+    fn is_bounded(&self) -> bool {
+        self.registry
+            .as_deref()
+            .is_some_and(OwnerRegistry::is_bounded)
     }
 
     fn remove_slot(&mut self, slot: usize) {
@@ -182,11 +194,18 @@ impl<'storage> Heap<'storage> {
             return Ok([alignment as u64, 0, 0, 1, 0, 0]);
         }
         debug_assert_eq!(alignment & Owner::MAPPED, 0);
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let admission = self.admit_owner(layout)?;
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let bounded = admission.is_some();
+        #[cfg(not(feature = "canonical-native-program-runtime"))]
+        let bounded = false;
         // Fresh page mappings provide the same initialized zero words.
         // Byte outputs keep their original allocator for direct Vec transfer.
         // Worker heaps use owned descriptors and can transfer them to their
         // caller. Only the final invocation heap borrows owner storage.
-        let small = if stride != 1
+        let small = if !bounded
+            && stride != 1
             && !self.first_owner.is_null()
             && self.owner_storage.is_some()
             && (owner_storage::RECORDS == 1 || self.counters.live_payload_bytes <= 2 * 1024 * 1024)
@@ -195,7 +214,7 @@ impl<'storage> Heap<'storage> {
         } else {
             None
         };
-        let mapping = if small.is_none() && zeroed && stride != 1 {
+        let mapping = if !bounded && small.is_none() && zeroed && stride != 1 {
             zero_pages::reserve(layout)?
         } else {
             None
@@ -217,31 +236,9 @@ impl<'storage> Heap<'storage> {
         } else if let Some(mapping) = mapping {
             mapping.as_ptr()
         } else {
-            // SAFETY: checked nonzero layout. The selected allocator operation
-            // establishes the original initialization contract.
-            unsafe {
-                if zeroed {
-                    alloc_zeroed(layout)
-                } else {
-                    alloc(layout)
-                }
-            }
+            allocate_ordinary_backing(layout, zeroed, bounded)?.as_ptr()
         };
-        if data.is_null() {
-            return Err(ALLOCATION);
-        }
-        if stride == 4 && capacity == CACHE_WORDS && zeroed {
-            self.scratch_audit.allocations += 1;
-            if let Some(poison) = self.scratch_poison {
-                // The original allocator and its initialization/failure
-                // behavior have completed. This separate diagnostic supplies
-                // alternate initialized bit patterns before native use.
-                for index in 0..capacity {
-                    unsafe { data.cast::<u32>().add(index).write(poison) };
-                }
-            }
-        }
-        let owner = Owner {
+        let record = Owner {
             references: 0,
             slot: 0,
             data,
@@ -253,38 +250,25 @@ impl<'storage> Heap<'storage> {
                 alignment
             },
         };
-        let owner = if let Some(header) = small {
-            // SAFETY: the scratch span remains exclusive up to retirement.
-            unsafe { header.as_ptr().write(owner) };
-            header.as_ptr()
-        } else if owner_storage::RECORDS > 1
-            && let Some(storage) = self.owner_storage
-        {
-            let vacant = if self.first_owner.is_null() {
-                0
-            } else {
-                self.registry
-                    .as_ref()
-                    .map_or(1, |registry| registry.next_slot())
-            };
-            // SAFETY: this heap exclusively borrows the storage, and vacant is
-            // exactly the unoccupied slot that register consumes next.
-            match unsafe { OwnerStorage::store(storage.as_ptr().cast(), owner, vacant) } {
-                Ok(record) => record,
-                Err(record) => Box::into_raw(Box::new(record)),
-            }
-        } else if self.first_owner.is_null()
-            && let Some(storage) = self.owner_storage
-        {
-            // SAFETY: the exclusive storage loan outlives this heap. A vacant
-            // first slot means no live owner token points into its record.
-            unsafe { storage.as_ptr().write(owner) };
-            storage.as_ptr()
-        } else {
-            Box::into_raw(Box::new(owner))
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let owner = match admission {
+            Some(admission) => self.install_bounded_owner(admission, record, layout)?,
+            None => self.install_diagnostic_owner(record, small),
         };
-        // SAFETY: this fresh owner is transferred to the scope of this heap.
-        unsafe { self.register(owner) };
+        #[cfg(not(feature = "canonical-native-program-runtime"))]
+        let owner = self.install_diagnostic_owner(record, small);
+
+        if stride == 4 && capacity == CACHE_WORDS && zeroed {
+            self.scratch_audit.allocations += 1;
+            if let Some(poison) = self.scratch_poison {
+                // The original allocator and its initialization/failure
+                // behavior have completed. This separate diagnostic supplies
+                // alternate initialized bit patterns before native use.
+                for index in 0..capacity {
+                    unsafe { data.cast::<u32>().add(index).write(poison) };
+                }
+            }
+        }
         self.counters.payload_requests += 1;
         self.counters.requested_payload_bytes += bytes as u64;
         self.counters.live_payload_bytes += bytes as u64;
@@ -303,6 +287,59 @@ impl<'storage> Heap<'storage> {
         }
         Ok([data as u64, 0, capacity as u64, 1, 0, owner as u64])
     }
+
+    /// # Safety
+    /// The slot must be vacant and immediately registered after this write.
+    unsafe fn store_inline_owner(
+        &mut self,
+        owner: Owner,
+        slot: usize,
+    ) -> Result<*mut Owner, Owner> {
+        let Some(storage) = self.owner_storage else {
+            return Err(owner);
+        };
+        // SAFETY: this heap exclusively borrows the storage and the caller has
+        // chosen the vacant slot that immediate registration will consume.
+        unsafe { OwnerStorage::store(storage.as_ptr().cast(), owner, slot) }
+    }
+
+    fn install_diagnostic_owner(
+        &mut self,
+        owner: Owner,
+        small: Option<NonNull<Owner>>,
+    ) -> *mut Owner {
+        let owner = if let Some(header) = small {
+            // SAFETY: the scratch span remains exclusive up to retirement.
+            unsafe { header.as_ptr().write(owner) };
+            header.as_ptr()
+        } else if owner_storage::RECORDS > 1 && self.owner_storage.is_some() {
+            let vacant = if self.first_owner.is_null() {
+                0
+            } else {
+                self.registry
+                    .as_ref()
+                    .map_or(1, |registry| registry.next_slot())
+            };
+            // SAFETY: registration immediately consumes this same vacant slot.
+            match unsafe { self.store_inline_owner(owner, vacant) } {
+                Ok(record) => record,
+                Err(record) => Box::into_raw(Box::new(record)),
+            }
+        } else if self.first_owner.is_null()
+            && let Some(storage) = self.owner_storage
+        {
+            // SAFETY: the exclusive storage loan outlives this heap. A vacant
+            // first slot means no live owner token points into its record.
+            unsafe { storage.as_ptr().write(owner) };
+            storage.as_ptr()
+        } else {
+            Box::into_raw(Box::new(owner))
+        };
+        // SAFETY: this fresh owner is transferred to the scope of this heap.
+        unsafe { self.register(owner) };
+        owner
+    }
+
     unsafe fn release(&mut self, owner: *mut Owner) -> Result<(), u64> {
         if owner.is_null() {
             return Ok(());
@@ -317,6 +354,16 @@ impl<'storage> Heap<'storage> {
         let layout = Layout::from_size_align(bytes, record.alignment()).map_err(|_| INVALID)?;
         let slot = record.slot;
         let data = record.data;
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let reservation = match self.bounded_mut() {
+            Some(bounded) => {
+                if record.is_mapped() {
+                    return Err(INVALID);
+                }
+                Some(bounded.take_owner(slot, bytes)?)
+            }
+            None => None,
+        };
         if record.stride == 4 && record.capacity == CACHE_WORDS && record.is_mapped() {
             self.scratch_audit.releases += 1;
             if let Some(poison) = self.scratch_poison {
@@ -357,6 +404,8 @@ impl<'storage> Heap<'storage> {
         }
         self.remove_slot(slot);
         self.counters.live_payload_bytes -= bytes as u64;
+        #[cfg(feature = "canonical-native-program-runtime")]
+        drop(reservation);
         Ok(())
     }
     unsafe fn retire_record(&self, owner: *mut Owner) {
@@ -431,11 +480,43 @@ impl<'storage> Heap<'storage> {
         Ok(result)
     }
 }
+
+#[inline]
+fn allocate_ordinary_backing(
+    layout: Layout,
+    zeroed: bool,
+    _bounded: bool,
+) -> Result<NonNull<u8>, u64> {
+    if layout.size() == 0 {
+        return Err(INVALID);
+    }
+    #[cfg(all(test, feature = "canonical-native-program-runtime"))]
+    if _bounded && bounded_tests::deny_backing_allocation() {
+        return Err(ALLOCATION);
+    }
+    // SAFETY: the caller supplies a validated nonzero layout. Both allocation
+    // paths use the same global allocator and signal refusal with a null pointer.
+    let data = unsafe {
+        if zeroed {
+            alloc_zeroed(layout)
+        } else {
+            alloc(layout)
+        }
+    };
+    NonNull::new(data).ok_or(ALLOCATION)
+}
+
 impl Drop for Heap<'_> {
     fn drop(&mut self) {
         // A failed private transaction publishes no roots. Generated values
         // and views cannot escape this lifetime; discard all remaining scratch.
         self.discard_private();
+        #[cfg(feature = "canonical-native-program-runtime")]
+        if let Some(bounded) = self.bounded_mut() {
+            let infrastructure = bounded.infrastructure.take();
+            drop(self.registry.take());
+            drop(infrastructure);
+        }
     }
 }
 
@@ -975,6 +1056,24 @@ impl Heap<'_> {
     /// The view must originate from this heap in the exact generated entry.
     #[inline]
     pub unsafe fn take_u8(&mut self, view: View) -> Result<Vec<u8>, u64> {
+        if self.is_bounded() {
+            return Err(INVALID);
+        }
+        // SAFETY: this diagnostic view and its owner are live in this heap.
+        let slot = unsafe { self.checked_u8_slot(view)? };
+        let [pointer, length, capacity, _, _, owner] = view;
+        self.remove_slot(slot);
+        self.counters.live_payload_bytes -= capacity;
+        // SAFETY: the validated record is sole and belongs to the current heap.
+        unsafe { self.retire_record(owner as *mut Owner) };
+        // Allocation uses this exact U8 layout through the pinned global
+        // allocator. The Vec becomes its sole owner and retains full capacity.
+        let result =
+            unsafe { Vec::from_raw_parts(pointer as *mut u8, length as usize, capacity as usize) };
+        Ok(result)
+    }
+
+    unsafe fn checked_u8_slot(&self, view: View) -> Result<usize, u64> {
         let [pointer, length, capacity, rows, columns, owner] = view;
         if rows != 1 || columns != length || length > capacity || owner == 0 {
             return Err(INVALID);
@@ -993,16 +1092,7 @@ impl Heap<'_> {
         {
             return Err(INVALID);
         }
-        let slot = record.slot;
-        self.remove_slot(slot);
-        self.counters.live_payload_bytes -= capacity;
-        // SAFETY: the validated record is sole and belongs to the current heap.
-        unsafe { self.retire_record(owner) };
-        // Allocation uses this exact U8 layout through the pinned global
-        // allocator. The Vec becomes its sole owner and retains full capacity.
-        let result =
-            unsafe { Vec::from_raw_parts(pointer as *mut u8, length as usize, capacity as usize) };
-        Ok(result)
+        Ok(record.slot)
     }
 }
 
@@ -1129,7 +1219,10 @@ struct Completed {
     status: NativeStatus,
 }
 impl Heap<'_> {
-    fn adopt(&mut self, other: &mut Heap<'static>) {
+    fn adopt(&mut self, other: &mut Heap<'static>) -> Result<(), u64> {
+        if self.is_bounded() || other.is_bounded() {
+            return Err(INVALID);
+        }
         debug_assert!(
             other.owner_storage.is_none(),
             "workers use owned descriptors"
@@ -1162,6 +1255,7 @@ impl Heap<'_> {
         other.first_owner = ptr::null_mut();
         other.registry = None;
         other.counters.live_payload_bytes = 0;
+        Ok(())
     }
 }
 #[unsafe(no_mangle)]
@@ -1178,8 +1272,15 @@ pub unsafe extern "C" fn mech_compact_parallel(
         status: INVALID,
         origin: u64::MAX,
     };
-    if context.is_null()
-        || function == 0
+    if context.is_null() {
+        return invalid;
+    }
+    // SAFETY: the caller supplies the exclusive invocation's live heap.
+    // End this borrow before any diagnostic jobs run.
+    if unsafe { (&*context).is_bounded() } {
+        return invalid;
+    }
+    if function == 0
         || input.is_null()
         || output.is_null()
         || count == 0
@@ -1273,7 +1374,12 @@ pub unsafe extern "C" fn mech_compact_parallel(
     parent.counters.parallel_peak_payload_upper_bound =
         parent.counters.parallel_peak_payload_upper_bound.max(upper);
     for job in &mut jobs {
-        parent.adopt(&mut job.heap);
+        if let Err(status) = parent.adopt(&mut job.heap) {
+            return NativeStatus {
+                status,
+                origin: u64::MAX,
+            };
+        }
     }
     status
 }
