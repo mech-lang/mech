@@ -1,0 +1,486 @@
+{
+  "schema": "mech.polybench.tiled-product-stopped-cost.v1",
+  "created_at": "2026-12-01T03:05:53.162035+00:00",
+  "source_receipt_sha256": "765f5e37790fe549bd719b93947c08d263428d34b3ffe7a1f4c107086e82491f",
+  "source_case": "3mm",
+  "compiler_fingerprint": "2c94d012a84da6834ae9f3e9f4f13c3f874b000225c76b914806dd95f283b95d",
+  "observations": 126,
+  "scope_discovery_processes": 3,
+  "holdout_observations": 0,
+  "wall_time_observations": 0,
+  "method": "Second invocation of the original C kernel, validated by its warm and timed return addresses. Checked post-flush Mech call and separately reached successful generated products (three ordinary regions in working172, one tiled region in the candidate), with a matched one-instruction stop for each interval. Estimates that sum or subtract segments combine separate processes. Nonpositive calibrations are retained and instruction or cycle ratios are separate from wall-time ratios.",
+  "JIT": {
+    "bytes": 6584,
+    "working172_bytes": 4964,
+    "identical_in_all_three_binaries": false,
+    "working172_reached_products": {
+      "math_site_2": {
+        "begin": 444,
+        "end": 560,
+        "finish_tag": -56,
+        "site": 2
+      },
+      "math_site_3": {
+        "begin": 1732,
+        "end": 1852,
+        "finish_tag": -56,
+        "site": 3
+      },
+      "math_site_4": {
+        "begin": 3024,
+        "end": 3144,
+        "finish_tag": -56,
+        "site": 4
+      }
+    },
+    "sha256": "f63955ccb1ae9449cc72154b3c0b23afd09ee66eb0ce489636f70d11554018b1",
+    "reached_products": {
+      "math_site_2": {
+        "begin": 456,
+        "end": 668,
+        "finish_tag": -60,
+        "site": 2
+      }
+    }
+  },
+  "original_C": {
+    "bytes": 2980,
+    "sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+    "opcodes": {
+      "stp": 2,
+      "mov": 16,
+      "add": 86,
+      "movi": 3,
+      "movi.2d": 3,
+      "b": 9,
+      "cmp": 15,
+      "b.eq": 6,
+      "madd": 6,
+      "ccmp": 9,
+      "cset": 3,
+      "str": 82,
+      "ldr": 186,
+      "fmul": 62,
+      "fadd": 62,
+      "b.ne": 6,
+      "ld1r.2d": 62,
+      "fmul.2d": 62,
+      "fadd.2d": 62,
+      "ldp": 2,
+      "ret": 1
+    }
+  },
+  "metrics": {
+    "ri_instructions": {
+      "C": {
+        "original_C": {
+          "median": 40302,
+          "nonpositive": 0,
+          "per_block": [
+            39786,
+            41435,
+            39602,
+            39049,
+            41430,
+            40302,
+            42420
+          ]
+        }
+      },
+      "accepted74": {
+        "checked": {
+          "median": 133588,
+          "nonpositive": 0,
+          "per_block": [
+            134357,
+            133588,
+            132807,
+            131091,
+            132731,
+            133822,
+            143768
+          ]
+        }
+      },
+      "candidate": {
+        "checked": {
+          "median": 128770,
+          "nonpositive": 0,
+          "per_block": [
+            125169,
+            143484,
+            129236,
+            130625,
+            128770,
+            124172,
+            125519
+          ]
+        },
+        "math_site_2": {
+          "median": 81787,
+          "nonpositive": 0,
+          "per_block": [
+            82071,
+            81787,
+            83146,
+            81432,
+            81819,
+            80737,
+            79204
+          ]
+        },
+        "products_total_estimate": {
+          "median": 81787,
+          "nonpositive": 0,
+          "per_block": [
+            82071,
+            81787,
+            83146,
+            81432,
+            81819,
+            80737,
+            79204
+          ]
+        },
+        "outside_products_estimate": {
+          "median": 46315,
+          "nonpositive": 0,
+          "per_block": [
+            43098,
+            61697,
+            46090,
+            49193,
+            46951,
+            43435,
+            46315
+          ]
+        }
+      },
+      "candidate_repeat": {
+        "checked": {
+          "median": 130369,
+          "nonpositive": 0,
+          "per_block": [
+            133831,
+            124565,
+            178135,
+            124710,
+            137727,
+            127520,
+            130369
+          ]
+        }
+      },
+      "working172": {
+        "checked": {
+          "median": 141031,
+          "nonpositive": 0,
+          "per_block": [
+            138217,
+            155553,
+            147198,
+            149704,
+            141031,
+            140872,
+            133216
+          ]
+        },
+        "math_site_2": {
+          "median": 20501,
+          "nonpositive": 0,
+          "per_block": [
+            20922,
+            20501,
+            17906,
+            20852,
+            20347,
+            19262,
+            20594
+          ]
+        },
+        "math_site_3": {
+          "median": 33369,
+          "nonpositive": 0,
+          "per_block": [
+            33949,
+            33372,
+            33369,
+            32948,
+            32807,
+            31288,
+            34773
+          ]
+        },
+        "math_site_4": {
+          "median": 22537,
+          "nonpositive": 0,
+          "per_block": [
+            21340,
+            23398,
+            22812,
+            21544,
+            22820,
+            22205,
+            22537
+          ]
+        },
+        "products_total_estimate": {
+          "median": 75974,
+          "nonpositive": 0,
+          "per_block": [
+            76211,
+            77271,
+            74087,
+            75344,
+            75974,
+            72755,
+            77904
+          ]
+        },
+        "outside_products_estimate": {
+          "median": 68117,
+          "nonpositive": 0,
+          "per_block": [
+            62006,
+            78282,
+            73111,
+            74360,
+            65057,
+            68117,
+            55312
+          ]
+        }
+      }
+    },
+    "ri_cycles": {
+      "C": {
+        "original_C": {
+          "median": 15185,
+          "nonpositive": 0,
+          "per_block": [
+            18810,
+            10486,
+            8329,
+            15185,
+            14719,
+            19761,
+            24706
+          ]
+        }
+      },
+      "accepted74": {
+        "checked": {
+          "median": 87804,
+          "nonpositive": 0,
+          "per_block": [
+            87804,
+            96041,
+            82317,
+            73367,
+            105297,
+            73892,
+            95365
+          ]
+        }
+      },
+      "candidate": {
+        "checked": {
+          "median": 72105,
+          "nonpositive": 0,
+          "per_block": [
+            72105,
+            85856,
+            68644,
+            54667,
+            66483,
+            103221,
+            76314
+          ]
+        },
+        "math_site_2": {
+          "median": 10940,
+          "nonpositive": 0,
+          "per_block": [
+            10940,
+            11383,
+            19337,
+            10212,
+            9414,
+            9084,
+            11707
+          ]
+        },
+        "products_total_estimate": {
+          "median": 10940,
+          "nonpositive": 0,
+          "per_block": [
+            10940,
+            11383,
+            19337,
+            10212,
+            9414,
+            9084,
+            11707
+          ]
+        },
+        "outside_products_estimate": {
+          "median": 61165,
+          "nonpositive": 0,
+          "per_block": [
+            61165,
+            74473,
+            49307,
+            44455,
+            57069,
+            94137,
+            64607
+          ]
+        }
+      },
+      "candidate_repeat": {
+        "checked": {
+          "median": 92479,
+          "nonpositive": 0,
+          "per_block": [
+            92479,
+            82312,
+            162367,
+            85399,
+            132556,
+            90534,
+            96464
+          ]
+        }
+      },
+      "working172": {
+        "checked": {
+          "median": 98287,
+          "nonpositive": 0,
+          "per_block": [
+            98287,
+            106608,
+            126630,
+            97632,
+            89277,
+            110236,
+            95568
+          ]
+        },
+        "math_site_2": {
+          "median": 649,
+          "nonpositive": 3,
+          "per_block": [
+            -10358,
+            3472,
+            649,
+            -1613,
+            937,
+            4739,
+            -3524
+          ]
+        },
+        "math_site_3": {
+          "median": 7075,
+          "nonpositive": 2,
+          "per_block": [
+            2918,
+            13105,
+            7075,
+            10420,
+            7352,
+            -4630,
+            -3757
+          ]
+        },
+        "math_site_4": {
+          "median": 5949,
+          "nonpositive": 0,
+          "per_block": [
+            8258,
+            387,
+            13394,
+            7178,
+            5949,
+            3041,
+            2819
+          ]
+        },
+        "products_total_estimate": {
+          "median": 14238,
+          "nonpositive": 1,
+          "per_block": [
+            818,
+            16964,
+            21118,
+            15985,
+            14238,
+            3150,
+            -4462
+          ]
+        },
+        "outside_products_estimate": {
+          "median": 97469,
+          "nonpositive": 0,
+          "per_block": [
+            97469,
+            89644,
+            105512,
+            81647,
+            75039,
+            107086,
+            100030
+          ]
+        }
+      }
+    }
+  },
+  "archive": {
+    "path": "qualification/round-173-tiled-products/tiled-product-cost.tar.gz",
+    "sha256": "c9ba23605175383909c6b1ccacfa1d9cb0158f6b7627d135b2750c319d62b208",
+    "bytes": 152236,
+    "files": 753
+  },
+  "product_kernel_invocations_from_checked_geometry": {
+    "whole_ordinary_products": 3,
+    "right_products": 1,
+    "left_tiles": 4,
+    "output_tiles": 4,
+    "total_in_tiled_region": 9
+  },
+  "comparisons": {
+    "working172": {
+      "complete_checked_instructions_per_C_instruction": 3.4993548707260187
+    },
+    "candidate": {
+      "complete_checked_instructions_per_C_instruction": 3.1951267927150018
+    },
+    "candidate_repeat": {
+      "complete_checked_instructions_per_C_instruction": 3.2348022430648604
+    },
+    "accepted74": {
+      "complete_checked_instructions_per_C_instruction": 3.3146742097166393
+    },
+    "working172_to_candidate": {
+      "checked": {
+        "previous_instructions": 141031,
+        "candidate_instructions": 128770,
+        "percent_change_in_count": -8.693833270699347
+      },
+      "products_total_estimate": {
+        "previous_instructions": 75974,
+        "candidate_instructions": 81787,
+        "percent_change_in_count": 7.651301761128804
+      },
+      "outside_products_estimate": {
+        "previous_instructions": 68117,
+        "candidate_instructions": 46315,
+        "percent_change_in_count": -32.00669436410881
+      }
+    }
+  },
+  "interpretation": [
+    "The fused expression uses one checked allocation/publication boundary and nine product-kernel invocations for these dimensions (one right product and four pairs of left/final tiles). The prior implementation used three whole products. Allocation removal and reduced work outside the products are confirmed independently.",
+    "The complete stopped call retired fewer instructions in the candidate. Its generated arithmetic region retired more, leaving the complete C kernel below either the generated arithmetic alone or the estimated remaining host overhead. Differing binary layouts, execution stalls and measurement variation can affect elapsed time even with fewer instructions.",
+    "The outside estimate subtracts separately measured intervals within each block. Seven blocks and duplicate candidate measurements are included. Some old product cycle calibrations are nonpositive; cycle attribution cannot reliably quantify small phase changes here."
+  ]
+}

@@ -130,7 +130,7 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/tiled-product-tree-qualification.json",
+  "latest_diagnostic": "training-experiments/tiled-product-tree-cost.json",
   "latest_diagnostic_compiler_fingerprint": "2c94d012a84da6834ae9f3e9f4f13c3f874b000225c76b914806dd95f283b95d",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/tiled-product-tree-screen.json",
@@ -188,8 +188,8 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/streamed-coverage-three-product-cost.json",
-    "phase_hardware_brackets": 154,
+    "phase_diagnostic": "training-experiments/tiled-product-tree-cost.json",
+    "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
       "training-experiments/phase-state-borrow-loss-counters.json"
@@ -212,7 +212,35 @@
     "host_diagnostic": "training-experiments/streamed-products-host-costs.json",
     "host_hardware_brackets": 280,
     "reproduction": "training-experiments/streamed-coverage-reproduction.json",
-    "reproduction_processes": 864
+    "reproduction_processes": 864,
+    "reached_generated_products": {
+      "whole_ordinary_products": 3,
+      "right_products": 1,
+      "left_tiles": 4,
+      "output_tiles": 4,
+      "total_in_tiled_region": 9
+    },
+    "retained_winner_comparison": {
+      "unresolved": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "slower": [
+        "durbin"
+      ]
+    }
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
@@ -308,7 +336,7 @@
     "In 36 blocks the 3mm and Doitgen losses reproduced against accepted74. The 2mm point improvement from the full optimization screen reversed. ATAX was inconclusive. Both labels for each repeated build and every C measurement are recorded.",
     "All three actual executions used the same 4,964 bytes and the same three successful product call intervals for 3mm. The diagnostic brackets the surrounding checked runtime separately against the reached original C kernel."
   ],
-  "next_source_question": "Use the same-binary controls and source-reached 3mm evidence to retain any verified gains and explain the largest reproducible remaining optimization loss.",
+  "next_source_question": "3mm recovered part of the loss against working172. The checked call uses fewer instructions, but both generated arithmetic and the remaining host work exceed C's entire kernel. Profile 2mm and MVT at their real execution boundaries versus the freshly faster compilers and C; retain ATAX/Deriche and the per-program references, including Durbin against accepted70.",
   "latest_formal_audit": "round-74-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-74-holdout.json",
