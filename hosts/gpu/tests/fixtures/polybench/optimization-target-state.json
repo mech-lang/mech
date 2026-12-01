@@ -130,7 +130,7 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/tiled-product-tree-cost.json",
+  "latest_diagnostic": "training-experiments/tiled-product-tree-regression-costs.json",
   "latest_diagnostic_compiler_fingerprint": "2c94d012a84da6834ae9f3e9f4f13c3f874b000225c76b914806dd95f283b95d",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/tiled-product-tree-screen.json",
@@ -240,6 +240,15 @@
       "slower": [
         "durbin"
       ]
+    },
+    "measured_regression_costs": {
+      "receipt": "training-experiments/tiled-product-tree-regression-costs.json",
+      "cases": [
+        "2mm",
+        "mvt"
+      ],
+      "calibrated_brackets": 504,
+      "holdout_used": false
     }
   },
   "measurement_controls": "optimization-confirmation-v1.json",
