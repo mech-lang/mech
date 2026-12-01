@@ -1,0 +1,71 @@
+{
+  "schema": "mech.polybench.immutable-reduction-views-plan.v1",
+  "created_at": "2026-12-01T05:57:05.117286+00:00",
+  "source_foundation": "84dab4bd0fde417187bd9fe7490c62c6fdded4063a81e2546695cffdaa76fa04",
+  "accepted_round": 74,
+  "implementation": "Carry the concrete pointer and positive fixed source dimensions of an immutable typed F64 matrix from an outlined synchronous numerical phase into a nested ordinary source fold. Bind the capture to the same value, width, schema and both selected factory inputs. Require the enclosing whole-phase replacement and liveness proof. Materialize and validate other matrix views normally. Preserve the source range, staged errors, resource limits, and alias handling.",
+  "basis": {
+    "reconstructed_source_descriptors_sha256": {
+      "durbin": "aa8ae314c46bc10df3fec048fd67d2f09f8a3d8756c456a14879b7985cf57487",
+      "gramschmidt": "8e6249fe18e07b30eec3fa5b3fae55892d19dcc0689cba4016facabe21c7685b"
+    },
+    "outer_immutable_array": {
+      "storage": "Capture",
+      "value": 0,
+      "schema": 8,
+      "parent_factory_site": 13,
+      "nested_factory_site": 42
+    },
+    "writable_array": {
+      "storage": "TaggedCarrier",
+      "parent_factory_site": 15,
+      "nested_factory_site": 43
+    },
+    "nested_fold_site": 32,
+    "earlier_diagnostics": [
+      "training-experiments/retained-durbin-dynamic-blocks.json",
+      "training-experiments/division-placement-executed.json"
+    ]
+  },
+  "physical_gate": "Prove the capture eligibility on original and decoded source, including negative tests for replacement, mutability, identity, width and factory mismatch. Verify that the matrix validation previously executed on each of the 39 pivots disappears from the emitted and reached release path, and that changing-range and writable carried-matrix validation/replay stay live. Compare actual executed blocks to the prior release and original C, including division count, generated stack, and bit-identical source results. Decline a performance screen if the intended repeated work was already absent.",
+  "screen": {
+    "actors": [
+      "C",
+      "accepted74",
+      "accepted74_repeat",
+      "candidate",
+      "candidate_repeat",
+      "working177",
+      "working176",
+      "working174",
+      "working173",
+      "working172",
+      "working171",
+      "phase169",
+      "working73",
+      "accepted70"
+    ],
+    "controls": {
+      "accepted74": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+      "working177": "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4",
+      "working176": "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+      "working174": "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+      "working173": "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7",
+      "working172": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+      "working171": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+      "phase169": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+      "working73": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+      "accepted70": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "blocks": 14,
+    "observations": 2940,
+    "random_seed": 1781001,
+    "schedule_sha256": "499c5f929a86b2ee3ffd008e25366e4ac372832ccb849ed463fcce95058eccba",
+    "generator_sha256": "47a5a5f96f8145caad430b3130ec0891282f3f8eb961970220ea3478de2553dc",
+    "selection_control": "accepted74",
+    "rule": "Select independent confirmation when the fresh equal-weight optimization15 Mech/C geometric mean decreases against accepted74. Keep local gains, compare every retained winner using a real binary in the same blocks, and diagnose recurring losses.",
+    "formal": "Seven paired blocks, 525 fresh optimization observations, then 525 frozen reporting-only holdout observations, with the established independent confirmation interval."
+  },
+  "holdout_used": false,
+  "elapsed_observations": 0
+}
