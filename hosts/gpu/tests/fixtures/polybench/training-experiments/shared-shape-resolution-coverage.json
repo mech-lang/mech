@@ -1,0 +1,303 @@
+{
+  "schema": "mech.polybench.matrix-shape-coverage.v1",
+  "created_at": "2026-12-01T01:09:30.351147+00:00",
+  "source": "8093cfffa1750292537f9d64cc180ddfd9689a8138de60979fd6d0fb2fe16f88",
+  "compiler_fingerprint": "69c88f2d3ab0469446fbf5a648a4c1fc99fe43c817ee2aabc9b216afb00a7422",
+  "optimization_screen": "training-experiments/shared-shape-resolution-screen.json",
+  "physical_checked_calls": 30,
+  "new_timing_observations": 0,
+  "holdout_used": false,
+  "scope": "Breakpoints at the verified return addresses of calls to the shape solver executed in the changed ordinary and fused matrix code. Measure after the prescribed cache flush from checked entry through return. The change in summed Mech/C adds up across programs using one common sum of C medians from the original timing screen.",
+  "limits": "A zero count rules out executing these particular shape-solver call sites on this input. Host layout, other work, and between-process variation can affect timings even with unchanged generated Objects. These counters do not identify the latency cause.",
+  "rising_contributions": 0.06261698106011217,
+  "falling_contributions": -0.055963413429911145,
+  "cases_by_decreasing_contribution": [
+    {
+      "program": "deriche",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 8,
+          "fused": 0
+        },
+        "candidate": {
+          "ordinary": 4,
+          "fused": 0
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.1476367966312425,
+      "change_in_summed_mech_over_c": 0.02738254739313646,
+      "previous_mech_over_c": 3.835065349762869,
+      "new_mech_over_c": 4.0285375737496425,
+      "speedup_percent": -4.802542372881369
+    },
+    {
+      "program": "seidel-2d",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 0,
+          "fused": 0
+        },
+        "candidate": {
+          "ordinary": 0,
+          "fused": 0
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.2221129911128518,
+      "change_in_summed_mech_over_c": 0.010267851281174396,
+      "previous_mech_over_c": 1.5630102866199245,
+      "new_mech_over_c": 1.582663522472394,
+      "speedup_percent": -1.241782322863405
+    },
+    {
+      "program": "gramschmidt",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 0,
+          "fused": 0
+        },
+        "candidate": {
+          "ordinary": 0,
+          "fused": 0
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.06149769869912759,
+      "change_in_summed_mech_over_c": 0.00644096270955546,
+      "previous_mech_over_c": 12.763248425913375,
+      "new_mech_over_c": 13.12684498412295,
+      "speedup_percent": -2.7698701298701223
+    },
+    {
+      "program": "durbin",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 0,
+          "fused": 0
+        },
+        "candidate": {
+          "ordinary": 0,
+          "fused": 0
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.037128355023302154,
+      "change_in_summed_mech_over_c": 0.006039912518337848,
+      "previous_mech_over_c": 18.322685912413167,
+      "new_mech_over_c": 19.133424227121715,
+      "speedup_percent": -4.23728813559322
+    },
+    {
+      "program": "covariance",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 8,
+          "fused": 4
+        },
+        "candidate": {
+          "ordinary": 4,
+          "fused": 2
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.030830334588906973,
+      "change_in_summed_mech_over_c": 0.004430879823452636,
+      "previous_mech_over_c": 4.652352365606206,
+      "new_mech_over_c": 4.834218130772072,
+      "speedup_percent": -3.762051282051271
+    },
+    {
+      "program": "gemm",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 0,
+          "fused": 8
+        },
+        "candidate": {
+          "ordinary": 0,
+          "fused": 4
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.018618062911861886,
+      "change_in_summed_mech_over_c": 0.0040298296322350165,
+      "previous_mech_over_c": 2.931038959203006,
+      "new_mech_over_c": 3.103599067347529,
+      "speedup_percent": -5.560000000000009
+    },
+    {
+      "program": "mvt",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 0,
+          "fused": 10
+        },
+        "candidate": {
+          "ordinary": 0,
+          "fused": 5
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.025574536651272094,
+      "change_in_summed_mech_over_c": 0.004024997702220344,
+      "previous_mech_over_c": 13.346497702469499,
+      "new_mech_over_c": 13.9178339780313,
+      "speedup_percent": -4.105066035876204
+    },
+    {
+      "program": "nussinov",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 0,
+          "fused": 0
+        },
+        "candidate": {
+          "ordinary": 0,
+          "fused": 0
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.2269863341367953,
+      "change_in_summed_mech_over_c": -0.0010050414430513952,
+      "previous_mech_over_c": 6.186718808967355,
+      "new_mech_over_c": 6.179267865685833,
+      "speedup_percent": 0.12057971014491908
+    },
+    {
+      "program": "cholesky",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 0,
+          "fused": 0
+        },
+        "candidate": {
+          "ordinary": 0,
+          "fused": 0
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.06472819415566836,
+      "change_in_summed_mech_over_c": -0.004426047893437956,
+      "previous_mech_over_c": 5.601587292198507,
+      "new_mech_over_c": 5.497403455454267,
+      "speedup_percent": 1.8951462738445057
+    },
+    {
+      "program": "2mm",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 0,
+          "fused": 10
+        },
+        "candidate": {
+          "ordinary": 0,
+          "fused": 5
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.02130181869797102,
+      "change_in_summed_mech_over_c": -0.0058369714577217015,
+      "previous_mech_over_c": 8.458424050251276,
+      "new_mech_over_c": 7.828008437424058,
+      "speedup_percent": 8.053333333333335
+    },
+    {
+      "program": "correlation",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 10,
+          "fused": 12
+        },
+        "candidate": {
+          "ordinary": 5,
+          "fused": 6
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.046985440427718655,
+      "change_in_summed_mech_over_c": -0.0060399125183378645,
+      "previous_mech_over_c": 8.171638149654072,
+      "new_mech_over_c": 7.885916536029803,
+      "speedup_percent": 3.6231884057971175
+    },
+    {
+      "program": "3mm",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 6,
+          "fused": 0
+        },
+        "candidate": {
+          "ordinary": 3,
+          "fused": 0
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.024862197946046258,
+      "change_in_summed_mech_over_c": -0.007450836082621569,
+      "previous_mech_over_c": 6.3061080672486804,
+      "new_mech_over_c": 5.792072086929525,
+      "speedup_percent": 8.874820143884898
+    },
+    {
+      "program": "atax",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 6,
+          "fused": 0
+        },
+        "candidate": {
+          "ordinary": 3,
+          "fused": 0
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.023712204648864334,
+      "change_in_summed_mech_over_c": -0.007653777143237723,
+      "previous_mech_over_c": 10.06884095041996,
+      "new_mech_over_c": 9.184845602594596,
+      "speedup_percent": 9.624498724024777
+    },
+    {
+      "program": "bicg",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 2,
+          "fused": 4
+        },
+        "candidate": {
+          "ordinary": 1,
+          "fused": 2
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.02754463945410147,
+      "change_in_summed_mech_over_c": -0.01087184253300813,
+      "previous_mech_over_c": 11.976307156674828,
+      "new_mech_over_c": 10.69055989536562,
+      "speedup_percent": 12.02694034637588
+    },
+    {
+      "program": "doitgen",
+      "shape_solver_calls": {
+        "working": {
+          "ordinary": 2,
+          "fused": 0
+        },
+        "candidate": {
+          "ordinary": 1,
+          "fused": 0
+        }
+      },
+      "previous_share_of_summed_mech_runtime": 0.020480394914269645,
+      "change_in_summed_mech_over_c": -0.012678984358494806,
+      "previous_mech_over_c": 4.505147776896069,
+      "new_mech_over_c": 3.7465321209520734,
+      "speedup_percent": 20.248475962651447
+    }
+  ],
+  "archive": {
+    "path": "qualification/round-170-shared-shape-resolution/matrix-shape-coverage.tar.gz",
+    "sha256": "8574796b0855d682fa95a8106afea004253e1042be62a42aded08ecd48d3360f",
+    "bytes": 239675,
+    "files": 236
+  },
+  "findings": {
+    "programs_reaching_sites": 10,
+    "programs_with_slower_median_and_zero_visits": [
+      "durbin",
+      "gramschmidt",
+      "seidel-2d"
+    ],
+    "largest_contribution_to_added_seconds": "deriche",
+    "fraction_of_added_seconds": 0.4373022609769269,
+    "notes": "Deriche slowed in all seven direct working/candidate blocks and made eight versus four visits to the changed shape calls. All five programs with no visits emitted the same program Objects in both builds. The timing changes in that group warrant separating host-level and measurement effects from direct execution of this optimization."
+  }
+}

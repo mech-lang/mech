@@ -130,7 +130,7 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/shared-shape-resolution-qualification.json",
+  "latest_diagnostic": "training-experiments/shared-shape-resolution-coverage.json",
   "latest_diagnostic_compiler_fingerprint": "69c88f2d3ab0469446fbf5a648a4c1fc99fe43c817ee2aabc9b216afb00a7422",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/shared-shape-resolution-screen.json",
@@ -150,6 +150,7 @@
     "status": "Promoted by the fresh optimization-only confirmation. Retain the per-program ledger and investigate the outstanding optimization-set cost.",
     "source_plan": "training-experiments/shared-shape-resolution-plan.json",
     "cases": [
+      "atax",
       "deriche"
     ],
     "holdout_used": false,
@@ -209,7 +210,8 @@
         "nussinov"
       ]
     },
-    "choice_basis": "Largest absolute contribution to the increase in summed optimization runtime among the direct repair comparison's slower medians. The independent formal holdout is reporting only."
+    "choice_basis": "ATAX had the largest proportional loss against the independently remeasured previous accepted compiler. Deriche accounted for the largest increase in summed runtime against the immediate working compiler, despite a large cumulative win versus the previous accepted compiler.",
+    "coverage": "training-experiments/shared-shape-resolution-coverage.json"
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
@@ -301,8 +303,8 @@
       }
     }
   },
-  "latest_diagnostic_findings": "Eight checked calls showed shape allocations per invocation falling from 6 to 3 in BiCG and 3mm, 2 to 1 in Doitgen, and 10 to 5 in MVT. The requested-size histograms for all other allocations matched. The timing comparison follows separately.",
-  "next_source_question": "Which reached cost still dominates deriche after eliminating the duplicate matrix shape resolution, and can the compiler improve that cost without losing the earlier optimization-set gains?",
+  "latest_diagnostic_findings": "All 30 traced optimization invocations returned. Ten programs reached the changed code. Three of the seven slower medians occurred in programs with zero visits. Deriche accounted for 43.7 percent of added runtime among the slower medians in the direct working comparison and used eight versus four shape calls.",
+  "next_source_question": "Where do the accepted and prior ATAX evaluations spend time around their three ordered matrix operators versus C, and can a general change recover the loss while directly checking accumulated Deriche and MVT gains against their earlier faster executables?",
   "latest_formal_audit": "round-74-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-74-holdout.json",
@@ -699,6 +701,87 @@
       "meaning": "Retain the executable that had the faster median in the preceding optimization comparison. The current measurement is shown only when it directly included that executable. A null comparison leaves cumulative recovery open. No ratios from separate campaigns are chained.",
       "used_for_selection_or_veto": false
     },
-    "follow_up": "Keep those source and binary identities available. In a future comparison of accumulated changes, freshly run the previously faster executable in the same blocks before claiming full recovery of an earlier loss."
+    "follow_up": "Keep those source and binary identities available. In a future comparison of accumulated changes, freshly run the previously faster executable in the same blocks before claiming full recovery of an earlier loss.",
+    "formal_references": {
+      "receipt": "round-74-optimization.json",
+      "cases": {
+        "durbin": {
+          "history_index_of_faster_median": 70,
+          "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+          "speedup_percent_in_round_74": -2.198852772466553
+        },
+        "mvt": {
+          "history_index_of_faster_median": 70,
+          "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+          "speedup_percent_in_round_74": -4.847491674155513
+        },
+        "atax": {
+          "history_index_of_faster_median": 70,
+          "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+          "speedup_percent_in_round_74": -13.574414942715974
+        },
+        "gramschmidt": {
+          "history_index_of_faster_median": 74,
+          "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+          "speedup_percent_in_round_74": 15.311312724479409
+        },
+        "bicg": {
+          "history_index_of_faster_median": 70,
+          "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+          "speedup_percent_in_round_74": -1.8193254947500792
+        },
+        "2mm": {
+          "history_index_of_faster_median": 74,
+          "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+          "speedup_percent_in_round_74": 11.880925545315923
+        },
+        "correlation": {
+          "history_index_of_faster_median": 70,
+          "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+          "speedup_percent_in_round_74": -5.849006622516562
+        },
+        "cholesky": {
+          "history_index_of_faster_median": 70,
+          "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+          "speedup_percent_in_round_74": -6.694170617053774
+        },
+        "3mm": {
+          "history_index_of_faster_median": 74,
+          "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+          "speedup_percent_in_round_74": 5.290486355506818
+        },
+        "nussinov": {
+          "history_index_of_faster_median": 74,
+          "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+          "speedup_percent_in_round_74": 0.09091705735440048
+        },
+        "covariance": {
+          "history_index_of_faster_median": 74,
+          "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+          "speedup_percent_in_round_74": 1.1339314176419757
+        },
+        "doitgen": {
+          "history_index_of_faster_median": 70,
+          "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+          "speedup_percent_in_round_74": -4.9713050607438465
+        },
+        "deriche": {
+          "history_index_of_faster_median": 74,
+          "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+          "speedup_percent_in_round_74": 82.90811052209371
+        },
+        "gemm": {
+          "history_index_of_faster_median": 74,
+          "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+          "speedup_percent_in_round_74": 0.5487603305785127
+        },
+        "seidel-2d": {
+          "history_index_of_faster_median": 74,
+          "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+          "speedup_percent_in_round_74": 0.7790368271954673
+        }
+      },
+      "interpretation": "These are the faster observed medians in an individual accepted70/74 comparison. Keep both real binaries for checking accumulated gains against fresh controls; a per-program time is not a production dispatch rule or a promotion veto."
+    }
   }
 }
