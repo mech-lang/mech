@@ -111,6 +111,7 @@ pub(in crate::native_artifact) enum OptimizationPass {
     TransposeProductEpilogues,
     /// Fuse nonescaping pointwise producers into original ordered sum terms.
     ReductionProducers,
+    ReductionBroadcasts,
     /// Same-domain nonescaping cell expressions ending in a selected unary op.
     PointwiseExpressions,
     /// Keep a source-proved numeric phase private until its exact final handoff.

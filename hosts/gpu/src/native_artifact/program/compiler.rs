@@ -341,6 +341,7 @@ impl NativeProgramObject {
             serde_json::json!(&self.codegen.numeric_output_regions);
         metadata["compiled_pointwise_expressions"] =
             serde_json::json!(&self.codegen.pointwise_expressions);
+        metadata["compiled_reduction_broadcasts"] = serde_json::json!(&self.codegen.reduction_broadcasts);
         metadata["compiled_reduction_producers"] =
             serde_json::json!(&self.codegen.reduction_producers);
         metadata["compiled_numeric_map_regions"] =

@@ -23,6 +23,8 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeMatchValue;
 use std::mem::offset_of;
+#[path = "numeric_reduction_broadcasts.rs"]
+mod broadcasts;
 #[path = "numeric_product_chains.rs"]
 mod chains;
 #[path = "numeric_shared_matvec.rs"]
@@ -267,7 +269,9 @@ pub(super) fn emit_at(
     let count = get(b, frame, offset_of!(NumericBinaryFrame, count));
     let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
     let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
-    if let Some(roots) = recipe.chain_roots() {
+    if let Some(route) = recipe.reduction_broadcast() {
+        broadcasts::emit(b, frame, route, left, right, output, count, columns, inner, cancelled, complete);
+    } else if let Some(roots) = recipe.chain_roots() {
         chains::emit(
             b, frame, roots, output, count, columns, inner, cancelled, complete,
         );
@@ -313,7 +317,8 @@ pub(in crate::native_artifact) fn emit_entry(
     if recipe.entry as usize != site
         || (recipe.reduction_axis().is_none()
             && recipe.product_index().is_none()
-            && !recipe.pointwise())
+            && !recipe.pointwise()
+            && recipe.reduction_broadcast().is_none())
         || recipe.nodes.len() < 2
     {
         return Err(backend("product epilogue lost source entry"));

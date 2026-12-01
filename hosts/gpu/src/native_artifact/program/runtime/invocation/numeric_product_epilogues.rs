@@ -157,6 +157,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
     ) -> Option<ProductGeometry> {
         let m = self;
         let reduction_axis = recipe.reduction_axis();
+        let broadcast = recipe.reduction_broadcast();
         let product_index = recipe.product_index();
         let chain = recipe.chain_roots();
         let tree = recipe.product_tree_roots();
@@ -212,6 +213,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                 Kind::Elementwise(op)
                     if (product_index.is_some_and(|p| index > p)
                         || reduction_axis.is_some()
+                        || broadcast.is_some()
                         || pointwise)
                         && call.template().f64_matrix_binary_op() == Some(op) =>
                 {
@@ -237,12 +239,30 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                             )?;
                         }
                     }
+                    if let Some(route) = broadcast {
+                        let expected = if index + 1 == recipe.nodes.len() {
+                            // The surviving axis indexes the same set of sums. The
+                            // other extent can differ between the two matrices.
+                            let matrix = external_dims[route.broadcast.external];
+                            let kept = 1 - route.axis;
+                            if matrix.contains(&0) || matrix[kept] != domain_axes[kept] {
+                                return None;
+                            }
+                            product_axes = [r, c, product_axes[2]];
+                            matrix
+                        } else {
+                            node_dims[0]
+                        };
+                        if [r, c] != expected.map(|extent| extent as u64) {
+                            return None;
+                        }
+                    }
                     let _ = (left, right);
                     (r, c, 0)
                 }
                 Kind::Sum { axis, .. }
-                    if reduction_axis == Some(axis)
-                        && index + 1 == recipe.nodes.len()
+                    if ((reduction_axis == Some(axis) && index + 1 == recipe.nodes.len())
+                        || (index == 0 && broadcast.is_some()))
                         && call.template().f64_matrix_sum_axis() == Some(axis) =>
                 {
                     let [r, c, input_count, k] = call.f64_matrix_sum_geometry(inputs[0])?;
@@ -250,6 +270,11 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                         return None;
                     }
                     domain_axes = inputs[0];
+                    // An empty broadcast can leave a nonempty intermediate.
+                    // Let the ordinary source validate it in that case.
+                    if broadcast.is_some() && domain_axes.contains(&0) {
+                        return None;
+                    }
                     product_axes = [r, c, k];
                     (r, c, k)
                 }
@@ -456,6 +481,11 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             // Check every produced dot and final cell, also for empty final rows.
             let [r, c] = node_dims[1];
             count.checked_add(u64::try_from(r.checked_mul(c)?).ok()?)?
+        } else if let Some(route) = broadcast {
+            // One full input reduction, one final matrix traversal and at
+            // most one normalization for each retained scalar.
+            let sums = u64::try_from(domain_axes[1 - route.axis]).ok()?;
+            sums.checked_mul(inner)?.checked_add(count)?.checked_add(sums)?
         } else if reduction_axis.is_some() {
             count.checked_mul(inner)?
         } else {

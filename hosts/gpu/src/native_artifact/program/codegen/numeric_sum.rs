@@ -17,8 +17,20 @@ pub(super) trait Terms {
         index: Value,
         vector: bool,
     ) -> Value;
+
+    fn publish(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        output: Value,
+        index: Value,
+        sum: Value,
+        _vector: bool,
+    ) {
+        let destination = address(b, output, index);
+        b.ins().store(MemFlags::new(), sum, destination, 0);
+    }
 }
-struct Input(Value);
+pub(super) struct Input(pub(super) Value);
 impl Terms for Input {
     fn emit(
         &self,
@@ -106,8 +118,7 @@ fn cell(
     b.ins().jump(header, &[]);
     b.switch_to_block(finish);
     let result = b.use_var(sum);
-    let destination = address(b, output, index);
-    b.ins().store(MemFlags::new(), result, destination, 0);
+    terms.publish(b, output, index, result, vector);
 }
 pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,

@@ -1644,12 +1644,31 @@ impl<'plan> CfgDefinition<'plan> {
                                 crate::native_artifact::program::codegen::numeric_product_packs::emit_entry(b,hooks,index,region,locals,|operand|plan.kind(operand).is_some(),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowPairs),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowQuartets),target,error)?;
                                 report.numeric_output_regions.push(codegen_report::NumericOutputRegion {entry:region.entry,end:region.end,resume:region.resume,parent:region.parent,fields:region.fields.iter().map(|field|field.output.get()).collect(),field_order:region.field_order.clone(),operators:region.fields.iter().flat_map(|field|field.nodes.iter().map(|node|node.site)).collect(),sites:region.sites.clone(),external:region.external.iter().map(|value|value.get()).collect(),elided_values:region.elided_values.clone()});
                             }
-                            if let Some(recipe)=program.metadata().numeric_binary.epilogue(index)
-                                && controls.enabled(if recipe.transposed_left() {crate::native_artifact::codegen::options::OptimizationPass::TransposeProductEpilogues} else if recipe.reduction_axis().is_some() {crate::native_artifact::codegen::options::OptimizationPass::ReductionProducers} else if recipe.pointwise() {crate::native_artifact::codegen::options::OptimizationPass::PointwiseExpressions} else {crate::native_artifact::codegen::options::OptimizationPass::ProductEpilogues})
+                            let recipe = program.metadata().numeric_binary.epilogue(index).filter(|recipe| {
+                                use crate::native_artifact::codegen::options::OptimizationPass;
+                                let pass = if recipe.transposed_left() {
+                                    OptimizationPass::TransposeProductEpilogues
+                                } else if recipe.reduction_axis().is_some() {
+                                    OptimizationPass::ReductionProducers
+                                } else if recipe.reduction_broadcast().is_some() {
+                                    OptimizationPass::ReductionBroadcasts
+                                } else if recipe.pointwise() {
+                                    OptimizationPass::PointwiseExpressions
+                                } else {
+                                    OptimizationPass::ProductEpilogues
+                                };
+                                controls.enabled(pass)
+                            });
+                            if let Some(recipe) = recipe
                                 && let Some(target)=blocks.get(recipe.resume as usize).copied().flatten() {
                                 crate::native_artifact::program::codegen::numeric_product_epilogues::emit_entry(b,hooks,index,recipe,locals,|operand|plan.kind(operand).is_some(),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowPairs),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowQuartets),target,error)?;
                                 let record = codegen_report::ProductEpilogue {entry:recipe.entry,end:recipe.end,resume:recipe.resume,parent:recipe.parent,operators:recipe.nodes.iter().map(|n|n.site).collect(),sites:recipe.steps.iter().map(|s|s.site()).collect(),external:recipe.external.iter().map(|v|v.get()).collect(),elided_values:recipe.elided_values.clone()};
-                                if let Some(axis) = recipe.reduction_axis() {
+                                if let Some(route) = recipe.reduction_broadcast() {
+                                    report.reduction_broadcasts.push(codegen_report::ReductionProducer {
+                                        axis: route.axis,
+                                        expression: record,
+                                    });
+                                } else if let Some(axis) = recipe.reduction_axis() {
                                     report.reduction_producers.push(codegen_report::ReductionProducer {axis,expression:record});
                                 } else if recipe.pointwise() { report.pointwise_expressions.push(record); } else { report.product_epilogues.push(record); }
                             }

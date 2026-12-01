@@ -17,6 +17,7 @@ pub(in crate::native_artifact) struct CodegenReport {
     pub product_epilogues: Vec<ProductEpilogue>,
     pub numeric_output_regions: Vec<NumericOutputRegion>,
     pub reduction_producers: Vec<ReductionProducer>,
+    pub reduction_broadcasts: Vec<ReductionProducer>,
     pub pointwise_expressions: Vec<ProductEpilogue>,
     pub unsigned_guards: usize,
     pub utf8_histogram: Option<Utf8Histogram>,

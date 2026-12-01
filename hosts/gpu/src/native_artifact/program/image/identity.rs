@@ -578,7 +578,8 @@ fn selected_template(
 // IR494 emits private product stages with fixed operand roles.
 // IR495 loads private tile destinations after the complete right product.
 // IR496 captures the original library argument capacity across closed product trees.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 496;
+// IR497 feeds ordered axis sums and scalar normalizations into a sole-use broadcast.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 497;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses
@@ -861,7 +862,8 @@ pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 496;
 // Policy158 admits all original chain factories and each reached numeric guard.
 // Policy159 funds all three source products, private tile storage and ordered replay.
 // Policy160 admits all source field and constructor fees for private aggregate outputs.
-pub const NATIVE_PROGRAM_WORK_POLICY_VERSION: u64 = 160;
+// Policy161 reserves both original reduction and broadcast work, including ordinary replay.
+pub const NATIVE_PROGRAM_WORK_POLICY_VERSION: u64 = 161;
 pub const NATIVE_PROGRAM_LINK_IDENTITY_BYTES: usize = 192;
 const MAGIC: &[u8; 16] = b"MECHNATIVEPROG\0\0";
 #[derive(Clone, Debug)]

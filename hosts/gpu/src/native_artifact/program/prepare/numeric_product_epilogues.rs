@@ -69,6 +69,41 @@ pub(in crate::native_artifact) enum InputValidation {
     ConsumedWithFinalNanGuard,
 }
 
+/// A pointwise consumer of a reduced value with one immutable external operand.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::native_artifact) struct ReducedOperand {
+    pub operation: NativeScalarOp,
+    pub external: usize,
+    pub reduced_on_left: bool,
+}
+impl ReducedOperand {
+    fn from_node(node: &Node, producer: usize) -> Option<Self> {
+        let Kind::Elementwise(operation) = node.kind else {
+            return None;
+        };
+        let (external, reduced_on_left) = match node.inputs {
+            [Source::Node(at), Source::External(external)] if at == producer => (external, true),
+            [Source::External(external), Source::Node(at)] if at == producer => (external, false),
+            _ => return None,
+        };
+        Some(Self {
+            operation,
+            external,
+            reduced_on_left,
+        })
+    }
+}
+
+/// A sole-use ordered axis reduction, an optional scalar operation, then a
+/// binary broadcast with a retained matrix. Current extents are proved at entry.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::native_artifact) struct ReductionBroadcast {
+    pub axis: usize,
+    pub input: usize,
+    pub normalize: Option<ReducedOperand>,
+    pub broadcast: ReducedOperand,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) struct Candidate {
     pub entry: u32,
@@ -134,6 +169,36 @@ impl Candidate {
         };
         Some([external(left)?, external(right)?])
     }
+    pub fn reduction_broadcast(&self) -> Option<ReductionBroadcast> {
+        let first = self.nodes.first()?;
+        let Kind::Sum { axis, .. } = first.kind else {
+            return None;
+        };
+        let Source::External(input) = first.inputs[0] else {
+            return None;
+        };
+        let scalar = |external| self.scalars.iter().any(|&(index, _)| index == external);
+        let (normalize, broadcast) = match self.nodes.as_slice() {
+            [_, last] => (None, ReducedOperand::from_node(last, 0)?),
+            [_, middle, last] => {
+                let normalize = ReducedOperand::from_node(middle, 0)?;
+                if !scalar(normalize.external) {
+                    return None;
+                }
+                (Some(normalize), ReducedOperand::from_node(last, 1)?)
+            }
+            _ => return None,
+        };
+        if scalar(input) || scalar(broadcast.external) {
+            return None;
+        }
+        Some(ReductionBroadcast {
+            axis,
+            input,
+            normalize,
+            broadcast,
+        })
+    }
     pub fn product_index(&self) -> Option<usize> {
         if self.chain_roots().is_some() || self.product_tree_roots().is_some() {
             return Some(2);
@@ -154,6 +219,9 @@ impl Candidate {
     pub fn physical_roots(&self) -> Option<[usize; 2]> {
         if let Some([view, _, right]) = self.chain_roots() {
             return Some([view, right]);
+        }
+        if let Some(route) = self.reduction_broadcast() {
+            return Some([route.input, route.broadcast.external]);
         }
         let first = self.nodes.first()?;
         if self.transposed_left() {
@@ -337,10 +405,11 @@ fn discover(
     view: bool,
 ) -> Option<Candidate> {
     let first = operators.at(entry as usize)?.kind;
+    let starts_with_sum = matches!(first, Kind::Sum { .. });
     if if view {
         !matches!(first, Kind::Transpose { .. })
     } else {
-        !matches!(first, Kind::Product | Kind::Elementwise(_) | Kind::Unary(_))
+        !matches!(first, Kind::Product | Kind::Elementwise(_) | Kind::Unary(_) | Kind::Sum { .. })
     } {
         return None;
     }
@@ -383,9 +452,10 @@ fn discover(
                 if nodes.len() == MAX_NODES + usize::from(view)
                     || !typed(plan, *output)
                     || operands.len() != if unary { 1 } else { 2 }
-                    || nodes
-                        .last()
-                        .is_some_and(|n| matches!(n.kind, Kind::Sum { .. }))
+                    || (!starts_with_sum
+                        && nodes.last().is_some_and(|n| matches!(n.kind, Kind::Sum { .. })))
+                    || (starts_with_sum && !nodes.is_empty()
+                        && (nodes.len() == 3 || !matches!(op.kind, Kind::Elementwise(_))))
                     || (nodes.is_empty() && op.kind != first)
                     || (!nodes.is_empty()
                         && product
@@ -454,7 +524,7 @@ fn discover(
                         _ => {}
                     }
                 }
-                if sum && !matches!(left, Source::Node(_)) {
+                if sum && !nodes.is_empty() && !matches!(left, Source::Node(_)) {
                     break;
                 }
                 let node = nodes.len();
@@ -497,6 +567,7 @@ fn discover(
         sites.insert(at);
         steps.push(step);
         if (product
+            || starts_with_sum
             || nodes
                 .last()
                 .is_some_and(|n| matches!(n.kind, Kind::Sum { .. } | Kind::Unary(_))))
@@ -526,7 +597,11 @@ fn discover(
                     .filter(|&v| v != output.get())
                     .collect(),
             };
-            if !independent_product || candidate.chain_roots().is_some() || candidate.product_tree_roots().is_some() {
+            if (!starts_with_sum || candidate.reduction_broadcast().is_some())
+                && (!independent_product
+                    || candidate.chain_roots().is_some()
+                    || candidate.product_tree_roots().is_some())
+            {
                 best = Some(candidate);
             }
         }

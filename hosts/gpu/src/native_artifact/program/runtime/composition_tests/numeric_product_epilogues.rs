@@ -79,23 +79,26 @@ fn output_data(values: &[Option<Value>]) -> Vec<Data> {
 const EXPRESSION: &str = "alpha<f64> * (a<[f64]> ** b<[f64]>) + beta<f64> * c<[f64]>\n";
 #[test]
 fn numeric_product_epilogues_decline_escaping_products_extra_products_and_unavailable_sources() {
-    for source in [
-        "p := a<[f64]> ** b<[f64]>\n(p, p * scale<f64>)\n",
-        "p := a<[f64]> ** b<[f64]>\n(p * scale<f64>, p * other<f64>)\n",
-        "(a<[f64]> ** b<[f64]>) ** c<[f64]>\n",
-        "+> stats\np := a<[f64]> ** b<[f64]>\np + stats/sum/row(c<[f64]>)\n",
+    for (source, has_broadcast) in [
+        ("p := a<[f64]> ** b<[f64]>\n(p, p * scale<f64>)\n", false),
+        ("p := a<[f64]> ** b<[f64]>\n(p * scale<f64>, p * other<f64>)\n", false),
+        ("(a<[f64]> ** b<[f64]>) ** c<[f64]>\n", false),
+        ("+> stats\np := a<[f64]> ** b<[f64]>\np + stats/sum/row(c<[f64]>)\n", true),
     ] {
         for artifact in artifacts(source) {
             let jit =
                 JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
             let m = jit.descriptor().metadata();
-            assert_eq!(
-                (0..m.plan.blocks().len())
-                    .filter(|&s| m.numeric_binary.epilogue(s).is_some())
-                    .count(),
-                0,
-                "{source}"
-            );
+            let regions: Vec<_> = (0..m.plan.blocks().len())
+                .filter_map(|site| m.numeric_binary.epilogue(site))
+                .collect();
+            assert_eq!(regions.len(), usize::from(has_broadcast), "{source}");
+            for region in regions {
+                // The product is an already-published matrix operand of a
+                // later broadcast. Its producer stays outside that region.
+                assert!(region.product_index().is_none());
+                assert!(region.reduction_broadcast().is_some());
+            }
         }
     }
 }
