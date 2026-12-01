@@ -130,7 +130,7 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/streamed-coverage-qualification.json",
+  "latest_diagnostic": "training-experiments/streamed-coverage-three-product-cost.json",
   "latest_diagnostic_compiler_fingerprint": "0c8d7d63262a895397c4543265c78cd7e0666ee34e48334426ac618cfcd42953",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/streamed-coverage-screen.json",
@@ -189,8 +189,8 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/streamed-products-regression-costs.json",
-    "phase_hardware_brackets": 252,
+    "phase_diagnostic": "training-experiments/streamed-coverage-three-product-cost.json",
+    "phase_hardware_brackets": 154,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
       "training-experiments/phase-state-borrow-loss-counters.json"
@@ -219,7 +219,9 @@
       "deriche"
     ],
     "host_diagnostic": "training-experiments/streamed-products-host-costs.json",
-    "host_hardware_brackets": 280
+    "host_hardware_brackets": 280,
+    "reproduction": "training-experiments/streamed-coverage-reproduction.json",
+    "reproduction_processes": 864
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
@@ -312,9 +314,10 @@
     }
   },
   "latest_diagnostic_findings": [
-    "The actual ATAX source and input fixture hit the covered path for 1596 matrix cells and 42 vector cells in original and decoded source, with both native and restored helpers. Independent three-input tests place payload-bearing NaNs at each bank's last cell across regular and empty geometries, check exact ordinary replay and verify the scan is retained for every zero axis."
+    "In 36 blocks the 3mm and Doitgen losses reproduced against accepted74. The 2mm point improvement from the full optimization screen reversed. ATAX was inconclusive. Both labels for each repeated build and every C measurement are recorded.",
+    "All three actual executions used the same 4,964 bytes and the same three successful product call intervals for 3mm. The diagnostic brackets the surrounding checked runtime separately against the reached original C kernel."
   ],
-  "next_source_question": "Check the materialized host costs of 3mm against its freshly compared earlier faster binaries. Preserve the ATAX coverage proof and the full per-program ledger while repairing the remaining optimization losses.",
+  "next_source_question": "3mm retains three per-product preparation/publication transitions with byte-identical arithmetic across accepted74 and the two working builds. Identify a shared runtime cost that can be removed from an entire product chain, and confirm recovery of the reproducible losses alongside the retained earlier gains.",
   "latest_formal_audit": "round-74-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-74-holdout.json",
@@ -1516,6 +1519,32 @@
               "tied_blocks": 0
             }
           ]
+        }
+      }
+    },
+    "repeated_build_check": {
+      "receipt": "training-experiments/streamed-coverage-reproduction.json",
+      "comparators": "Two same-file accepted74 labels, two same-file working172 labels, working171, C. Separate from the full optimization screen.",
+      "cases": {
+        "3mm": {
+          "previous_mech_over_c": 5.697012665229791,
+          "new_mech_over_c": 6.553938419129468,
+          "speedup_percent": -13.07497414681993
+        },
+        "doitgen": {
+          "previous_mech_over_c": 3.9084594101299914,
+          "new_mech_over_c": 4.110509843418182,
+          "speedup_percent": -4.915459176231318
+        },
+        "atax": {
+          "previous_mech_over_c": 10.17255249176238,
+          "new_mech_over_c": 10.182492359334645,
+          "speedup_percent": -0.09761723575617554
+        },
+        "2mm": {
+          "previous_mech_over_c": 7.280513713890998,
+          "new_mech_over_c": 7.760313876448936,
+          "speedup_percent": -6.1827417060286605
         }
       }
     }
