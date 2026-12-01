@@ -18,7 +18,7 @@ pub(super) struct Flow {
     pub defs: Vec<Vec<u32>>,
     pub successors: Vec<Vec<usize>>,
 }
-fn successors(term: Term) -> Vec<usize> {
+pub(super) fn successors(term: Term) -> Vec<usize> {
     match term {
         Term::Scalar(Branch::Jump(n)) | Term::TailHeader { body: n, .. } => vec![n as usize],
         Term::Scalar(Branch::Branch { yes, no, .. } | Branch::LiteralBranch { yes, no, .. }) => {

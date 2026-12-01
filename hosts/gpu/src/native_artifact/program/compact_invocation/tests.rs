@@ -1,0 +1,180 @@
+use super::{
+    binding::AdapterEntry,
+    contract::{self, digest},
+    *,
+};
+use crate::native_artifact::{
+    NativeWorkMeter,
+    compact_runtime::{Heap, NativeStatus, mech_compact_allocate},
+    identity::host_target_tag,
+};
+use core::{cell::Cell, ffi::c_void};
+use mech_core::ManagedMemoryBudget;
+
+pub(super) fn encoding(inputs: &[[u64; 7]], output: [u64; 7], appends: u64) -> Vec<u8> {
+    let target = host_target_tag().unwrap();
+    let mut b = Vec::new();
+    b.extend(contract::MAGIC);
+    b.extend(1u64.to_le_bytes());
+    b.extend(target);
+    b.extend(crate::native_artifact::compact_runtime::invocation_abi::fingerprint(target));
+    let width = |v: u64| if v == 5 { 6 } else { 1 };
+    for v in [
+        1,
+        1,
+        (appends != 0 || output[0] == 5) as u64,
+        inputs.len() as u64,
+        inputs.iter().map(|p| width(p[0])).sum(),
+        width(output[0]),
+        64,
+        15000,
+        appends,
+        24,
+    ] {
+        b.extend(v.to_le_bytes());
+    }
+    for port in inputs.iter().chain([&output]) {
+        for word in port {
+            b.extend(word.to_le_bytes())
+        }
+    }
+    b
+}
+const BOOL: [u64; 7] = [1, 0, 0, 0, 0, 0, 0];
+const ROW: [u64; 7] = [5, 0, 1, 1, 0, u64::MAX, 0];
+thread_local! { static ENTERED:Cell<usize>=const{Cell::new(0)}; }
+unsafe extern "C" fn invalid_bool(
+    _: *mut c_void,
+    _: *const CompactInput<'static>,
+    out: *mut u64,
+) -> NativeStatus {
+    ENTERED.with(|c| c.set(c.get() + 1));
+    // SAFETY: the private test invokes this stub with a writable six-word staged packet.
+    unsafe { out.write(2) };
+    NativeStatus {
+        status: 0,
+        origin: 0,
+    }
+}
+unsafe extern "C" fn invalid_owned(
+    heap: *mut c_void,
+    _: *const CompactInput<'static>,
+    out: *mut u64,
+) -> NativeStatus {
+    ENTERED.with(|c| c.set(c.get() + 1));
+    // SAFETY: the private test lends the real bounded heap and a writable six-word packet.
+    // A real owned allocation is retained for cleanup when its geometry fails validation.
+    let status = unsafe { mech_compact_allocate(heap.cast::<Heap>(), 4, 1, 1, 1, out) };
+    assert_eq!(status, 0);
+    unsafe { out.add(3).write(2) };
+    NativeStatus {
+        status: 0,
+        origin: 0,
+    }
+}
+fn stub(bytes: Vec<u8>, entry: AdapterEntry) -> LinkedCompactProgram {
+    let contract = CompactContract::parse(Box::leak(bytes.into_boxed_slice())).unwrap();
+    LinkedCompactProgram { contract, entry }
+}
+#[test]
+fn malformed_contract_fields_and_extents_are_rejected() {
+    let good = encoding(&[ROW], BOOL, 0);
+    assert!(CompactContract::parse(&good).is_ok());
+    for (offset, value, error) in [
+        (0, 0, CompactLinkError::Contract),
+        (8, 2, CompactLinkError::Contract),
+        (16, 0, CompactLinkError::Target),
+        (24, 0, CompactLinkError::RuntimeAbi),
+        (56, 2, CompactLinkError::Target),
+        (64, 2, CompactLinkError::Contract),
+        (72, 2, CompactLinkError::Contract),
+        (80, u64::MAX, CompactLinkError::Contract),
+        (88, 1, CompactLinkError::Contract),
+        (96, 6, CompactLinkError::Contract),
+        (136, 7, CompactLinkError::Contract),
+        (144, 1, CompactLinkError::Contract),
+        (160, 0, CompactLinkError::Contract),
+        (184, 2, CompactLinkError::Contract),
+        (200, 2, CompactLinkError::Contract),
+        (208, 1, CompactLinkError::Contract),
+    ] {
+        let mut bytes = good.clone();
+        bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+        assert_eq!(
+            CompactContract::parse(&bytes).err(),
+            Some(error),
+            "offset {offset}"
+        );
+    }
+    for n in [0, 8, 135, 136, good.len() - 1, good.len() + 1] {
+        let mut bytes = good.clone();
+        bytes.resize(n, 0);
+        assert!(CompactContract::parse(&bytes).is_err())
+    }
+    assert_ne!(digest(&good), digest(&good[..good.len() - 1]));
+}
+
+#[test]
+fn port_shape_errors_and_resource_overflow_precede_native_entry() {
+    let repeated = [5, 0, 1, 1, 0, 4, 1];
+    let fixed = [5, 6, 1, 1, 2, 3, 0];
+    let p = stub(encoding(&[repeated, fixed], BOOL, 0), invalid_bool);
+    let account = ManagedMemoryBudget::new(0);
+    let mut w = NativeWorkMeter::new(u64::MAX).unwrap();
+    let mut out = Some(CompactOutput::Scalar(NativeScalarValue::U64(81)));
+    ENTERED.with(|c| c.set(0));
+    for args in [
+        [CompactInput::bytes(&[1, 2]), CompactInput::bytes(&[1, 2])],
+        [CompactInput::bytes(&[1]), CompactInput::bytes(&[])],
+    ] {
+        assert!(matches!(
+            p.invoke_into(&args, &mut w, &account, Default::default(), &mut out),
+            Err(CompactInvocationError::ArgumentShape { .. })
+        ));
+    }
+    assert!(
+        p.requirements(&[CompactInput::bytes(&[1]), CompactInput::bytes(&[1, 2, 3])])
+            .is_ok()
+    );
+    let p = stub(encoding(&[ROW], BOOL, u64::MAX), invalid_bool);
+    assert_eq!(
+        p.invoke_into(
+            &[CompactInput::bytes(&[1])],
+            &mut w,
+            &account,
+            Default::default(),
+            &mut out
+        ),
+        Err(CompactInvocationError::ResourceOverflow)
+    );
+    assert_eq!(ENTERED.with(Cell::get), 0);
+    assert_eq!(w.used(), 0);
+    assert!(matches!(
+        out,
+        Some(CompactOutput::Scalar(NativeScalarValue::U64(81)))
+    ));
+}
+#[test]
+fn invalid_result_is_private_work_stays_charged_and_backing_is_released() {
+    for (output, entry) in [
+        (BOOL, invalid_bool as AdapterEntry),
+        (ROW, invalid_owned as AdapterEntry),
+    ] {
+        let p = stub(encoding(&[], output, 0), entry);
+        let budget = ManagedMemoryBudget::new(32768);
+        let mut w = NativeWorkMeter::new(p.contract.fixed_work()).unwrap();
+        let mut out = Some(CompactOutput::Scalar(NativeScalarValue::U64(44)));
+        ENTERED.with(|c| c.set(0));
+        assert_eq!(
+            p.invoke_into(&[], &mut w, &budget, Default::default(), &mut out),
+            Err(CompactInvocationError::InvalidResult)
+        );
+        assert_eq!(w.used(), p.contract.fixed_work());
+        assert_eq!(ENTERED.with(Cell::get), 1);
+        assert_eq!(budget.used_bytes(), 0);
+        assert!(matches!(
+            out,
+            Some(CompactOutput::Scalar(NativeScalarValue::U64(44)))
+        ));
+    }
+}

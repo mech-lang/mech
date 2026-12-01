@@ -1,0 +1,336 @@
+use super::super::inlining::module_callee;
+use super::invalid;
+use crate::native_artifact::{NativeCompileError as Error, compiler::compiled_stack_bytes};
+use cranelift_codegen::{
+    Context,
+    ir::{self, Block, InstructionData, Opcode},
+    isa::CallConv,
+};
+use cranelift_module::{
+    FuncId, Linkage, Module, ModuleDeclarations, ModuleReloc, ModuleRelocTarget,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Byte publication carries facts about precisely the retained function. Raw
+/// definitions without accompanying facts remain unavailable to checked callers.
+pub(in crate::native_artifact) trait ResourceModule: Module {
+    fn checked_resources(&self) -> bool {
+        false
+    }
+    fn published_summary(&mut self, _id: FuncId, _summary: Result<FunctionFacts, Error>) {}
+}
+impl ResourceModule for cranelift_object::ObjectModule {}
+impl ResourceModule for cranelift_jit::JITModule {}
+
+#[derive(Clone)]
+pub(in crate::native_artifact) struct FunctionFacts {
+    frame: u64,
+    instructions: u64,
+    // Reverse topological order, with control edges always pointing backward.
+    blocks: Vec<BlockFacts>,
+}
+#[derive(Clone)]
+struct BlockFacts {
+    calls: Vec<Call>,
+    successors: Vec<usize>,
+}
+#[derive(Clone, Copy)]
+struct Call {
+    callee: FuncId,
+    source: u32,
+    nonzeroing_u8: bool,
+    no_span: bool,
+}
+
+// Only the emitter of one admitted U8 append may attach this mark. Ordinary
+// diagnostic source locations cannot certify a variable-width copy.
+const APPEND_MARK: u32 = 1 << 31;
+pub(in crate::native_artifact::program::compact) fn append_location(
+    site: usize,
+) -> Result<ir::SourceLoc, Error> {
+    let site = u32::try_from(site)
+        .ok()
+        .filter(|n| *n < APPEND_MARK - 1)
+        .ok_or_else(|| invalid("append site cannot be represented"))?;
+    Ok(ir::SourceLoc::new(APPEND_MARK | site))
+}
+fn literal(f: &ir::Function, v: ir::Value) -> Option<i64> {
+    let ir::ValueDef::Result(inst, 0) = f.dfg.value_def(f.dfg.resolve_aliases(v)) else {
+        return None;
+    };
+    match f.dfg.insts[inst] {
+        InstructionData::UnaryImm {
+            opcode: Opcode::Iconst,
+            imm,
+        } => Some(imm.bits()),
+        _ => None,
+    }
+}
+pub(in crate::native_artifact) fn summarize(
+    context: &Context,
+    id: FuncId,
+    relocs: &[ModuleReloc],
+) -> Result<FunctionFacts, Error> {
+    let f = &context.func;
+    if !f.dynamic_stack_slots.is_empty() {
+        return Err(invalid("dynamic generated stack"));
+    }
+    let code = context
+        .compiled_code()
+        .ok_or_else(|| invalid("missing generated code"))?;
+    let frame = compiled_stack_bytes(&code.buffer)?;
+    let entry = f
+        .layout
+        .entry_block()
+        .ok_or_else(|| invalid("missing generated entry"))?;
+    let mut visiting = BTreeSet::new();
+    let mut positions = BTreeMap::new();
+    let mut pending = vec![(entry, false)];
+    let mut blocks = Vec::new();
+    let mut targets = BTreeSet::new();
+    let mut instructions = 0u64;
+    while let Some((block, exit)) = pending.pop() {
+        if positions.contains_key(&block) {
+            continue;
+        }
+        if !exit {
+            if !visiting.insert(block) {
+                return Err(invalid("cyclic generated control flow"));
+            }
+            pending.push((block, true));
+            pending.extend(f.block_successors(block).map(|b| (b, false)));
+            continue;
+        }
+        visiting.remove(&block);
+        let mut calls = Vec::new();
+        for inst in f.layout.block_insts(block) {
+            instructions = add(instructions, 1)?;
+            let data = &f.dfg.insts[inst];
+            if data.opcode() == Opcode::StackSwitch {
+                return Err(invalid("generated stack switching"));
+            }
+            match data {
+                InstructionData::Call {
+                    opcode: Opcode::Call | Opcode::ReturnCall,
+                    func_ref,
+                    ..
+                } => {
+                    let callee = module_callee(f, *func_ref)
+                        .ok_or_else(|| invalid("unknown generated callable"))?;
+                    let args = f.dfg.inst_args(inst);
+                    let constant = |i: usize| args.get(i).and_then(|v| literal(f, *v));
+                    // Common allocate/backing ABI: heap, capacity, stride, align, zero, [out].
+                    let nonzeroing_u8 =
+                        constant(2) == Some(1) && constant(3) == Some(1) && constant(4) == Some(0);
+                    calls.push(Call {
+                        callee,
+                        source: f.srcloc(inst).bits(),
+                        nonzeroing_u8,
+                        no_span: constant(6) == Some(0),
+                    });
+                    targets.insert(callee);
+                }
+                InstructionData::FuncAddr { .. } => {
+                    return Err(invalid("generated function address escapes call inventory"));
+                }
+                _ if data.opcode().is_call() => {
+                    return Err(invalid("indirect or exceptional generated call"));
+                }
+                _ => {}
+            }
+        }
+        let successors = f
+            .block_successors(block)
+            .map(|b: Block| positions[&b])
+            .collect();
+        positions.insert(block, blocks.len());
+        blocks.push(BlockFacts { calls, successors });
+    }
+    for reloc in relocs {
+        match &reloc.name {
+            ModuleRelocTarget::User {
+                namespace: 0,
+                index,
+            } if targets.contains(&FuncId::from_u32(*index)) => {}
+            ModuleRelocTarget::User { namespace: 1, .. } => {} // Immutable local data; never a call.
+            ModuleRelocTarget::FunctionOffset(local, _) if *local == id => {}
+            _ => return Err(invalid("unaccounted machine relocation or backend libcall")),
+        }
+    }
+    Ok(FunctionFacts {
+        frame,
+        instructions,
+        blocks,
+    })
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+pub(in crate::native_artifact::program::compact) struct Totals {
+    pub stack: u64,
+    pub work: u64,
+    pub code: u64,
+    pub copies: u64,
+}
+pub(super) fn add(a: u64, b: u64) -> Result<u64, Error> {
+    a.checked_add(b)
+        .ok_or_else(|| invalid("generated resource arithmetic overflow"))
+}
+
+/// Calls carry their checked append site through selected IR and ordinary
+/// outlining. The longest path counts physical prefix copies, including a
+/// terminal wrapper's mutually exclusive finish and checked fallback edges.
+pub(in crate::native_artifact::program::compact) fn compose(
+    root: FuncId,
+    definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    declarations: &ModuleDeclarations,
+    sites: &BTreeSet<u32>,
+    sizes: &BTreeMap<FuncId, u64>,
+    call_conv: CallConv,
+    observation: Option<&mut serde_json::Value>,
+) -> Result<Totals, Error> {
+    struct Graph<'a> {
+        defs: &'a BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+        decl: &'a ModuleDeclarations,
+        sites: &'a BTreeSet<u32>,
+        cc: CallConv,
+        active: BTreeSet<FuncId>,
+        done: BTreeMap<(FuncId, bool), Totals>,
+        visited: BTreeSet<FuncId>,
+    }
+    impl Graph<'_> {
+        fn visit(&mut self, id: FuncId, in_append: bool) -> Result<Totals, Error> {
+            if let Some(total) = self.done.get(&(id, in_append)) {
+                return Ok(*total);
+            }
+            if !self.active.insert(id) {
+                return Err(invalid("recursive generated function"));
+            }
+            let f = self
+                .defs
+                .get(&id)
+                .ok_or_else(|| invalid("reachable native function lacks matching resource facts"))?
+                .as_ref()
+                .map_err(Clone::clone)?;
+            self.visited.insert(id);
+            let mut total = Totals {
+                work: f.instructions,
+                ..Totals::default()
+            };
+            let mut copy_paths = Vec::<u64>::new();
+            for block in &f.blocks {
+                let mut copies = 0;
+                for call in &block.calls {
+                    let append = in_append
+                        || (call.source & APPEND_MARK != 0
+                            && self.sites.contains(&(call.source & !APPEND_MARK)));
+                    let decl = self.decl.get_function_decl(call.callee);
+                    if decl.linkage == Linkage::Import {
+                        let name = decl.name.as_deref().unwrap_or("");
+                        let (params, returns, copy) = match name {
+                            "mech_compact_free" if !self.sites.is_empty() => (2, 1, 0),
+                            "mech_compact_release_two" if !self.sites.is_empty() => (3, 1, 0),
+                            "mech_compact_release_four" if !self.sites.is_empty() => (5, 1, 0),
+                            "mech_compact_allocate" if append && call.nonzeroing_u8 => (6, 1, 0),
+                            "mech_compact_allocate_backing" if append && call.nonzeroing_u8 => {
+                                (5, 2, 0)
+                            }
+                            "mech_compact_writable" if append => (7, 1, 1),
+                            "mech_compact_writable_scalar" if append => (8, 1, 1),
+                            "mech_compact_writable_scalar_backing" if append => (7, 2, 1),
+                            "mech_compact_finish_byte_appends" if append && call.no_span => {
+                                (7, 1, 1)
+                            }
+                            "memcpy" | "memmove" if append => (3, 1, 1),
+                            _ => {
+                                return Err(invalid(
+                                    "unsupported native import or missing append provenance",
+                                ));
+                            }
+                        };
+                        let sig = &decl.signature;
+                        let word = ir::AbiParam::new(ir::types::I64);
+                        if sig.call_conv != self.cc
+                            || sig.params.len() != params
+                            || sig.returns.len() != returns
+                            || !sig.params.iter().chain(&sig.returns).all(|p| *p == word)
+                        {
+                            return Err(invalid("unsupported compact import ABI"));
+                        }
+                        total.work = add(total.work, 512)?;
+                        copies = add(copies, copy)?;
+                    } else {
+                        let child = self.visit(call.callee, append)?;
+                        total.work = add(total.work, child.work)?;
+                        total.stack = total.stack.max(child.stack);
+                        copies = add(copies, child.copies)?;
+                    }
+                }
+                let later = block
+                    .successors
+                    .iter()
+                    .map(|&b| copy_paths[b])
+                    .max()
+                    .unwrap_or(0);
+                copy_paths.push(add(copies, later)?);
+            }
+            total.copies = copy_paths.last().copied().unwrap_or(0);
+            total.stack = add(f.frame, total.stack)?;
+            self.active.remove(&id);
+            self.done.insert((id, in_append), total);
+            Ok(total)
+        }
+    }
+    let mut graph = Graph {
+        defs: definitions,
+        decl: declarations,
+        sites,
+        cc: call_conv,
+        active: BTreeSet::new(),
+        done: BTreeMap::new(),
+        visited: BTreeSet::new(),
+    };
+    let mut total = graph.visit(root, false)?;
+    if total.copies > sites.len() as u64 {
+        return Err(invalid("generated path exceeds admitted append copy bound"));
+    }
+    for id in &graph.visited {
+        total.code = add(
+            total.code,
+            *sizes
+                .get(id)
+                .ok_or_else(|| invalid("missing generated body size"))?,
+        )?;
+    }
+    if let Some(report) = observation {
+        let name = |id| {
+            declarations
+                .get_function_decl(id)
+                .name
+                .as_deref()
+                .unwrap_or("argument adapter")
+        };
+        let mut functions = Vec::with_capacity(graph.visited.len());
+        for id in graph.visited {
+            let facts = definitions[&id].as_ref().expect("visited definition");
+            let calls: Vec<_> = facts
+                .blocks
+                .iter()
+                .flat_map(|block| &block.calls)
+                .map(|call| name(call.callee))
+                .collect();
+            functions.push(serde_json::json!({
+                "name": name(id), "frame": facts.frame, "instructions": facts.instructions,
+                "bytes": sizes[&id], "calls": calls
+            }));
+        }
+        *report = serde_json::json!({
+            "functions": functions, "adapter_work": total.work, "stack": total.stack,
+            "maximum_copies": total.copies
+        });
+    }
+    Ok(total)
+}
+
+#[cfg(test)]
+#[path = "resource_tests.rs"]
+mod tests;

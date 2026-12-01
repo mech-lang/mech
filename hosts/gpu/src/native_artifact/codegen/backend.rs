@@ -72,6 +72,32 @@ pub(in crate::native_artifact) fn object_with_isa(
     Ok((module, isa))
 }
 
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) fn baseline_object(
+    name: &str,
+    options: &[(&str, &str)],
+    inputs: &CompilationInputs,
+) -> Result<(ObjectModule, cranelift_codegen::isa::OwnedTargetIsa), NativeCompileError> {
+    let mut builder = cranelift_native::builder_with_options(false).map_err(backend)?;
+    if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) {
+        builder
+            .set("sign_return_address", "true")
+            .map_err(backend)?;
+        builder
+            .set("sign_return_address_with_bkey", "true")
+            .map_err(backend)?;
+    }
+    let isa = builder
+        .finish_with_aarch64_compilation_options(
+            settings::Flags::new(shared_flags(options)?),
+            inputs.aarch64_options(),
+        )
+        .map_err(backend)?;
+    let object = ObjectModule::new(
+        ObjectBuilder::new(isa.clone(), name, default_libcall_names()).map_err(backend)?,
+    );
+    Ok((object, isa))
+}
 fn shared_flags(options: &[(&str, &str)]) -> Result<settings::Builder, NativeCompileError> {
     let mut flags = settings::builder();
     for &(key, value) in options {

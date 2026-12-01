@@ -1,5 +1,6 @@
 //! Relate a packed tally to a current byte histogram through the checked source CFG.
 use super::super::profile_inputs::SelectedProfiles;
+use super::ResourceModule;
 use super::{Output, Phase, function::Histogram};
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::program::codegen::cfg_cleanup::bounded_byte_histogram::Admission;
@@ -585,7 +586,7 @@ pub(in crate::native_artifact::program::compact) struct Route {
     pub summary: serde_json::Value,
 }
 
-pub(in crate::native_artifact::program::compact) fn define_seeded_histograms<M: Module>(
+pub(in crate::native_artifact::program::compact) fn define_seeded_histograms<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
