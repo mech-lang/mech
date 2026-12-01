@@ -25,6 +25,8 @@ use mech_engine::native_artifact::NativeMatchValue;
 use std::mem::offset_of;
 #[path = "numeric_product_chains.rs"]
 mod chains;
+#[path = "numeric_product_tiles.rs"]
+mod tiles;
 struct Leaf {
     pointer: Value,
     scalar: Value,
@@ -262,7 +264,9 @@ pub(in crate::native_artifact) fn emit_entry(
     let count = get(b, frame, offset_of!(NumericBinaryFrame, count));
     let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
     let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
-    if let Some(roots) = recipe.chain_roots() {
+    if let Some(roots) = recipe.product_tree_roots() {
+        tiles::emit(b, frame, roots, left, right, output, count, columns, inner, row_pairs, row_quartets, cancelled, complete);
+    } else if let Some(roots) = recipe.chain_roots() {
         chains::emit(
             b, frame, roots, output, count, columns, inner, cancelled, complete,
         );

@@ -21,6 +21,7 @@ pub(in crate::native_artifact::program::runtime) struct Counts {
     pub binary_product_cancellations: Vec<usize>,
     pub product_epilogues: Vec<(usize, usize, usize, bool)>,
     pub product_input_validation: Vec<(usize, usize, bool)>,
+    pub product_tree_storage: Vec<(usize, usize, usize)>,
     pub product_cancellations: Vec<usize>,
     pub tail_entries: Vec<(u64, usize, Option<(usize, u32)>)>,
     pub tail_funding: Vec<(usize, u64, bool, u64)>,
@@ -923,6 +924,18 @@ pub(in crate::native_artifact::program::runtime) fn product_epilogue(
 
 // Physical input admission, independent of logical source fees. `guarded`
 // means the checked native product consumes this complete current bank.
+pub(in crate::native_artifact::program::runtime) fn product_tree_storage(
+    site: usize,
+    tile: usize,
+    right: usize,
+) {
+    COUNTS.with(|counts| {
+        counts
+            .borrow_mut()
+            .product_tree_storage
+            .push((site, tile, right))
+    });
+}
 pub(in crate::native_artifact::program::runtime) fn product_input_validation(
     site: usize,
     cells: usize,

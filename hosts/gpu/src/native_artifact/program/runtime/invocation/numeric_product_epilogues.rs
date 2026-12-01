@@ -1,12 +1,12 @@
 //! One checked source-closed product/cell-expression or producer/sum loan. No intermediate
-//! matrix owner or payload exists; only the final initialized bank publishes.
+//! canonical matrix owner exists; only the final initialized bank publishes.
 use super::numeric_binary::{cells, dims, fits};
 use super::{Error, Invocation, invalid};
 use crate::native_artifact::iteration_abi::Progress;
 use crate::native_artifact::program::{
     prepare::{
         numeric_binary::Kind,
-        numeric_product_epilogues::{InputValidation, MAX_INPUTS, Source, Step},
+        numeric_product_epilogues::{InputValidation, MAX_INPUTS, PRODUCT_TILE_ROWS, Source, Step},
     },
     protocol::{
         GlobalHelper,
@@ -19,13 +19,30 @@ use mech_core::{
 };
 use mech_engine::native_artifact::NativeScalarKind;
 
+// Old epilogues retain only their immutable leaves. A product tree also
+// owns disjoint initialized storage for the right product and the left tile.
+enum InputOwners {
+    Leaves { _inputs: Vec<Option<Value>> },
+    Tiles(Box<TileStorage>),
+}
+struct TileStorage {
+    _inputs: Vec<Option<Value>>,
+    cells: Box<[F64Bits]>,
+    right_cells: usize,
+}
+impl TileStorage {
+    fn operands(&self) -> [u64; 2] {
+        let (right, left) = self.cells.split_at(self.right_cells);
+        [left.as_ptr() as u64, right.as_ptr() as u64]
+    }
+}
 pub(in crate::native_artifact::program::runtime) struct Loan {
     pub frame: NumericProductFrame,
     issued: NumericProductFrame,
     site: usize,
     output: u32,
     epoch: u64,
-    _inputs: Vec<Option<Value>>,
+    inputs: InputOwners,
     cells: Vec<F64Bits>,
     shape: ShapeInstance,
     reservation: ManagedMemoryReservation,
@@ -56,6 +73,8 @@ impl Invocation<'_, '_, '_> {
         let reduction_axis = recipe.reduction_axis();
         let product_index = recipe.product_index();
         let chain = recipe.chain_roots();
+        let tree = recipe.product_tree_roots();
+        let private_nodes = if tree.is_some() { 7u64 } else { 5 };
         let pointwise = recipe.pointwise();
         if tag != GlobalHelper::NumericProductPrepare
             || args != [self.arguments as u64, recipe.scalars.len() as u64, 0]
@@ -159,9 +178,14 @@ impl Invocation<'_, '_, '_> {
                         (r, c, 0)
                     }
                     Kind::Product
-                        if Some(index) == product_index || (chain.is_some() && index == 1) =>
+                        if Some(index) == product_index || (chain.is_some() && index == 1) || tree.is_some() =>
                     {
                         let [r, c, k] = call.f64_matrix_product_geometry(inputs[0], inputs[1])?;
+                        if tree.is_some() && (r == 0 || c == 0 || k == 0) {
+                            // Unread inputs of an empty source product still
+                            // receive their complete original validation.
+                            return None;
+                        }
                         product_axes = [r, c, k];
                         (r, c, k)
                     }
@@ -302,7 +326,7 @@ impl Invocation<'_, '_, '_> {
                 return None;
             }
             let count = rows.checked_mul(columns)?;
-            if chain.is_some() {
+            if chain.is_some() || tree.is_some() {
                 // Chain leaves carry their actual row strides. All three original
                 // factories above have already admitted the current geometry.
                 for (mode, dimensions) in modes
@@ -332,7 +356,19 @@ impl Invocation<'_, '_, '_> {
             let mut compute = 0u64;
             let mut comparison = 0u64;
             let mut temporary = metadata;
-            let mut nodes = 5u64;
+            let mut scratch = None;
+            if tree.is_some() {
+                let right_cells = inner.checked_mul(columns)?;
+                let tile_cells = rows.min(PRODUCT_TILE_ROWS).checked_mul(inner)?;
+                let cells = right_cells.checked_add(tile_cells)?;
+                let length = usize::try_from(cells).ok()?;
+                core::alloc::Layout::array::<F64Bits>(length).ok()?;
+                temporary = temporary
+                    .checked_add(cells.checked_mul(core::mem::size_of::<F64Bits>() as u64)?)?
+                    .checked_add(core::mem::size_of::<TileStorage>() as u64)?;
+                scratch = Some((usize::try_from(right_cells).ok()?, length));
+            }
+            let mut nodes = private_nodes;
             let mut cloned = 0u64;
             let mut max_output = 0u64;
             let mut max_elements = count;
@@ -392,7 +428,11 @@ impl Invocation<'_, '_, '_> {
             // ordered product itself is never repeated across output cells.
             let native_steps =
                 (recipe.nodes.len() as u64).checked_add(recipe.external.len() as u64)?;
-            let physical_cells = if chain.is_some() {
+            let physical_cells = if tree.is_some() {
+                // Every intermediate dot is evaluated and checked once. The
+                // left tile is reused only after its last consumer completes.
+                count.checked_add(rows.checked_mul(inner)?)?.checked_add(inner.checked_mul(columns)?)?
+            } else if chain.is_some() {
                 // Check every produced dot and final cell, also for empty final rows.
                 let [r, c] = node_dims[1];
                 count.checked_add(u64::try_from(r.checked_mul(c)?).ok()?)?
@@ -413,6 +453,7 @@ impl Invocation<'_, '_, '_> {
                 count,
                 shape,
                 modes,
+                scratch,
                 compute,
                 comparison,
                 temporary,
@@ -428,6 +469,7 @@ impl Invocation<'_, '_, '_> {
             count,
             shape,
             modes,
+            scratch,
             compute,
             comparison,
             temporary,
@@ -492,7 +534,7 @@ impl Invocation<'_, '_, '_> {
             Err(e) => return Err(e.into()),
         };
         drop(node_probe);
-        let nodes = memory.reserve_nodes(5)?;
+        let nodes = memory.reserve_nodes(private_nodes)?;
         let Ok(length) = usize::try_from(count) else {
             return Ok(Some(0));
         };
@@ -560,12 +602,36 @@ impl Invocation<'_, '_, '_> {
                 inputs.push(Some(value));
             }
         }
-        let Some([left, right]) = recipe.physical_roots() else {
-            return Err(invalid("product epilogue lost original product sources"));
+        let (inputs, [left, right]) = if let Some((right_cells, length)) = scratch {
+            let mut cells = vec![F64Bits::from_bits(0); length].into_boxed_slice();
+            let (right, left) = cells.split_at_mut(right_cells);
+            let roots = [left.as_mut_ptr() as u64, right.as_mut_ptr() as u64];
+            #[cfg(all(test, feature = "canonical-native-program"))]
+            super::super::composition_tests::observe::product_tree_storage(
+                site,
+                left.len(),
+                right.len(),
+            );
+            (
+                InputOwners::Tiles(Box::new(TileStorage {
+                    _inputs: inputs,
+                    cells,
+                    right_cells,
+                })),
+                roots,
+            )
+        } else {
+            let Some([left, right]) = recipe.physical_roots() else {
+                return Err(invalid("product epilogue lost original product sources"));
+            };
+            (
+                InputOwners::Leaves { _inputs: inputs },
+                [frame.leaves[left].pointer, frame.leaves[right].pointer],
+            )
         };
         frame.product = NumericBinaryFrame {
-            left: frame.leaves[left].pointer,
-            right: frame.leaves[right].pointer,
+            left,
+            right,
             output: 0,
             count,
             columns,
@@ -581,7 +647,7 @@ impl Invocation<'_, '_, '_> {
             site,
             output: recipe.output.get(),
             epoch: self.state.control.visits,
-            _inputs: inputs,
+            inputs,
             cells: vec![F64Bits::from_bits(0); length],
             shape,
             reservation,
@@ -636,6 +702,8 @@ impl Invocation<'_, '_, '_> {
             || args[1] != loan.cells.len() as u64
             || args[2] > 1
             || loan.frame != loan.issued
+            || matches!(&loan.inputs, InputOwners::Tiles(storage)
+                if storage.operands() != [loan.frame.product.left, loan.frame.product.right])
             || loan.frame.product.output != loan.cells.as_mut_ptr() as u64
             || loan.reservation.budget() != self.state.library.memory_budget()
         {

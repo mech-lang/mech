@@ -11,6 +11,7 @@ use mech_engine::native_artifact::{
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::native_artifact) const MAX_INPUTS: usize = 8;
+pub(in crate::native_artifact) const PRODUCT_TILE_ROWS: u64 = 4;
 const MAX_NODES: usize = 16;
 const MAX_STEPS: usize = 64;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -108,8 +109,33 @@ impl Candidate {
         };
         Some([view, left, right])
     }
+    /// Physical roots of two independent, nonescaping producers, in the
+    /// order in which the final product consumes them. Source definition
+    /// order may differ. Both products use only immutable matrix inputs.
+    pub fn product_tree_roots(&self) -> Option<[[usize; 2]; 2]> {
+        let [first, second, last] = self.nodes.as_slice() else {
+            return None;
+        };
+        if [first, second, last]
+            .iter()
+            .any(|n| n.kind != Kind::Product)
+            || !self.scalars.is_empty()
+        {
+            return None;
+        }
+        let [left, right] = match last.inputs {
+            [Source::Node(0), Source::Node(1)] => [first, second],
+            [Source::Node(1), Source::Node(0)] => [second, first],
+            _ => return None,
+        };
+        let external = |node: &Node| match node.inputs {
+            [Source::External(a), Source::External(b)] => Some([a, b]),
+            _ => None,
+        };
+        Some([external(left)?, external(right)?])
+    }
     pub fn product_index(&self) -> Option<usize> {
-        if self.chain_roots().is_some() {
+        if self.chain_roots().is_some() || self.product_tree_roots().is_some() {
             return Some(2);
         }
         match self.nodes.first()?.kind {
@@ -119,7 +145,9 @@ impl Candidate {
         }
     }
     pub fn transposed_left(&self) -> bool {
-        matches!(self.product_index(), Some(1 | 2))
+        self.nodes
+            .first()
+            .is_some_and(|n| matches!(n.kind, Kind::Transpose { .. }))
     }
     /// Original physical roots. A virtual transpose is only the product's left
     /// operand; it has no scalar cell value or separately materialized bank.
@@ -362,6 +390,8 @@ fn discover(
                         && product
                         && if independent_product {
                             nodes.len() != 2 || op.kind != Kind::Product
+                        } else if first == Kind::Product && nodes.len() == 1 && op.kind == Kind::Product {
+                            false
                         } else if view && nodes.len() == 1 {
                             op.kind != Kind::Product
                         } else {
@@ -397,6 +427,12 @@ fn discover(
                 ) else {
                     break;
                 };
+                if !view && op.kind == Kind::Product && nodes.len() == 1 {
+                    if !matches!((left, right), (Source::External(_), Source::External(_))) {
+                        break;
+                    }
+                    independent_product = true;
+                }
                 if view {
                     match nodes.len() {
                         1 if matches!(
@@ -491,7 +527,7 @@ fn discover(
                     .filter(|&v| v != output.get())
                     .collect(),
             };
-            if !independent_product || candidate.chain_roots().is_some() {
+            if !independent_product || candidate.chain_roots().is_some() || candidate.product_tree_roots().is_some() {
                 best = Some(candidate);
             }
         }

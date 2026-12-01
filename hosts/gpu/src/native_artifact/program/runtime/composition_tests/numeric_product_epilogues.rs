@@ -1208,3 +1208,6 @@ fn numeric_product_epilogues_input_validation_classifies_guards_and_keeps_final_
 
 #[path = "numeric_product_chains.rs"]
 mod chains;
+
+#[path = "numeric_product_tiles.rs"]
+mod tiles;
