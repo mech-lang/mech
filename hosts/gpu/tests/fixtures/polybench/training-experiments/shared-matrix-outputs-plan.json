@@ -1,0 +1,51 @@
+{
+  "schema": "mech.polybench.shared-matrix-outputs-plan.v1",
+  "created_at": "2026-12-01T03:15:28.704074+00:00",
+  "foundation": "c7c93e66aa7517ec2d615356c4701442ba298d32",
+  "compiler_fingerprint": "2c94d012a84da6834ae9f3e9f4f13c3f874b000225c76b914806dd95f283b95d",
+  "evidence": {
+    "training-experiments/tiled-product-tree-regression-costs.json": "94ba9a266136c74a1765941ff4b91d74a061ec82d28a27e02e39225abc118939",
+    "training-experiments/tiled-product-tree-screen.json": "765f5e37790fe549bd719b93947c08d263428d34b3ffe7a1f4c107086e82491f",
+    "training-experiments/numeric-output-regions-selection.json": "f0f4af2d99b9760fa3b167fcbce071dd4d15b5c2294ef797ac699d2b875ed846"
+  },
+  "candidate": "Recover the general closed numeric aggregate output implementation and extend it for two ordered matrix/vector results, one forward and one transposed, sharing the same source matrix. Reuse the checked Core aggregate constructor, source proof, sealed frames, canonical resident arithmetic, and final publication from R139. Adapt resource, type, image and ordinary fallbacks to the current compiler, preserving R173 and all other retained paths.",
+  "new_work": "For source-proved forward and transposed products with one current output column each, a single traversal reads each logical shared matrix element for both recurrences. Each output starts at positive zero and retains its own original order of separately rounded multiplication and addition. Per-field tails/epilogues are computed only after the reductions. All fields remain private through checked completion. Source-visible/unsupported aliases, shapes, resource/NaN failures use ordinary source-ordered replay.",
+  "qualification": "Test graph identity and liveness, view/product order, rectangular and zero axes, actual aliases, odd and even sizes, operand/epilogue exceptional values, limited budgets and retry. Verify restored/decoded images and all30 finite C liveouts. Bind the actual selected product-pair path; record shared matrix visits, both source term counts, published aggregate/child allocations versus separate fields, compiled text, and exact unrelated case effects. Previous R139 ran one independent traversal per output.",
+  "selection": "The fixed optimization split alone selects. Retain narrower gains and investigate regressions individually. R139 is a fresh comparator for its historical local gains; past timing values never serve as baselines.",
+  "screen": {
+    "actors": [
+      "C",
+      "accepted74",
+      "accepted74_repeat",
+      "candidate",
+      "candidate_repeat",
+      "working173",
+      "working172",
+      "working171",
+      "phase169",
+      "working73",
+      "accepted70",
+      "pack139"
+    ],
+    "controls": {
+      "accepted74": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+      "working173": "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7",
+      "working172": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+      "working171": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+      "phase169": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+      "working73": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+      "accepted70": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+      "pack139": "c6eabc2746941f6fecaa1e86a807acaa653828597a85b0c015028e538fab40f6"
+    },
+    "blocks": 12,
+    "observations": 2160,
+    "schedule_sha256": "87957080c7fc2a5acbadb1fed232948a5820d91967ca5d86851de3177577b7e1",
+    "generator_sha256": "e039087edfdf51c7ac5b9d8cf6d2277a234e4a12438b9cd6e7331670960369a4",
+    "random_seed": 1741001,
+    "selection_control": "accepted74",
+    "rule": "Pool the two candidate and the two accepted labels (24 observations each per program); compare both to the same 12 fresh C observations. Lower equal-weight optimization geometric mean selects one independent round75. Compare every historical retained winner from this same run. No per-program performance veto.",
+    "formal": "525 fresh optimization observations, then 525 reporting-only holdout observations after freeze; retain all results."
+  },
+  "holdout_used": false,
+  "timing_observations": 0
+}
