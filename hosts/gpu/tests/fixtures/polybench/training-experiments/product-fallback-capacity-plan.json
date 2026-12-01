@@ -1,0 +1,23 @@
+{
+  "schema": "mech.polybench.product-fallback-capacity-plan.v1",
+  "created_at": "2026-12-01T08:48:16.046882+00:00",
+  "prior_receipt": "training-experiments/private-product-bank-lifetimes-physical.json",
+  "prior_receipt_sha256": "12457114e1bb36aa79f34db440416b8ed95594f921127eae7c441e1e7a03bcda",
+  "prior_driver_sha256": "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092",
+  "physical_evidence": {
+    "working_product_instructions": 76996,
+    "deferred_bank_product_instructions": 76994,
+    "ordinary_product_instructions": 75957,
+    "original_c_instructions": 40412,
+    "address_integer_multiplications": 5664,
+    "repeated_library_capacity_reloads": 1056
+  },
+  "change": "For root programs with an enabled closed numerical product tree, retain the original library argument-capacity word in one private entry stack slot and materialize it where a source library guard executes. Continue comparing the captured capacity with each required arity at the existing source site, including fallback after a declined or nonfinite product. The original four-row ordered multiplications, the private destination schedule and the smaller-bank alternative continue to be used.",
+  "verify": [
+    "Compare the mathematical product bodies and actual bank contents of the new compiler with the previously timed working compiler, the latest physical prototype, the original three public products, the tiled schedule and original C.",
+    "Require fewer hot stack accesses and no more dynamic product instructions than the three ordinary products, the original ordered arithmetic, one preparation and one final publication, and the same request and constructor counts.",
+    "Check original, restored and decoded images, tight memory and failure replay, and a mutated capacity word with both reached and skipped fallback. Remeasure every retained optimization winner and the physical prototype; freeze for holdout reporting only after optimization selection."
+  ],
+  "holdout_used": false,
+  "initial_elapsed_observations": 0
+}
