@@ -1,0 +1,72 @@
+{
+  "schema": "mech.polybench.private-product-bank-lifetimes-plan.v1",
+  "created_at": "2026-12-01T08:32:39.819257+00:00",
+  "previous_source": "ecd274e43f0b333ec6b0a4b42f740812d63d5152",
+  "previous_receipt": "training-experiments/private-product-stage-liveness-physical.json",
+  "previous_receipt_sha256": "ccc0705e4a6d8e59e9511d49b907cef1ecd0e7d4586c913d4c5fda63ba2a3319",
+  "training_program": "3mm",
+  "physical_evidence": {
+    "exact_products": {
+      "C": {
+        "instructions": 40412,
+        "ordered_multiplications": 21600,
+        "ordered_additions": 21600,
+        "sites": {
+          "original_C": 40412
+        }
+      },
+      "working180": {
+        "instructions": 81289,
+        "ordered_multiplications": 21600,
+        "ordered_additions": 21600,
+        "sites": {
+          "math_site_2": 81289
+        }
+      },
+      "working181": {
+        "instructions": 81114,
+        "ordered_multiplications": 21600,
+        "ordered_additions": 21600,
+        "sites": {
+          "math_site_2": 81114
+        }
+      },
+      "working172": {
+        "instructions": 75957,
+        "ordered_multiplications": 21600,
+        "ordered_additions": 21600,
+        "sites": {
+          "math_site_2": 20013,
+          "math_site_3": 33698,
+          "math_site_4": 22246
+        }
+      },
+      "candidate": {
+        "instructions": 76996,
+        "ordered_multiplications": 21600,
+        "ordered_additions": 21600,
+        "sites": {
+          "math_site_2": 76996
+        }
+      }
+    },
+    "emitted_stack_reload": [
+      8184,
+      "ldur",
+      "x23, [sp, #24]"
+    ],
+    "executions": 1056,
+    "stack_slot_definition": "The entry loads Frame.argument_capacity at input frame offset 104 and stores it at SP+24. The numeric body's right-product quartet reloads it at offset 8184. The source fallback compares the capacity with two at offset 3924.",
+    "address_integer_multiplications": 5664,
+    "right_stage": 34741
+  },
+  "intended_change": "Load the left working bank and final output addresses once when the right producer completes, before entering the remaining product stages. Reuse both addresses across all admitted tiles. Both addresses remain pinned in the admitted frame. The ordinary operator emitter and its fallback retain the original entry loads. Inspect whether shortening those two lifetimes removes the repeating nonnumeric spill.",
+  "qualification": [
+    "Trace the same original C kernel, three ordinary products, tiled private product, previously specialized compiler, and current private schedule.",
+    "Require the complete three products to execute their 21,600 original ordered F64 multiplications and additions, retain a single preparation and final publication with the same allocations, reduce hot stack accesses and reach no more product instructions than the ordinary schedule.",
+    "Retain all current input, budget, fallback and validated output tests. Compare all optimization machine bodies and bits, original/decoded and restored programs, odd/tight budgets and replay. Verify the remaining code-size/stack effects."
+  ],
+  "timing": "Freshly measure unchanged C, accepted, immediately prior, and all retained reference executables. Select on the optimization15 geometric mean. Report the holdout after an independent freeze only.",
+  "initial_elapsed_observations": 0,
+  "holdout_used": false
+}
