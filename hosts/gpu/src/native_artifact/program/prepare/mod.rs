@@ -18,6 +18,7 @@ pub(in crate::native_artifact) mod call_routes;
 pub(in crate::native_artifact) mod cleanup_effects;
 pub(in crate::native_artifact) mod composition;
 pub(in crate::native_artifact) mod constant_owners;
+mod empty_activation;
 pub(in crate::native_artifact) mod frame_retirement;
 pub(in crate::native_artifact) mod numeric_binary;
 pub(in crate::native_artifact) mod numeric_generators;
@@ -88,6 +89,7 @@ pub(in crate::native_artifact) struct ProgramMetadata {
     pub(in crate::native_artifact) call_routes: Box<[call_routes::LibraryCallRoute]>,
     pub(in crate::native_artifact) types: Box<[NativeValueSlot]>,
     pub(in crate::native_artifact) visits: Box<[NativeIterationVisit]>,
+    pub(in crate::native_artifact) empty_activation_words: Option<Box<[(usize, u64)]>>,
     pub(in crate::native_artifact) retirements: RetirementTables,
     // Zero only for constants with no all-path semantic runtime reader.
     // Independent image loading rederives the complete ownership inventory.
@@ -589,6 +591,7 @@ impl PreparedNativeProgram {
             call_routes,
             types,
             visits,
+            empty_activation_words: None,
             retirements,
             constant_bytes,
             constant_scalar_claims,
@@ -631,6 +634,7 @@ impl PreparedNativeProgram {
             line_matrices,
             prefix,
         };
+        metadata.derive_empty_activation();
         metadata.fixed_product_geometries = super::runtime::FixedProductGeometries::derive(&metadata);
         utf8_reads::derive_replay_facts(&mut metadata).map_err(str::to_owned)?;
         metadata.worker_value_slots = worker_values::derive(&metadata)?;
@@ -737,6 +741,10 @@ pub(in crate::native_artifact) fn frame_prefix_words(
         .and_then(|n| n.checked_add(closed.words))
 }
 impl ProgramMetadata {
+    pub(in crate::native_artifact) fn derive_empty_activation(&mut self) {
+        self.empty_activation_words = empty_activation::literal_words(self);
+    }
+
     pub(in crate::native_artifact) fn local_words(&self) -> Result<usize, &'static str> {
         let prefix = frame_prefix_words(
             &self.plan,

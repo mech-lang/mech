@@ -157,7 +157,10 @@ fn amount(count: usize, scale: u64, base: u64) -> Result<u64, NativeProgramExecu
         .and_then(|n| n.checked_add(base))
         .ok_or_else(|| invalid("program size/work overflow"))
 }
-fn bits(value: &Value, kind: NativeScalarKind) -> Result<u64, NativeProgramExecutionError> {
+pub(super) fn bits(
+    value: &Value,
+    kind: NativeScalarKind,
+) -> Result<u64, NativeProgramExecutionError> {
     match (kind, value.data()) {
         (NativeScalarKind::Bool, ValueData::Bool(v)) => Ok(u64::from(*v)),
         (NativeScalarKind::U8, ValueData::U8(v)) => Ok(u64::from(*v)),
@@ -169,6 +172,7 @@ fn bits(value: &Value, kind: NativeScalarKind) -> Result<u64, NativeProgramExecu
         _ => Err(invalid("canonical scalar payload/type mismatch")),
     }
 }
+
 pub(in crate::native_artifact) fn execute<F: FnMut(*mut Frame) -> u64>(
     descriptor: &NativeProgramDescriptor,
     entry: F,
@@ -273,7 +277,6 @@ pub(in crate::native_artifact) fn prepare_hosted<'a>(
     NativeProgramExecutionSession::prepare(descriptor, entry, admission, limits, memory)
 }
 
-// Ordinary pure evaluation drives the SAME generated phases internally.
 // Fresh input/output transport begins only after closed activation succeeds.
 fn execute_prepared<F: FnMut(*mut Frame) -> u64>(
     descriptor: &NativeProgramDescriptor,
@@ -285,7 +288,7 @@ fn execute_prepared<F: FnMut(*mut Frame) -> u64>(
     memory: &ManagedMemoryBudget,
 ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
     let mut prepared = session::Prepared::new_complete(descriptor, limits, memory)?;
-    prepared.activate(&mut entry)?;
+    prepared.activate_fresh(&mut entry)?;
     prepared.finish_in_place(&mut entry, inputs, observations, outputs)
 }
 

@@ -54,6 +54,8 @@ mod immutable_retirement_tests;
 mod output_retirement_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod phase_state_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
+mod empty_activation_tests;
 
 /// Validate and fund retirement of the caller's existing output roots before
 /// native publication. The shared account remains available even if a failed
@@ -420,6 +422,14 @@ impl Drop for PhaseStateGuard<'_, '_> {
             *self.slot = None;
         }
     }
+}
+
+fn phase_entry_work(
+    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+) -> Result<u64, NativeProgramExecutionError> {
+    amount(plan.iterations().len(), 32, 512)?
+        .checked_add(amount(plan.collections().len(), 32, 0)?)
+        .ok_or_else(|| invalid("native phase work overflow"))
 }
 
 struct SetupGeometry {
@@ -1052,6 +1062,51 @@ impl<'a> Prepared<'a> {
         Ok(())
     }
 
+    /// Complete the structural entry of a fresh one-shot evaluation. Explicit
+    /// sessions still execute their generated checkpoint before admitting inputs.
+    pub(super) fn activate_fresh<F: FnMut(*mut Frame) -> u64>(
+        &mut self,
+        entry: &mut F,
+    ) -> Result<(), NativeProgramExecutionError> {
+        let metadata = self.descriptor.metadata();
+        let Some(words) = &metadata.empty_activation_words else {
+            return self.activate(entry);
+        };
+        if self.activated {
+            return Err(invalid("activation already completed"));
+        }
+        let mut guard = PhaseStateGuard {
+            slot: &mut self.state,
+            completed: false,
+        };
+        let state = guard
+            .slot
+            .as_mut()
+            .ok_or_else(|| invalid("consumed native state"))?;
+        let plan = &metadata.plan;
+        state
+            .control
+            .work
+            .charge(NativeExecutionPhase::Setup, phase_entry_work(plan)?)?;
+        let lanes = &mut self.storage.values_mut()[plan.transport_input_count()..];
+        let (locals, rest) = lanes.split_at_mut(self.locals);
+        for &(slot, bits) in words.iter() {
+            locals[slot] = bits;
+        }
+        // This exact source visit establishes the predecessor and charges its
+        // original origin before any external input or old output is inspected.
+        Control {
+            state: &mut state.control,
+            descriptor: self.descriptor,
+            progress: &mut rest[..self.progress],
+            error: None,
+        }
+        .visit(u64::from(plan.entry()))?;
+        guard.completed = true;
+        self.activated = true;
+        Ok(())
+    }
+
     fn import_turn(
         &mut self,
         inputs: &[Value],
@@ -1419,9 +1474,8 @@ impl<'a> Prepared<'a> {
         };
         // Both entry prologues and checkpoint verification are paid on this
         // SAME ledger before entering native code or scanning progress arrays.
-        let transition_work = amount(plan.iterations().len(), 32, 512)?
-            .checked_add(amount(plan.collections().len(), 32, 0)?)
-            .and_then(|work| work.checked_add(checkpoint_work))
+        let transition_work = phase_entry_work(plan)?
+            .checked_add(checkpoint_work)
             .and_then(|work| {
                 work.checked_add(if prefix_input.is_some() {
                     descriptor
