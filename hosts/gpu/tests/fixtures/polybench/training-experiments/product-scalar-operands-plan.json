@@ -1,0 +1,16 @@
+{
+  "schema": "mech.polybench.product-scalar-operands-plan.v1",
+  "created_at": "2026-12-01T22:33:07.212707+00:00",
+  "foundation_commit": "b573a038109baad4249bb0a1f23831881980585f",
+  "foundation_fingerprint": "b37cd6e6e70f4ea1072c2451c2c13ee0cd2e3f550feac6af542dbc9accc624f8",
+  "accepted_index": 89,
+  "primary": "covariance",
+  "source": "training-experiments/product-scalar-operands-cost.json",
+  "source_sha256": "6e53f92b13cbff7ad2cd20fe985d00cf44e01c217a831e99e6301e982c02f4fd",
+  "change": "Extend ordinary product epilogues across one nontrapping F64 scalar arithmetic definition. Require immutable dominating scalar operands, a single original definition, no escaping reads, and a consumer in the closed epilogue. Calculate its scalar bits once using the same native primitive and submit them as the existing checked scalar argument. Use the original product accumulation order, elementwise emitter, and strict replay.",
+  "physical_expectation": "One fewer complete matrix allocation and publication, traversal of the product output, and separate ordinary matrix-operator prepare/finish in Covariance. Bind code of both compilers to the checked processes and count actual reached constructors and helper entries.",
+  "preservation": "Original source order on fallback. All local and global work and current memory limits must be admitted before successful fused publication. Private scalar computation cannot publish or consume any mutable input. Retain full ordinary replay for NaN, denied capacity, non-admitted geometry and nonqualifying operations. Descriptor restoration and qualification must cover both successful and refused paths. Update code/policy identity for the expanded source obligation, preserving the wire helper ABI.",
+  "timing": "Freeze a prospective balanced optimization-only comparison including C, accepted89 and all retained historical case winners. Independently time both 15-program sets only for a candidate selected on the optimization set. Use freshly remeasured control ratios. Record and investigate losses without individual or holdout vetoes.",
+  "holdout_used_for_selection": false,
+  "scored_elapsed_observations": 0
+}

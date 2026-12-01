@@ -1,0 +1,1013 @@
+{
+  "schema": "mech.polybench.ordered-matrix-training-cost.v1",
+  "complete": true,
+  "case": "covariance",
+  "actors": {
+    "working189": {
+      "product": {
+        "visits": 4,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 22174,
+              "blocks": [
+                21219,
+                22176,
+                21674,
+                21609,
+                24287,
+                22174,
+                24684
+              ]
+            },
+            "ri_cycles": {
+              "median": 37200,
+              "blocks": [
+                47041,
+                34411,
+                44228,
+                37200,
+                30021,
+                41315,
+                31449
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 9928,
+              "blocks": [
+                11156,
+                9144,
+                9559,
+                9928,
+                10722,
+                10719,
+                9621
+              ]
+            },
+            "ri_cycles": {
+              "median": 9774,
+              "blocks": [
+                10641,
+                12647,
+                9774,
+                7723,
+                6333,
+                23086,
+                8771
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 12475,
+              "blocks": [
+                14788,
+                13944,
+                11071,
+                11468,
+                12475,
+                12187,
+                15037
+              ]
+            },
+            "ri_cycles": {
+              "median": 21089,
+              "blocks": [
+                27196,
+                14934,
+                10721,
+                21089,
+                22843,
+                25973,
+                5367
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 9606,
+              "blocks": [
+                8647,
+                10153,
+                9533,
+                9667,
+                7166,
+                9606,
+                9696
+              ]
+            },
+            "ri_cycles": {
+              "median": 9556,
+              "blocks": [
+                8075,
+                3263,
+                21147,
+                14877,
+                5038,
+                9556,
+                12030
+              ]
+            }
+          }
+        ]
+      },
+      "binary": {
+        "visits": 2,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 16581,
+              "blocks": [
+                16139,
+                16751,
+                17674,
+                16581,
+                17616,
+                16027,
+                15702
+              ]
+            },
+            "ri_cycles": {
+              "median": 16814,
+              "blocks": [
+                24820,
+                15422,
+                9030,
+                16814,
+                14106,
+                19314,
+                23181
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 8899,
+              "blocks": [
+                8899,
+                9306,
+                9873,
+                8533,
+                8524,
+                9269,
+                8860
+              ]
+            },
+            "ri_cycles": {
+              "median": 11826,
+              "blocks": [
+                22129,
+                3655,
+                11826,
+                15232,
+                11039,
+                15211,
+                9927
+              ]
+            }
+          }
+        ]
+      },
+      "jit_root": {
+        "visits": 2,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 5844,
+              "blocks": [
+                6896,
+                7755,
+                5816,
+                5844,
+                6946,
+                4474,
+                5383
+              ]
+            },
+            "ri_cycles": {
+              "median": 7349,
+              "blocks": [
+                9338,
+                4891,
+                9455,
+                -4382,
+                7349,
+                5956,
+                14628
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 149601,
+              "blocks": [
+                150766,
+                148723,
+                150894,
+                149601,
+                158684,
+                148791,
+                148387
+              ]
+            },
+            "ri_cycles": {
+              "median": 84136,
+              "blocks": [
+                86856,
+                69707,
+                74187,
+                86935,
+                88413,
+                84136,
+                81277
+              ]
+            }
+          }
+        ]
+      },
+      "geometry": {
+        "visits": 2,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 7078,
+              "blocks": [
+                6062,
+                -1982,
+                7263,
+                6736,
+                7078,
+                7808,
+                7429
+              ]
+            },
+            "ri_cycles": {
+              "median": 15042,
+              "blocks": [
+                13055,
+                -6020,
+                16179,
+                15042,
+                15507,
+                18634,
+                10913
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 5228,
+              "blocks": [
+                6904,
+                9542,
+                5228,
+                4420,
+                1489,
+                5910,
+                3897
+              ]
+            },
+            "ri_cycles": {
+              "median": 6941,
+              "blocks": [
+                2900,
+                -48052,
+                3917,
+                11542,
+                9310,
+                7375,
+                6941
+              ]
+            }
+          }
+        ]
+      },
+      "checked": {
+        "visits": 1,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 168614,
+              "blocks": [
+                167365,
+                169559,
+                167809,
+                169017,
+                180208,
+                168614,
+                168100
+              ]
+            },
+            "ri_cycles": {
+              "median": 116666,
+              "blocks": [
+                115538,
+                116666,
+                131354,
+                87999,
+                229033,
+                113460,
+                116776
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "accepted89": {
+      "jit_root": {
+        "visits": 2,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 6716,
+              "blocks": [
+                6723,
+                6512,
+                4161,
+                6716,
+                7338,
+                8190,
+                4451
+              ]
+            },
+            "ri_cycles": {
+              "median": 8937,
+              "blocks": [
+                26732,
+                5925,
+                -9467,
+                15009,
+                5168,
+                8937,
+                11655
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 154203,
+              "blocks": [
+                171763,
+                154854,
+                169744,
+                154129,
+                153823,
+                154203,
+                153036
+              ]
+            },
+            "ri_cycles": {
+              "median": 97430,
+              "blocks": [
+                102423,
+                82474,
+                101533,
+                97430,
+                63742,
+                104504,
+                74617
+              ]
+            }
+          }
+        ]
+      },
+      "checked": {
+        "visits": 1,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 172193,
+              "blocks": [
+                177099,
+                175749,
+                172193,
+                171438,
+                171356,
+                167697,
+                175977
+              ]
+            },
+            "ri_cycles": {
+              "median": 101249,
+              "blocks": [
+                189435,
+                122799,
+                97377,
+                116897,
+                101249,
+                86444,
+                97183
+              ]
+            }
+          }
+        ]
+      },
+      "binary": {
+        "visits": 2,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 22305,
+              "blocks": [
+                23063,
+                21905,
+                24058,
+                21820,
+                22305,
+                22801,
+                20083
+              ]
+            },
+            "ri_cycles": {
+              "median": 16981,
+              "blocks": [
+                16783,
+                18633,
+                33382,
+                16981,
+                5525,
+                13750,
+                24152
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 9584,
+              "blocks": [
+                11525,
+                9685,
+                9861,
+                9352,
+                8900,
+                9584,
+                9333
+              ]
+            },
+            "ri_cycles": {
+              "median": 11291,
+              "blocks": [
+                21570,
+                12656,
+                13985,
+                4751,
+                6796,
+                8527,
+                11291
+              ]
+            }
+          }
+        ]
+      },
+      "product": {
+        "visits": 4,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 21047,
+              "blocks": [
+                5985,
+                21047,
+                21972,
+                21920,
+                18771,
+                20886,
+                21124
+              ]
+            },
+            "ri_cycles": {
+              "median": 28369,
+              "blocks": [
+                -32752,
+                28369,
+                25632,
+                30471,
+                22174,
+                35206,
+                38823
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 9580,
+              "blocks": [
+                -864,
+                11085,
+                11737,
+                8905,
+                10979,
+                9580,
+                9084
+              ]
+            },
+            "ri_cycles": {
+              "median": 9671,
+              "blocks": [
+                -39780,
+                9671,
+                17472,
+                20373,
+                1177,
+                14608,
+                4590
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 12702,
+              "blocks": [
+                10897,
+                12702,
+                12063,
+                12345,
+                14999,
+                13860,
+                13310
+              ]
+            },
+            "ri_cycles": {
+              "median": 12173,
+              "blocks": [
+                -16064,
+                18340,
+                12210,
+                6186,
+                6950,
+                24956,
+                12173
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 8608,
+              "blocks": [
+                7332,
+                8958,
+                8615,
+                8355,
+                9944,
+                8608,
+                8242
+              ]
+            },
+            "ri_cycles": {
+              "median": 6378,
+              "blocks": [
+                -20530,
+                10867,
+                2680,
+                6378,
+                10337,
+                5357,
+                18928
+              ]
+            }
+          }
+        ]
+      },
+      "geometry": {
+        "visits": 2,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 12697,
+              "blocks": [
+                13630,
+                9078,
+                10905,
+                13004,
+                12697,
+                12555,
+                13674
+              ]
+            },
+            "ri_cycles": {
+              "median": 11691,
+              "blocks": [
+                23059,
+                10905,
+                9759,
+                22067,
+                7931,
+                22554,
+                11691
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 8219,
+              "blocks": [
+                7546,
+                8088,
+                -4774,
+                9317,
+                9328,
+                10201,
+                8219
+              ]
+            },
+            "ri_cycles": {
+              "median": 7185,
+              "blocks": [
+                15262,
+                7114,
+                -25281,
+                9069,
+                11756,
+                7185,
+                -1413
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "working192": {
+      "jit_root": {
+        "visits": 2,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 7143,
+              "blocks": [
+                7143,
+                5563,
+                7917,
+                8843,
+                7937,
+                6667,
+                6359
+              ]
+            },
+            "ri_cycles": {
+              "median": 8060,
+              "blocks": [
+                8060,
+                10345,
+                2922,
+                -57321,
+                8787,
+                8661,
+                3776
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 148154,
+              "blocks": [
+                156246,
+                146992,
+                147480,
+                143812,
+                150615,
+                148253,
+                148154
+              ]
+            },
+            "ri_cycles": {
+              "median": 80041,
+              "blocks": [
+                87457,
+                80041,
+                84570,
+                22214,
+                86024,
+                68786,
+                74927
+              ]
+            }
+          }
+        ]
+      },
+      "binary": {
+        "visits": 2,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 16574,
+              "blocks": [
+                17579,
+                17595,
+                10591,
+                16574,
+                17688,
+                16266,
+                15146
+              ]
+            },
+            "ri_cycles": {
+              "median": 13500,
+              "blocks": [
+                15776,
+                5310,
+                -3576,
+                13500,
+                11602,
+                16518,
+                18275
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 9205,
+              "blocks": [
+                51384,
+                9191,
+                7376,
+                9647,
+                9205,
+                9210,
+                8123
+              ]
+            },
+            "ri_cycles": {
+              "median": 9365,
+              "blocks": [
+                46762,
+                4815,
+                10116,
+                9365,
+                5189,
+                21686,
+                -2898
+              ]
+            }
+          }
+        ]
+      },
+      "checked": {
+        "visits": 1,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 164779,
+              "blocks": [
+                164779,
+                167711,
+                165841,
+                164101,
+                163522,
+                163205,
+                168134
+              ]
+            },
+            "ri_cycles": {
+              "median": 110405,
+              "blocks": [
+                113308,
+                117913,
+                114615,
+                110405,
+                100194,
+                84011,
+                100412
+              ]
+            }
+          }
+        ]
+      },
+      "geometry": {
+        "visits": 2,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 5624,
+              "blocks": [
+                5624,
+                4624,
+                9185,
+                4728,
+                5148,
+                6005,
+                7388
+              ]
+            },
+            "ri_cycles": {
+              "median": 7421,
+              "blocks": [
+                -4748,
+                11215,
+                6840,
+                -41879,
+                7421,
+                8881,
+                15558
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 1972,
+              "blocks": [
+                1972,
+                354,
+                2603,
+                1642,
+                2955,
+                1694,
+                2973
+              ]
+            },
+            "ri_cycles": {
+              "median": 3675,
+              "blocks": [
+                10931,
+                3675,
+                -3521,
+                6155,
+                1996,
+                3115,
+                12201
+              ]
+            }
+          }
+        ]
+      },
+      "product": {
+        "visits": 4,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 20552,
+              "blocks": [
+                23014,
+                18899,
+                20562,
+                19511,
+                21187,
+                20552,
+                19622
+              ]
+            },
+            "ri_cycles": {
+              "median": 32379,
+              "blocks": [
+                30681,
+                21193,
+                35699,
+                19192,
+                32379,
+                41113,
+                44363
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 9520,
+              "blocks": [
+                9742,
+                9520,
+                9038,
+                10920,
+                14172,
+                4004,
+                8605
+              ]
+            },
+            "ri_cycles": {
+              "median": 11237,
+              "blocks": [
+                9506,
+                -565,
+                11237,
+                11429,
+                32593,
+                914,
+                11901
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 12067,
+              "blocks": [
+                12067,
+                13941,
+                12665,
+                11794,
+                11698,
+                12034,
+                12993
+              ]
+            },
+            "ri_cycles": {
+              "median": 14696,
+              "blocks": [
+                18584,
+                5466,
+                30268,
+                8097,
+                14696,
+                16374,
+                10207
+              ]
+            }
+          },
+          {
+            "ri_instructions": {
+              "median": 10248,
+              "blocks": [
+                9255,
+                9603,
+                10248,
+                11306,
+                10096,
+                10795,
+                10752
+              ]
+            },
+            "ri_cycles": {
+              "median": 9342,
+              "blocks": [
+                10998,
+                -2477,
+                9342,
+                5956,
+                14386,
+                19089,
+                836
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "C": {
+      "original_C": {
+        "visits": 1,
+        "by_visit": [
+          {
+            "ri_instructions": {
+              "median": 73247,
+              "blocks": [
+                71152,
+                71401,
+                74624,
+                73247,
+                74820,
+                71394,
+                75297
+              ]
+            },
+            "ri_cycles": {
+              "median": 18755,
+              "blocks": [
+                9788,
+                14949,
+                18817,
+                23146,
+                18755,
+                10429,
+                24378
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "comparison_selection_sha256": "345e0d38fb484c89b8f117a9911f4f79becda3cdc1f3e67a19147959f00bb78f",
+  "source_commit": "b573a038109baad4249bb0a1f23831881980585f",
+  "compiler_fingerprint": "b37cd6e6e70f4ea1072c2451c2c13ee0cd2e3f550feac6af542dbc9accc624f8",
+  "drivers": {
+    "accepted89": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
+    "working192": "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579",
+    "working189": "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c"
+  },
+  "original_C_sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+  "processes": 224,
+  "all_live_objects_matched": true,
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "selection": "Covariance is the only optimization case whose median regressed against the previous accepted compiler in both round 89 training and independent confirmation. Compare the accepted compiler, its immediate predecessor, the previously fastest actual Covariance compiler, and original C.",
+  "method": "Seven randomized pairs of one-instruction and whole-call hardware counter brackets per actor and phase in individual owned processes. Each bracket is bound to actual live generated bytes or to the original C timed kernel. Instruction and cycle distributions are diagnostics. Nested phases overlap.",
+  "scalar_source": {
+    "after": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Root(NativeCollectionOperationTemplate { revision: ProgramRevision([85, 94, 40, 203, 78, 66, 102, 111, 118, 199, 208, 31, 173, 31, 2, 178, 185, 139, 217, 206, 34, 176, 42, 63, 62, 149, 64, 28, 152, 59, 43, 26]), node: NodeId(6), target: CellSlotId(8), sources: [Slot(CellSlotId(6)), Slot(CellSlotId(7))], leaf: SelectedCollectionLeaf { primitive: MatrixDivide, implementation_memory: NoAdditionalScratch, f64_matrix: Some(Elementwise(F64Div)), metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"math\"], operation_name: \"div\" }, inputs: [Schema { dimension_parameters: [DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }, DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }], body: Matrix { element: FloatingPoint(W64), dimensions: [Parameter(DimensionParameterId(0)), Parameter(DimensionParameterId(1))] }, canonical_key: SchemaKey([32, 41, 60, 161, 201, 87, 120, 167, 120, 222, 154, 101, 79, 139, 244, 184, 108, 116, 16, 31, 141, 171, 175, 13, 34, 190, 52, 110, 197, 128, 220, 47]) }, Schema { dimension_parameters: [], body: FloatingPoint(W64), canonical_key: SchemaKey([174, 75, 135, 10, 161, 228, 39, 243, 44, 248, 122, 213, 132, 249, 120, 106, 10, 227, 196, 20, 79, 22, 239, 203, 31, 226, 134, 150, 253, 76, 141, 238]) }], output: Schema { dimension_parameters: [DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }, DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }], body: Matrix { element: FloatingPoint(W64), dimensions: [Parameter(DimensionParameterId(0)), Parameter(DimensionParameterId(1))] }, canonical_key: SchemaKey([32, 41, 60, 161, 201, 87, 120, 167, 120, 222, 154, 101, 79, 139, 244, 184, 108, 116, 16, 31, 141, 171, 175, 13, 34, 190, 52, 110, 197, 128, 220, 47]) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(0), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(2), access: Write, delivery: Signal, construction: FullWrite { shape: Declared }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(7), NativeMatchValue(8)], output: NativeMatchValue(9) }",
+    "before": "LibraryCall { template: NativeProgramLibraryTemplate { selected: Root(NativeCollectionOperationTemplate { revision: ProgramRevision([85, 94, 40, 203, 78, 66, 102, 111, 118, 199, 208, 31, 173, 31, 2, 178, 185, 139, 217, 206, 34, 176, 42, 63, 62, 149, 64, 28, 152, 59, 43, 26]), node: NodeId(4), target: CellSlotId(6), sources: [Slot(CellSlotId(5)), Slot(CellSlotId(4))], leaf: SelectedCollectionLeaf { primitive: MatrixMatmul, implementation_memory: NoAdditionalScratch, f64_matrix: Some(Product), metadata: SelectedCollectionMetadata { selected_key: ResidentOperationKey { module_path: [\"matrix\"], operation_name: \"matmul\" }, inputs: [Schema { dimension_parameters: [DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }, DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }], body: Matrix { element: FloatingPoint(W64), dimensions: [Parameter(DimensionParameterId(0)), Parameter(DimensionParameterId(1))] }, canonical_key: SchemaKey([32, 41, 60, 161, 201, 87, 120, 167, 120, 222, 154, 101, 79, 139, 244, 184, 108, 116, 16, 31, 141, 171, 175, 13, 34, 190, 52, 110, 197, 128, 220, 47]) }, Schema { dimension_parameters: [DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }, DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }], body: Matrix { element: FloatingPoint(W64), dimensions: [Parameter(DimensionParameterId(0)), Parameter(DimensionParameterId(1))] }, canonical_key: SchemaKey([32, 41, 60, 161, 201, 87, 120, 167, 120, 222, 154, 101, 79, 139, 244, 184, 108, 116, 16, 31, 141, 171, 175, 13, 34, 190, 52, 110, 197, 128, 220, 47]) }], output: Schema { dimension_parameters: [DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }, DimensionParameter { lifetime: Turn, lower_bound: Constant(0), upper_bound: None }], body: Matrix { element: FloatingPoint(W64), dimensions: [Parameter(DimensionParameterId(0)), Parameter(DimensionParameterId(1))] }, canonical_key: SchemaKey([32, 41, 60, 161, 201, 87, 120, 167, 120, 222, 154, 101, 79, 139, 244, 184, 108, 116, 16, 31, 141, 171, 175, 13, 34, 190, 52, 110, 197, 128, 220, 47]) }, contract: Declared(DeclaredOperationContract { inputs: [ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }, ResolvedInputPort { schema: SchemaId(2), access: Read, delivery: Signal }], outputs: [ResolvedOutputPort { schema: SchemaId(2), access: Write, delivery: Signal, construction: FullWrite { shape: MatrixProduct { lhs: 0, rhs: 1 } }, alias: NoAlias, change_detection: KernelReported }], interaction: Pure }) } } }) }, operands: [NativeMatchValue(6), NativeMatchValue(5)], output: NativeMatchValue(7) }",
+    "op": "F64Sub",
+    "operands": [
+      1,
+      2
+    ],
+    "output": 8,
+    "parent": null,
+    "reads": "[Action(8)]",
+    "site": 7
+  },
+  "interpretation": "The source-level division has a single-use scalar divisor between the product and its consumer. The accepted code executes a separate prepare and finish for the final matrix operator. The C kernel divides the completed dot immediately before both output stores. The earlier symmetric Gram experiment saved multiplications and left this boundary intact.",
+  "archive": {
+    "path": "qualification/round-194-product-scalar-operands/covariance-operator-cost.tar.gz",
+    "sha256": "bdc0a133fa351e00ced7c65979e86ec3d13cf389a4eb0bbfee303b9772b12365",
+    "bytes": 123369
+  }
+}
