@@ -1,0 +1,1267 @@
+{
+  "schema": "mech.polybench.repeated-call-storage-physical.v1",
+  "created_at": "2026-12-01T21:17:10.701235+00:00",
+  "compiler_fingerprint": "35f4ae1091ccc575cd5c22446687c1769ff4b44f783ff30dcbd3ca7b10fe8a34",
+  "drivers": {
+    "working191": "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc",
+    "candidate": "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579"
+  },
+  "target_physical_gate": true,
+  "changes": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "deriche",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "physical_witness": {
+    "complete_checked_native_calls": 4,
+    "live_jit_bindings_verified": true,
+    "cases": {
+      "doitgen": {
+        "working191": {
+          "pid": 98095,
+          "allocation_requests": 17,
+          "requested_bytes": 9568,
+          "request_sizes": {
+            "16": 1,
+            "24": 1,
+            "32": 2,
+            "72": 1,
+            "80": 4,
+            "104": 1,
+            "112": 1,
+            "128": 1,
+            "160": 1,
+            "224": 1,
+            "256": 1,
+            "408": 1,
+            "7680": 1
+          },
+          "call_cache_lane_requests": [
+            24
+          ],
+          "bindings": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2172,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "candidate": {
+          "pid": 98098,
+          "allocation_requests": 16,
+          "requested_bytes": 9544,
+          "request_sizes": {
+            "16": 1,
+            "32": 2,
+            "72": 1,
+            "80": 4,
+            "104": 1,
+            "112": 1,
+            "128": 1,
+            "160": 1,
+            "224": 1,
+            "256": 1,
+            "408": 1,
+            "7680": 1
+          },
+          "call_cache_lane_requests": [],
+          "bindings": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2172,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "removed_request_bytes": 24
+      },
+      "atax": {
+        "working191": {
+          "pid": 98101,
+          "allocation_requests": 20,
+          "requested_bytes": 3208,
+          "request_sizes": {
+            "16": 1,
+            "32": 1,
+            "48": 2,
+            "72": 1,
+            "80": 4,
+            "88": 1,
+            "104": 1,
+            "112": 1,
+            "128": 2,
+            "160": 1,
+            "224": 1,
+            "312": 1,
+            "336": 1,
+            "384": 1,
+            "696": 1
+          },
+          "call_cache_lane_requests": [
+            72
+          ],
+          "bindings": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 5100,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "candidate": {
+          "pid": 98104,
+          "allocation_requests": 19,
+          "requested_bytes": 3136,
+          "request_sizes": {
+            "16": 1,
+            "32": 1,
+            "48": 2,
+            "80": 4,
+            "88": 1,
+            "104": 1,
+            "112": 1,
+            "128": 2,
+            "160": 1,
+            "224": 1,
+            "312": 1,
+            "336": 1,
+            "384": 1,
+            "696": 1
+          },
+          "call_cache_lane_requests": [],
+          "bindings": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 5100,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "removed_request_bytes": 72
+      }
+    },
+    "release_descriptor_optimization_inventory": {
+      "2mm": {
+        "once": 5,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            false
+          ],
+          [
+            5,
+            false
+          ],
+          [
+            6,
+            false
+          ]
+        ],
+        "repeated": 0,
+        "sites": 5,
+        "source_sha256": "7ba60323744d94a886cbf88a6925c4a7d298a451bf62c405eede86fcecd7b5b6"
+      },
+      "3mm": {
+        "once": 3,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            false
+          ]
+        ],
+        "repeated": 0,
+        "sites": 3,
+        "source_sha256": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646"
+      },
+      "atax": {
+        "once": 3,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            false
+          ]
+        ],
+        "repeated": 0,
+        "sites": 3,
+        "source_sha256": "509a9938a750b830994e8d5f4846c247e6eead3471a395038fa435b012c7cfb9"
+      },
+      "bicg": {
+        "once": 4,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            false
+          ],
+          [
+            5,
+            false
+          ]
+        ],
+        "repeated": 0,
+        "sites": 4,
+        "source_sha256": "ad80eb32865012a68fd64dc0a32cf16139b20c882b4d9a165aacda59666f2084"
+      },
+      "cholesky": {
+        "once": 2,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            16,
+            true
+          ],
+          [
+            38,
+            true
+          ],
+          [
+            44,
+            true
+          ],
+          [
+            45,
+            true
+          ],
+          [
+            49,
+            true
+          ],
+          [
+            50,
+            true
+          ],
+          [
+            52,
+            true
+          ],
+          [
+            54,
+            true
+          ],
+          [
+            56,
+            true
+          ],
+          [
+            58,
+            true
+          ],
+          [
+            59,
+            true
+          ],
+          [
+            81,
+            true
+          ],
+          [
+            87,
+            true
+          ],
+          [
+            88,
+            true
+          ],
+          [
+            92,
+            true
+          ],
+          [
+            93,
+            true
+          ],
+          [
+            95,
+            true
+          ],
+          [
+            98,
+            true
+          ],
+          [
+            100,
+            true
+          ],
+          [
+            101,
+            true
+          ]
+        ],
+        "repeated": 20,
+        "sites": 22,
+        "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa"
+      },
+      "correlation": {
+        "once": 12,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            false
+          ],
+          [
+            5,
+            false
+          ],
+          [
+            6,
+            false
+          ],
+          [
+            7,
+            false
+          ],
+          [
+            8,
+            false
+          ],
+          [
+            29,
+            false
+          ],
+          [
+            30,
+            false
+          ],
+          [
+            31,
+            false
+          ],
+          [
+            32,
+            false
+          ],
+          [
+            36,
+            false
+          ],
+          [
+            45,
+            true
+          ],
+          [
+            59,
+            true
+          ],
+          [
+            63,
+            true
+          ]
+        ],
+        "repeated": 3,
+        "sites": 15,
+        "source_sha256": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515"
+      },
+      "covariance": {
+        "once": 6,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            false
+          ],
+          [
+            5,
+            false
+          ],
+          [
+            6,
+            false
+          ],
+          [
+            8,
+            false
+          ]
+        ],
+        "repeated": 0,
+        "sites": 6,
+        "source_sha256": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87"
+      },
+      "deriche": {
+        "once": 11,
+        "ordinals": [
+          [
+            5,
+            false
+          ],
+          [
+            13,
+            false
+          ],
+          [
+            24,
+            false
+          ],
+          [
+            26,
+            false
+          ],
+          [
+            28,
+            false
+          ],
+          [
+            33,
+            false
+          ],
+          [
+            42,
+            true
+          ],
+          [
+            48,
+            true
+          ],
+          [
+            51,
+            true
+          ],
+          [
+            55,
+            true
+          ],
+          [
+            63,
+            true
+          ],
+          [
+            64,
+            true
+          ],
+          [
+            65,
+            true
+          ],
+          [
+            80,
+            true
+          ],
+          [
+            88,
+            true
+          ],
+          [
+            90,
+            true
+          ],
+          [
+            91,
+            true
+          ],
+          [
+            92,
+            true
+          ],
+          [
+            105,
+            true
+          ],
+          [
+            117,
+            true
+          ],
+          [
+            123,
+            true
+          ],
+          [
+            126,
+            true
+          ],
+          [
+            130,
+            true
+          ],
+          [
+            138,
+            true
+          ],
+          [
+            139,
+            true
+          ],
+          [
+            140,
+            true
+          ],
+          [
+            163,
+            true
+          ],
+          [
+            165,
+            true
+          ],
+          [
+            166,
+            true
+          ],
+          [
+            167,
+            true
+          ],
+          [
+            181,
+            true
+          ],
+          [
+            190,
+            true
+          ],
+          [
+            193,
+            false
+          ],
+          [
+            194,
+            false
+          ],
+          [
+            198,
+            false
+          ],
+          [
+            207,
+            true
+          ],
+          [
+            213,
+            true
+          ],
+          [
+            216,
+            true
+          ],
+          [
+            220,
+            true
+          ],
+          [
+            228,
+            true
+          ],
+          [
+            229,
+            true
+          ],
+          [
+            230,
+            true
+          ],
+          [
+            245,
+            true
+          ],
+          [
+            253,
+            true
+          ],
+          [
+            255,
+            true
+          ],
+          [
+            256,
+            true
+          ],
+          [
+            257,
+            true
+          ],
+          [
+            270,
+            true
+          ],
+          [
+            282,
+            true
+          ],
+          [
+            288,
+            true
+          ],
+          [
+            291,
+            true
+          ],
+          [
+            295,
+            true
+          ],
+          [
+            303,
+            true
+          ],
+          [
+            304,
+            true
+          ],
+          [
+            305,
+            true
+          ],
+          [
+            328,
+            true
+          ],
+          [
+            330,
+            true
+          ],
+          [
+            331,
+            true
+          ],
+          [
+            332,
+            true
+          ],
+          [
+            346,
+            true
+          ],
+          [
+            355,
+            true
+          ],
+          [
+            358,
+            false
+          ],
+          [
+            359,
+            false
+          ]
+        ],
+        "repeated": 52,
+        "sites": 63,
+        "source_sha256": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c"
+      },
+      "doitgen": {
+        "once": 1,
+        "ordinals": [
+          [
+            2,
+            false
+          ]
+        ],
+        "repeated": 0,
+        "sites": 1,
+        "source_sha256": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37"
+      },
+      "durbin": {
+        "once": 1,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            13,
+            true
+          ],
+          [
+            15,
+            true
+          ],
+          [
+            16,
+            true
+          ],
+          [
+            18,
+            true
+          ],
+          [
+            19,
+            true
+          ],
+          [
+            35,
+            true
+          ],
+          [
+            42,
+            true
+          ],
+          [
+            43,
+            true
+          ],
+          [
+            47,
+            true
+          ],
+          [
+            48,
+            true
+          ],
+          [
+            49,
+            true
+          ],
+          [
+            56,
+            true
+          ],
+          [
+            67,
+            true
+          ],
+          [
+            69,
+            true
+          ],
+          [
+            83,
+            true
+          ],
+          [
+            88,
+            true
+          ],
+          [
+            90,
+            true
+          ],
+          [
+            91,
+            true
+          ],
+          [
+            103,
+            true
+          ]
+        ],
+        "repeated": 19,
+        "sites": 20,
+        "source_sha256": "62da21e96d894e89a7f94f39d14795e70413a86053487aa7cb2e2c35fa4edf77"
+      },
+      "gemm": {
+        "once": 4,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            false
+          ],
+          [
+            5,
+            false
+          ]
+        ],
+        "repeated": 0,
+        "sites": 4,
+        "source_sha256": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111"
+      },
+      "gramschmidt": {
+        "once": 2,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            20,
+            true
+          ],
+          [
+            26,
+            true
+          ],
+          [
+            27,
+            true
+          ],
+          [
+            31,
+            true
+          ],
+          [
+            32,
+            true
+          ],
+          [
+            37,
+            true
+          ],
+          [
+            43,
+            true
+          ],
+          [
+            47,
+            true
+          ],
+          [
+            51,
+            true
+          ],
+          [
+            65,
+            true
+          ],
+          [
+            71,
+            true
+          ],
+          [
+            72,
+            true
+          ],
+          [
+            76,
+            true
+          ],
+          [
+            77,
+            true
+          ],
+          [
+            87,
+            true
+          ],
+          [
+            96,
+            true
+          ],
+          [
+            107,
+            true
+          ],
+          [
+            111,
+            true
+          ],
+          [
+            115,
+            true
+          ],
+          [
+            121,
+            true
+          ],
+          [
+            130,
+            true
+          ],
+          [
+            154,
+            true
+          ],
+          [
+            158,
+            true
+          ],
+          [
+            164,
+            true
+          ],
+          [
+            168,
+            true
+          ],
+          [
+            174,
+            true
+          ],
+          [
+            183,
+            true
+          ],
+          [
+            194,
+            true
+          ],
+          [
+            195,
+            true
+          ],
+          [
+            196,
+            true
+          ],
+          [
+            202,
+            true
+          ],
+          [
+            206,
+            true
+          ],
+          [
+            210,
+            true
+          ],
+          [
+            211,
+            true
+          ],
+          [
+            223,
+            true
+          ],
+          [
+            224,
+            true
+          ],
+          [
+            233,
+            true
+          ]
+        ],
+        "repeated": 37,
+        "sites": 39,
+        "source_sha256": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+      },
+      "mvt": {
+        "once": 6,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            false
+          ],
+          [
+            5,
+            false
+          ],
+          [
+            6,
+            false
+          ],
+          [
+            7,
+            false
+          ]
+        ],
+        "repeated": 0,
+        "sites": 6,
+        "source_sha256": "dcdbc81b044cf721648a6527ed9f6c6c5d99304f9d65fca4b7590e615a2f1f83"
+      },
+      "nussinov": {
+        "once": 2,
+        "ordinals": [
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            false
+          ],
+          [
+            17,
+            true
+          ],
+          [
+            29,
+            true
+          ],
+          [
+            30,
+            true
+          ],
+          [
+            43,
+            true
+          ],
+          [
+            44,
+            true
+          ],
+          [
+            56,
+            true
+          ],
+          [
+            58,
+            true
+          ],
+          [
+            69,
+            true
+          ],
+          [
+            81,
+            true
+          ],
+          [
+            93,
+            true
+          ],
+          [
+            94,
+            true
+          ],
+          [
+            106,
+            true
+          ],
+          [
+            108,
+            true
+          ],
+          [
+            119,
+            true
+          ],
+          [
+            120,
+            true
+          ],
+          [
+            133,
+            true
+          ],
+          [
+            135,
+            true
+          ],
+          [
+            136,
+            true
+          ]
+        ],
+        "repeated": 18,
+        "sites": 20,
+        "source_sha256": "13e227bd65e4a450fe3a1ac48995911d214c9e070c6eccf3ffde41ac6cb0f6fd"
+      },
+      "seidel-2d": {
+        "once": 2,
+        "ordinals": [
+          [
+            2,
+            false
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            17,
+            true
+          ],
+          [
+            30,
+            true
+          ],
+          [
+            31,
+            true
+          ],
+          [
+            44,
+            true
+          ],
+          [
+            45,
+            true
+          ],
+          [
+            59,
+            true
+          ],
+          [
+            61,
+            true
+          ],
+          [
+            65,
+            true
+          ],
+          [
+            68,
+            true
+          ],
+          [
+            70,
+            true
+          ],
+          [
+            73,
+            true
+          ],
+          [
+            77,
+            true
+          ],
+          [
+            80,
+            true
+          ],
+          [
+            84,
+            true
+          ],
+          [
+            87,
+            true
+          ],
+          [
+            89,
+            true
+          ],
+          [
+            90,
+            true
+          ]
+        ],
+        "repeated": 17,
+        "sites": 19,
+        "source_sha256": "16e7ea753a2825eec81f7068cc49d689ba2aa8db38189927286507fec8d2f93e"
+      }
+    },
+    "focused_original_decoded_and_restored": {
+      "doitgen": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "atax": [
+        [
+          3,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          3,
+          0
+        ]
+      ],
+      "mixed": [
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ]
+    }
+  },
+  "method": "Observe every Rust allocation request between checked entry and return in the selected Doitgen and ATAX executions. Bind each live JIT function to the exact emitted Object. In a separate release-linked auditor, read the compiled call inventory for all optimization sources and classify each call using its source iteration. The focused runtime witnesses inspect the allocated owner array itself. The original logical inventory, work and caps remain charged.",
+  "timing_observations": 0,
+  "holdout_measurements": 0,
+  "archive": {
+    "path": "qualification/round-192-product-boundaries/call-storage-allocations.tar.gz",
+    "sha256": "3e5d7d0e1938583a22fa97b6e84382a102a85394e67a933ad7afb2e060b8c9c1",
+    "bytes": 56364
+  }
+}
