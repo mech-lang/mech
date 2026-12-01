@@ -77,6 +77,33 @@ fn dot_product(lhs: &[f64], rhs: &[f64], rows: usize, inner: usize, columns: usi
 #[test]
 fn numeric_product_tiles_ordered_rectangles_empty_axes_aliases_and_restored_images() {
     let catalog = mech_stdlib::source_catalog();
+    // Repeated leaves may all borrow the same immutable owner. Reuse that
+    // owner's bits four times and check the restored native call and its input.
+    for artifact in artifacts("a := x<[f64]>\n(a ** a) ** (a ** a)\n") {
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        let a = [1.5_f64, -2.0, 4.0, -0.5];
+        let bits = a.map(f64::to_bits);
+        let args = numeric_maps::typed_arguments(
+            &artifact,
+            &memory,
+            &[("x", bits_matrix(&bits, [2, 2]), &[2, 2])],
+        );
+        let preserved = contents(&args);
+        let p = dot_product(&a, &a, 2, 2, 2);
+        let expected: Vec<_> = dot_product(&p, &p, 2, 2, 2)
+            .into_iter()
+            .map(f64::to_bits)
+            .collect();
+        let mut output = vec![None; artifact.outputs().len()];
+        let (result, seen) =
+            observe::run_restored(&native, &args, &mut output, mode.execution(), &memory);
+        result.unwrap();
+        assert_eq!(seen.product_tree_storage.len(), 1);
+        assert_eq!(output_data(&output), [bits_matrix(&expected, [2, 2])]);
+        assert_eq!(contents(&args), preserved);
+    }
     let patterns = [
         vec![
             1e16f64.to_bits(),

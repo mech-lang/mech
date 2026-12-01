@@ -379,6 +379,7 @@ fn discover(
                 };
                 let sum = matches!(op.kind, Kind::Sum { .. });
                 let unary = sum || matches!(op.kind, Kind::Transpose { .. } | Kind::Unary(_));
+                let starts_pair = first == Kind::Product && nodes.len() == 1 && op.kind == Kind::Product;
                 if nodes.len() == MAX_NODES + usize::from(view)
                     || !typed(plan, *output)
                     || operands.len() != if unary { 1 } else { 2 }
@@ -390,12 +391,10 @@ fn discover(
                         && product
                         && if independent_product {
                             nodes.len() != 2 || op.kind != Kind::Product
-                        } else if first == Kind::Product && nodes.len() == 1 && op.kind == Kind::Product {
-                            false
                         } else if view && nodes.len() == 1 {
                             op.kind != Kind::Product
                         } else {
-                            !matches!(op.kind, Kind::Elementwise(_) | Kind::Unary(_))
+                            !starts_pair && !matches!(op.kind, Kind::Elementwise(_) | Kind::Unary(_))
                         })
                     || (!product
                         && !matches!(
@@ -427,7 +426,7 @@ fn discover(
                 ) else {
                     break;
                 };
-                if !view && op.kind == Kind::Product && nodes.len() == 1 {
+                if starts_pair {
                     if !matches!((left, right), (Source::External(_), Source::External(_))) {
                         break;
                     }

@@ -36,70 +36,109 @@ pub(super) fn emit(
     // checked at entry. The right bank and the left tile are disjoint.
     let rows = b.ins().udiv(count, columns);
     let right_count = b.ins().imul(inner, columns);
-    let ready = b.create_block();
+    let first = b.ins().iconst(types::I64, 0);
+    let tile_width = b.ins().iconst(types::I64, PRODUCT_TILE_ROWS as i64);
+
+    // All three stages use the same ordered dot product. Carry the stage and
+    // row through one copy of the SIMD kernel, dispatching only upon its return.
+    const RIGHT_PRODUCT: i64 = 0;
+    const LEFT_TILE: i64 = 1;
+    const OUTPUT_TILE: i64 = 2;
+    let kernel = b.create_block();
+    for _ in 0..8 {
+        b.append_block_param(kernel, types::I64);
+    }
+    start_product(
+        b,
+        kernel,
+        RIGHT_PRODUCT,
+        first,
+        [c, fourth, right_bank],
+        [right_count, columns, right_inner],
+    );
+    b.switch_to_block(kernel);
+    let [stage, row, left, right, dest, cells, cols, terms] =
+        <[Value; 8]>::try_from(b.block_params(kernel)).unwrap();
+    let finished = b.create_block();
     numeric_product::emit_nan_checked(
         b,
-        c,
-        fourth,
-        right_bank,
-        right_count,
-        columns,
-        right_inner,
+        left,
+        right,
+        dest,
+        cells,
+        cols,
+        terms,
         row_pairs,
         row_quartets,
         cancelled,
-        ready,
+        finished,
     );
-    b.switch_to_block(ready);
-    let header = b.create_block();
-    let body = b.create_block();
-    b.append_block_param(header, types::I64);
-    let zero = b.ins().iconst(types::I64, 0);
-    let width = b.ins().iconst(types::I64, PRODUCT_TILE_ROWS as i64);
-    b.ins().jump(header, &[zero.into()]);
-    b.switch_to_block(header);
-    let row = b.block_params(header)[0];
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, row, rows);
-    b.ins().brif(more, body, &[], done, &[]);
-    b.switch_to_block(body);
+
+    b.switch_to_block(finished);
+    let consume = b.create_block();
+    let advance = b.create_block();
     let remaining = b.ins().isub(rows, row);
-    let tile_rows = b.ins().umin(width, remaining);
-    let start = b.ins().imul(row, left_inner);
-    let input = address(b, a, start);
-    let tile_cells = b.ins().imul(tile_rows, inner);
-    let produced = b.create_block();
-    numeric_product::emit_nan_checked(
-        b,
-        input,
-        second,
-        left_tile,
-        tile_cells,
-        inner,
-        left_inner,
-        row_pairs,
-        row_quartets,
-        cancelled,
-        produced,
-    );
-    b.switch_to_block(produced);
+    let tile_rows = b.ins().umin(tile_width, remaining);
+    let left_ready = b.ins().icmp_imm(IntCC::Equal, stage, LEFT_TILE);
+    b.ins().brif(left_ready, consume, &[], advance, &[]);
+
+    b.switch_to_block(consume);
     let start = b.ins().imul(row, columns);
     let destination = address(b, output, start);
     let output_cells = b.ins().imul(tile_rows, columns);
-    let next = b.create_block();
-    numeric_product::emit_nan_checked(
+    start_product(
         b,
-        left_tile,
-        right_bank,
-        destination,
-        output_cells,
-        columns,
-        inner,
-        row_pairs,
-        row_quartets,
-        cancelled,
-        next,
+        kernel,
+        OUTPUT_TILE,
+        row,
+        [left_tile, right_bank, destination],
+        [output_cells, columns, inner],
     );
-    b.switch_to_block(next);
-    let advanced = b.ins().iadd(row, tile_rows);
-    b.ins().jump(header, &[advanced.into()]);
+
+    b.switch_to_block(advance);
+    let after_tile = b.ins().iadd(row, tile_rows);
+    let right_ready = b.ins().icmp_imm(IntCC::Equal, stage, RIGHT_PRODUCT);
+    let next_row = b.ins().select(right_ready, first, after_tile);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next_row, rows);
+    let produce = b.create_block();
+    b.ins().brif(more, produce, &[], done, &[]);
+
+    b.switch_to_block(produce);
+    let remaining = b.ins().isub(rows, next_row);
+    let tile_rows = b.ins().umin(tile_width, remaining);
+    let start = b.ins().imul(next_row, left_inner);
+    let input = address(b, a, start);
+    let tile_cells = b.ins().imul(tile_rows, inner);
+    start_product(
+        b,
+        kernel,
+        LEFT_TILE,
+        next_row,
+        [input, second, left_tile],
+        [tile_cells, inner, left_inner],
+    );
+}
+
+fn start_product(
+    b: &mut FunctionBuilder<'_>,
+    kernel: Block,
+    stage: i64,
+    row: Value,
+    [left, right, dest]: [Value; 3],
+    [cells, columns, inner]: [Value; 3],
+) {
+    let stage = b.ins().iconst(types::I64, stage);
+    b.ins().jump(
+        kernel,
+        &[
+            stage.into(),
+            row.into(),
+            left.into(),
+            right.into(),
+            dest.into(),
+            cells.into(),
+            columns.into(),
+            inner.into(),
+        ],
+    );
 }

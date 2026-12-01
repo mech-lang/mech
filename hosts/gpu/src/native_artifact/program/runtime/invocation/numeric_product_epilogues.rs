@@ -603,22 +603,14 @@ impl Invocation<'_, '_, '_> {
             }
         }
         let (inputs, [left, right]) = if let Some((right_cells, length)) = scratch {
-            let mut cells = vec![F64Bits::from_bits(0); length].into_boxed_slice();
-            let (right, left) = cells.split_at_mut(right_cells);
-            let roots = [left.as_mut_ptr() as u64, right.as_mut_ptr() as u64];
-            #[cfg(all(test, feature = "canonical-native-program"))]
-            super::super::composition_tests::observe::product_tree_storage(
-                site,
-                left.len(),
-                right.len(),
-            );
+            let cells = vec![F64Bits::from_bits(0); length].into_boxed_slice();
             (
                 InputOwners::Tiles(Box::new(TileStorage {
                     _inputs: inputs,
                     cells,
                     right_cells,
                 })),
-                roots,
+                [0, 0],
             )
         } else {
             let Some([left, right]) = recipe.physical_roots() else {
@@ -653,6 +645,18 @@ impl Invocation<'_, '_, '_> {
             reservation,
             _nodes: nodes,
         });
+        // Publish mutable bank addresses only after their owning loan is in place.
+        if let InputOwners::Tiles(storage) = &mut loan.inputs {
+            let (right, left) = storage.cells.split_at_mut(storage.right_cells);
+            loan.frame.product.left = left.as_mut_ptr() as u64;
+            loan.frame.product.right = right.as_mut_ptr() as u64;
+            #[cfg(all(test, feature = "canonical-native-program"))]
+            super::super::composition_tests::observe::product_tree_storage(
+                site,
+                left.len(),
+                right.len(),
+            );
+        }
         loan.frame.product.output = loan.cells.as_mut_ptr() as u64;
         loan.issued = loan.frame;
         let pointer = &loan.frame as *const NumericProductFrame as u64;
