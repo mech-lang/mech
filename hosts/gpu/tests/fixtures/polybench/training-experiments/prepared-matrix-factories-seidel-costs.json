@@ -1,0 +1,334 @@
+{
+  "schema": "mech.polybench.retained-seidel-costs.v1",
+  "complete": true,
+  "observed_at": "2026-12-01T15:11:31.723360+00:00",
+  "source_selection": "training-experiments/prepared-matrix-factories-plan.json",
+  "selection_sha256": "3d5ac7e38d64a55a1733a77384947d3043468b4df984e1275872ee96bc1b06e0",
+  "current_release": "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+  "earlier_release": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+  "original_c": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4",
+  "original_c_inlined_kernel": true,
+  "identical_generated_sections": {
+    "working171": {
+      "object_sha256": "66572524dab1b30a6ae1c38d0f0ad8d73cd28dbf87302b9d8a561c0b520de1e9",
+      "text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+      "text_bytes": 16396
+    },
+    "accepted79": {
+      "object_sha256": "07799c4e326800eb08c0832824cafcbf81ed145b257c37edfcbad78ffebf7d5e",
+      "text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+      "text_bytes": 16396
+    },
+    "working189": {
+      "object_sha256": "63bf8039596ec997c3ab8321a7eefe4e35f47856804261119bc886f910f8253b",
+      "text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+      "text_bytes": 16396
+    }
+  },
+  "retired_comparison": {
+    "working171": {
+      "numeric_fraction_of_checked_retired": 0.9821219341416604,
+      "numeric_instructions_over_c": 7.0002405606859215,
+      "checked_instructions_over_c": 7.127669505522125
+    },
+    "working189": {
+      "numeric_fraction_of_checked_retired": 0.9834169865170751,
+      "numeric_instructions_over_c": 6.996142052880265,
+      "checked_instructions_over_c": 7.11411552657657
+    }
+  },
+  "paired_counters": {
+    "complete": true,
+    "cases": {
+      "seidel-2d": {
+        "C": {
+          "original_C": {
+            "ri_instructions": {
+              "median": 557032,
+              "blocks": [
+                554095,
+                566864,
+                557032,
+                556520,
+                548966,
+                558424,
+                560944
+              ],
+              "visits": 1,
+              "relative_to_C": 1.0
+            },
+            "ri_cycles": {
+              "median": 419105,
+              "blocks": [
+                400076,
+                431856,
+                393708,
+                396776,
+                428083,
+                419105,
+                421863
+              ],
+              "visits": 1,
+              "relative_to_C": 1.0
+            }
+          }
+        },
+        "working171": {
+          "before_first_jit": {
+            "ri_instructions": {
+              "median": 29736,
+              "blocks": [
+                29764,
+                121683,
+                34676,
+                28669,
+                29682,
+                29736,
+                26172
+              ],
+              "visits": 1,
+              "relative_to_C": 0.0533829295264904
+            },
+            "ri_cycles": {
+              "median": 55317,
+              "blocks": [
+                55317,
+                240478,
+                62431,
+                46531,
+                72975,
+                32431,
+                27231
+              ],
+              "visits": 1,
+              "relative_to_C": 0.13198840386060773
+            }
+          },
+          "checked": {
+            "ri_instructions": {
+              "median": 3970340,
+              "blocks": [
+                3990410,
+                4203813,
+                3966157,
+                3966069,
+                3972904,
+                3970340,
+                3953033
+              ],
+              "visits": 1,
+              "relative_to_C": 7.127669505522125
+            },
+            "ri_cycles": {
+              "median": 752272,
+              "blocks": [
+                766859,
+                1079712,
+                718744,
+                752272,
+                718319,
+                745066,
+                786137
+              ],
+              "visits": 1,
+              "relative_to_C": 1.794948759857315
+            }
+          },
+          "jit_root": {
+            "ri_instructions": {
+              "median": 3934956,
+              "blocks": [
+                3919965,
+                3989232,
+                3933343,
+                3957437,
+                3934956,
+                3928748,
+                3944053
+              ],
+              "visits": 2,
+              "relative_to_C": 7.064147122606959
+            },
+            "ri_cycles": {
+              "median": 773454,
+              "blocks": [
+                773454,
+                807907,
+                724252,
+                763558,
+                752091,
+                779698,
+                813614
+              ],
+              "visits": 2,
+              "relative_to_C": 1.8454897937271089
+            }
+          },
+          "numeric_body": {
+            "ri_instructions": {
+              "median": 3899358,
+              "blocks": [
+                3899358,
+                3899831,
+                3898557,
+                3900029,
+                3899927,
+                3897610,
+                3888691
+              ],
+              "visits": 1,
+              "relative_to_C": 7.0002405606859215
+            },
+            "ri_cycles": {
+              "median": 650210,
+              "blocks": [
+                679888,
+                650559,
+                623720,
+                650210,
+                651714,
+                616985,
+                639534
+              ],
+              "visits": 1,
+              "relative_to_C": 1.5514250605456867
+            }
+          }
+        },
+        "working189": {
+          "before_first_jit": {
+            "ri_instructions": {
+              "median": 33553,
+              "blocks": [
+                81302,
+                141713,
+                36169,
+                24054,
+                26412,
+                20115,
+                33553
+              ],
+              "visits": 1,
+              "relative_to_C": 0.060235318617242815
+            },
+            "ri_cycles": {
+              "median": 71740,
+              "blocks": [
+                111034,
+                291817,
+                93561,
+                45228,
+                71740,
+                54848,
+                59881
+              ],
+              "visits": 1,
+              "relative_to_C": 0.17117428806623639
+            }
+          },
+          "checked": {
+            "ri_instructions": {
+              "median": 3962790,
+              "blocks": [
+                3996019,
+                4119115,
+                3957326,
+                3944154,
+                3939970,
+                3974783,
+                3962790
+              ],
+              "visits": 1,
+              "relative_to_C": 7.11411552657657
+            },
+            "ri_cycles": {
+              "median": 810391,
+              "blocks": [
+                934043,
+                946722,
+                810391,
+                695863,
+                800614,
+                819159,
+                730114
+              ],
+              "visits": 1,
+              "relative_to_C": 1.9336228391453216
+            }
+          },
+          "jit_root": {
+            "ri_instructions": {
+              "median": 3936747,
+              "blocks": [
+                3950761,
+                3936747,
+                3928079,
+                3932201,
+                3940684,
+                3974320,
+                3932133
+              ],
+              "visits": 2,
+              "relative_to_C": 7.067362377744905
+            },
+            "ri_cycles": {
+              "median": 771361,
+              "blocks": [
+                774142,
+                869725,
+                771361,
+                725150,
+                735178,
+                783895,
+                683556
+              ],
+              "visits": 2,
+              "relative_to_C": 1.8404958184703117
+            }
+          },
+          "numeric_body": {
+            "ri_instructions": {
+              "median": 3897075,
+              "blocks": [
+                3894690,
+                3905666,
+                3894087,
+                3897075,
+                3891789,
+                3904217,
+                3908504
+              ],
+              "visits": 1,
+              "relative_to_C": 6.996142052880265
+            },
+            "ri_cycles": {
+              "median": 652693,
+              "blocks": [
+                653260,
+                676699,
+                656987,
+                652693,
+                652138,
+                638760,
+                650259
+              ],
+              "visits": 1,
+              "relative_to_C": 1.5573495901981604
+            }
+          }
+        }
+      }
+    },
+    "processes": 126,
+    "method": "Matched complete call and single instruction calibration in separate fresh processes, seven interleaved blocks. Nested scopes overlap. Operating system and debugger variation appear especially in cycle counts."
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "conclusion": "The current and retained earlier compilers execute the same generated stencil instructions. The numeric body accounts for about 98% of the checked call's retired instructions in both. Small whole-process counter differences and sampled cycles do not establish a causal timing regression. The remaining instruction gap versus the original C kernel is concentrated inside the generated stencil.",
+  "method": "Seven interleaved blocks. Each complete interval has a separate one-instruction calibration on a fresh child process. One checked execution, two root entries and one numeric entry are traced and bound to their own captured machine code. The original C interval begins after the start clock and ends before the stop clock. Cycle counts include debugger and operating-system variability.",
+  "archive": {
+    "path": "qualification/round-190-prepared-matrix-factories/retained-seidel-counters.tar.gz",
+    "sha256": "f2775266628b0d2d31e34d9724ad08fbb22b6b6af90141f206219d9edf7b9319",
+    "bytes": 84543
+  }
+}
