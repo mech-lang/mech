@@ -1,105 +1,9 @@
 //! Descriptive source selection, shared geometry and full source cost bounds.
 //! Neither an opcode nor an estimate grants a view, invocation or publication.
 use super::NativePreparedLibraryCall;
-use crate::native_artifact::{
-    NativeCollectionPrimitive as P, NativeProgramLibraryTemplate, NativeScalarOp,
-};
-use mech_core::{ResourceDemand, Schema, SchemaBody, WorkDemand};
+use crate::native_artifact::NativeCollectionPrimitive as P;
+use mech_core::{ResourceDemand, SchemaBody, WorkDemand};
 
-fn f64(schema: &Schema) -> bool {
-    match schema.body() {
-        SchemaBody::FloatingPoint(mech_core::FloatWidth::W64) => {
-            schema.dimension_parameters().is_empty()
-        }
-        SchemaBody::Matrix {
-            element,
-            dimensions,
-        } => {
-            dimensions.len() == 2
-                && element.as_ref() == &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
-        }
-        _ => false,
-    }
-}
-impl NativeProgramLibraryTemplate {
-    /// The sealed maintained rank-two F64 unary factory. This descriptive
-    /// selection grants no current shape, owner, resource or execution loan.
-    pub fn f64_matrix_unary_op(&self) -> Option<NativeScalarOp> {
-        (self.primitive() == P::MatrixSqrt
-            && self.inputs().len() == 1
-            && self
-                .inputs()
-                .iter()
-                .chain([self.output()])
-                .all(|s| f64(s) && matches!(s.body(), SchemaBody::Matrix { .. })))
-        .then_some(NativeScalarOp::F64Sqrt)
-    }
-    /// Exact ordered F64 sum axis, derived solely from the sealed factory.
-    /// Axis0 reduces rows; axis1 reduces columns. Current geometry is separate.
-    pub fn f64_matrix_sum_axis(&self) -> Option<usize> {
-        let axis = match self.primitive() {
-            P::SumRows => 0,
-            P::SumColumns => 1,
-            _ => return None,
-        };
-        if self.inputs().len() != 1
-            || !self
-                .inputs()
-                .iter()
-                .chain([self.output()])
-                .all(|s| f64(s) && matches!(s.body(), SchemaBody::Matrix { .. }))
-        {
-            return None;
-        }
-        let SchemaBody::Matrix { dimensions, .. } = self.output().body() else {
-            return None;
-        };
-        (dimensions[axis] == mech_core::DimensionExpr::Constant(1)).then_some(axis)
-    }
-
-    /// Exact maintained rank-two F64 transpose, selected by its sealed factory.
-    pub fn f64_matrix_transpose(&self) -> bool {
-        self.primitive() == P::MatrixTranspose
-            && self.inputs().len() == 1
-            && self
-                .inputs()
-                .iter()
-                .chain([self.output()])
-                .all(|s| f64(s) && matches!(s.body(), SchemaBody::Matrix { .. }))
-    }
-    /// The maintained matrix-product factory, with two typed matrix sources.
-    /// Scalar dot results and other numeric kinds retain their own routes.
-    pub fn f64_matrix_product(&self) -> bool {
-        self.primitive() == P::MatrixMatmul
-            && self.inputs().len() == 2
-            && self
-                .inputs()
-                .iter()
-                .chain([self.output()])
-                .all(|s| f64(s) && matches!(s.body(), SchemaBody::Matrix { .. }))
-    }
-
-    /// A private registration witness attached to the maintained factory.
-    /// Current dimensions, source values and complete admission remain separate.
-    pub fn f64_matrix_binary_op(&self) -> Option<NativeScalarOp> {
-        let op = match self.primitive() {
-            P::MatrixAdd => NativeScalarOp::F64Add,
-            P::MatrixSubtract => NativeScalarOp::F64Sub,
-            P::MatrixMultiply => NativeScalarOp::F64Mul,
-            P::MatrixDivide => NativeScalarOp::F64Div,
-            _ => return None,
-        };
-        (self.inputs().len() == 2
-            && self.inputs().iter().all(f64)
-            && f64(self.output())
-            && matches!(self.output().body(), SchemaBody::Matrix { .. })
-            && self
-                .inputs()
-                .iter()
-                .any(|s| matches!(s.body(), SchemaBody::Matrix { .. })))
-        .then_some(op)
-    }
-}
 impl NativePreparedLibraryCall {
     pub fn f64_matrix_unary_geometry(&self, input: [usize; 2]) -> Option<[u64; 3]> {
         self.template().f64_matrix_unary_op()?;
@@ -134,7 +38,7 @@ impl NativePreparedLibraryCall {
     }
 
     pub fn f64_matrix_transpose_geometry(&self, input: [usize; 2]) -> Option<[u64; 3]> {
-        if !self.template().f64_matrix_transpose() || !self.supports_numeric_matrix_transpose() {
+        if !self.template().f64_matrix_transpose() {
             return None;
         }
         crate::resident::numeric::native_transpose_geometry(input)
@@ -144,7 +48,7 @@ impl NativePreparedLibraryCall {
     /// Retain full original source construction, copies, physical staging,
     /// canonical publication and ordinary replay for a typed transpose loan.
     pub fn f64_matrix_transpose_source_bound(&self, count: u64) -> Option<(ResourceDemand, u64)> {
-        if !self.template().f64_matrix_transpose() || !self.supports_numeric_matrix_transpose() {
+        if !self.template().f64_matrix_transpose() {
             return None;
         }
         self.f64_matrix_source_bound(count, count, 0)

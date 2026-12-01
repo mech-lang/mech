@@ -197,6 +197,14 @@ impl NativeProgramOutput {
     }
 }
 
+#[cfg(any(
+    feature = "pure_text",
+    feature = "map_ops",
+    feature = "sequence_buffers"
+))]
+#[path = "program_f64_matrix.rs"]
+mod f64_matrix;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NativeProgramLibraryTemplate {
     // A selected leaf already owns this immutable metadata. Keep only that
@@ -244,6 +252,12 @@ pub struct NativeProgramLibraryTemplate {
         feature = "sequence_buffers"
     ))]
     selected: SelectedLibrary,
+    #[cfg(any(
+        feature = "pure_text",
+        feature = "map_ops",
+        feature = "sequence_buffers"
+    ))]
+    f64_matrix: Option<f64_matrix::F64MatrixFactory>,
 }
 #[cfg(any(
     feature = "pure_text",
@@ -471,6 +485,7 @@ impl NativeProgramLibraryTemplate {
     ))]
     pub(crate) fn from_root(t: super::NativeCollectionOperationTemplate) -> Self {
         Self {
+            f64_matrix: f64_matrix::F64MatrixFactory::derive(t.primitive(), t.inputs(), t.output()),
             selected: SelectedLibrary::Root(t),
         }
     }
@@ -481,6 +496,7 @@ impl NativeProgramLibraryTemplate {
     ))]
     pub(crate) fn from_lexical(t: super::NativeCollectionLexicalTemplate) -> Self {
         Self {
+            f64_matrix: f64_matrix::F64MatrixFactory::derive(t.primitive(), t.inputs(), t.output()),
             selected: SelectedLibrary::Lexical(t),
         }
     }
