@@ -130,14 +130,14 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/tiled-product-tree-regression-costs.json",
-  "latest_diagnostic_compiler_fingerprint": "2c94d012a84da6834ae9f3e9f4f13c3f874b000225c76b914806dd95f283b95d",
+  "latest_diagnostic": "training-experiments/shared-matrix-outputs-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "b957dbbc39c6b94863b7c79f5837435107769ab13f2aae84c4a4db99dd02c05c",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/tiled-product-tree-screen.json",
   "latest_training_diagnostic_at": "2026-12-01T03:03:53.717515+00:00",
   "latest_training_diagnostic_scope": "3,000 fresh-process optimization15 comparisons with duplicate labels for accepted74 and the candidate, five additional historical executables and C.",
-  "latest_source_candidate": "training-experiments/tiled-product-tree-qualification.json",
-  "latest_source_candidate_status": "Retained the working code and all comparison executables; the complete optimization-set result did not select formal confirmation.",
+  "latest_source_candidate": "training-experiments/shared-matrix-outputs-qualification.json",
+  "latest_source_candidate_status": "Qualified ordered matrix-output pair and direct aggregate publication; fresh optimization-set timing follows.",
   "working_compiler_fingerprint": "2c94d012a84da6834ae9f3e9f4f13c3f874b000225c76b914806dd95f283b95d",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -148,10 +148,12 @@
   },
   "research_focus": {
     "status": "Retained the working code and all comparison executables; the complete optimization-set result did not select formal confirmation.",
-    "source_plan": "training-experiments/tiled-product-tree-plan.json",
+    "source_plan": "training-experiments/shared-matrix-outputs-plan.json",
     "cases": [
-      "3mm",
-      "mvt"
+      "mvt",
+      "bicg",
+      "2mm",
+      "3mm"
     ],
     "holdout_used": false,
     "performance_observations": 3000,
@@ -183,7 +185,7 @@
       "speedup_percent": -1.5901098632542743
     },
     "working_at_or_below_C": [],
-    "physical_diagnostic": "training-experiments/tiled-product-tree-qualification.json",
+    "physical_diagnostic": "training-experiments/shared-matrix-outputs-qualification.json",
     "physical_observations": {
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
