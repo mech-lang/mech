@@ -36,8 +36,10 @@ impl Invocation<'_, '_, '_> {
                 {
                     return Err(invalid("private enum pack operands differ"));
                 }
-                let selector_claim = self.state
+                let selector_claim = self
+                    .state
                     .constant_claims
+                    .as_deref()
                     .map(|claims| claims.observe_index(operands[0].get(), descriptor))
                     .transpose()?
                     .flatten();
