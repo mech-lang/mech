@@ -138,6 +138,16 @@ impl<'storage> Heap<'storage> {
             .is_some_and(OwnerRegistry::is_bounded)
     }
 
+    #[inline]
+    fn sync_bounded_payload_observation(&mut self) -> bool {
+        #[cfg(feature = "canonical-native-program-runtime")]
+        if let Some(bounded) = self.bounded_mut() {
+            self.counters.live_payload_bytes = bounded.live_payload_bytes();
+            return true;
+        }
+        false
+    }
+
     fn remove_slot(&mut self, slot: usize) {
         if slot == 0 {
             self.first_owner = ptr::null_mut();
@@ -158,7 +168,9 @@ impl<'storage> Heap<'storage> {
                     .expect("owned diagnostic backing cleanup");
             }
         }
-        let slots = if self.counters.live_payload_bytes == 0 {
+        // Bounded owners are always discovered by visiting the registry,
+        // including after the caller edits the public observation.
+        let slots = if self.counters.live_payload_bytes == 0 && !self.is_bounded() {
             0
         } else {
             self.registry
@@ -173,6 +185,21 @@ impl<'storage> Heap<'storage> {
                         .expect("owned diagnostic backing cleanup");
                 }
             }
+        }
+        #[cfg(feature = "canonical-native-program-runtime")]
+        if let Some(registry) = &self.registry
+            && let Some(bounded) = &registry.bounded
+        {
+            assert!(
+                self.first_owner.is_null(),
+                "bounded first owner still registered"
+            );
+            assert!(
+                registry.owners().all(|owner| owner.is_null()),
+                "bounded secondary owners still registered"
+            );
+            bounded.assert_empty();
+            self.counters.live_payload_bytes = bounded.live_payload_bytes();
         }
         assert_eq!(self.counters.live_payload_bytes, 0);
         #[cfg(test)]
@@ -191,6 +218,7 @@ impl<'storage> Heap<'storage> {
         let bytes = capacity.checked_mul(stride).ok_or(1u64)?;
         let layout = Layout::from_size_align(bytes, alignment).map_err(|_| 1u64)?;
         if bytes == 0 {
+            self.sync_bounded_payload_observation();
             return Ok([alignment as u64, 0, 0, 1, 0, 0]);
         }
         debug_assert_eq!(alignment & Owner::MAPPED, 0);
@@ -271,7 +299,9 @@ impl<'storage> Heap<'storage> {
         }
         self.counters.payload_requests += 1;
         self.counters.requested_payload_bytes += bytes as u64;
-        self.counters.live_payload_bytes += bytes as u64;
+        if !self.sync_bounded_payload_observation() {
+            self.counters.live_payload_bytes += bytes as u64;
+        }
         self.counters.peak_payload_bytes = self
             .counters
             .peak_payload_bytes
@@ -342,6 +372,7 @@ impl<'storage> Heap<'storage> {
 
     unsafe fn release(&mut self, owner: *mut Owner) -> Result<(), u64> {
         if owner.is_null() {
+            self.sync_bounded_payload_observation();
             return Ok(());
         }
         // SAFETY: only the owning native transaction supplies concrete owner
@@ -403,7 +434,9 @@ impl<'storage> Heap<'storage> {
             unsafe { self.retire_record(owner) };
         }
         self.remove_slot(slot);
-        self.counters.live_payload_bytes -= bytes as u64;
+        if !self.sync_bounded_payload_observation() {
+            self.counters.live_payload_bytes -= bytes as u64;
+        }
         #[cfg(feature = "canonical-native-program-runtime")]
         drop(reservation);
         Ok(())

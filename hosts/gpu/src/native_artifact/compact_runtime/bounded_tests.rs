@@ -117,6 +117,165 @@ fn initialize(view: &mut View, bytes: &[u8], references: u64) {
 }
 
 #[test]
+fn bounded_cleanup_ignores_observation_resets() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let baseline = budget.used_bytes();
+    let ((infrastructure, live_before_drop), backing) = measured(|| {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+        let infrastructure = budget.used_bytes();
+        let mut first = [0; 6];
+        let mut second = [0; 6];
+        assert_eq!(allocate_bytes(&mut heap, 8, &mut first), 0);
+        heap.counters = Counters::default();
+        assert_eq!(allocate_bytes(&mut heap, 8, &mut second), 0);
+        let live_before_drop = heap.counters.live_payload_bytes;
+        drop(heap);
+        (infrastructure, live_before_drop)
+    });
+    println!(
+        "cleanup=reset-between-allocations records={} infrastructure={infrastructure} live_before_drop={live_before_drop} allocated={} freed={} account_before_heap={baseline} account_after_drop={}",
+        owner_storage::RECORDS,
+        backing.allocated,
+        backing.freed,
+        budget.used_bytes()
+    );
+    assert_eq!(
+        backing.freed, backing.allocated,
+        "every backing must be freed"
+    );
+    assert_eq!(budget.used_bytes(), baseline);
+    assert_eq!(live_before_drop, 16);
+    let descriptor = if owner_storage::RECORDS == 1 {
+        size_of::<Owner>()
+    } else {
+        0
+    };
+    assert_eq!(backing.allocated, infrastructure as usize + 16 + descriptor);
+
+    let ((after_reset, after_growth, after_reuse, after_empty), backing) = measured(|| {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+        let mut first = [0; 6];
+        let mut second = [0; 6];
+        assert_eq!(allocate_bytes(&mut heap, 8, &mut first), 0);
+        assert_eq!(allocate_bytes(&mut heap, 8, &mut second), 0);
+        heap.counters = Counters::default();
+        heap.discard_private();
+        let after_reset = (budget.used_bytes(), heap.counters.live_payload_bytes);
+
+        assert_eq!(allocate_bytes(&mut heap, 8, &mut first), 0);
+        heap.counters.live_payload_bytes = u64::MAX;
+        assert_eq!(allocate_bytes(&mut heap, 8, &mut second), 0);
+        let after_growth = (
+            heap.counters.live_payload_bytes,
+            heap.counters.peak_payload_bytes,
+        );
+        heap.discard_private();
+        let after_reuse = (budget.used_bytes(), heap.counters.live_payload_bytes);
+
+        heap.counters.live_payload_bytes = u64::MAX;
+        heap.discard_private();
+        let after_empty = (budget.used_bytes(), heap.counters.live_payload_bytes);
+        drop(heap);
+        (after_reset, after_growth, after_reuse, after_empty)
+    });
+    println!(
+        "cleanup=discard-and-reuse records={} after_reset={after_reset:?} after_exaggerated_growth={after_growth:?} after_reuse={after_reuse:?} after_empty={after_empty:?} allocated={} freed={} account_after_drop={}",
+        owner_storage::RECORDS,
+        backing.allocated,
+        backing.freed,
+        budget.used_bytes()
+    );
+    let idle = (baseline + infrastructure, 0);
+    assert_eq!(after_reset, idle);
+    assert_eq!(after_growth, (16, 16));
+    assert_eq!(after_reuse, idle);
+    assert_eq!(after_empty, idle);
+    assert_eq!(
+        backing.allocated,
+        infrastructure as usize + 2 * (16 + descriptor)
+    );
+    assert_eq!(backing.freed, backing.allocated);
+    assert_eq!(budget.used_bytes(), baseline);
+}
+
+#[test]
+fn bounded_transfer_ignores_observation_resets() {
+    const CAPACITY: u64 = 13;
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let baseline = budget.used_bytes();
+    for observation in [0, u64::MAX] {
+        let ((infrastructure, retained), backing) = measured(|| {
+            let (result, infrastructure) = {
+                let mut storage = OwnerStorage::default();
+                let mut heap =
+                    Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+                let infrastructure = budget.used_bytes() - baseline;
+                let mut scratch = [0; 6];
+                let mut output = [0; 6];
+                assert_eq!(allocate_bytes(&mut heap, 8, &mut scratch), 0);
+                assert_eq!(allocate_bytes(&mut heap, CAPACITY, &mut output), 0);
+                initialize(&mut output, &[17, 29], 1);
+                let before = budget.used_bytes();
+                let private_before = heap.bounded_mut().unwrap().live_payload_bytes();
+                assert_eq!(private_before, 8 + CAPACITY);
+
+                heap.counters.live_payload_bytes = observation;
+                let mut bad = output;
+                bad[3] = 2;
+                // SAFETY: both views name the same still-live registered owner.
+                // The changed row count must be refused before any transfer.
+                assert!(matches!(unsafe { heap.take_u8_owned(bad) }, Err(INVALID)));
+                assert_eq!(budget.used_bytes(), before);
+                assert_eq!(
+                    heap.bounded_mut().unwrap().live_payload_bytes(),
+                    private_before
+                );
+                assert_eq!(heap.counters.live_payload_bytes, observation);
+
+                let result = unsafe { heap.take_u8_owned(output) }.unwrap();
+                assert_eq!(result.as_slice(), [17, 29]);
+                assert_eq!(result.capacity() as u64, CAPACITY);
+                assert_eq!(heap.counters.live_payload_bytes, 8);
+                assert_eq!(
+                    budget.used_bytes(),
+                    baseline + infrastructure + 8 + CAPACITY
+                );
+                heap.discard_private();
+                assert_eq!(heap.counters.live_payload_bytes, 0);
+                assert_eq!(budget.used_bytes(), baseline + infrastructure + CAPACITY);
+                (result, infrastructure)
+            };
+            let retained = budget.used_bytes() - baseline;
+            assert_eq!(result.as_slice(), [17, 29]);
+            assert_eq!(result.capacity() as u64, CAPACITY);
+            drop(result);
+            (infrastructure, retained)
+        });
+        println!(
+            "transfer=secondary records={} public_before={observation} infrastructure={infrastructure} rejected_geometry=0x19403 private_after_transfer=8 retained_after_heap={retained} allocated={} freed={} account_after_release={}",
+            owner_storage::RECORDS,
+            backing.allocated,
+            backing.freed,
+            budget.used_bytes()
+        );
+        let descriptor = if owner_storage::RECORDS == 1 {
+            size_of::<Owner>()
+        } else {
+            0
+        };
+        assert_eq!(
+            backing.allocated,
+            infrastructure as usize + 8 + CAPACITY as usize + descriptor
+        );
+        assert_eq!(backing.freed, backing.allocated);
+        assert_eq!(retained, CAPACITY);
+        assert_eq!(budget.used_bytes(), baseline);
+    }
+}
+
+#[test]
 fn exact_bookkeeping_admission_and_backing_failure_preserve_the_exclusive_storage() {
     let budget = ManagedMemoryBudget::new(64 * 1024);
     let retained = budget.reserve_capacity(7).unwrap();
