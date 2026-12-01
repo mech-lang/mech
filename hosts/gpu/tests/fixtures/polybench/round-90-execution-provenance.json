@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-01T23:14:06.807234+00:00",
+  "freeze_sha256": "8add0b61b09e185de29cc51ab5e64b1cae2a1febc30f8901aedeb602d243b380",
+  "selection": "training-experiments/product-scalar-operands-screen.json",
+  "selection_sha256": "631c93afba8b551580945c782916ef2389aecc6d3c144bab1a9bdfe2af65ce91",
+  "qualification": "training-experiments/product-scalar-operands-qualification.json",
+  "qualification_sha256": "395409150dabb77949a0ec587b87b2e091855ccf41c5882117bc297b877402a5",
+  "adapter_sha256": "4b37c3a0b15912300db4b0d5abf37413b2708045719b4457f8aa199cfd89d0db",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}
