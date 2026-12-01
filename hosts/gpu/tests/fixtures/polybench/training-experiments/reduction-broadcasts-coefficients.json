@@ -1,13 +1,13 @@
 {
   "schema": "mech.polybench.reduction-broadcast-coefficient-counts.v1",
   "complete": true,
-  "created_at": "2026-12-01T10:08:05.379772+00:00",
-  "compiler_fingerprint": "8d5d57a4ff92eb3d2fbcec98432dcdd2b254ff2b893c44c2abad78bb56966fc2",
-  "physical_trace_sha256": "9a01a26b2be55ad34296118d0cb65e56f37e4c1f0373349d8b651bc356125bc3",
+  "created_at": "2026-12-01T10:19:45.032231+00:00",
+  "compiler_fingerprint": "3bafd31dcacd8de29ba14d3de38770f51e1d6be036aeec0db1f5a3ad329de4a5",
+  "physical_trace_sha256": "8962f5fa6ef925cff5f302ef3e17a15cf86c2f1a3a406d468cda04bcb8c1b946",
   "cases": {
     "covariance": {
       "working185": {
-        "pid": 75401,
+        "pid": 78321,
         "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
         "object_binding": [
           {
@@ -33,8 +33,8 @@
         ]
       },
       "candidate": {
-        "pid": 75405,
-        "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+        "pid": 78325,
+        "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
         "object_binding": [
           {
             "symbol": "mech_canonical_program_entry_v1",
@@ -61,7 +61,7 @@
     },
     "correlation": {
       "working185": {
-        "pid": 75457,
+        "pid": 78328,
         "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
         "object_binding": [
           {
@@ -87,8 +87,8 @@
         ]
       },
       "candidate": {
-        "pid": 75460,
-        "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+        "pid": 78331,
+        "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
         "object_binding": [
           {
             "symbol": "mech_canonical_program_entry_v1",
@@ -120,8 +120,8 @@
   "elapsed_observations": 0,
   "archive": {
     "path": "qualification/round-186-reduction-broadcasts/coefficients.tar.gz",
-    "sha256": "3a7dd2001ff18babcabc7cce6ca119bab13db299d653d7ad35fcbe406afb42b4",
-    "bytes": 36233,
+    "sha256": "ace0b5fbae433ccc8e9105dd83ba3faa85dbe9f65780a7445c6ed43f6d6b5b60",
+    "bytes": 36228,
     "files": 26
   }
 }

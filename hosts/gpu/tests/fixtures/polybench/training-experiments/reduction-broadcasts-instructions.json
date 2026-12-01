@@ -1,8 +1,8 @@
 {
   "schema": "mech.polybench.ordered-reduction-broadcast-instruction-cost.v1",
-  "created_at": "2026-12-01T10:10:49.054241+00:00",
+  "created_at": "2026-12-01T10:20:59.071475+00:00",
   "complete": true,
-  "compiler_fingerprint": "8d5d57a4ff92eb3d2fbcec98432dcdd2b254ff2b893c44c2abad78bb56966fc2",
+  "compiler_fingerprint": "3bafd31dcacd8de29ba14d3de38770f51e1d6be036aeec0db1f5a3ad329de4a5",
   "observer_sha256": "9e38284e4670347c7077ef462a5e14f15a08a6aeeac6f8dc7147ca48a07ac82c",
   "observations": 140,
   "method": "Seven matched pairs of the original timed C kernel, both complete checked Mech calls and their centering regions. The centering region starts at the first admission return and ends at the last successful publication return, including intermediate runtime calls. Each measured span subtracts a separately measured one-instruction stop at the same entry. Outside-centering estimates subtract the matched region from the checked call in independent processes. Instruction and cycle counts are separate from elapsed timings.",
@@ -11,98 +11,98 @@
       "ri_instructions": {
         "C": {
           "original_C": {
-            "median": 76489,
+            "median": 71174,
             "nonpositive": 0,
             "per_block": [
-              82281,
-              82122,
-              72780,
-              72282,
-              75249,
-              76489,
-              83223
+              65062,
+              73649,
+              70890,
+              78091,
+              73522,
+              71174,
+              67291
             ]
           }
         },
         "candidate": {
           "centering": {
-            "median": 31199,
+            "median": 28533,
             "nonpositive": 0,
             "per_block": [
-              33929,
-              20436,
-              18444,
-              20454,
-              31199,
-              31974,
-              55472
+              37460,
+              53286,
+              26773,
+              28356,
+              28533,
+              26058,
+              38267
             ]
           },
           "checked": {
-            "median": 180155,
+            "median": 172427,
             "nonpositive": 0,
             "per_block": [
-              178439,
-              180155,
-              183480,
-              173820,
-              182895,
-              177876,
-              188163
+              232400,
+              180517,
+              169110,
+              172427,
+              169781,
+              171752,
+              175246
             ]
           },
           "outside_centering_estimate": {
-            "median": 151696,
+            "median": 142337,
             "nonpositive": 0,
             "per_block": [
-              144510,
-              159719,
-              165036,
-              153366,
-              151696,
-              145902,
-              132691
+              194940,
+              127231,
+              142337,
+              144071,
+              141248,
+              145694,
+              136979
             ]
           }
         },
         "working185": {
           "centering": {
-            "median": 50709,
+            "median": 57545,
             "nonpositive": 0,
             "per_block": [
-              50709,
-              60508,
-              48787,
-              52551,
-              46715,
-              47978,
-              59788
+              51490,
+              63120,
+              104150,
+              47066,
+              58949,
+              57545,
+              44101
             ]
           },
           "checked": {
-            "median": 214660,
+            "median": 207901,
             "nonpositive": 0,
             "per_block": [
-              214660,
-              196015,
-              218734,
-              217336,
-              194228,
-              239400,
-              201041
+              241922,
+              211338,
+              207901,
+              192965,
+              201473,
+              213521,
+              199754
             ]
           },
           "outside_centering_estimate": {
-            "median": 163951,
+            "median": 148218,
             "nonpositive": 0,
             "per_block": [
-              163951,
-              135507,
-              169947,
-              164785,
-              147513,
-              191422,
-              141253
+              190432,
+              148218,
+              103751,
+              145899,
+              142524,
+              155976,
+              155653
             ]
           }
         }
@@ -110,98 +110,98 @@
       "ri_cycles": {
         "C": {
           "original_C": {
-            "median": 19886,
-            "nonpositive": 0,
+            "median": 19492,
+            "nonpositive": 1,
             "per_block": [
-              25471,
-              25886,
-              1786,
-              14246,
-              33127,
-              14705,
-              19886
+              19492,
+              34150,
+              34391,
+              20529,
+              13087,
+              9109,
+              -29752
             ]
           }
         },
         "candidate": {
           "centering": {
-            "median": 42255,
+            "median": 58689,
             "nonpositive": 0,
             "per_block": [
-              42255,
-              32639,
-              40151,
-              33520,
-              112370,
-              96918,
-              61430
+              72195,
+              75166,
+              64772,
+              47323,
+              38605,
+              49626,
+              58689
             ]
           },
           "checked": {
-            "median": 108184,
+            "median": 144185,
             "nonpositive": 0,
             "per_block": [
-              147148,
-              108184,
-              141926,
-              106448,
-              103174,
-              172639,
-              104343
+              196911,
+              144185,
+              116110,
+              164837,
+              174148,
+              102457,
+              135993
             ]
           },
           "outside_centering_estimate": {
-            "median": 75545,
-            "nonpositive": 1,
+            "median": 77304,
+            "nonpositive": 0,
             "per_block": [
-              104893,
-              75545,
-              101775,
-              72928,
-              -9196,
-              75721,
-              42913
+              124716,
+              69019,
+              51338,
+              117514,
+              135543,
+              52831,
+              77304
             ]
           }
         },
         "working185": {
           "centering": {
-            "median": 62543,
+            "median": 64194,
             "nonpositive": 0,
             "per_block": [
-              58705,
-              118353,
-              132832,
-              41169,
-              66726,
-              55898,
-              62543
+              64194,
+              64356,
+              210614,
+              49849,
+              62695,
+              65417,
+              22118
             ]
           },
           "checked": {
-            "median": 144870,
+            "median": 109536,
             "nonpositive": 0,
             "per_block": [
-              161148,
-              104409,
-              155556,
-              134451,
-              144870,
-              151011,
-              134639
+              383944,
+              123712,
+              109536,
+              88518,
+              77918,
+              143225,
+              108997
             ]
           },
           "outside_centering_estimate": {
-            "median": 78144,
+            "median": 59356,
             "nonpositive": 1,
             "per_block": [
-              102443,
-              -13944,
-              22724,
-              93282,
-              78144,
-              95113,
-              72096
+              319750,
+              59356,
+              -101078,
+              38669,
+              15223,
+              77808,
+              86879
             ]
           }
         }
@@ -211,98 +211,98 @@
       "ri_instructions": {
         "C": {
           "original_C": {
-            "median": 72273,
+            "median": 73641,
             "nonpositive": 0,
             "per_block": [
-              82802,
-              65659,
-              65863,
-              75133,
-              72273,
-              69480,
-              81446
+              79925,
+              70309,
+              77414,
+              69589,
+              73641,
+              79496,
+              66889
             ]
           }
         },
         "candidate": {
           "centering": {
-            "median": 31095,
+            "median": 31738,
             "nonpositive": 0,
             "per_block": [
-              27247,
-              28050,
-              35548,
-              31095,
-              34153,
-              30710,
-              37958
+              43125,
+              33626,
+              33555,
+              29651,
+              31738,
+              22383,
+              23672
             ]
           },
           "checked": {
-            "median": 347927,
+            "median": 348187,
             "nonpositive": 0,
             "per_block": [
-              337683,
-              342984,
-              352341,
-              353509,
-              347927,
-              340360,
-              350509
+              353502,
+              350681,
+              379265,
+              342300,
+              346832,
+              348187,
+              337588
             ]
           },
           "outside_centering_estimate": {
-            "median": 313774,
+            "median": 315094,
             "nonpositive": 0,
             "per_block": [
-              310436,
-              314934,
-              316793,
-              322414,
-              313774,
-              309650,
-              312551
+              310377,
+              317055,
+              345710,
+              312649,
+              315094,
+              325804,
+              313916
             ]
           }
         },
         "working185": {
           "centering": {
-            "median": 53994,
+            "median": 55692,
             "nonpositive": 0,
             "per_block": [
-              54740,
-              49384,
-              74620,
-              53994,
-              65664,
-              37266,
-              42057
+              59679,
+              62878,
+              52615,
+              54731,
+              45392,
+              61145,
+              55692
             ]
           },
           "checked": {
-            "median": 373175,
+            "median": 374935,
             "nonpositive": 0,
             "per_block": [
-              370670,
-              368073,
-              373175,
-              373529,
-              378068,
-              370745,
-              405472
+              388655,
+              375115,
+              403516,
+              374935,
+              366670,
+              367534,
+              374135
             ]
           },
           "outside_centering_estimate": {
-            "median": 318689,
+            "median": 320204,
             "nonpositive": 0,
             "per_block": [
-              315930,
-              318689,
-              298555,
-              319535,
-              312404,
-              333479,
-              363415
+              328976,
+              312237,
+              350901,
+              320204,
+              321278,
+              306389,
+              318443
             ]
           }
         }
@@ -310,135 +310,135 @@
       "ri_cycles": {
         "C": {
           "original_C": {
-            "median": 14584,
-            "nonpositive": 0,
+            "median": 12135,
+            "nonpositive": 2,
             "per_block": [
-              16524,
-              3127,
-              15959,
-              23107,
-              14584,
-              14239,
-              2601
+              42249,
+              12135,
+              25820,
+              11365,
+              15231,
+              -4936,
+              -19005
             ]
           }
         },
         "candidate": {
           "centering": {
-            "median": 68032,
+            "median": 73769,
             "nonpositive": 0,
             "per_block": [
-              71628,
-              77330,
-              68032,
-              52966,
-              56547,
-              56978,
-              96199
+              91640,
+              73769,
+              84245,
+              26114,
+              76831,
+              50838,
+              61730
             ]
           },
           "checked": {
-            "median": 223478,
+            "median": 257738,
             "nonpositive": 0,
             "per_block": [
-              233050,
-              199535,
-              280541,
-              223478,
-              227282,
-              194545,
-              203061
+              269442,
+              284793,
+              234077,
+              272440,
+              257738,
+              246956,
+              196344
             ]
           },
           "outside_centering_estimate": {
-            "median": 161422,
+            "median": 180907,
             "nonpositive": 0,
             "per_block": [
-              161422,
-              122205,
-              212509,
-              170512,
-              170735,
-              137567,
-              106862
+              177802,
+              211024,
+              149832,
+              246326,
+              180907,
+              196118,
+              134614
             ]
           }
         },
         "working185": {
           "centering": {
-            "median": 62916,
+            "median": 57834,
             "nonpositive": 0,
             "per_block": [
-              71239,
-              143660,
-              105519,
-              44931,
-              58378,
-              62916,
-              49863
+              46678,
+              57834,
+              86333,
+              47974,
+              81991,
+              73763,
+              46566
             ]
           },
           "checked": {
-            "median": 209572,
+            "median": 219390,
             "nonpositive": 0,
             "per_block": [
-              217621,
-              195974,
-              196720,
-              191914,
-              258790,
-              209572,
-              254807
+              276035,
+              219390,
+              258791,
+              214560,
+              201190,
+              191326,
+              251372
             ]
           },
           "outside_centering_estimate": {
-            "median": 146656,
+            "median": 166586,
             "nonpositive": 0,
             "per_block": [
-              146382,
-              52314,
-              91201,
-              146983,
-              200412,
-              146656,
-              204944
+              229357,
+              161556,
+              172458,
+              166586,
+              119199,
+              117563,
+              204806
             ]
           }
         }
       }
     }
   },
-  "physical_trace_sha256": "9a01a26b2be55ad34296118d0cb65e56f37e4c1f0373349d8b651bc356125bc3",
+  "physical_trace_sha256": "8962f5fa6ef925cff5f302ef3e17a15cf86c2f1a3a406d468cda04bcb8c1b946",
   "holdout_observations": 0,
   "elapsed_observations": 0,
   "archive": {
     "path": "qualification/round-186-reduction-broadcasts/region-cost.tar.gz",
-    "sha256": "73b277bf6646e6a0be23957433a59e6ec31ed3617a98b0c93857f57283bb6271",
-    "bytes": 253785,
+    "sha256": "1d842e1b7bee1e36917fccd903fda73b704ca2ddf5f54bfd7639f63c7714bcd3",
+    "bytes": 253859,
     "files": 766
   },
   "process_memory": {
     "covariance": {
       "C": {
         "release_executable_file_bytes": 35400,
-        "median_process_peak_footprint_bytes": 34636136,
+        "median_process_peak_footprint_bytes": 34619752,
         "maximum_observed_process_peak_footprint_bytes": 34636136,
         "minimum_observed_process_peak_footprint_bytes": 34603368,
-        "median_process_footprint_at_return_bytes": 34636136
+        "median_process_footprint_at_return_bytes": 34619752
       },
       "working185": {
         "release_executable_file_bytes": 272975872,
-        "median_process_peak_footprint_bytes": 59621928,
+        "median_process_peak_footprint_bytes": 59507264,
         "maximum_observed_process_peak_footprint_bytes": 59654648,
         "minimum_observed_process_peak_footprint_bytes": 59458040,
-        "median_process_footprint_at_return_bytes": 59621928
+        "median_process_footprint_at_return_bytes": 59507264
       },
       "candidate": {
         "release_executable_file_bytes": 272982976,
-        "median_process_peak_footprint_bytes": 59523576,
-        "maximum_observed_process_peak_footprint_bytes": 59589112,
-        "minimum_observed_process_peak_footprint_bytes": 59458064,
-        "median_process_footprint_at_return_bytes": 59523576
+        "median_process_peak_footprint_bytes": 59458040,
+        "maximum_observed_process_peak_footprint_bytes": 59671032,
+        "minimum_observed_process_peak_footprint_bytes": 59392504,
+        "median_process_footprint_at_return_bytes": 59458040
       }
     },
     "correlation": {
@@ -451,17 +451,17 @@
       },
       "working185": {
         "release_executable_file_bytes": 272975872,
-        "median_process_peak_footprint_bytes": 68026920,
-        "maximum_observed_process_peak_footprint_bytes": 68125200,
-        "minimum_observed_process_peak_footprint_bytes": 67879440,
-        "median_process_footprint_at_return_bytes": 68026920
+        "median_process_peak_footprint_bytes": 67977744,
+        "maximum_observed_process_peak_footprint_bytes": 68092456,
+        "minimum_observed_process_peak_footprint_bytes": 67928592,
+        "median_process_footprint_at_return_bytes": 67977744
       },
       "candidate": {
         "release_executable_file_bytes": 272982976,
-        "median_process_peak_footprint_bytes": 67813928,
-        "maximum_observed_process_peak_footprint_bytes": 67895824,
-        "minimum_observed_process_peak_footprint_bytes": 67682832,
-        "median_process_footprint_at_return_bytes": 67813928
+        "median_process_peak_footprint_bytes": 67715600,
+        "maximum_observed_process_peak_footprint_bytes": 67797568,
+        "minimum_observed_process_peak_footprint_bytes": 67584552,
+        "median_process_footprint_at_return_bytes": 67715600
       }
     }
   },

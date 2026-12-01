@@ -1,9 +1,9 @@
 {
   "schema": "mech.polybench.reduction-broadcast-physical.v1",
-  "created_at": "2026-12-01T10:07:41.452511+00:00",
+  "created_at": "2026-12-01T10:19:20.744337+00:00",
   "complete": true,
-  "compiler_fingerprint": "8d5d57a4ff92eb3d2fbcec98432dcdd2b254ff2b893c44c2abad78bb56966fc2",
-  "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+  "compiler_fingerprint": "3bafd31dcacd8de29ba14d3de38770f51e1d6be036aeec0db1f5a3ad329de4a5",
+  "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
   "source_plan_sha256": "069ceeff7a16e2285e04443c50be027207a60f700319c5436500929fa971639e",
   "cases": {
     "covariance": {
@@ -34,7 +34,7 @@
       },
       "actors": {
         "working185": {
-          "pid": 75305,
+          "pid": 78230,
           "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
           "object_binding": [
             {
@@ -144,8 +144,8 @@
           "source_report": "NativeProgramExecutionReport { work: 21320590328, comparison_work: 896979634, visits: 9, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }"
         },
         "candidate": {
-          "pid": 75328,
-          "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+          "pid": 78239,
+          "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
           "object_binding": [
             {
               "symbol": "mech_canonical_program_entry_v1",
@@ -262,7 +262,7 @@
       },
       "actors": {
         "working185": {
-          "pid": 75341,
+          "pid": 78242,
           "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
           "object_binding": [
             {
@@ -377,8 +377,8 @@
           "source_report": "NativeProgramExecutionReport { work: 110916666304, comparison_work: 5210282219, visits: 25, transport_bytes: 8256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }"
         },
         "candidate": {
-          "pid": 75368,
-          "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+          "pid": 78277,
+          "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
           "object_binding": [
             {
               "symbol": "mech_canonical_program_entry_v1",
@@ -481,8 +481,8 @@
   "holdout_observations": 0,
   "archive": {
     "path": "qualification/round-186-reduction-broadcasts/physical.tar.gz",
-    "sha256": "d5cd2c54f1c517f637d4c27c1f8648e4e83907f09335f00e7118bce9672c2bd6",
-    "bytes": 245050,
+    "sha256": "e62308f9eb838c4da3e01b454a560035186d8b34da214deba900028494669e10",
+    "bytes": 244982,
     "files": 44
   }
 }
