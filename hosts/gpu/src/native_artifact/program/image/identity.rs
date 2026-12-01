@@ -579,7 +579,8 @@ fn selected_template(
 // IR495 loads private tile destinations after the complete right product.
 // IR496 captures the original library argument capacity across closed product trees.
 // IR497 feeds ordered axis sums and scalar normalizations into a sole-use broadcast.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 497;
+// IR498 rederives native literal-read proofs and pools their invocation-owned source claims.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 498;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses

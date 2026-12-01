@@ -341,6 +341,41 @@ impl ManagedMemoryReservation {
         }
     }
 
+    /// Retain the original canonical node obligation before moving bytes.
+    /// This token supplies no canonical Value or permission to read one.
+    pub(crate) fn split_scalar_snapshot_capacity(
+        &mut self,
+        bytes: u64,
+        nodes: u64,
+        retained: u64,
+    ) -> MemoryRuntimeResult<ScalarSnapshotClaim> {
+        self.budget
+            .claim_nodes(nodes, "admitted snapshot node census")?;
+        self.budget
+            .account
+            .snapshot_nodes
+            .fetch_add(nodes, Ordering::AcqRel);
+        let Some(remaining) = self.bytes.checked_sub(bytes) else {
+            self.budget
+                .account
+                .snapshot_nodes
+                .fetch_sub(nodes, Ordering::AcqRel);
+            release_nodes(&self.budget, nodes);
+            return Err(MemoryRuntimeError::AccountingInvariantViolation {
+                dimension: "configured memory reservation split",
+                current: self.bytes,
+                change: bytes,
+            });
+        };
+        self.bytes = remaining;
+        Ok(ScalarSnapshotClaim {
+            budget: self.budget.clone(),
+            bytes,
+            nodes,
+            retained,
+        })
+    }
+
     pub fn split_capacity(&mut self, bytes: u64) -> MemoryRuntimeResult<Self> {
         self.bytes = self.bytes.checked_sub(bytes).ok_or(
             MemoryRuntimeError::AccountingInvariantViolation {
@@ -410,6 +445,96 @@ impl ManagedMemoryReservation {
 impl Drop for ManagedMemoryReservation {
     fn drop(&mut self) {
         self.release(self.bytes);
+    }
+}
+
+/// Resource obligation for a source scalar whose canonical representation is
+/// proved unnecessary by its compiler. This is neither a Value nor a read
+/// capability. It retains the full original byte/node claim in the same view.
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct ScalarSnapshotClaim {
+    budget: ManagedMemoryBudget,
+    bytes: u64,
+    nodes: u64,
+    retained: u64,
+}
+impl ScalarSnapshotClaim {
+    pub fn memory_budget_retained_bytes(&self, budget: &ManagedMemoryBudget) -> Option<u64> {
+        (self.budget == *budget).then_some(self.retained)
+    }
+    pub fn memory_budget_retained_nodes(&self, budget: &ManagedMemoryBudget) -> Option<u64> {
+        (self.budget == *budget).then_some(self.nodes)
+    }
+    pub fn admitted_capacity_bytes(&self) -> u64 {
+        self.bytes
+    }
+}
+/// Holds the independent obligations of scalar literals that share one invocation
+/// lifetime. A pool cannot be used as the ownership proof for an individual value.
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct ScalarSnapshotClaimPool {
+    combined: Option<ScalarSnapshotClaim>,
+}
+
+impl ScalarSnapshotClaimPool {
+    pub fn retain(&mut self, mut claim: ScalarSnapshotClaim) -> MemoryRuntimeResult<()> {
+        let Some(total) = &mut self.combined else {
+            self.combined = Some(claim);
+            return Ok(());
+        };
+        if total.budget != claim.budget {
+            return Err(MemoryRuntimeError::CandidateValidationFailed {
+                object: None,
+                reason: "literal obligations belong to different memory accounts".into(),
+            });
+        }
+        let bytes = total.bytes.checked_add(claim.bytes).ok_or(
+            MemoryRuntimeError::AccountingInvariantViolation {
+                dimension: "pooled literal bytes",
+                current: total.bytes,
+                change: claim.bytes,
+            },
+        )?;
+        let nodes = total.nodes.checked_add(claim.nodes).ok_or(
+            MemoryRuntimeError::AccountingInvariantViolation {
+                dimension: "pooled literal nodes",
+                current: total.nodes,
+                change: claim.nodes,
+            },
+        )?;
+        // Both debits have already reached the same shared account. Transfer
+        // ownership without releasing and reacquiring either charge.
+        total.bytes = bytes;
+        total.nodes = nodes;
+        claim.bytes = 0;
+        claim.nodes = 0;
+        Ok(())
+    }
+}
+
+impl Drop for ScalarSnapshotClaim {
+    fn drop(&mut self) {
+        if self.bytes == 0 && self.nodes == 0 {
+            return;
+        }
+        // Match the original ownership's byte-before-node release order.
+        let result =
+            self.budget
+                .account
+                .used
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+                    current.checked_sub(self.bytes)
+                });
+        assert!(result.is_ok(), "configured memory charge underflow");
+        let previous = self
+            .budget
+            .account
+            .snapshot_nodes
+            .fetch_sub(self.nodes, Ordering::AcqRel);
+        debug_assert!(previous >= self.nodes, "snapshot node census underflow");
+        release_nodes(&self.budget, self.nodes);
     }
 }
 

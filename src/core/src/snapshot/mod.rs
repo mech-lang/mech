@@ -44,13 +44,14 @@ pub use self::relations::{
 };
 pub use self::sequence::SequenceView;
 pub use self::validation::{
-    CompositeSnapshotConstructor, CompositeSnapshotRecipe, FrozenSnapshotIdentity,
-    MatrixSnapshotConstructor, NumericMatrixBuffer, NumericMatrixOwnershipTransfer,
-    NumericMatrixSnapshotConstructor, NumericMatrixViewMut, OwnedSnapshotBytes,
-    OwnedSnapshotNumericMatrix, OwnedSnapshotString, OwnedSnapshotUnsignedMatrix,
-    PrivateNumericMatrix, PrivateUnsignedAppendPreparation, PrivateUnsignedMatrix,
-    SnapshotCanonicalizationBudget, SnapshotValidationContext, StringMatrixSnapshotConstructor,
-    StringOwnershipTransfer, StringSnapshotConstructor, TableSnapshotBuilder, UnsignedMatrixBuffer,
+    AdmittedIndexSnapshot, CompositeSnapshotConstructor, CompositeSnapshotRecipe,
+    FrozenSnapshotIdentity, IndexSnapshotClaim, MatrixSnapshotConstructor, NumericMatrixBuffer,
+    NumericMatrixOwnershipTransfer, NumericMatrixSnapshotConstructor, NumericMatrixViewMut,
+    OwnedSnapshotBytes, OwnedSnapshotNumericMatrix, OwnedSnapshotString,
+    OwnedSnapshotUnsignedMatrix, PrivateNumericMatrix, PrivateUnsignedAppendPreparation,
+    PrivateUnsignedMatrix, ScalarSnapshotImportWitness, SnapshotCanonicalizationBudget,
+    SnapshotValidationContext, StringMatrixSnapshotConstructor, StringOwnershipTransfer,
+    StringSnapshotConstructor, TableSnapshotBuilder, UnsignedMatrixBuffer,
     UnsignedMatrixOwnershipTransfer, UnsignedMatrixSnapshotConstructor, UnsignedMatrixViewMut,
     Value, build_f64_set_snapshot, build_f64_set_snapshot_after_remove,
     canonical_snapshot_data_draft, canonical_snapshot_data_draft_in,
