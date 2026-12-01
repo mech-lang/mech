@@ -1,0 +1,746 @@
+{
+  "schema": "mech.polybench.empty-source-activation-executed.v1",
+  "complete": true,
+  "created_at": "2026-12-01T23:52:43.305804+00:00",
+  "compiler_fingerprint": "df80703b4e91c50d564c2fcfb41d5b9c8b09a25c62acb29ea82bd9104ed41933",
+  "drivers": {
+    "working194": "fd0f99220d2b0ca582ccb1c84aab84e3d4c278b14b9e8a7a1ce3a5a584d14377",
+    "candidate": "065ee6dba1a46ff277d76aaac0490b4cf6b1960cf005f22b1352664513cc881f"
+  },
+  "cases": {
+    "2mm": {
+      "working194": {
+        "pid": 56937,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 11704,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 56974,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 11704,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "3mm": {
+      "working194": {
+        "pid": 56994,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 8756,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57009,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 8756,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "atax": {
+      "working194": {
+        "pid": 57027,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 5100,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57038,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 5100,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "bicg": {
+      "working194": {
+        "pid": 57051,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 9108,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57069,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 9108,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "cholesky": {
+      "working194": {
+        "pid": 57085,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_5",
+            "bytes": 7776,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 13916,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1044,
+                "target": "mech_canonical_program_entry_v1_numeric_5",
+                "actual_address": 51838009344
+              }
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57103,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_5",
+            "bytes": 7776,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 13916,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1044,
+                "target": "mech_canonical_program_entry_v1_numeric_5",
+                "actual_address": 40768897024
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "correlation": {
+      "working194": {
+        "pid": 57118,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 22308,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57128,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 22308,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "covariance": {
+      "working194": {
+        "pid": 57143,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 11020,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57160,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 11020,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "deriche": {
+      "working194": {
+        "pid": 57179,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_67",
+            "bytes": 3012,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_142",
+            "bytes": 2744,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_232",
+            "bytes": 3012,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_307",
+            "bytes": 2744,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 53760,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 42036,
+                "target": "mech_canonical_program_entry_v1_numeric_307",
+                "actual_address": 46671094528
+              },
+              {
+                "offset": 34796,
+                "target": "mech_canonical_program_entry_v1_numeric_232",
+                "actual_address": 46671091456
+              },
+              {
+                "offset": 17292,
+                "target": "mech_canonical_program_entry_v1_numeric_142",
+                "actual_address": 46671088640
+              },
+              {
+                "offset": 10068,
+                "target": "mech_canonical_program_entry_v1_numeric_67",
+                "actual_address": 46671085568
+              }
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57193,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_67",
+            "bytes": 3012,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_142",
+            "bytes": 2744,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_232",
+            "bytes": 3012,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_307",
+            "bytes": 2744,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 53760,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 42036,
+                "target": "mech_canonical_program_entry_v1_numeric_307",
+                "actual_address": 42954597120
+              },
+              {
+                "offset": 34796,
+                "target": "mech_canonical_program_entry_v1_numeric_232",
+                "actual_address": 42954594048
+              },
+              {
+                "offset": 17292,
+                "target": "mech_canonical_program_entry_v1_numeric_142",
+                "actual_address": 42954591232
+              },
+              {
+                "offset": 10068,
+                "target": "mech_canonical_program_entry_v1_numeric_67",
+                "actual_address": 42954588160
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "doitgen": {
+      "working194": {
+        "pid": 57261,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 2172,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57279,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 2172,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "durbin": {
+      "working194": {
+        "pid": 57291,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "bytes": 10092,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 15564,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1040,
+                "target": "mech_canonical_program_entry_v1_numeric_4",
+                "actual_address": 38710657024
+              }
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57306,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_4",
+            "bytes": 10092,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 15564,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1040,
+                "target": "mech_canonical_program_entry_v1_numeric_4",
+                "actual_address": 50655789056
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "gemm": {
+      "working194": {
+        "pid": 57323,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 9148,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57336,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 9148,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "gramschmidt": {
+      "working194": {
+        "pid": 57351,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_5",
+            "bytes": 47868,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 41188,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1500,
+                "target": "mech_canonical_program_entry_v1_numeric_5",
+                "actual_address": 43658772480
+              }
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57361,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_5",
+            "bytes": 47868,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 41188,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1500,
+                "target": "mech_canonical_program_entry_v1_numeric_5",
+                "actual_address": 42606116864
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "mvt": {
+      "working194": {
+        "pid": 57368,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 20888,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57378,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 20888,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "nussinov": {
+      "working194": {
+        "pid": 57386,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_6",
+            "bytes": 5764,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 13744,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1116,
+                "target": "mech_canonical_program_entry_v1_numeric_6",
+                "actual_address": 32052871168
+              }
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57396,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_6",
+            "bytes": 5764,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 13744,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 1116,
+                "target": "mech_canonical_program_entry_v1_numeric_6",
+                "actual_address": 50299142144
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "seidel-2d": {
+      "working194": {
+        "pid": 57405,
+        "phases": [
+          0,
+          1
+        ],
+        "native_entries": 2,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_5",
+            "bytes": 5756,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 10636,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 960,
+                "target": "mech_canonical_program_entry_v1_numeric_5",
+                "actual_address": 40229896192
+              }
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 57414,
+        "phases": [
+          1
+        ],
+        "native_entries": 1,
+        "object_bindings": [
+          {
+            "symbol": "mech_canonical_program_entry_v1_numeric_5",
+            "bytes": 5756,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 10636,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": [
+              {
+                "offset": 960,
+                "target": "mech_canonical_program_entry_v1_numeric_5",
+                "actual_address": 39557185536
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "changes": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "sampled_checked_calls": 30,
+  "previous_phase_entries": 30,
+  "candidate_phase_entries": 16,
+  "physical_witness": "Exact same-process JIT root phase word, inside the checked call from entry to return, with live generated code bound to each release Object.",
+  "target_physical_gate": true,
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-195-empty-source-activation/physical-entry-traces.tar.gz",
+    "sha256": "40776ad592cb034715523855914f4db439b133f7a82963f6b365afc9bde941f1",
+    "bytes": 250374
+  }
+}
