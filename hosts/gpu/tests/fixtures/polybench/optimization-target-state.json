@@ -249,6 +249,16 @@
       ],
       "calibrated_brackets": 504,
       "holdout_used": false
+    },
+    "durbin_retained_comparison": {
+      "receipt": "training-experiments/retained-durbin-instruction-cost.json",
+      "controls": [
+        "accepted70",
+        "accepted74",
+        "working173"
+      ],
+      "calibrated_process_brackets": 50,
+      "holdout_used": false
     }
   },
   "measurement_controls": "optimization-confirmation-v1.json",
