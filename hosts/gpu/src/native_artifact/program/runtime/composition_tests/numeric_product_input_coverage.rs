@@ -442,3 +442,63 @@ fn numeric_product_input_coverage_nan_replay_caps_prior_output_cleanup_and_retry
         );
     }
 }
+
+#[test]
+fn numeric_binary_result_shapes_follow_validated_operand_extents_and_keep_fresh_payloads() {
+    let catalog = mech_stdlib::source_catalog();
+    let mode = NativeProgramLimitMode::NoLimits;
+    let memory = mode.memory_budget();
+    for (m, k, n, shared_operand) in [
+        (2, 3, 3, Some("left")),
+        (3, 3, 2, Some("right")),
+        (2, 2, 2, Some("left")),
+        (2, 3, 4, None),
+        (0, 3, 0, None),
+        (0, 3, 3, Some("left")),
+    ] {
+        for artifact in artifacts("left<[f64]> ** right<[f64]>\n") {
+            let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let args = numeric_maps::typed_arguments(
+                &artifact,
+                &memory,
+                &[
+                    ("left", data(&vec![2.0; (m * k) as usize]), &[m, k]),
+                    ("right", data(&vec![-3.0; (k * n) as usize]), &[k, n]),
+                ],
+            );
+            let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
+            for restored in [false, true] {
+                let mut out = vec![None; artifact.outputs().len()];
+                let (result, counts) =
+                    run(&jit, &args, &mut out, mode.execution(), &memory, restored);
+                result.unwrap();
+                assert_eq!(finish(&counts), 1);
+                let value = out[0].as_ref().unwrap();
+                assert_eq!(value.shape().parameter_values(), &[m, n]);
+                assert_eq!(
+                    value.canonical_data_draft().unwrap(),
+                    data(&vec![-6.0 * k as f64; (m * n) as usize])
+                );
+                for (input, operand) in artifact.inputs().iter().zip(&args) {
+                    let name = mech_engine::decode_source_input_name(&input.name).unwrap();
+                    assert_eq!(
+                        std::ptr::eq(operand.shape(), value.shape()),
+                        Some(name.as_ref()) == shared_operand,
+                        "{m}x{k} by {k}x{n}, {name}, restored={restored}"
+                    );
+                    assert!(!value.shares_frozen_storage(operand));
+                }
+                drop(out);
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    baseline
+                );
+            }
+            drop(args);
+            assert_eq!(
+                (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                (0, 0)
+            );
+        }
+    }
+}

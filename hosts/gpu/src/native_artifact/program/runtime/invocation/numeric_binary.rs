@@ -1,17 +1,24 @@
 //! Exact-site loans for one generated F64 matrix operation.
 //! Inputs stay pinned; one initialized private result bank publishes atomically.
 use super::*;
-use crate::native_artifact::program::prepare::numeric_binary::Kind;
+use crate::native_artifact::program::prepare::{
+    numeric_binary::Kind, numeric_product_shape::OutputShape,
+};
 use crate::native_artifact::program::protocol::{GlobalHelper, abi::NumericBinaryFrame};
 use mech_core::{
     DimensionExpr, FloatWidth, ManagedMemoryReservation, ManagedNodeReservation, SchemaBody,
     ShapeInstance,
-    snapshot::{F64Bits, SequenceView},
+    snapshot::{F64Bits, NumericMatrixBuffer, NumericMatrixSnapshotConstructor, SequenceView},
 };
 
 // Product-unused broadcast mode, sealed with every other issued frame word.
 // IR471 requires the corresponding NaN-checked native product emitter.
 const PRODUCT_INPUT_COVERED: u64 = 2;
+enum ResultShape {
+    Operand(NumericMatrixSnapshotConstructor),
+    Resolved(ShapeInstance),
+}
+
 pub(in crate::native_artifact::program::runtime) struct Pending {
     pub frame: NumericBinaryFrame,
     issued: NumericBinaryFrame,
@@ -19,7 +26,7 @@ pub(in crate::native_artifact::program::runtime) struct Pending {
     output: u32,
     inputs: [Option<Value>; 2],
     cells: Vec<F64Bits>,
-    shape: ShapeInstance,
+    shape: ResultShape,
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
 }
@@ -319,6 +326,9 @@ impl Invocation<'_, '_, '_> {
                 covered,
             );
         }
+        let extents = [rows, columns];
+        let output_type = &m.types[op.output as usize];
+        let mut shared_shape = None;
         for at in 0..arity {
             let id = op.operands[at];
             let ty = &m.plan.values()[id as usize];
@@ -327,7 +337,22 @@ impl Invocation<'_, '_, '_> {
                     .state
                     .arena
                     .copy_current(id, &mut self.state.control.work)?;
-                if value.validate_against(&m.schemas).is_err() {
+                // IndependentAxes proves that these two extents are the complete
+                // parameter vector. Schema identity and current extents must both
+                // agree before using the resident shape-preserving constructor.
+                if shared_shape.is_none()
+                    && op.output_shape == OutputShape::IndependentAxes
+                    && value.schema() == output_type.schema
+                    && value.schema_key() == output_type.key
+                    && value.shape().parameter_values() == extents
+                {
+                    let Ok(constructor) = value
+                        .numeric_matrix_replacement_constructor(std::sync::Arc::clone(&m.schemas))
+                    else {
+                        return Ok(Some(0));
+                    };
+                    shared_shape = Some(constructor);
+                } else if value.validate_against(&m.schemas).is_err() {
                     return Ok(Some(0));
                 }
                 // Retain exact ordinary NaN payload choice after host/native
@@ -354,13 +379,14 @@ impl Invocation<'_, '_, '_> {
                 return Ok(Some(0));
             }
         }
-        let extents = [rows, columns];
-        // Layout::derive proves the factory and destination have the same schema.
-        let Ok(shape) = mech_core::shape_for_resolved_extents(
-            m.plan.values()[op.output as usize].definition(),
-            &extents,
-        ) else {
-            return Ok(Some(0));
+        let shape = if let Some(constructor) = shared_shape {
+            ResultShape::Operand(constructor)
+        } else {
+            let definition = m.plan.values()[op.output as usize].definition();
+            let Some(resolved) = op.output_shape.resolve(definition, extents) else {
+                return Ok(Some(0));
+            };
+            ResultShape::Resolved(resolved)
         };
         let Ok(count) = usize::try_from(count) else {
             return Ok(Some(0));
@@ -459,12 +485,16 @@ impl Invocation<'_, '_, '_> {
         }
         let metadata = self.descriptor.metadata();
         let ty = &metadata.types[pending.output as usize];
-        let value = Value::from_f64_matrix(
-            ty.schema,
-            pending.shape,
-            pending.cells.into_boxed_slice(),
-            std::sync::Arc::clone(&metadata.schemas),
-        )
+        let cells = pending.cells.into_boxed_slice();
+        let value = match pending.shape {
+            ResultShape::Operand(constructor) => constructor.finish(NumericMatrixBuffer::F64(cells)),
+            ResultShape::Resolved(shape) => Value::from_f64_matrix(
+                ty.schema,
+                shape,
+                cells,
+                std::sync::Arc::clone(&metadata.schemas),
+            ),
+        }
         .map_err(Error::Snapshot)?
         .into_memory_budget(&mut pending.reservation)?;
         if value.schema_key() != ty.key {

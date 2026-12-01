@@ -1,4 +1,5 @@
 //! Same-plan selected typed matrix operations; no values, pointers or permits.
+use super::numeric_product_shape::OutputShape;
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeProgramArtifactPlan as Plan, NativeScalarOp,
 };
@@ -21,6 +22,7 @@ pub(in crate::native_artifact) struct Operation {
     pub operands: Vec<u32>,
     pub output: u32,
     pub kind: Kind,
+    pub output_shape: OutputShape,
 }
 #[derive(Debug)]
 pub(in crate::native_artifact) struct Layout {
@@ -94,6 +96,7 @@ impl Layout {
                     operands: operands.iter().map(|v| v.get()).collect(),
                     output: output.get(),
                     kind,
+                    output_shape: OutputShape::derive(template.output()),
                 }))
             })
             .collect::<Result<Box<[_]>, &'static str>>()?;
