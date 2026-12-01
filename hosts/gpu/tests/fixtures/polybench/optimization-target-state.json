@@ -130,14 +130,14 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/streamed-coverage-three-product-cost.json",
-  "latest_diagnostic_compiler_fingerprint": "0c8d7d63262a895397c4543265c78cd7e0666ee34e48334426ac618cfcd42953",
+  "latest_diagnostic": "training-experiments/tiled-product-tree-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "2c94d012a84da6834ae9f3e9f4f13c3f874b000225c76b914806dd95f283b95d",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/streamed-coverage-screen.json",
   "latest_training_diagnostic_at": "2026-12-01T02:17:24.068118+00:00",
   "latest_training_diagnostic_scope": "A single 735-process optimization screen with the same fresh C measurements for all five older Mech executables and the candidate.",
-  "latest_source_candidate": "training-experiments/streamed-coverage-qualification.json",
-  "latest_source_candidate_status": "The optimization-only point estimate did not select independent confirmation. Preserve the source, controls, and per-program comparisons.",
+  "latest_source_candidate": "training-experiments/tiled-product-tree-qualification.json",
+  "latest_source_candidate_status": "Qualified one-entry tiled matrix-product tree; fresh whole-set timing follows.",
   "working_compiler_fingerprint": "0c8d7d63262a895397c4543265c78cd7e0666ee34e48334426ac618cfcd42953",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -148,11 +148,12 @@
   },
   "research_focus": {
     "status": "The optimization-only point estimate did not select independent confirmation. Preserve the source, controls, and per-program comparisons.",
-    "source_plan": "training-experiments/streamed-coverage-plan.json",
+    "source_plan": "training-experiments/tiled-product-tree-plan.json",
     "cases": [
       "3mm",
-      "atax",
-      "doitgen"
+      "doitgen",
+      "2mm",
+      "atax"
     ],
     "holdout_used": false,
     "performance_observations": 735,
@@ -184,7 +185,7 @@
       "speedup_percent": -4.859829791610659
     },
     "working_at_or_below_C": [],
-    "physical_diagnostic": "training-experiments/streamed-coverage-qualification.json",
+    "physical_diagnostic": "training-experiments/tiled-product-tree-qualification.json",
     "physical_observations": {
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
