@@ -130,14 +130,14 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/streamed-products-host-costs.json",
-  "latest_diagnostic_compiler_fingerprint": "ab5f17c645560b4a5cd19543dbd3993afdd1d19390bbb72fa8fd6354d37ae731",
+  "latest_diagnostic": "training-experiments/streamed-coverage-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "0c8d7d63262a895397c4543265c78cd7e0666ee34e48334426ac618cfcd42953",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/streamed-products-screen.json",
   "latest_training_diagnostic_at": "2026-12-01T01:46:20.337531+00:00",
   "latest_training_diagnostic_scope": "A single 630-process optimization screen with the same fresh C measurements for all four older Mech executables and the candidate.",
-  "latest_source_candidate": "training-experiments/streamed-products-qualification.json",
-  "latest_source_candidate_status": "The optimization-only point estimate did not select independent confirmation. Preserve the source, controls, and per-program comparisons.",
+  "latest_source_candidate": "training-experiments/streamed-coverage-qualification.json",
+  "latest_source_candidate_status": "Qualified positive streamed-input coverage. The independent working and accepted controls remain available.",
   "working_compiler_fingerprint": "ab5f17c645560b4a5cd19543dbd3993afdd1d19390bbb72fa8fd6354d37ae731",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -148,10 +148,10 @@
   },
   "research_focus": {
     "status": "The optimization-only point estimate did not select independent confirmation. Preserve the source, controls, and per-program comparisons.",
-    "source_plan": "training-experiments/streamed-products-plan.json",
+    "source_plan": "training-experiments/streamed-coverage-plan.json",
     "cases": [
-      "doitgen",
       "atax",
+      "doitgen",
       "2mm"
     ],
     "holdout_used": false,
@@ -184,10 +184,10 @@
       "speedup_percent": -1.5953643295757103
     },
     "working_at_or_below_C": [],
-    "physical_diagnostic": "training-experiments/streamed-products-qualification.json",
+    "physical_diagnostic": "training-experiments/streamed-coverage-qualification.json",
     "physical_observations": {
-      "cold_allocations": 6,
-      "cold_hardware_brackets": 42
+      "checked_and_host_counter_brackets": 84,
+      "checked_control_executions": 75
     },
     "phase_diagnostic": "training-experiments/streamed-products-regression-costs.json",
     "phase_hardware_brackets": 252,
@@ -314,9 +314,7 @@
     }
   },
   "latest_diagnostic_findings": [
-    "ATAX's single streamed prepare callback used a median 25,650 adjusted instructions, compared with 12,329 for the original C body, 12,592 for invocation setup and 9,781 for publication. The working compiler still scans the two positive product inputs in this callback before both reductions read and check their cells.",
-    "Doitgen's working setup, prepare and publication used medians of 12,409, 10,890 and 9,514 adjusted instructions. These are distinct sources of the checked-call overhead.",
-    "The ATAX C cycle control produced three nonpositive differences and a median of 349 cycles. Those particular cycle ratios are too unstable for quantitative attribution; retain the complete observations and use instruction counts to locate the next intervention."
+    "The actual ATAX source and input fixture hit the covered path for 1596 matrix cells and 42 vector cells in original and decoded source, with both native and restored helpers. Independent three-input tests place payload-bearing NaNs at each bank's last cell across regular and empty geometries, check exact ordinary replay and verify the scan is retained for every zero axis."
   ],
   "next_source_question": "Remove the separate input NaN pass only where both streamed products prove complete coverage and all axes are positive. Verify exact output and cancellation plus fresh retained controls.",
   "latest_formal_audit": "round-74-audit.json",
