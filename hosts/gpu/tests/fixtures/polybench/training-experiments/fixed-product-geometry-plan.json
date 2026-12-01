@@ -1,0 +1,18 @@
+{
+  "schema": "mech.polybench.fixed-product-geometry-plan.v1",
+  "created_at": "2026-12-01T05:39:42.006111+00:00",
+  "working_source": "9bf57bc0345c58403f1386c7edacb309eb6e5fb8f6873f1b614cc4409187028f",
+  "working_driver": "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+  "coverage": "training-experiments/fixed-product-geometry-source-coverage.json",
+  "coverage_sha256": "9c2d184de55c8586960fe4c126c9b041db6eb7d0e0dc75b2d0affaff26dbfd6a",
+  "implementation": "Compute the ordinary product geometry and all input-independent resource bounds for a source-fixed recipe when its program descriptor is prepared. Build the same result independently on image decode. For each external alias, finish its source work and replay bound with this invocation's retained bytes. Preserve owner, type, backing length, memory-account, resource caps, reservations, error behavior and publication checks.",
+  "direct_witnesses": {
+    "fixed-product": "One product and an add with fixed rectangular input schemas.",
+    "fixed-paired": "A forward and a transposed product with separate fixed output vectors.",
+    "variable-product": "The same product and add on parameterized source schemas."
+  },
+  "physical_gate": "Match the checked outputs and resource reports against the previous release. Inspect allocator requests on the reached checked call of all three witnesses and establish the two temporary recipe vectors and their intermediate shape walk disappear on the fixed route. Exercise current alias byte overflow, fixed and parameterized admission, and independent descriptor restoration.",
+  "suite_decision": "All 13 optimization recipes have parameterized external matrices. A fixed-only rule has no eligible route in this suite. Its performance qualification is limited to the physical fixed-source witnesses. Full-suite correctness remains required.",
+  "timings": 0,
+  "holdout_measurements": 0
+}
