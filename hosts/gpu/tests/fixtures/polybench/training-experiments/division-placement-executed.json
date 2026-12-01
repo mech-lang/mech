@@ -1,0 +1,402 @@
+{
+  "schema": "mech.polybench.division-placement-executed.v1",
+  "created_at": "2026-12-01T05:24:30.784563+00:00",
+  "compiler_fingerprint": "9bf57bc0345c58403f1386c7edacb309eb6e5fb8f6873f1b614cc4409187028f",
+  "source_commit": "7ba550b9e721ca5d226e0ba408744922d70e186e",
+  "case": "durbin",
+  "pivots": 39,
+  "actors": {
+    "working174": {
+      "static_division_sites": [
+        {
+          "offset": "0x12a8",
+          "operands": "d1, d1, d2",
+          "executions": 39
+        },
+        {
+          "offset": "0x1360",
+          "operands": "d16, d16, d17",
+          "executions": 39
+        },
+        {
+          "offset": "0x15ec",
+          "operands": "d3, d3, d4",
+          "executions": 39
+        },
+        {
+          "offset": "0x16b8",
+          "operands": "d25, d25, d26",
+          "executions": 0
+        },
+        {
+          "offset": "0x17fc",
+          "operands": "d22, d22, d23",
+          "executions": 0
+        },
+        {
+          "offset": "0x2050",
+          "operands": "d0, d1, d0",
+          "executions": 0
+        },
+        {
+          "offset": "0x2120",
+          "operands": "d0, d1, d0",
+          "executions": 0
+        }
+      ],
+      "executed_divisions": 117,
+      "exclusive_instructions": 70872,
+      "stack_relative_loads_stores": 6696,
+      "direct_calls": 1,
+      "moves": {
+        "register": 164,
+        "immediate": 3468
+      },
+      "repeated_inner_blocks": [
+        {
+          "offset": "0xa30",
+          "visits": 819,
+          "instructions": 2,
+          "stack_memory": [],
+          "arithmetic": []
+        },
+        {
+          "offset": "0xbb4",
+          "visits": 780,
+          "instructions": 10,
+          "stack_memory": [],
+          "arithmetic": [
+            [
+              3024,
+              "fmul",
+              "d6, d7, d6"
+            ],
+            [
+              3028,
+              "fadd",
+              "d21, d21, d6"
+            ]
+          ]
+        },
+        {
+          "offset": "0x12bc",
+          "visits": 819,
+          "instructions": 2,
+          "stack_memory": [],
+          "arithmetic": []
+        },
+        {
+          "offset": "0x159c",
+          "visits": 858,
+          "instructions": 2,
+          "stack_memory": [],
+          "arithmetic": []
+        },
+        {
+          "offset": "0x162c",
+          "visits": 819,
+          "instructions": 8,
+          "stack_memory": [
+            [
+              5688,
+              "ldr",
+              "x6, [sp, #1720]"
+            ]
+          ],
+          "arithmetic": []
+        },
+        {
+          "offset": "0x1954",
+          "visits": 780,
+          "instructions": 5,
+          "stack_memory": [],
+          "arithmetic": []
+        },
+        {
+          "offset": "0x1968",
+          "visits": 780,
+          "instructions": 16,
+          "stack_memory": [],
+          "arithmetic": [
+            [
+              6520,
+              "fmul",
+              "d5, d1, d5"
+            ],
+            [
+              6524,
+              "fadd",
+              "d4, d4, d5"
+            ]
+          ]
+        }
+      ],
+      "object_sha256": "9ae0016d90dc66a3842ef0700cd43af9bd32c23086282ed368854482444ecf3b",
+      "sampled_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "size": 8688,
+          "sha256": "173548f14857b7f3276d7f7aec2a7065c85c05a1b209d23006c73e358a7f667d"
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "size": 15564,
+          "sha256": "4e05495ff6d9c8efd6ff5003b0e078ecce293bb16290ed43eaccd62659cab9f8"
+        }
+      ]
+    },
+    "C": {
+      "static_division_sites": [
+        {
+          "offset": "0x118",
+          "operands": "d2, d0, d11",
+          "executions": 39
+        }
+      ],
+      "executed_divisions": 39,
+      "exclusive_instructions": 8694,
+      "stack_relative_loads_stores": 78,
+      "direct_calls": 39,
+      "moves": {
+        "immediate": 6,
+        "register": 609
+      },
+      "repeated_inner_blocks": []
+    },
+    "candidate": {
+      "static_division_sites": [
+        {
+          "offset": "0xd34",
+          "operands": "d0, d0, d1",
+          "executions": 39
+        }
+      ],
+      "executed_divisions": 39,
+      "exclusive_instructions": 70903,
+      "stack_relative_loads_stores": 4964,
+      "direct_calls": 1,
+      "moves": {
+        "register": 2902,
+        "immediate": 3429
+      },
+      "repeated_inner_blocks": [
+        {
+          "offset": "0xa30",
+          "visits": 819,
+          "instructions": 2,
+          "stack_memory": [],
+          "arithmetic": []
+        },
+        {
+          "offset": "0xbb4",
+          "visits": 780,
+          "instructions": 10,
+          "stack_memory": [],
+          "arithmetic": [
+            [
+              3024,
+              "fmul",
+              "d0, d1, d0"
+            ],
+            [
+              3028,
+              "fadd",
+              "d21, d21, d0"
+            ]
+          ]
+        },
+        {
+          "offset": "0x1290",
+          "visits": 819,
+          "instructions": 2,
+          "stack_memory": [],
+          "arithmetic": []
+        },
+        {
+          "offset": "0x1534",
+          "visits": 858,
+          "instructions": 2,
+          "stack_memory": [],
+          "arithmetic": []
+        },
+        {
+          "offset": "0x1588",
+          "visits": 819,
+          "instructions": 8,
+          "stack_memory": [],
+          "arithmetic": []
+        },
+        {
+          "offset": "0x1864",
+          "visits": 780,
+          "instructions": 6,
+          "stack_memory": [],
+          "arithmetic": []
+        },
+        {
+          "offset": "0x187c",
+          "visits": 780,
+          "instructions": 17,
+          "stack_memory": [],
+          "arithmetic": [
+            [
+              6284,
+              "fmul",
+              "d6, d0, d6"
+            ],
+            [
+              6288,
+              "fadd",
+              "d5, d5, d6"
+            ]
+          ]
+        }
+      ],
+      "object_sha256": "cde3a0fbb2bff97787e5849458c03335dd84dab7dfc7567a55842aca374c50fc",
+      "sampled_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "size": 8300,
+          "sha256": "8864c5072705fc3ed77ddf21f04570f4c9da7db8f573eb0334c93cda62df02a6"
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "size": 15564,
+          "sha256": "86e2f0a3363db7101c78e3f4771d69acaad7393917f351ad865fc8d69351b0f8"
+        }
+      ]
+    }
+  },
+  "candidate_minus_working_opcode_counts": {
+    "mov": 2699,
+    "ldr": -1569,
+    "str": -163,
+    "fmul": -156,
+    "fadd": -78,
+    "fmov": -468,
+    "fsub": -156,
+    "fdiv": -78
+  },
+  "scope": "Every reached block and edge of the checked release recurrence and original C kernel. Exclusive counts omit callees, including the 39 C memcpy calls. The seven Mech blocks executed more than twice per pivot cover the ordered dot, the prefix update, publication and related loop control. All seven candidate blocks are free of SP/FP-relative memory instructions. The dot and reflected update each executed 780 times with their original order.",
+  "dynamic_gate_passed": true,
+  "bit_identical_optimization_values": 17002,
+  "matching_optimization_reports": 15,
+  "optimization_cases_with_changed_text": [
+    "durbin"
+  ],
+  "optimization_text_and_stack": {
+    "durbin": {
+      "code_bytes": 23864,
+      "previous_code_bytes": 24252,
+      "stack_bytes": 2176,
+      "previous_stack_bytes": 2192,
+      "identical_to_working174": false
+    },
+    "2mm": {
+      "code_bytes": 11704,
+      "previous_code_bytes": 11704,
+      "stack_bytes": 112,
+      "previous_stack_bytes": 112,
+      "identical_to_working174": true
+    },
+    "3mm": {
+      "code_bytes": 6584,
+      "previous_code_bytes": 6584,
+      "stack_bytes": 176,
+      "previous_stack_bytes": 176,
+      "identical_to_working174": true
+    },
+    "atax": {
+      "code_bytes": 5100,
+      "previous_code_bytes": 5100,
+      "stack_bytes": 112,
+      "previous_stack_bytes": 112,
+      "identical_to_working174": true
+    },
+    "bicg": {
+      "code_bytes": 8652,
+      "previous_code_bytes": 8652,
+      "stack_bytes": 112,
+      "previous_stack_bytes": 112,
+      "identical_to_working174": true
+    },
+    "cholesky": {
+      "code_bytes": 21692,
+      "previous_code_bytes": 21692,
+      "stack_bytes": 1696,
+      "previous_stack_bytes": 1696,
+      "identical_to_working174": true
+    },
+    "correlation": {
+      "code_bytes": 22024,
+      "previous_code_bytes": 22024,
+      "stack_bytes": 176,
+      "previous_stack_bytes": 176,
+      "identical_to_working174": true
+    },
+    "covariance": {
+      "code_bytes": 8868,
+      "previous_code_bytes": 8868,
+      "stack_bytes": 112,
+      "previous_stack_bytes": 112,
+      "identical_to_working174": true
+    },
+    "deriche": {
+      "code_bytes": 65592,
+      "previous_code_bytes": 65592,
+      "stack_bytes": 496,
+      "previous_stack_bytes": 496,
+      "identical_to_working174": true
+    },
+    "doitgen": {
+      "code_bytes": 2172,
+      "previous_code_bytes": 2172,
+      "stack_bytes": 96,
+      "previous_stack_bytes": 96,
+      "identical_to_working174": true
+    },
+    "gemm": {
+      "code_bytes": 9148,
+      "previous_code_bytes": 9148,
+      "stack_bytes": 112,
+      "previous_stack_bytes": 112,
+      "identical_to_working174": true
+    },
+    "gramschmidt": {
+      "code_bytes": 87456,
+      "previous_code_bytes": 87456,
+      "stack_bytes": 23824,
+      "previous_stack_bytes": 23824,
+      "identical_to_working174": true
+    },
+    "mvt": {
+      "code_bytes": 20432,
+      "previous_code_bytes": 20432,
+      "stack_bytes": 128,
+      "previous_stack_bytes": 128,
+      "identical_to_working174": true
+    },
+    "nussinov": {
+      "code_bytes": 19508,
+      "previous_code_bytes": 19508,
+      "stack_bytes": 320,
+      "previous_stack_bytes": 320,
+      "identical_to_working174": true
+    },
+    "seidel-2d": {
+      "code_bytes": 16392,
+      "previous_code_bytes": 16392,
+      "stack_bytes": 288,
+      "previous_stack_bytes": 288,
+      "identical_to_working174": true
+    }
+  },
+  "timing_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-176-division-placement/executed-division-placement.tar.gz",
+    "sha256": "e154be313d341774ef1961516f4bef3d55eda4b8de03ac40d05fc2ffa407e2e1",
+    "bytes": 245062,
+    "files": 38
+  }
+}
