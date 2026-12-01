@@ -1,0 +1,918 @@
+{
+  "schema": "mech.polybench.repeated-training-loss-route.v1",
+  "created_at": "2026-12-01T09:40:37.936647+00:00",
+  "program": "covariance",
+  "complete": true,
+  "compiler_fingerprint": "21d965443b4e5896808bbe07a9b3191b86d87aba73c4bfcae337d0b8b477de49",
+  "actors": {
+    "working181": {
+      "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+      "pid": 68995,
+      "object_binding": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8868,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ],
+      "generated_text_sha256": "bb8be55de4da7b9b1b3f179ec808d90750ac8e00879b828a05e8a3cf553c7cb4",
+      "generated_bytes": 8868,
+      "generated_stack": 112,
+      "finite_liveouts": 784,
+      "output_bits_sha256": "7e8769f8a40a2ec0375106d9eeb91d5db25a5ca35ee7f79c4783682e559a152e",
+      "source_report": "NativeProgramExecutionReport { work: 21320590328, comparison_work: 896979634, visits: 9, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+      "runtime_calls": [
+        [
+          316,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          0
+        ],
+        [
+          368,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          1
+        ],
+        [
+          400,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          2
+        ],
+        [
+          468,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          2
+        ],
+        [
+          928,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          2
+        ],
+        [
+          980,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          3
+        ],
+        [
+          1064,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          3
+        ],
+        [
+          2216,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          3
+        ],
+        [
+          2272,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          4
+        ],
+        [
+          2336,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          4
+        ],
+        [
+          3484,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          4
+        ],
+        [
+          3540,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          5
+        ],
+        [
+          3588,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          5
+        ],
+        [
+          3728,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          5
+        ],
+        [
+          6608,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          7
+        ],
+        [
+          6676,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          8
+        ],
+        [
+          6744,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          8
+        ],
+        [
+          7896,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          8
+        ],
+        [
+          7956,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          9
+        ],
+        [
+          8004,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          9
+        ]
+      ],
+      "request_count": 51,
+      "requested_bytes": 26864,
+      "allocation_groups": [
+        {
+          "operation": "alloc",
+          "bytes": 32,
+          "group": "matrix constructor",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 32,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 64,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 80,
+          "group": "other checked runtime",
+          "calls": 4
+        },
+        {
+          "operation": "alloc",
+          "bytes": 88,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 104,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 104,
+          "group": "other numeric helper",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 112,
+          "group": "matrix constructor",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 112,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 128,
+          "group": "other checked runtime",
+          "calls": 2
+        },
+        {
+          "operation": "alloc",
+          "bytes": 144,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 160,
+          "group": "matrix constructor",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 208,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 224,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 224,
+          "group": "other numeric helper",
+          "calls": 2
+        },
+        {
+          "operation": "alloc",
+          "bytes": 408,
+          "group": "other numeric helper",
+          "calls": 4
+        },
+        {
+          "operation": "alloc",
+          "bytes": 696,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 704,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 6272,
+          "group": "other numeric helper",
+          "calls": 2
+        },
+        {
+          "operation": "alloc",
+          "bytes": 7168,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "zeroed",
+          "bytes": 8,
+          "group": "other numeric helper",
+          "calls": 2
+        },
+        {
+          "operation": "zeroed",
+          "bytes": 16,
+          "group": "other numeric helper",
+          "calls": 4
+        }
+      ],
+      "allocator_operation_counts": {
+        "alloc": 45,
+        "dealloc": 45,
+        "realloc": 0,
+        "zeroed": 6
+      },
+      "reached_host_callbacks": {
+        "admit": 9,
+        "helper": 11
+      },
+      "requests_by_group": {
+        "matrix constructor": {
+          "count": 15,
+          "bytes": 1520
+        },
+        "other checked runtime": {
+          "count": 12,
+          "bytes": 1952
+        },
+        "other numeric helper": {
+          "count": 24,
+          "bytes": 23392
+        }
+      }
+    },
+    "working183": {
+      "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+      "pid": 68998,
+      "object_binding": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8868,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ],
+      "generated_text_sha256": "bb8be55de4da7b9b1b3f179ec808d90750ac8e00879b828a05e8a3cf553c7cb4",
+      "generated_bytes": 8868,
+      "generated_stack": 112,
+      "finite_liveouts": 784,
+      "output_bits_sha256": "7e8769f8a40a2ec0375106d9eeb91d5db25a5ca35ee7f79c4783682e559a152e",
+      "source_report": "NativeProgramExecutionReport { work: 21320590328, comparison_work: 896979634, visits: 9, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+      "runtime_calls": [
+        [
+          316,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          0
+        ],
+        [
+          368,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          1
+        ],
+        [
+          400,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          2
+        ],
+        [
+          468,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          2
+        ],
+        [
+          928,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          2
+        ],
+        [
+          980,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          3
+        ],
+        [
+          1064,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          3
+        ],
+        [
+          2216,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          3
+        ],
+        [
+          2272,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          4
+        ],
+        [
+          2336,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          4
+        ],
+        [
+          3484,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          4
+        ],
+        [
+          3540,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          5
+        ],
+        [
+          3588,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          5
+        ],
+        [
+          3728,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          5
+        ],
+        [
+          6608,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          7
+        ],
+        [
+          6676,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          8
+        ],
+        [
+          6744,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          8
+        ],
+        [
+          7896,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          8
+        ],
+        [
+          7956,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          9
+        ],
+        [
+          8004,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          9
+        ]
+      ],
+      "request_count": 51,
+      "requested_bytes": 26864,
+      "allocation_groups": [
+        {
+          "operation": "alloc",
+          "bytes": 32,
+          "group": "matrix constructor",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 32,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 64,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 80,
+          "group": "other checked runtime",
+          "calls": 4
+        },
+        {
+          "operation": "alloc",
+          "bytes": 88,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 104,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 104,
+          "group": "other numeric helper",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 112,
+          "group": "matrix constructor",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 112,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 128,
+          "group": "other checked runtime",
+          "calls": 2
+        },
+        {
+          "operation": "alloc",
+          "bytes": 144,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 160,
+          "group": "matrix constructor",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 208,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 224,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 224,
+          "group": "other numeric helper",
+          "calls": 2
+        },
+        {
+          "operation": "alloc",
+          "bytes": 408,
+          "group": "other numeric helper",
+          "calls": 4
+        },
+        {
+          "operation": "alloc",
+          "bytes": 696,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 704,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 6272,
+          "group": "other numeric helper",
+          "calls": 2
+        },
+        {
+          "operation": "alloc",
+          "bytes": 7168,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "zeroed",
+          "bytes": 8,
+          "group": "other numeric helper",
+          "calls": 2
+        },
+        {
+          "operation": "zeroed",
+          "bytes": 16,
+          "group": "other numeric helper",
+          "calls": 4
+        }
+      ],
+      "allocator_operation_counts": {
+        "alloc": 45,
+        "dealloc": 45,
+        "realloc": 0,
+        "zeroed": 6
+      },
+      "reached_host_callbacks": {
+        "admit": 9,
+        "helper": 11
+      },
+      "requests_by_group": {
+        "matrix constructor": {
+          "count": 15,
+          "bytes": 1520
+        },
+        "other checked runtime": {
+          "count": 12,
+          "bytes": 1952
+        },
+        "other numeric helper": {
+          "count": 24,
+          "bytes": 23392
+        }
+      }
+    },
+    "candidate": {
+      "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+      "pid": 69001,
+      "object_binding": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8868,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ],
+      "generated_text_sha256": "bb8be55de4da7b9b1b3f179ec808d90750ac8e00879b828a05e8a3cf553c7cb4",
+      "generated_bytes": 8868,
+      "generated_stack": 112,
+      "finite_liveouts": 784,
+      "output_bits_sha256": "7e8769f8a40a2ec0375106d9eeb91d5db25a5ca35ee7f79c4783682e559a152e",
+      "source_report": "NativeProgramExecutionReport { work: 21320590328, comparison_work: 896979634, visits: 9, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+      "runtime_calls": [
+        [
+          316,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          0
+        ],
+        [
+          368,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          1
+        ],
+        [
+          400,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          2
+        ],
+        [
+          468,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          2
+        ],
+        [
+          928,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          2
+        ],
+        [
+          980,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          3
+        ],
+        [
+          1064,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          3
+        ],
+        [
+          2216,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          3
+        ],
+        [
+          2272,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          4
+        ],
+        [
+          2336,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          4
+        ],
+        [
+          3484,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          4
+        ],
+        [
+          3540,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          5
+        ],
+        [
+          3588,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          5
+        ],
+        [
+          3728,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          5
+        ],
+        [
+          6608,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          7
+        ],
+        [
+          6676,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          8
+        ],
+        [
+          6744,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          8
+        ],
+        [
+          7896,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          8
+        ],
+        [
+          7956,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit",
+          9
+        ],
+        [
+          8004,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          9
+        ]
+      ],
+      "request_count": 51,
+      "requested_bytes": 26864,
+      "allocation_groups": [
+        {
+          "operation": "alloc",
+          "bytes": 32,
+          "group": "matrix constructor",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 32,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 64,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 80,
+          "group": "other checked runtime",
+          "calls": 4
+        },
+        {
+          "operation": "alloc",
+          "bytes": 88,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 104,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 104,
+          "group": "other numeric helper",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 112,
+          "group": "matrix constructor",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 112,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 128,
+          "group": "other checked runtime",
+          "calls": 2
+        },
+        {
+          "operation": "alloc",
+          "bytes": 144,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 160,
+          "group": "matrix constructor",
+          "calls": 5
+        },
+        {
+          "operation": "alloc",
+          "bytes": 208,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 224,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 224,
+          "group": "other numeric helper",
+          "calls": 2
+        },
+        {
+          "operation": "alloc",
+          "bytes": 408,
+          "group": "other numeric helper",
+          "calls": 4
+        },
+        {
+          "operation": "alloc",
+          "bytes": 696,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 704,
+          "group": "other checked runtime",
+          "calls": 1
+        },
+        {
+          "operation": "alloc",
+          "bytes": 6272,
+          "group": "other numeric helper",
+          "calls": 2
+        },
+        {
+          "operation": "alloc",
+          "bytes": 7168,
+          "group": "other numeric helper",
+          "calls": 1
+        },
+        {
+          "operation": "zeroed",
+          "bytes": 8,
+          "group": "other numeric helper",
+          "calls": 2
+        },
+        {
+          "operation": "zeroed",
+          "bytes": 16,
+          "group": "other numeric helper",
+          "calls": 4
+        }
+      ],
+      "allocator_operation_counts": {
+        "alloc": 45,
+        "dealloc": 45,
+        "realloc": 0,
+        "zeroed": 6
+      },
+      "reached_host_callbacks": {
+        "admit": 9,
+        "helper": 11
+      },
+      "requests_by_group": {
+        "matrix constructor": {
+          "count": 15,
+          "bytes": 1520
+        },
+        "other checked runtime": {
+          "count": 12,
+          "bytes": 1952
+        },
+        "other numeric helper": {
+          "count": 24,
+          "bytes": 23392
+        }
+      }
+    }
+  },
+  "all_routes_match_in_recorded_dimensions": true,
+  "original_C_kernel": {
+    "driver_sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+    "kernel_call_sites": [],
+    "kernel_disassembly_sha256": "5270c359d481cff57bd22680077ca48b6c47aaa231744f9152dc9ed4e0a02fd7"
+  },
+  "scope": "Three separately owned, stopped second calls. Count all indirect calls from the bound generated function and Rust allocator requests inside the checked entry. Compare generated text, finite live-outs, source reports and allocation size/group inventory. Equal counts alone do not determine elapsed time or host instructions within a callback. The C disassembly describes call sites inside its timed kernel.",
+  "formal_optimization_sha256": "b01743a8a002076bedaf690cffd1a0306026b8c70165d97fd5a622f057d6e791",
+  "selection_sha256": "655d4ae9a08982af7a80286a48685ae931ffca29452fc6793a0dbb51bebc7563",
+  "holdout_accessed_for_diagnosis": false,
+  "new_timing_observations": 0,
+  "same_file_controls": {
+    "working181_to_working181_repeat": {
+      "program": "covariance",
+      "previous_mech_over_c": 4.256244826013524,
+      "new_mech_over_c": 4.113455717938392,
+      "speedup_percent": 3.471268876250244,
+      "candidate_faster_blocks": 13,
+      "tied_blocks": 0
+    },
+    "working183_to_working183_repeat": {
+      "program": "covariance",
+      "previous_mech_over_c": 4.01251511258302,
+      "new_mech_over_c": 4.033590623591285,
+      "speedup_percent": -0.5225000000000035,
+      "candidate_faster_blocks": 11,
+      "tied_blocks": 1
+    },
+    "candidate_to_candidate_repeat": {
+      "program": "covariance",
+      "previous_mech_over_c": 4.252009555858753,
+      "new_mech_over_c": 4.256244826013524,
+      "speedup_percent": -0.09950720242608568,
+      "candidate_faster_blocks": 9,
+      "tied_blocks": 0
+    }
+  },
+  "paired_training": {
+    "program": "covariance",
+    "repeat": "slower in both",
+    "screen_against_accepted79": {
+      "program": "covariance",
+      "previous_mech_over_c": 4.205925782984223,
+      "new_mech_over_c": 4.256244826013524,
+      "speedup_percent": -1.1822403335860487,
+      "candidate_faster_blocks": 7,
+      "tied_blocks": 0
+    },
+    "independent_against_accepted79": {
+      "program": "covariance",
+      "previous_mech_over_c": 4.293152521086197,
+      "new_mech_over_c": 4.889810184413146,
+      "speedup_percent": -12.20206185567011
+    },
+    "screen_against_previous_working183": {
+      "program": "covariance",
+      "previous_mech_over_c": 4.020985652892562,
+      "new_mech_over_c": 4.256244826013524,
+      "speedup_percent": -5.527388172858238,
+      "candidate_faster_blocks": 2,
+      "tied_blocks": 0
+    }
+  },
+  "archive": {
+    "path": "qualification/round-185-product-fallback-capacity/covariance-runtime-calls.tar.gz",
+    "sha256": "5b15b24c4248d6935bd95b7bdf799e1c201e7ee92d8c00e5dfd38d8cd246f2f5",
+    "bytes": 125351,
+    "files": 34
+  }
+}
