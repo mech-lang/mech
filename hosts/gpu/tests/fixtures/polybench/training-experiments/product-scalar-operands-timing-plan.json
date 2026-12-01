@@ -1,8 +1,8 @@
 {
   "schema": "mech.polybench.product-scalar-operands-timing-plan.v1",
-  "created_at": "2026-12-01T22:42:04.586424+00:00",
-  "compiler_fingerprint": "624c31cb2a6fc2deaf47e5cf9c8e9e7e160c7c5d486b85ec291dd877b2b5b180",
-  "source_commit": "6b6a3261ca93f563beba0392b0d9de65deeb3972",
+  "created_at": "2026-12-01T22:50:04.720580+00:00",
+  "compiler_fingerprint": "7acab4b9677c31fa40a3336a4af7e81c28ba31dff614b34ed20fc59d58022a90",
+  "source_commit": "aa618ed215753286b2522ba7dd5f4b6b3327cefb",
   "accepted_index": 89,
   "accepted_actor": "working193",
   "preceding_actor": "working193",
