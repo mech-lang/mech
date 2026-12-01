@@ -14,17 +14,30 @@ struct State {
     current: BTreeSet<Lane>,
     // Sets of possible per-traversal counts. A join can carry both zero and one.
     spans: u8,
+    finished: bool,
 }
 const NO_SPAN: u8 = 1;
 const ONE_SPAN: u8 = 2;
 
 impl State {
     fn meet(&mut self, other: &Self) -> bool {
-        let before = (self.owned.len(), self.current.len(), self.spans);
+        let before = (
+            self.owned.len(),
+            self.current.len(),
+            self.spans,
+            self.finished,
+        );
         self.owned.retain(|l| other.owned.contains(l));
         self.current.retain(|l| other.current.contains(l));
         self.spans |= other.spans;
-        before != (self.owned.len(), self.current.len(), self.spans)
+        self.finished &= other.finished;
+        before
+            != (
+                self.owned.len(),
+                self.current.len(),
+                self.spans,
+                self.finished,
+            )
     }
     fn transport(&mut self, output: u32, lanes: &[usize], source: impl Fn(usize) -> Option<Lane>) {
         let moves: Vec<_> = lanes
@@ -148,10 +161,18 @@ pub(super) fn check(
             }
             _ => {}
         }
-        if s == tail.finish() as usize && st.spans != ONE_SPAN {
-            return Err(err("normal traversal must append exactly one payload span"));
+        if s == tail.finish() as usize {
+            if st.spans != ONE_SPAN {
+                return Err(err("normal traversal must append exactly one payload span"));
+            }
+            st.finished = true;
         }
         if flow.complete[s] {
+            if !st.finished {
+                return Err(err(
+                    "bounded result must follow the certified traversal finish",
+                ));
+            }
             let result = flow.outputs[0];
             let [l] = lanes(result) else {
                 return Err(err("bounded result requires one byte owner"));
