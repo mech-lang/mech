@@ -1,0 +1,486 @@
+{
+  "schema": "mech.polybench.training-shared-product-comparison.v1",
+  "created_at": "2026-12-01T23:13:30.871432+00:00",
+  "source_timing_sha256": "631c93afba8b551580945c782916ef2389aecc6d3c144bab1a9bdfe2af65ce91",
+  "physical_sha256": "62cb12f8fc4714b135648b266a89d410408abd97e220c1ff3f02aa213dcdfc2d",
+  "compiler_fingerprint": "7acab4b9677c31fa40a3336a4af7e81c28ba31dff614b34ed20fc59d58022a90",
+  "source_comparison": "fresh working193 / accepted89 versus candidate",
+  "holdout_cases_read": 0,
+  "selection_gate": false,
+  "interpretation": "Group all 15 training programs by the two instrumented release executables. All timing comes from the independent uninstrumented schedule. Paired directions use an exact sign test and Holm correction across these 15 comparisons. Duplicate labels of the same executable describe measurement spread. Differences on unchanged generated code do not by themselves establish a causal regression.",
+  "groups": {
+    "changed generated matrix expression": {
+      "programs": [
+        "covariance"
+      ],
+      "previous_mech_over_c": 4.370200826638114,
+      "new_mech_over_c": 3.638943010744059,
+      "speedup_percent": 20.095335753679034
+    },
+    "same generated code; calls shared product runtime": {
+      "programs": [
+        "atax",
+        "2mm",
+        "correlation",
+        "3mm",
+        "gemm"
+      ],
+      "previous_mech_over_c": 6.488374590283893,
+      "new_mech_over_c": 6.669384775589832,
+      "speedup_percent": -2.714046218602384
+    },
+    "same generated code; no product runtime call": {
+      "programs": [
+        "durbin",
+        "gramschmidt",
+        "mvt",
+        "bicg",
+        "cholesky",
+        "nussinov",
+        "doitgen",
+        "deriche",
+        "seidel-2d"
+      ],
+      "previous_mech_over_c": 6.2395981693234255,
+      "new_mech_over_c": 6.2403046899403325,
+      "speedup_percent": -0.01132189295253161
+    }
+  },
+  "cases": [
+    {
+      "program": "durbin",
+      "group": "same generated code; no product runtime call",
+      "previous_mech_over_c": 17.63475980776164,
+      "new_mech_over_c": 17.45446982427809,
+      "speedup_percent": 1.032915839315729,
+      "paired_blocks": [
+        19,
+        17,
+        0
+      ],
+      "median_paired_speedup_percent": 1.3702078016278985,
+      "median_paired_interval_percent": [
+        -5.3126636251838,
+        5.236195544167543
+      ],
+      "p": 0.8679394004284404,
+      "duplicate_label_speedups_percent": {
+        "working193": 2.553110047846907,
+        "candidate": -4.716473317865432,
+        "C": 1.3500931098696434
+      },
+      "arms": {
+        "previous": 0,
+        "candidate": 0
+      },
+      "holm_adjusted_p": 1.0,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "gramschmidt",
+      "group": "same generated code; no product runtime call",
+      "previous_mech_over_c": 12.414881650172092,
+      "new_mech_over_c": 12.797428813605128,
+      "speedup_percent": -2.9892501767725843,
+      "paired_blocks": [
+        11,
+        23,
+        0
+      ],
+      "median_paired_speedup_percent": -1.8015716700184758,
+      "median_paired_interval_percent": [
+        -3.656335329353122,
+        0.04214552234218516
+      ],
+      "p": 0.05761267291381955,
+      "duplicate_label_speedups_percent": {
+        "working193": -1.0094736842105267,
+        "candidate": 1.8051546391752549,
+        "C": 1.0928290766208049
+      },
+      "arms": {
+        "previous": 0,
+        "candidate": 0
+      },
+      "holm_adjusted_p": 0.5761267291381955,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "mvt",
+      "group": "same generated code; no product runtime call",
+      "previous_mech_over_c": 10.916080970333443,
+      "new_mech_over_c": 10.709877344810259,
+      "speedup_percent": 1.9253593564552363,
+      "paired_blocks": [
+        16,
+        18,
+        0
+      ],
+      "median_paired_speedup_percent": -1.299510704250434,
+      "median_paired_interval_percent": [
+        -5.638607023818853,
+        3.718491277390479
+      ],
+      "p": 0.8641662404406816,
+      "duplicate_label_speedups_percent": {
+        "working193": 5.526088974341992,
+        "candidate": 5.3172413793103335,
+        "C": 0.0
+      },
+      "arms": {
+        "previous": 0,
+        "candidate": 0
+      },
+      "holm_adjusted_p": 1.0,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "atax",
+      "group": "same generated code; calls shared product runtime",
+      "previous_mech_over_c": 9.968191432139335,
+      "new_mech_over_c": 10.379974773778509,
+      "speedup_percent": -3.9670938572934134,
+      "paired_blocks": [
+        10,
+        28,
+        0
+      ],
+      "median_paired_speedup_percent": -4.64715822333644,
+      "median_paired_interval_percent": [
+        -8.444857026840157,
+        -0.281752855561479
+      ],
+      "p": 0.0050976432976312935,
+      "duplicate_label_speedups_percent": {
+        "working193": -4.168965517241396,
+        "candidate": 0.14297872340427453,
+        "C": -1.4253320375769318
+      },
+      "arms": {
+        "previous": 2,
+        "candidate": 2
+      },
+      "holm_adjusted_p": 0.06626936286920682,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "bicg",
+      "group": "same generated code; no product runtime call",
+      "previous_mech_over_c": 10.10019341905113,
+      "new_mech_over_c": 9.562872489522213,
+      "speedup_percent": 5.618823529411743,
+      "paired_blocks": [
+        19,
+        13,
+        0
+      ],
+      "median_paired_speedup_percent": 1.486636001785624,
+      "median_paired_interval_percent": [
+        -4.613298306339675,
+        14.441669564264203
+      ],
+      "p": 0.37708558747544885,
+      "duplicate_label_speedups_percent": {
+        "working193": 3.8216949981656034,
+        "candidate": -9.013333333333328,
+        "C": 0.05589714924538747
+      },
+      "arms": {
+        "previous": 0,
+        "candidate": 0
+      },
+      "holm_adjusted_p": 1.0,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "2mm",
+      "group": "same generated code; calls shared product runtime",
+      "previous_mech_over_c": 7.280684177504008,
+      "new_mech_over_c": 8.128567264660676,
+      "speedup_percent": -10.430904482305003,
+      "paired_blocks": [
+        8,
+        30,
+        0
+      ],
+      "median_paired_speedup_percent": -9.66503614422835,
+      "median_paired_interval_percent": [
+        -13.23053089230769,
+        -5.440730857102183
+      ],
+      "p": 0.0004719867429230362,
+      "duplicate_label_speedups_percent": {
+        "working193": -1.3428571428571567,
+        "candidate": 2.220446049250313e-14,
+        "C": -4.2225358739120145
+      },
+      "arms": {
+        "previous": 4,
+        "candidate": 4
+      },
+      "holm_adjusted_p": 0.006607814400922507,
+      "direction_supported": "slower"
+    },
+    {
+      "program": "correlation",
+      "group": "same generated code; calls shared product runtime",
+      "previous_mech_over_c": 7.597360916438143,
+      "new_mech_over_c": 7.546471098526206,
+      "speedup_percent": 0.6743525185152421,
+      "paired_blocks": [
+        19,
+        21,
+        0
+      ],
+      "median_paired_speedup_percent": -0.22892034528832483,
+      "median_paired_interval_percent": [
+        -1.3370924223698233,
+        2.522394057837807
+      ],
+      "p": 0.8746293123804207,
+      "duplicate_label_speedups_percent": {
+        "working193": 2.486500999373531,
+        "candidate": 3.178023161863752,
+        "C": 0.015524736079486345
+      },
+      "arms": {
+        "previous": 8,
+        "candidate": 8
+      },
+      "holm_adjusted_p": 1.0,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "3mm",
+      "group": "same generated code; calls shared product runtime",
+      "previous_mech_over_c": 5.86075254625115,
+      "new_mech_over_c": 5.890225735700197,
+      "speedup_percent": -0.5003745318352126,
+      "paired_blocks": [
+        21,
+        13,
+        0
+      ],
+      "median_paired_speedup_percent": 3.2232225801501646,
+      "median_paired_interval_percent": [
+        -2.686565688469844,
+        7.198371202722997
+      ],
+      "p": 0.22948101302608848,
+      "duplicate_label_speedups_percent": {
+        "working193": 6.069802731411245,
+        "candidate": 10.475553857906817,
+        "C": 0.0
+      },
+      "arms": {
+        "previous": 2,
+        "candidate": 2
+      },
+      "holm_adjusted_p": 1.0,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "cholesky",
+      "group": "same generated code; no product runtime call",
+      "previous_mech_over_c": 5.952337782737942,
+      "new_mech_over_c": 5.842853307980986,
+      "speedup_percent": 1.873818646232417,
+      "paired_blocks": [
+        19,
+        17,
+        0
+      ],
+      "median_paired_speedup_percent": 0.22372643878275644,
+      "median_paired_interval_percent": [
+        -3.152081446107191,
+        1.7241714414105047
+      ],
+      "p": 0.8679394004284404,
+      "duplicate_label_speedups_percent": {
+        "working193": -1.4142322097378424,
+        "candidate": 3.170488329269916,
+        "C": 2.005377548734044
+      },
+      "arms": {
+        "previous": 0,
+        "candidate": 0
+      },
+      "holm_adjusted_p": 1.0,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "nussinov",
+      "group": "same generated code; no product runtime call",
+      "previous_mech_over_c": 5.7424475981872565,
+      "new_mech_over_c": 5.757306342485148,
+      "speedup_percent": -0.2580850038887639,
+      "paired_blocks": [
+        13,
+        19,
+        0
+      ],
+      "median_paired_speedup_percent": -0.349966635080029,
+      "median_paired_interval_percent": [
+        -1.293949896260016,
+        0.30512450868684926
+      ],
+      "p": 0.37708558747544885,
+      "duplicate_label_speedups_percent": {
+        "working193": -0.07848086927676468,
+        "candidate": 0.7639820848222012,
+        "C": -1.0305645451276435
+      },
+      "arms": {
+        "previous": 0,
+        "candidate": 0
+      },
+      "holm_adjusted_p": 1.0,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "doitgen",
+      "group": "same generated code; no product runtime call",
+      "previous_mech_over_c": 3.7983360953109835,
+      "new_mech_over_c": 4.036116207603162,
+      "speedup_percent": -5.891309864771799,
+      "paired_blocks": [
+        17,
+        35,
+        0
+      ],
+      "median_paired_speedup_percent": -4.98316236757178,
+      "median_paired_interval_percent": [
+        -6.937639259665229,
+        -2.54316557047376
+      ],
+      "p": 0.017533235299084904,
+      "duplicate_label_speedups_percent": {
+        "working193": 6.332000000000004,
+        "candidate": 3.3887633791341187,
+        "C": -1.191758685698907
+      },
+      "arms": {
+        "previous": 0,
+        "candidate": 0
+      },
+      "holm_adjusted_p": 0.19286558828993394,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "covariance",
+      "group": "changed generated matrix expression",
+      "previous_mech_over_c": 4.370200826638114,
+      "new_mech_over_c": 3.6389430107440592,
+      "speedup_percent": 20.095335753679034,
+      "paired_blocks": [
+        32,
+        0,
+        0
+      ],
+      "median_paired_speedup_percent": 22.751665747711726,
+      "median_paired_interval_percent": [
+        15.111947506490363,
+        32.24142534108401
+      ],
+      "p": 4.656612873077393e-10,
+      "duplicate_label_speedups_percent": {
+        "working193": 3.2834021240087274,
+        "candidate": -0.9262587441590475,
+        "C": -0.01878110620715523
+      },
+      "arms": {
+        "previous": 4,
+        "candidate": 4
+      },
+      "holm_adjusted_p": 6.984919309616089e-09,
+      "direction_supported": "faster"
+    },
+    {
+      "program": "gemm",
+      "group": "same generated code; calls shared product runtime",
+      "previous_mech_over_c": 3.5585647196998003,
+      "new_mech_over_c": 3.518379771196807,
+      "speedup_percent": 1.1421435750616604,
+      "paired_blocks": [
+        13,
+        15,
+        0
+      ],
+      "median_paired_speedup_percent": -0.4720008926464181,
+      "median_paired_interval_percent": [
+        -6.715922974372324,
+        2.673843996393521
+      ],
+      "p": 0.8505540192127228,
+      "duplicate_label_speedups_percent": {
+        "working193": -1.6059259259259329,
+        "candidate": 7.150957854406115,
+        "C": -1.7958695001496494
+      },
+      "arms": {
+        "previous": 2,
+        "candidate": 2
+      },
+      "holm_adjusted_p": 1.0,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "deriche",
+      "group": "same generated code; no product runtime call",
+      "previous_mech_over_c": 2.8616911621548193,
+      "new_mech_over_c": 2.880788362473021,
+      "speedup_percent": -0.6629157687171205,
+      "paired_blocks": [
+        16,
+        36,
+        0
+      ],
+      "median_paired_speedup_percent": -1.5297886965450092,
+      "median_paired_interval_percent": [
+        -2.437910783252073,
+        -0.14293292629723453
+      ],
+      "p": 0.0077874363057435225,
+      "duplicate_label_speedups_percent": {
+        "working193": 0.7701588969651008,
+        "candidate": -0.4997815556120888,
+        "C": -0.2311347554361909
+      },
+      "arms": {
+        "previous": 0,
+        "candidate": 0
+      },
+      "holm_adjusted_p": 0.09344923566892227,
+      "direction_supported": "unresolved"
+    },
+    {
+      "program": "seidel-2d",
+      "group": "same generated code; no product runtime call",
+      "previous_mech_over_c": 1.5984544462491923,
+      "new_mech_over_c": 1.6037274854344041,
+      "speedup_percent": -0.3287989532575475,
+      "paired_blocks": [
+        12,
+        24,
+        0
+      ],
+      "median_paired_speedup_percent": -0.8962516972008616,
+      "median_paired_interval_percent": [
+        -1.3447792192183283,
+        0.08952380172981833
+      ],
+      "p": 0.06524533522315323,
+      "duplicate_label_speedups_percent": {
+        "working193": -1.2080245940406797,
+        "candidate": -0.8187127937556715,
+        "C": -0.018952874729916136
+      },
+      "arms": {
+        "previous": 0,
+        "candidate": 0
+      },
+      "holm_adjusted_p": 0.5872080170083791,
+      "direction_supported": "unresolved"
+    }
+  ]
+}
