@@ -710,6 +710,19 @@ impl<'plan> CfgDefinition<'plan> {
             error,
         )?;
         #[cfg(feature = "canonical-native-program")]
+        let hooks = {
+            use crate::native_artifact::codegen::options::OptimizationPass;
+            if self.controls.enabled(OptimizationPass::NumericMatrixArithmetic)
+                && self.controls.enabled(OptimizationPass::ProductEpilogues)
+                && let plan::CodePlan::Program(program) = plan
+                && program.metadata().numeric_binary.has_product_tree()
+            {
+                hooks.map(|hooks| hooks.with_saved_library_capacity(b))
+            } else {
+                hooks
+            }
+        };
+        #[cfg(feature = "canonical-native-program")]
         let parallel_entry = if plan.is_program() {
             let reference = module.declare_func_in_func(function, b.func);
             Some(b.ins().func_addr(types::I64, reference))

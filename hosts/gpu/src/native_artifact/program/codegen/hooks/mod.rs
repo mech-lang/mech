@@ -21,6 +21,8 @@ pub(in crate::native_artifact) struct Hooks {
     #[cfg(feature = "canonical-native-program")]
     argument_capacity: Value,
     #[cfg(feature = "canonical-native-program")]
+    library_capacity_slot: Option<cranelift_codegen::ir::StackSlot>,
+    #[cfg(feature = "canonical-native-program")]
     bound_shim: Option<(cranelift_codegen::ir::FuncRef, Value, Value, Value)>,
     #[cfg(feature = "canonical-native-program")]
     bound_shim_calls: std::cell::Cell<usize>,
@@ -66,6 +68,7 @@ impl Hooks {
             result: args[4],
             arguments: args[5],
             argument_capacity: args[6],
+            library_capacity_slot: None,
             bound_shim: None,
             bound_shim_calls: std::cell::Cell::new(0),
         }
@@ -110,13 +113,32 @@ impl Hooks {
         self.bound_shim_calls()
             * crate::native_artifact::program::codegen::bound_shim::TEMPLATE_BOUND
     }
+    /// Keep the entry snapshot across long private kernels. Only a reached
+    /// library argument guard needs to reload the saved word.
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn with_saved_library_capacity(
+        mut self,
+        b: &mut FunctionBuilder<'_>,
+    ) -> Self {
+        use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
+        let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
+        b.ins().stack_store(self.argument_capacity, slot, 0);
+        self.library_capacity_slot = Some(slot);
+        self
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    fn library_capacity(&self, b: &mut FunctionBuilder<'_>) -> Value {
+        match self.library_capacity_slot {
+            Some(slot) => b.ins().stack_load(types::I64, slot, 0),
+            None => self.argument_capacity,
+        }
+    }
+
     #[cfg(feature = "canonical-native-program")]
     pub fn require_argument_words(&self, b: &mut FunctionBuilder<'_>, count: usize, error: Block) {
-        let enough = b.ins().icmp_imm(
-            IntCC::UnsignedGreaterThanOrEqual,
-            self.argument_capacity,
-            count as i64,
-        );
+        let capacity = self.library_capacity(b);
+        let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, capacity, count as i64);
         guard(b, enough, error, crate::native_artifact::abi::STATUS_ABI);
     }
     #[cfg(feature = "canonical-native-program")]
@@ -511,6 +533,7 @@ impl Hooks {
                 result,
                 arguments,
                 argument_capacity,
+                library_capacity_slot: None,
                 bound_shim: None,
                 bound_shim_calls: std::cell::Cell::new(0),
             }))
@@ -542,11 +565,8 @@ impl Hooks {
         #[cfg(feature = "canonical-native-program")]
         {
             let count = b.ins().iconst(types::I64, operands.len() as i64);
-            let valid = b.ins().icmp(
-                IntCC::UnsignedGreaterThanOrEqual,
-                self.argument_capacity,
-                count,
-            );
+            let capacity = self.library_capacity(b);
+            let valid = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, count);
             guard(b, valid, error, crate::native_artifact::abi::STATUS_ABI);
             for (index, &operand) in operands.iter().enumerate() {
                 let value = if is_scalar(operand) {

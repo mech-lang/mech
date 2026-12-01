@@ -114,6 +114,7 @@ fn preserving_calls_hoist_only_exact_bindings_and_keep_changed_helpers_contexts_
             result,
             arguments: pointer,
             argument_capacity: zero,
+            library_capacity_slot: None,
             bound_shim: None,
             bound_shim_calls: std::cell::Cell::new(0),
         }
@@ -171,5 +172,73 @@ fn preserving_calls_hoist_only_exact_bindings_and_keep_changed_helpers_contexts_
             [words[1], words[2], words[4], words[5]],
             [123, first_status, 456, second_status]
         );
+    }
+}
+
+#[test]
+fn private_product_fallback_checks_the_entry_capacity_only_when_reached() {
+    let builder =
+        cranelift_jit::JITBuilder::new(cranelift_module::default_libcall_names()).unwrap();
+    let mut module = cranelift_jit::JITModule::new(builder);
+    let mut context = module.make_context();
+    context.func.signature = module.make_signature();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 3];
+    context
+        .func
+        .signature
+        .returns
+        .push(AbiParam::new(types::I64));
+    let caller = module
+        .declare_function("product_capacity", Linkage::Local, &context.func.signature)
+        .unwrap();
+    {
+        let mut fb = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let [word, replacement, fallback] = <[Value; 3]>::try_from(b.block_params(entry)).unwrap();
+        let capacity = b.ins().load(types::I64, MemFlags::new(), word, 0);
+        let zero = b.ins().iconst(types::I64, 0);
+        let hooks = Hooks::from_numeric_outline(
+            &mut b,
+            &module,
+            [zero, zero, zero, zero, zero, zero, capacity],
+        )
+        .with_saved_library_capacity(&mut b);
+        b.ins().store(MemFlags::new(), replacement, word, 0);
+        let check = b.create_block();
+        let done = b.create_block();
+        let error = b.create_block();
+        b.append_block_param(error, types::I64);
+        b.ins().brif(fallback, check, &[], done, &[]);
+        b.switch_to_block(check);
+        hooks.require_argument_words(&mut b, 2, error);
+        b.ins().jump(done, &[]);
+        b.switch_to_block(done);
+        b.ins().return_(&[zero]);
+        b.switch_to_block(error);
+        let status = b.block_params(error)[0];
+        b.ins().return_(&[status]);
+        b.seal_all_blocks();
+        b.finalize();
+    }
+    module.define_function(caller, &mut context).unwrap();
+    module.finalize_definitions().unwrap();
+    // SAFETY: this module owns the three-word function throughout the calls.
+    // The first argument points to a live, exclusively borrowed capacity word.
+    let call: unsafe extern "C" fn(*mut u64, u64, u64) -> u64 =
+        unsafe { std::mem::transmute(module.get_finalized_function(caller)) };
+    for (original, replacement) in [(0, 8), (1, 8), (2, 0), (u64::MAX, 0)] {
+        for fallback in [false, true] {
+            let mut word = original;
+            let actual = unsafe { call(&mut word, replacement, u64::from(fallback)) };
+            let expected = if fallback && original < 2 {
+                crate::native_artifact::abi::STATUS_ABI
+            } else {
+                0
+            };
+            assert_eq!((actual, word), (expected, replacement));
+        }
     }
 }

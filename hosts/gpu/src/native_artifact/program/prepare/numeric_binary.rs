@@ -129,6 +129,12 @@ impl Layout {
         self.transpose_epilogue(site)
             .or_else(|| self.epilogues.get(site)?.as_ref())
     }
+    pub fn has_product_tree(&self) -> bool {
+        (0..self.epilogues.len()).any(|site| {
+            self.epilogue(site)
+                .is_some_and(|recipe| recipe.product_tree_roots().is_some())
+        })
+    }
     pub fn epilogue_arguments(&self) -> usize {
         self.epilogues
             .iter()
