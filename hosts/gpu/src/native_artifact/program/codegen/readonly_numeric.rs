@@ -29,6 +29,26 @@ pub(in crate::native_artifact) mod outlined;
 #[path = "numeric_snapshots.rs"]
 pub(super) mod snapshots;
 
+/// The shared scalar emitter returns an i64 transport word. Mark only the
+/// floating division that produced those bits, at its original source point.
+fn preserve_captured_division(b: &mut FunctionBuilder<'_>, word: Value) {
+    use cranelift_codegen::ir::Opcode;
+    let dfg = &b.func.dfg;
+    if let Some(cast) = dfg.value_def(word).inst()
+        && dfg.insts[cast].opcode() == Opcode::Bitcast
+        && let [scalar] = dfg.inst_args(cast)
+        && dfg.value_type(*scalar) == types::F64
+        && let Some(producer) = dfg.value_def(*scalar).inst()
+        && dfg.insts[producer].opcode() == Opcode::Fdiv
+    {
+        b.func.source_placed_divisions.insert(producer);
+    }
+}
+
+#[cfg(test)]
+#[path = "numeric_division_placement_tests.rs"]
+mod division_placement_tests;
+
 // A cold handoff is emitted by the original source continuation. Its helper
 // is the existing ClosedTailEnd call emitted by tail::leave_at, not a new loan.
 struct TransactionCold {
@@ -2414,6 +2434,12 @@ pub(in crate::native_artifact) fn emit_entry(
                     } else {
                         primitive(b, *op, &args, fail)
                     };
+                    if *op == Op::F64Div
+                        && proof.actions.iter().any(|(_, action)| matches!(action,
+                            Operation::Map { replacement } if replacement.source.region.captures.contains(&output.get())))
+                    {
+                        preserve_captured_division(b, value);
+                    }
                     words.write(b, output.get() as usize, value);
                     report.scalar_operations += 1;
                 }

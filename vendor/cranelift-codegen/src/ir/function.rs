@@ -14,6 +14,7 @@ use crate::ir::{
 };
 use crate::isa::CallConv;
 use crate::write::{write_function, write_function_spec};
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
@@ -270,6 +271,11 @@ pub struct FunctionStencil {
     /// ensure that a trap happens if the stack pointer goes below the
     /// threshold specified here.
     pub stack_limit: Option<ir::GlobalValue>,
+
+    /// Scalar divisions whose original definition supplies a shared source value.
+    /// Egraph elaboration leaves each of these in its original block.
+    #[cfg_attr(feature = "enable-serde", serde(default))]
+    pub source_placed_divisions: BTreeSet<Inst>,
 }
 
 impl FunctionStencil {
@@ -302,6 +308,7 @@ impl FunctionStencil {
         self.srclocs.clear();
         self.debug_tags.clear();
         self.stack_limit = None;
+        self.source_placed_divisions.clear();
     }
 
     /// Creates a jump table in the function, to be used by `br_table` instructions.
@@ -512,6 +519,7 @@ impl Function {
                 aarch64_block_layout_thread_jumps: false,
                 srclocs: SecondaryMap::new(),
                 stack_limit: None,
+                source_placed_divisions: BTreeSet::new(),
                 debug_tags: DebugTags::default(),
             },
             params: FunctionParameters::new(),
