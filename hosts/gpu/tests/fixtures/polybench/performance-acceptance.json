@@ -13,8 +13,8 @@
     "controls": "Retain Mech/C distance to C and raw/reference/C drift; promote using the contemporaneous incumbent, not a historical clock.",
     "historical_decisions": "All decisions through70 remain exact under their original declared policies."
   },
-  "history_sha256": "e0c0055e7334c7c656991f9b292c1797d1a4aefdfb970ac622fedad9f9622fb1",
-  "history_entries": 79,
+  "history_sha256": "3a904ad7d86611bc9143e11e64be2947e73c00e155f0d07ebf5b98f28637481c",
+  "history_entries": 80,
   "entries": [
     {
       "history_index": 0,
@@ -1699,9 +1699,40 @@
       "comparison_basis": "incumbent and candidate measured in the same campaign",
       "reporting_protocol_sha256": "f00c178ed06cb4f4a4b77723d19f0ee14fd65a47a1ef46f8c0d142777cf6c0e2",
       "accepted_index_after_run": 74
+    },
+    {
+      "history_index": 79,
+      "label": "round-79-whole-private-product-schedule",
+      "source_commit": "2b2d87a7fc81aaf0b15806b26eb53a0eb95af70d",
+      "history_entry_sha256": "d435b7805bf04b31baab56f5195760109248a0d3e0cfb834829a39764c26719b",
+      "scores": {
+        "optimization": 6.11163482490523,
+        "holdout": 20.09000083313758
+      },
+      "previous_measured_index": 78,
+      "run_outcome": "improved_both",
+      "compared_to_accepted_index": 74,
+      "multipliers_vs_accepted": {
+        "optimization": 0.9499912770330666,
+        "holdout": 1.0150836328903012
+      },
+      "performance_gate": "accepted",
+      "selection_partition": "optimization",
+      "selection_outcome": "supported_improvement",
+      "holdout_use": "reported_only",
+      "selection_policy": "matched-confirmation-v5",
+      "geomean_incumbent_over_candidate_kernel": 1.0526412443734394,
+      "matched_effect_interval": [
+        1.0068531196939006,
+        1.097072879721955
+      ],
+      "run_outcome_metric": "total_mech_over_c_kernel",
+      "comparison_basis": "incumbent and candidate measured in the same campaign",
+      "reporting_protocol_sha256": "f00c178ed06cb4f4a4b77723d19f0ee14fd65a47a1ef46f8c0d142777cf6c0e2",
+      "accepted_index_after_run": 79
     }
   ],
-  "accepted_history_index": 74,
+  "accepted_history_index": 79,
   "policy_amended_at": "2026-11-30T04:49:59.099184+00:00",
   "policy_amendment": "performance-selection-policy-v5.json",
   "policy_amendment_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf",
