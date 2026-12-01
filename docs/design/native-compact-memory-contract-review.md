@@ -2,7 +2,27 @@
 
 This increment targets `codex/native-compiler-profile-package` at `69636b11e892e4f39c1676ee9b3f410910760e91`, tree `8830913b3f3df0fa034d230a4869cb863a3f4975`. It is the next open review above #1006. [Parent PR](https://github.com/mech-lang/mech/pull/1006)
 
-The tested implementation is `1aed1b231fe35236f3a3b77028608d799eb53713`, tree `bfcd31c73b880bdb9c1ddb3d7fa1216bac987813`. Its child adds the review handoff and clarifies the remaining library obligations in the design notes. The encoder and codec ran at `7a75d0d5b5e371cb4552779621eda34ee11d9179`, tree `0e4b3dc748dd7ef34b059b6533e0a21329caa16c`. The test-only digest formatting fix led to the final implementation pin. The release compiler built there is byte-identical to the one that emitted the encoder. [Test fix and equivalence receipt](https://github.com/mech-lang/benchmarks/blob/d856b666b0e0152213c03b86ba1e3a849ec41332/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/1aed1b231fe35236f3a3b77028608d799eb53713/compact-memory-contract/validation.md)
+## Bounded counter authority correction
+
+The tested correction is `03c000686abdf2cff935cefdbe74c6f2ad577351`, tree `b85387fca0e97ed4713f85b486753941fe3add22`. It extends the reviewed #1008 head `865ccc455008d3a8aeeeda6703df4cd8f6317ca7`. Its child updates this handoff only. [Corrected qualification evidence](https://github.com/mech-lang/benchmarks/blob/codex/native-compact-memory-evidence/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/03c000686abdf2cff935cefdbe74c6f2ad577351/compact-memory-counter-authority/validation.md)
+
+Bounded cleanup visits the first owner slot and all inline secondary slots regardless of the public observations. The sidecar records the exact capacity of registered private payloads. The existing reservations hold the backing charges. Allocation stages a checked total before materialization and commits it after the owner, slot, and claim are in place. Release and transfer validate the exact claim and the checked subtraction before moving it. Rollback frees provisional backing before releasing its reservation. [Bounded ownership](https://github.com/mech-lang/mech/blob/03c000686abdf2cff935cefdbe74c6f2ad577351/hosts/gpu/src/native_artifact/compact_runtime/bounded.rs) · [Cleanup and observations](https://github.com/mech-lang/mech/blob/03c000686abdf2cff935cefdbe74c6f2ad577351/hosts/gpu/src/native_artifact/compact_runtime/mod.rs)
+
+| Reset between two eight-byte allocations | Allocated bytes | Freed bytes | Final account |
+| --- | ---: | ---: | ---: |
+| Reviewed head, default storage | 1,176 | 1,120 | 0 |
+| Corrected, default storage | 1,184 | 1,184 | 0 |
+| Corrected, 12 caller records | 1,136 | 1,136 | 0 |
+
+Both corrected release selections passed 37 tests. Explicit discard restored the 1,120-byte infrastructure baseline, and the same heap admitted new backing after resets and an exaggerated observation. A rejected secondary transfer preserved its claim and the private total. Accepted results stayed readable with 13 bytes charged after heap teardown and freed the backing and charge at drop.
+
+The linked Mech source and decoded bytecode both passed success, allocation denial at origin 8, then successful retry. Teardown left the two returned capacities charged at 32 bytes, and dropping each reduced usage to 16 and zero. The runtime-only check, 26 standalone diagnostic tests, and repository checks passed. Both protected release layouts matched the reviewed layouts. The private sidecar grew from 832 to 840 bytes, increasing infrastructure from 1,112 to 1,120 bytes. The generated counter displacement remains 56 bytes.
+
+The retained encoder object, descriptor, bytecode, configuration, and five profiles matched their recorded hashes. The retained object linked against corrected runtime support and ran one untimed `repeated-32769` call with the same 256 MiB test account. Its 47 bytes matched the retained diagnostic result and independently inflated to the original input. Its 32,804-byte capacity stayed charged after teardown and dropped to zero with the result. [Commands, measurements, and corrected runtime hashes](https://github.com/mech-lang/benchmarks/blob/codex/native-compact-memory-evidence/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/03c000686abdf2cff935cefdbe74c6f2ad577351/compact-memory-counter-authority/validation.md)
+
+## Original implementation
+
+The original tested implementation is `1aed1b231fe35236f3a3b77028608d799eb53713`, tree `bfcd31c73b880bdb9c1ddb3d7fa1216bac987813`. Its child adds the review handoff and clarifies the remaining library obligations in the design notes. The encoder and codec ran at `7a75d0d5b5e371cb4552779621eda34ee11d9179`, tree `0e4b3dc748dd7ef34b059b6533e0a21329caa16c`. The test-only digest formatting fix led to the final implementation pin. The release compiler built there is byte-identical to the one that emitted the encoder. [Test fix and equivalence receipt](https://github.com/mech-lang/benchmarks/blob/d856b666b0e0152213c03b86ba1e3a849ec41332/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/1aed1b231fe35236f3a3b77028608d799eb53713/compact-memory-contract/validation.md)
 
 ## Memory and ownership
 
@@ -22,7 +42,7 @@ The tested implementation is `1aed1b231fe35236f3a3b77028608d799eb53713`, tree `b
 
 Budget and slot refusal use `ALLOCATION` (`0x19402`). Unsupported bounded parallel entry uses `INVALID` (`0x19403`) with origin `u64::MAX`. Existing layout and geometry validation retain their statuses. The zero-owner empty result uses a zero-capacity claim. An allocated empty result retains its full payload capacity.
 
-## Apple M1 qualification
+## Original Apple M1 qualification
 
 The locked release run passed 35 compact runtime tests and the linked append test. The source and decoded bytecode each returned success, denial at origin 8, then success on retry. The input, prior result, and output sentinel survived denial. Each heap retained 1,112 bytes of infrastructure after private cleanup, plus both 16-byte results. Teardown left 32 bytes charged, then the two drops reduced usage to 16 and zero. The runtime-only feature check passed, as did 26 standalone diagnostic tests, the 35 runtime tests with 12 caller records, and the repository contracts. [Commands, statuses, and logs](https://github.com/mech-lang/benchmarks/blob/d856b666b0e0152213c03b86ba1e3a849ec41332/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/1aed1b231fe35236f3a3b77028608d799eb53713/compact-memory-contract/validation.md)
 
