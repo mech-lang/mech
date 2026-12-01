@@ -449,6 +449,14 @@ fn unsupported_recurrences_and_accumulator_paths_are_refused() {
             "seed",
             false,
         ),
+        (
+            FRAME.replace(
+                "frame-chunks-at(empty, input<[u8]>, 0u64, sequence/length(input))",
+                "data := input<[u8]>\n((sequence/length(data) == 0u64)? | true => empty | false => frame-chunks-at(empty, data, 0u64, sequence/length(data)))",
+            ),
+            "certified traversal finish",
+            true,
+        ),
         (nested, "additional or nested", false),
     ];
     for (text, reason, both) in cases {
