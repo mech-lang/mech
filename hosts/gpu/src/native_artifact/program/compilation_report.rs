@@ -52,6 +52,7 @@ pub struct NativeCompilationReport {
     stages: Vec<serde_json::Value>,
     attempts: Vec<serde_json::Value>,
     sizes: Option<serde_json::Value>,
+    pub(super) admission_inventory: Option<serde_json::Value>,
 }
 
 impl NativeCompilationReport {
@@ -77,7 +78,7 @@ impl NativeCompilationReport {
                     .map(|value| (name.to_owned(), value.clone()))
             })
             .collect();
-        serde_json::json!({
+        let mut report = serde_json::json!({
             "schema": "mech.native-compilation-report.v3",
             "source_revision": self.source_revision, "configuration": self.inputs,
             "target_triple": self.target, "backend": "cranelift", "codegen_flags": self.flags,
@@ -90,7 +91,11 @@ impl NativeCompilationReport {
             "peak_process_rss": {
                 "available": false, "reason": "requires a process-level measurement",
             },
-        })
+        });
+        if let Some(inventory) = &self.admission_inventory {
+            report["checked_admission_inventory"] = inventory.clone();
+        }
+        report
     }
 }
 

@@ -651,14 +651,15 @@ impl Arrays {
         destination: Value,
         source: Value,
         bytes: Value,
-    ) {
+    ) -> cranelift_codegen::ir::Inst {
         let yes = b.create_block();
         let done = b.create_block();
         b.ins().brif(bytes, yes, &[], done, &[]);
         b.switch_to_block(yes);
-        b.ins().call(self.memmove, &[destination, source, bytes]);
+        let copy = b.ins().call(self.memmove, &[destination, source, bytes]);
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
+        copy
     }
     pub(super) fn grown_capacity(
         &self,
@@ -801,6 +802,7 @@ impl Arrays {
         retire_before_change: &[usize],
         site: usize,
         private: Option<&super::private_chains::Admitted<'_>>,
+        bounded: Option<&super::checked_entry::provenance::LoopSites>,
         operation: P,
         operands: &[V],
         output: V,
@@ -1066,7 +1068,10 @@ impl Arrays {
                 let at = b.ins().imul_imm(start, width as i64);
                 let source = b.ins().iadd(other[0], at);
                 let bytes = b.ins().imul_imm(count, width as i64);
-                self.copy(b, dest, source, bytes);
+                let copy = self.copy(b, dest, source, bytes);
+                if let Some(location) = bounded.and_then(|proof| proof.span(site)) {
+                    b.func.set_srcloc(copy, location);
+                }
                 out[1] = length;
                 out[3] = one;
                 out[4] = length;

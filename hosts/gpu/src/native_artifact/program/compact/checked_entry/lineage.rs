@@ -1,0 +1,177 @@
+use super::super::{flow::Flow, layout::Layout, recipes::Recipe};
+use super::{bounded::refuse, provenance::LoopSites};
+use crate::native_artifact::NativeCompileError;
+use mech_engine::native_artifact::{
+    NativeAggregateWord as Word, NativeIterationAction as Action,
+    NativeProgramArtifactPlan as Plan, NativeScalarAggregateAction as Aggregate, NativeTailLoop,
+};
+use std::collections::{BTreeSet, VecDeque};
+
+type Lane = (u32, usize);
+#[derive(Clone, Default, Eq, PartialEq)]
+struct State {
+    owned: BTreeSet<Lane>,
+    current: BTreeSet<Lane>,
+    // Sets of possible per-traversal counts. A join can carry both zero and one.
+    spans: u8,
+}
+const NO_SPAN: u8 = 1;
+const ONE_SPAN: u8 = 2;
+
+impl State {
+    fn meet(&mut self, other: &Self) -> bool {
+        let before = (self.owned.len(), self.current.len(), self.spans);
+        self.owned.retain(|l| other.owned.contains(l));
+        self.current.retain(|l| other.current.contains(l));
+        self.spans |= other.spans;
+        before != (self.owned.len(), self.current.len(), self.spans)
+    }
+    fn transport(&mut self, output: u32, lanes: &[usize], source: impl Fn(usize) -> Option<Lane>) {
+        let moves: Vec<_> = lanes
+            .iter()
+            .map(|&lane| {
+                let src = source(lane);
+                (
+                    lane,
+                    src.is_some_and(|s| self.owned.contains(&s)),
+                    src.is_some_and(|s| self.current.contains(&s)),
+                )
+            })
+            .collect();
+        for (lane, owned, current) in moves {
+            let l = (output, lane);
+            self.owned.remove(&l);
+            self.current.remove(&l);
+            if owned {
+                self.owned.insert(l);
+            }
+            if current {
+                self.current.insert(l);
+            }
+        }
+    }
+}
+pub(super) fn check(
+    plan: &Plan,
+    flow: &Flow,
+    layout: &Layout,
+    actions: &[Recipe],
+    tail: &NativeTailLoop,
+    sites: &LoopSites,
+) -> Result<(), NativeCompileError> {
+    let mut states = vec![None; actions.len()];
+    states[flow.entry] = Some(State {
+        spans: NO_SPAN,
+        ..Default::default()
+    });
+    let mut todo = VecDeque::from([flow.entry]);
+    let mut carrier_lane = None;
+    while let Some(s) = todo.pop_front() {
+        let mut st = states[s].clone().unwrap();
+        let err = |r| refuse(plan, s, r);
+        let lanes = |v: u32| layout.ty(v).owners.as_slice();
+        match &actions[s] {
+            Recipe::Aggregate(Aggregate::Copy { source, output }) => {
+                st.transport(output.get(), lanes(output.get()), |l| {
+                    Some((source.get(), l))
+                })
+            }
+            Recipe::Aggregate(Aggregate::Pack { output, words }) => {
+                st.transport(output.get(), lanes(output.get()), |l| {
+                    match words.get(l)? {
+                        Word::Field(v, i) => Some((v.get(), *i)),
+                        _ => None,
+                    }
+                })
+            }
+            Recipe::Aggregate(Aggregate::Project {
+                source,
+                output,
+                offset,
+                ..
+            }) => st.transport(output.get(), lanes(output.get()), |l| {
+                Some((source.get(), offset + l))
+            }),
+            Recipe::Buffer {
+                operands, output, ..
+            } => {
+                if s != sites.constructor as usize {
+                    let [lane] = lanes(operands[0].get()) else {
+                        return Err(err("bounded append requires one U8 owner lane"));
+                    };
+                    let src = (operands[0].get(), *lane);
+                    if !st.owned.contains(&src) || !st.current.contains(&src) {
+                        return Err(err("mutation must extend the current owned accumulator"));
+                    }
+                }
+                if sites.spans.contains(&(s as u32)) {
+                    if st.spans != NO_SPAN {
+                        return Err(err("multiple payload spans on a traversal path"));
+                    }
+                    st.spans = ONE_SPAN;
+                }
+                let [l] = lanes(output.get()) else {
+                    return Err(err("bounded mutation result lacks a U8 owner lane"));
+                };
+                st.current.clear();
+                st.current.insert((output.get(), *l));
+                st.owned.insert((output.get(), *l));
+            }
+            _ => {}
+        }
+        match plan.blocks()[s].action() {
+            action @ (Action::Initialize { .. } | Action::Latch { .. }) => {
+                let init = matches!(action, Action::Initialize { .. });
+                let src = if init { tail.seed() } else { tail.next() }.get();
+                if !init && st.spans != ONE_SPAN {
+                    return Err(err(
+                        "continuing traversal must append exactly one payload span",
+                    ));
+                }
+                if init {
+                    let mut current = lanes(src)
+                        .iter()
+                        .filter(|&&l| st.current.contains(&(src, l)));
+                    carrier_lane = current.next().copied();
+                    if carrier_lane.is_none() || current.next().is_some() {
+                        return Err(err("tail seed must carry exactly one owned accumulator"));
+                    }
+                }
+                if !carrier_lane
+                    .is_some_and(|l| st.current.contains(&(src, l)) && st.owned.contains(&(src, l)))
+                {
+                    return Err(err("tail backedge must carry the latest owned accumulator"));
+                }
+                let dst = tail.carrier().get();
+                st.transport(dst, lanes(dst), |l| Some((src, l)));
+                st.spans = NO_SPAN;
+            }
+            _ => {}
+        }
+        if s == tail.finish() as usize && st.spans != ONE_SPAN {
+            return Err(err("normal traversal must append exactly one payload span"));
+        }
+        if flow.complete[s] {
+            let result = flow.outputs[0];
+            let [l] = lanes(result) else {
+                return Err(err("bounded result requires one byte owner"));
+            };
+            if !st.owned.contains(&(result, *l)) || !st.current.contains(&(result, *l)) {
+                return Err(err(
+                    "bounded result must publish the latest owned accumulator",
+                ));
+            }
+        }
+        for &child in &flow.successors[s] {
+            if let Some(old) = &mut states[child] {
+                if old.meet(&st) {
+                    todo.push_back(child)
+                }
+            } else {
+                states[child] = Some(st.clone());
+                todo.push_back(child)
+            }
+        }
+    }
+    Ok(())
+}

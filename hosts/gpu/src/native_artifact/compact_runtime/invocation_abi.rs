@@ -5,7 +5,7 @@ use super::{
 use core::mem::{align_of, offset_of, size_of};
 use sha2::{Digest, Sha256};
 
-pub(in crate::native_artifact) fn fingerprint(target: [u8; 8]) -> [u8; 32] {
+pub(in crate::native_artifact) fn fingerprint(target: [u8; 8], work_policy: u64) -> [u8; 32] {
     let mut hash = Sha256::new();
     hash.update(b"mech.compact-runtime.abi.v1\0");
     hash.update(1u64.to_le_bytes());
@@ -42,8 +42,9 @@ pub(in crate::native_artifact) fn fingerprint(target: [u8; 8]) -> [u8; 32] {
         word(index * size_of::<u64>())
     }
     layout!(OwnerStorage; records);
-    for value in [RECORDS, BOUNDED_OWNERS, 1, 1] {
+    for value in [RECORDS, BOUNDED_OWNERS, 1] {
         word(value)
     }
+    hash.update(work_policy.to_le_bytes());
     hash.finalize().into()
 }
