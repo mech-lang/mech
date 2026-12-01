@@ -1,0 +1,307 @@
+{
+  "schema": "mech.polybench.shared-phase-allocation-census.v1",
+  "created_at": "2026-12-01T00:24:55.401026+00:00",
+  "cases": {
+    "doitgen": {
+      "working": {
+        "pid": 96376,
+        "requests": 18,
+        "requested_bytes": 9584,
+        "checked_session_setup_requests": 10,
+        "checked_session_setup_bytes": 1056,
+        "requests_after_setup": 8,
+        "sizes": {
+          "224": 1,
+          "72": 1,
+          "80": 4,
+          "256": 1,
+          "32": 2,
+          "128": 1,
+          "24": 1,
+          "16": 2,
+          "7680": 1,
+          "408": 1,
+          "160": 1,
+          "112": 1,
+          "104": 1
+        },
+        "first_Mech_caller": {
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::new": 1,
+          "<mech_core::memory_runtime::allocation::HostBlock>::allocate": 4,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix": 2,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix": 2,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 1,
+          "mech_core::type_system::resolved_value::shape_for_declared_lower_bounds": 2,
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>": 1,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper": 1,
+          "mech_core::snapshot::validation::finalized_value::<mech_core::schema::shape::ShapeInstance>": 3,
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner": 1
+        },
+        "shape_allocations_in_product_helper": []
+      },
+      "candidate": {
+        "pid": 96379,
+        "requests": 18,
+        "requested_bytes": 9584,
+        "checked_session_setup_requests": 10,
+        "checked_session_setup_bytes": 1056,
+        "requests_after_setup": 8,
+        "sizes": {
+          "224": 1,
+          "72": 1,
+          "80": 4,
+          "256": 1,
+          "32": 2,
+          "128": 1,
+          "24": 1,
+          "16": 2,
+          "7680": 1,
+          "408": 1,
+          "160": 1,
+          "112": 1,
+          "104": 1
+        },
+        "first_Mech_caller": {
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::new": 1,
+          "<mech_core::memory_runtime::allocation::HostBlock>::allocate": 4,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix": 2,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix": 2,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 1,
+          "mech_core::type_system::resolved_value::shape_for_declared_lower_bounds": 2,
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>": 1,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper": 1,
+          "mech_core::snapshot::validation::finalized_value::<mech_core::schema::shape::ShapeInstance>": 3,
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner": 1
+        },
+        "shape_allocations_in_product_helper": []
+      }
+    },
+    "mvt": {
+      "working": {
+        "pid": 266,
+        "requests": 52,
+        "requested_bytes": 7536,
+        "checked_session_setup_requests": 10,
+        "checked_session_setup_bytes": 1840,
+        "requests_after_setup": 42,
+        "sizes": {
+          "224": 2,
+          "160": 4,
+          "80": 4,
+          "768": 1,
+          "96": 2,
+          "128": 2,
+          "144": 1,
+          "32": 6,
+          "208": 1,
+          "16": 12,
+          "192": 2,
+          "320": 4,
+          "696": 2,
+          "112": 4,
+          "104": 3,
+          "48": 1,
+          "312": 1
+        },
+        "first_Mech_caller": {
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::new": 1,
+          "<mech_core::memory_runtime::allocation::HostBlock>::allocate": 4,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix": 2,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix": 2,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 1,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}": 4,
+          "mech_core::type_system::resolved_value::shape_for_declared_lower_bounds": 10,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper": 4,
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>": 2,
+          "mech_core::snapshot::validation::finalized_value::<mech_core::schema::shape::ShapeInstance>": 9,
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner": 3,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call": 1,
+          "<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<(mech_core::semantic_identity::SchemaId, mech_core::semantic_identity::SchemaKey, bool)>>, <mech_core::snapshot::validation::prepared_composite::CompositeSnapshotRecipe>::bind<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>::{closure#1}> as core::iter::traits::iterator::Iterator>::try_fold::<(), <core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<(mech_core::semantic_identity::SchemaId, mech_core::semantic_identity::SchemaKey, bool)>>, <mech_core::snapshot::validation::prepared_composite::CompositeSnapshotRecipe>::bind<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>::{closure#1}>, core::result::Result<core::convert::Infallible, mech_core::snapshot::error::SnapshotValueError>> as core::iter::traits::iterator::Iterator>::try_fold<(), core::iter::traits::iterator::Iterator::try_for_each::call<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool), core::ops::control_flow::ControlFlow<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>, core::ops::control_flow::ControlFlow<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>::Break>::{closure#0}, core::ops::control_flow::ControlFlow<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>::{closure#0}, core::ops::control_flow::ControlFlow<core::ops::control_flow::ControlFlow<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>>": 2,
+          "<alloc::vec::Vec<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)> as alloc::vec::spec_from_iter::SpecFromIter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool), core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<(mech_core::semantic_identity::SchemaId, mech_core::semantic_identity::SchemaKey, bool)>>, <mech_core::snapshot::validation::prepared_composite::CompositeSnapshotRecipe>::bind<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>::{closure#1}>, core::result::Result<core::convert::Infallible, mech_core::snapshot::error::SnapshotValueError>>>>::from_iter": 1,
+          "<alloc::vec::Vec<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>::into_boxed_slice": 1,
+          "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::bind_canonical_numeric_pack::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>": 1,
+          "<alloc::vec::Vec<mech_core::snapshot::data::ValueData> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<mech_core::snapshot::data::ValueData, core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<alloc::vec::into_iter::IntoIter<mech_core::snapshot::validation::Value>, core::slice::iter::Iter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>, <mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct::{closure#1}>>>::from_iter": 1,
+          "<mech_core::snapshot::data::ValueData as core::clone::Clone>::clone": 2,
+          "<mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct": 1
+        },
+        "shape_allocations_in_product_helper": [
+          {
+            "caller": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}",
+            "return_offset": 1856,
+            "requested_bytes_each": 16,
+            "count": 5
+          },
+          {
+            "caller": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}",
+            "return_offset": 1956,
+            "requested_bytes_each": 16,
+            "count": 5
+          }
+        ]
+      },
+      "candidate": {
+        "pid": 285,
+        "requests": 52,
+        "requested_bytes": 7536,
+        "checked_session_setup_requests": 10,
+        "checked_session_setup_bytes": 1840,
+        "requests_after_setup": 42,
+        "sizes": {
+          "224": 2,
+          "160": 4,
+          "80": 4,
+          "768": 1,
+          "96": 2,
+          "128": 2,
+          "144": 1,
+          "32": 6,
+          "208": 1,
+          "16": 12,
+          "192": 2,
+          "320": 4,
+          "696": 2,
+          "112": 4,
+          "104": 3,
+          "48": 1,
+          "312": 1
+        },
+        "first_Mech_caller": {
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::new": 1,
+          "<mech_core::memory_runtime::allocation::HostBlock>::allocate": 4,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix": 2,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix": 2,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 1,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}": 4,
+          "mech_core::type_system::resolved_value::shape_for_declared_lower_bounds": 10,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper": 4,
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>": 2,
+          "mech_core::snapshot::validation::finalized_value::<mech_core::schema::shape::ShapeInstance>": 9,
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner": 3,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call": 1,
+          "<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<(mech_core::semantic_identity::SchemaId, mech_core::semantic_identity::SchemaKey, bool)>>, <mech_core::snapshot::validation::prepared_composite::CompositeSnapshotRecipe>::bind<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>::{closure#1}> as core::iter::traits::iterator::Iterator>::try_fold::<(), <core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<(mech_core::semantic_identity::SchemaId, mech_core::semantic_identity::SchemaKey, bool)>>, <mech_core::snapshot::validation::prepared_composite::CompositeSnapshotRecipe>::bind<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>::{closure#1}>, core::result::Result<core::convert::Infallible, mech_core::snapshot::error::SnapshotValueError>> as core::iter::traits::iterator::Iterator>::try_fold<(), core::iter::traits::iterator::Iterator::try_for_each::call<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool), core::ops::control_flow::ControlFlow<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>, core::ops::control_flow::ControlFlow<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>::Break>::{closure#0}, core::ops::control_flow::ControlFlow<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>::{closure#0}, core::ops::control_flow::ControlFlow<core::ops::control_flow::ControlFlow<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>>": 2,
+          "<alloc::vec::Vec<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)> as alloc::vec::spec_from_iter::SpecFromIter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool), core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<(mech_core::semantic_identity::SchemaId, mech_core::semantic_identity::SchemaKey, bool)>>, <mech_core::snapshot::validation::prepared_composite::CompositeSnapshotRecipe>::bind<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>::{closure#1}>, core::result::Result<core::convert::Infallible, mech_core::snapshot::error::SnapshotValueError>>>>::from_iter": 1,
+          "<alloc::vec::Vec<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>::into_boxed_slice": 1,
+          "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::bind_canonical_numeric_pack::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>": 1,
+          "<alloc::vec::Vec<mech_core::snapshot::data::ValueData> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<mech_core::snapshot::data::ValueData, core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<alloc::vec::into_iter::IntoIter<mech_core::snapshot::validation::Value>, core::slice::iter::Iter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>, <mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct::{closure#1}>>>::from_iter": 1,
+          "<mech_core::snapshot::data::ValueData as core::clone::Clone>::clone": 2,
+          "<mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct": 1
+        },
+        "shape_allocations_in_product_helper": [
+          {
+            "caller": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}",
+            "return_offset": 1856,
+            "requested_bytes_each": 16,
+            "count": 5
+          },
+          {
+            "caller": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper::{closure#2}",
+            "return_offset": 1956,
+            "requested_bytes_each": 16,
+            "count": 5
+          }
+        ]
+      }
+    },
+    "durbin": {
+      "working": {
+        "pid": 291,
+        "requests": 43,
+        "requested_bytes": 15896,
+        "checked_session_setup_requests": 38,
+        "checked_session_setup_bytes": 14656,
+        "requests_after_setup": 5,
+        "sizes": {
+          "224": 1,
+          "1392": 1,
+          "80": 6,
+          "4800": 1,
+          "600": 1,
+          "1280": 1,
+          "480": 2,
+          "312": 1,
+          "256": 1,
+          "104": 11,
+          "112": 11,
+          "504": 1,
+          "72": 1,
+          "1616": 1,
+          "544": 1,
+          "320": 1,
+          "160": 1
+        },
+        "first_Mech_caller": {
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::new": 1,
+          "<mech_core::memory_runtime::allocation::HostBlock>::allocate": 6,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix": 3,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix": 3,
+          "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::new": 1,
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner": 20,
+          "mech_gpu::native_artifact::program::runtime::collections::allocation::metadata_with::<mech_gpu::native_artifact::program::runtime::collections::Source, mech_gpu::native_artifact::program::runtime::collections::allocation::metadata<mech_gpu::native_artifact::program::runtime::collections::Source>::{closure#0}>": 1,
+          "mech_gpu::native_artifact::program::runtime::collections::allocation::metadata_with::<mech_gpu::native_artifact::program::runtime::collections::PreparedRange, mech_gpu::native_artifact::program::runtime::collections::allocation::metadata<mech_gpu::native_artifact::program::runtime::collections::PreparedRange>::{closure#0}>": 1,
+          "mech_gpu::native_artifact::program::runtime::collections::allocation::metadata_with::<mech_gpu::native_artifact::program::runtime::collections::Builder, mech_gpu::native_artifact::program::runtime::collections::allocation::metadata<mech_gpu::native_artifact::program::runtime::collections::Builder>::{closure#0}>": 1,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 1,
+          "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::prepare_private": 1,
+          "mech_engine::resident::general::native_collection_calls::prepared::word_updates::copy": 1,
+          "mech_core::snapshot::validation::finalized_value::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>": 2,
+          "<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix>::admit": 1
+        },
+        "shape_allocations_in_product_helper": []
+      },
+      "candidate": {
+        "pid": 300,
+        "requests": 43,
+        "requested_bytes": 15896,
+        "checked_session_setup_requests": 38,
+        "checked_session_setup_bytes": 14656,
+        "requests_after_setup": 5,
+        "sizes": {
+          "224": 1,
+          "1392": 1,
+          "80": 6,
+          "4800": 1,
+          "600": 1,
+          "1280": 1,
+          "480": 2,
+          "312": 1,
+          "256": 1,
+          "104": 11,
+          "112": 11,
+          "504": 1,
+          "72": 1,
+          "1616": 1,
+          "544": 1,
+          "320": 1,
+          "160": 1
+        },
+        "first_Mech_caller": {
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::new": 1,
+          "<mech_core::memory_runtime::allocation::HostBlock>::allocate": 6,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix": 3,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix": 3,
+          "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::new": 1,
+          "<mech_core::snapshot::validation::Value>::into_memory_budget_inner": 20,
+          "mech_gpu::native_artifact::program::runtime::collections::allocation::metadata_with::<mech_gpu::native_artifact::program::runtime::collections::Source, mech_gpu::native_artifact::program::runtime::collections::allocation::metadata<mech_gpu::native_artifact::program::runtime::collections::Source>::{closure#0}>": 1,
+          "mech_gpu::native_artifact::program::runtime::collections::allocation::metadata_with::<mech_gpu::native_artifact::program::runtime::collections::PreparedRange, mech_gpu::native_artifact::program::runtime::collections::allocation::metadata<mech_gpu::native_artifact::program::runtime::collections::PreparedRange>::{closure#0}>": 1,
+          "mech_gpu::native_artifact::program::runtime::collections::allocation::metadata_with::<mech_gpu::native_artifact::program::runtime::collections::Builder, mech_gpu::native_artifact::program::runtime::collections::allocation::metadata<mech_gpu::native_artifact::program::runtime::collections::Builder>::{closure#0}>": 1,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 1,
+          "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::prepare_private": 1,
+          "mech_engine::resident::general::native_collection_calls::prepared::word_updates::copy": 1,
+          "mech_core::snapshot::validation::finalized_value::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>": 2,
+          "<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix>::admit": 1
+        },
+        "shape_allocations_in_product_helper": []
+      }
+    }
+  },
+  "case_selection": "training-experiments/phase-state-borrow-plan.json",
+  "scope": "Each row follows one complete checked call after cache flush in its own process, from entry to return. The allocator census counts request events and requested sizes. Setup uses reached Rust frames inside Prepared::new_with_budget.",
+  "timing_observations": 0,
+  "holdout_observations": 0,
+  "doitgen_original_evidence": "training-experiments/phase-state-borrow-copy-census.json",
+  "archive": {
+    "path": "qualification/round-169-phase-state-borrow/family-allocations.tar.gz",
+    "sha256": "e148851b379fd138b5c716ff605853b32c3295355dd447d2cfeb38d858818866",
+    "bytes": 109949,
+    "files": 38
+  }
+}

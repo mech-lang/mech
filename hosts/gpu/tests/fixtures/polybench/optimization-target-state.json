@@ -130,14 +130,14 @@
     "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/doitgen-product-phase-counters.json",
-  "latest_diagnostic_compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
+  "latest_diagnostic": "training-experiments/phase-state-borrow-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/relative-tile-rows-screen.json",
   "latest_training_diagnostic_at": "2026-11-30T22:57:46.782686+00:00",
   "latest_training_diagnostic_scope": "315 contemporaneous working, candidate and C kernel observations on fixed optimization15",
-  "latest_source_candidate": "training-experiments/relative-tile-rows-qualification.json",
-  "latest_source_candidate_status": "Retained as the working compiler. The five-block optimization confirmation versus accepted round 70 improved its point estimate, with an interval spanning 1. Round 70 remains the formal incumbent.",
+  "latest_source_candidate": "training-experiments/phase-state-borrow-qualification.json",
+  "latest_source_candidate_status": "The physical copy reduction and required qualification passed. The additional complete native-library suite reproduced eight failures on the exact previous compiler. The prospective optimization screen is next.",
   "working_compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,10 +147,12 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Retain the working round 73 compiler. Isolate the shared checked invocation and output path using the diagnosed optimization-set loss and preserve the improvements on other shapes.",
-    "source_plan": "training-experiments/relative-tile-rows-screen.json",
+    "status": "Qualified the common checked phase and completion path across native programs. Retained round 73 is the screen baseline.",
+    "source_plan": "training-experiments/phase-state-borrow-plan.json",
     "cases": [
-      "doitgen"
+      "doitgen",
+      "mvt",
+      "durbin"
     ],
     "holdout_used": false,
     "working_gain_retained": true,
@@ -282,11 +284,11 @@
       }
     }
   },
-  "latest_diagnostic_findings": "Both Mech compilers have wider full checked-call cycle brackets than product-only brackets in all nine blocks, before and after matched control subtraction. Product-only retired instructions match the independently traced code within 2%. The candidate product cycle signal is below the control noise in three blocks, precluding an exact wall-time split.",
+  "latest_diagnostic_findings": "Observed the large stack copies in three different optimization programs. The qualification record reports matched before/after data for the cold checked call and compares allocator requests on the actual Doitgen invocation.",
   "next_source_question": "Which parts of preparing the checked session and constructing the canonical result can an admitted pure matrix expression discharge once or eliminate while preserving logical work, memory ownership, fresh-input checks, fallback and prior per-program gains?",
   "latest_formal_audit": "round-73-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
-  "latest_report_only_holdout": "round-72-paired-holdout-comparison.json",
+  "latest_report_only_holdout": "round-73-holdout.json",
   "working_cases_by_margin": {
     "receipt": "round-73-optimization.json",
     "baseline": "Fresh accepted round 70 in the same campaign",

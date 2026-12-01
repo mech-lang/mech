@@ -1,0 +1,567 @@
+{
+  "schema": "mech.polybench.phase-state-borrow-evidence.v1",
+  "qualification": {
+    "schema": "mech.polybench.phase-state-borrow-qualification.v1",
+    "passed": true,
+    "complete": true,
+    "created_at": "2026-12-01T00:29:09.255287+00:00",
+    "compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
+    "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+    "source_commit": "f58fc0130c006877ea38a2851ed56d6c7bb1b498",
+    "source_files": {
+      "hosts/gpu/src/native_artifact/program/runtime/mod.rs": "b659b06634682a77ecc2584787afeb16e47cc7ac5c71a864ccbf0b7550560261",
+      "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs": "c63b7fc8ee28bd7fff4f2eec7e3ea67fc7f33ad738d9636da5bae8d5b801a2d0",
+      "hosts/gpu/src/native_artifact/program/runtime/session/phase_state_tests.rs": "e3254808de6ef0a41680aa74d9419a7c0d98b37e0379c3e84e1b27d20a72eef7"
+    },
+    "plan_sha256": "a9ed48ecd3ac5d16a66c298271db5b61bbe5ef95df675e4c898c86230494e949",
+    "screen_sha256": "70deb62a97653c113b817f07b69709abfca3f4c1b9664e0a82c7797c4462640e",
+    "native_typed_ir_version": 483,
+    "work_policy_version": 157,
+    "abi_version": 48,
+    "maintained_command_count": 16,
+    "passing_maintained": 1029,
+    "passing_all_native_library": 1687,
+    "ignored_all_native_library": 8,
+    "passing_focused": 13,
+    "original_decoded_and_restored_all_30_correct": true,
+    "optimization_outputs_validated": 17002,
+    "all_optimization_objects_and_reports_match_working": true,
+    "optimization_object_geometry": {
+      "2mm": {
+        "object_sha256": "eb8ced2c55099eeffd6314e6bceecab69fb538d9e397bc89382695d46472fb2b",
+        "code_bytes": 11704,
+        "stack_bytes": 112
+      },
+      "3mm": {
+        "object_sha256": "cb2d8a3c2f832d60fd21fcfb3ab9eb882f071544ac04fa2975791fad33a79751",
+        "code_bytes": 4964,
+        "stack_bytes": 96
+      },
+      "atax": {
+        "object_sha256": "dd183821814ba0e4b6c39f6ca2c657a5cd1e70aa276372426366fbdcddd7134d",
+        "code_bytes": 4212,
+        "stack_bytes": 96
+      },
+      "bicg": {
+        "object_sha256": "36877f8ec41ce2856d0b4db840d92a2abaaf0ff132dedb8cf2793517c11809b8",
+        "code_bytes": 5652,
+        "stack_bytes": 112
+      },
+      "cholesky": {
+        "object_sha256": "2d0e551851087769369ee25556b1b3dfbabf821558e435d1a92d0e3d2f18d288",
+        "code_bytes": 21692,
+        "stack_bytes": 1696
+      },
+      "correlation": {
+        "object_sha256": "29fd0e50a1e463639bb2ced7e88fec867e25772d00610b5e5f9867ccf2dac647",
+        "code_bytes": 22024,
+        "stack_bytes": 176
+      },
+      "covariance": {
+        "object_sha256": "e30a2b470446d1bb6158f8b727dcc77bec655c73ee7ef12652f3713e0e7d0598",
+        "code_bytes": 8868,
+        "stack_bytes": 112
+      },
+      "deriche": {
+        "object_sha256": "77e7d55774662c006c22db08ccecc80d76a5a687798c434aadd43e4bba16ee1f",
+        "code_bytes": 65592,
+        "stack_bytes": 496
+      },
+      "doitgen": {
+        "object_sha256": "204b4768e59f7cd67d496c375039b0a2f1a4c5447c3f8a1be86b3952b2424928",
+        "code_bytes": 2172,
+        "stack_bytes": 96
+      },
+      "durbin": {
+        "object_sha256": "071850701d6116d19aa6c2c1ebd73c956875c6f81ce2d5d481eeed62f5ca4ece",
+        "code_bytes": 24252,
+        "stack_bytes": 2192
+      },
+      "gemm": {
+        "object_sha256": "cb822540f38a5048f996f7fc6cd8991f3b60befa0b8c2b2e5343292302d1bfb0",
+        "code_bytes": 9148,
+        "stack_bytes": 112
+      },
+      "gramschmidt": {
+        "object_sha256": "f330b750fe3c15c9167588b895433ea4706a3aa53b30b7c63278d812e113b1be",
+        "code_bytes": 87456,
+        "stack_bytes": 23824
+      },
+      "mvt": {
+        "object_sha256": "9d565ada3a3bb9e2b4933349c6359b43acce93908327cc31a05cf9ed88c3e6e2",
+        "code_bytes": 14812,
+        "stack_bytes": 128
+      },
+      "nussinov": {
+        "object_sha256": "fdeb3889b66d9d5892cad43beb7b52d1e3d93df7d3888b7d96d03cee762a7d83",
+        "code_bytes": 19508,
+        "stack_bytes": 320
+      },
+      "seidel-2d": {
+        "object_sha256": "fe8110c3e25b5a2d1b3d4a19f29d7ae7eb6f3e8ce2e798330059990b3b67146a",
+        "code_bytes": 16392,
+        "stack_bytes": 288
+      }
+    },
+    "physical": {
+      "schema": "mech.polybench.phase-state-borrow-physical.v1",
+      "created_at": "2026-11-30T23:39:44.114747+00:00",
+      "passed": true,
+      "compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
+      "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+      "cases": {
+        "doitgen": {
+          "working": {
+            "pid": 94372,
+            "host_copy_bytes": 15344,
+            "host_copy_calls": 11,
+            "all_copy_bytes": 16072,
+            "all_copy_calls": 14,
+            "by_immediate_host_caller": {
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 3,
+                "bytes": 5120
+              },
+              "phase": {
+                "count": 8,
+                "bytes": 10224
+              },
+              "other": {
+                "count": 2,
+                "bytes": 424
+              }
+            },
+            "host_copy_sizes": [
+              1648,
+              1256,
+              1168,
+              1344,
+              1344,
+              1736,
+              1256,
+              1168,
+              1344,
+              1344,
+              1736
+            ],
+            "jit_object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 2172,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+          },
+          "candidate": {
+            "pid": 96337,
+            "host_copy_bytes": 3984,
+            "host_copy_calls": 3,
+            "all_copy_bytes": 4712,
+            "all_copy_calls": 6,
+            "by_immediate_host_caller": {
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 1,
+                "bytes": 1648
+              },
+              "phase": {
+                "count": 2,
+                "bytes": 2336
+              },
+              "other": {
+                "count": 2,
+                "bytes": 424
+              }
+            },
+            "host_copy_sizes": [
+              1648,
+              1168,
+              1168
+            ],
+            "jit_object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 2172,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+          }
+        },
+        "mvt": {
+          "working": {
+            "pid": 94375,
+            "host_copy_bytes": 15344,
+            "host_copy_calls": 11,
+            "all_copy_bytes": 18832,
+            "all_copy_calls": 23,
+            "by_immediate_host_caller": {
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 3,
+                "bytes": 5120
+              },
+              "phase": {
+                "count": 8,
+                "bytes": 10224
+              },
+              "other": {
+                "count": 11,
+                "bytes": 3184
+              }
+            },
+            "host_copy_sizes": [
+              1648,
+              1256,
+              1168,
+              1344,
+              1344,
+              1736,
+              1256,
+              1168,
+              1344,
+              1344,
+              1736
+            ],
+            "jit_object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 14812,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+          },
+          "candidate": {
+            "pid": 96347,
+            "host_copy_bytes": 3984,
+            "host_copy_calls": 3,
+            "all_copy_bytes": 7472,
+            "all_copy_calls": 15,
+            "by_immediate_host_caller": {
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 1,
+                "bytes": 1648
+              },
+              "phase": {
+                "count": 2,
+                "bytes": 2336
+              },
+              "other": {
+                "count": 11,
+                "bytes": 3184
+              }
+            },
+            "host_copy_sizes": [
+              1648,
+              1168,
+              1168
+            ],
+            "jit_object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 14812,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+          }
+        },
+        "durbin": {
+          "working": {
+            "pid": 94378,
+            "host_copy_bytes": 15344,
+            "host_copy_calls": 11,
+            "all_copy_bytes": 17608,
+            "all_copy_calls": 19,
+            "by_immediate_host_caller": {
+              "other": {
+                "count": 7,
+                "bytes": 1960
+              },
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 3,
+                "bytes": 5120
+              },
+              "phase": {
+                "count": 8,
+                "bytes": 10224
+              }
+            },
+            "host_copy_sizes": [
+              1648,
+              1256,
+              1168,
+              1344,
+              1344,
+              1736,
+              1256,
+              1168,
+              1344,
+              1344,
+              1736
+            ],
+            "jit_object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "bytes": 8688,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 15564,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": [
+                  {
+                    "offset": 1040,
+                    "target": "mech_canonical_program_entry_v1_numeric_4",
+                    "actual_address": 34418081792
+                  }
+                ]
+              }
+            ],
+            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+          },
+          "candidate": {
+            "pid": 96350,
+            "host_copy_bytes": 3984,
+            "host_copy_calls": 3,
+            "all_copy_bytes": 6248,
+            "all_copy_calls": 11,
+            "by_immediate_host_caller": {
+              "other": {
+                "count": 7,
+                "bytes": 1960
+              },
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 1,
+                "bytes": 1648
+              },
+              "phase": {
+                "count": 2,
+                "bytes": 2336
+              }
+            },
+            "host_copy_sizes": [
+              1648,
+              1168,
+              1168
+            ],
+            "jit_object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "bytes": 8688,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 15564,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": [
+                  {
+                    "offset": 1040,
+                    "target": "mech_canonical_program_entry_v1_numeric_4",
+                    "actual_address": 47704506368
+                  }
+                ]
+              }
+            ],
+            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+          }
+        }
+      },
+      "doitgen_allocator": {
+        "working": {
+          "operations": {
+            "alloc": 16,
+            "dealloc": 12,
+            "realloc": 0,
+            "zeroed": 2
+          },
+          "requested_bytes": 9584,
+          "request_sizes": {
+            "224": 1,
+            "72": 1,
+            "80": 4,
+            "256": 1,
+            "32": 2,
+            "128": 1,
+            "24": 1,
+            "16": 2,
+            "7680": 1,
+            "408": 1,
+            "160": 1,
+            "112": 1,
+            "104": 1
+          },
+          "jit_bound": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2172,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "candidate": {
+          "operations": {
+            "alloc": 16,
+            "dealloc": 12,
+            "realloc": 0,
+            "zeroed": 2
+          },
+          "requested_bytes": 9584,
+          "request_sizes": {
+            "224": 1,
+            "72": 1,
+            "80": 4,
+            "256": 1,
+            "32": 2,
+            "128": 1,
+            "24": 1,
+            "16": 2,
+            "7680": 1,
+            "408": 1,
+            "160": 1,
+            "112": 1,
+            "104": 1
+          },
+          "jit_bound": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2172,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        }
+      },
+      "release_host_entry_frame_bytes": {
+        "working": {
+          "execute": 5472,
+          "phase": 4208
+        },
+        "candidate": {
+          "execute": 3744,
+          "phase": 2752
+        }
+      },
+      "stack_scope": "Static AArch64 frame size reserved by each host routine's entry prologue. These are individual frames, distinct from peak process memory or peak stack.",
+      "copy_scope": "Every binary memcpy/memmove stub reached during the cold checked call was recorded and its immediate caller identified from the stopped executable. Stack-copy amounts cover the checked execute, phase and publication routines. Other routines and source and destination stack offsets are preserved in the raw data. Inlined loads and stores are outside the stub count.",
+      "physical_observations": {
+        "checked_copy_traces": 6,
+        "allocator_traces": 2
+      },
+      "performance_observations": 0,
+      "holdout_observations": 0,
+      "remaining_host_copies": {
+        "execute_bytes": 1648,
+        "phase_bytes_each": 1168,
+        "phase_calls": 2,
+        "phase_copy_instruction": "105a47a44:     \tbl\t0x1075d9bb8 <dyld_stub_binder+0x1075d9bb8>",
+        "phase_next_call": "105a47a4c:     \tbl\t0x105a59d94 <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>",
+        "phase_copy_role": "On this release target the successful path copies Invocation before calling its destructor. The two remaining phase copies have the same source-level role."
+      }
+    },
+    "timing_observations": 0,
+    "holdout_timing_observations": 0,
+    "extra_full_native_suite": {
+      "status": "failed with every assertion and message reproduced on the working compiler",
+      "passed": 1687,
+      "failed": 8,
+      "ignored": 8,
+      "parent_commit": "f8e91d5eed88e27424b59a2cfe1655808987affd",
+      "reproduced_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "complete_comparison_in_archive": "baseline-check/comparison.json",
+      "candidate_failures_unreproduced_on_parent": [],
+      "qualification_scope": "All prospectively required test groups and feature builds passed. This additional complete native-library run reports inherited failures separately."
+    },
+    "required_checks_passed": true,
+    "checked_copy_evidence": {
+      "receipt": "training-experiments/phase-state-borrow-copy-census.json",
+      "sha256": "e454a5f54d9c30a49798fa04597e1327a55018740a6a2082b512f1a83d3c6826",
+      "archive": {
+        "path": "qualification/round-169-phase-state-borrow/checked-copy-census.tar.gz",
+        "sha256": "b652407041660475e29825dc2a5e01d9e35decfd8cc4fc4861dbff2ec446f7eb",
+        "bytes": 122791,
+        "files": 86
+      }
+    },
+    "family_allocation_census": {
+      "receipt": "training-experiments/phase-state-borrow-family-allocations.json",
+      "sha256": "11d07d28ad472e0a93658d451f44750662712910ed3b9ab4d801a632be9909d1",
+      "archive": {
+        "path": "qualification/round-169-phase-state-borrow/family-allocations.tar.gz",
+        "sha256": "e148851b379fd138b5c716ff605853b32c3295355dd447d2cfeb38d858818866",
+        "bytes": 109949,
+        "files": 38
+      }
+    },
+    "entire_native_test_suite_passed": false,
+    "local_test_executable": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-169/phase-state-borrow/phase-state-borrow-library-tests",
+      "sha256": "0b164ba2aa61b6259a3713921f3fe943be84caab0b3b177f4ea4550fe7eb6aa4",
+      "compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
+      "feature_configuration": [
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program"
+      ],
+      "collected_tests": 1703,
+      "full_run_log_sha256": "f9a30ea6b9e385d532461d9cb2c059775341f2c2aca2a5f954e58d3cd087d548"
+    },
+    "followup_counters": {
+      "case": "doitgen",
+      "plan_sha256": "a54e7a7dfbebab1f3191c73e60bf139129cdf1bf892de5623a49fdfa6c66d651",
+      "planned_brackets": 42,
+      "role": "Independent diagnostic after the wall-clock comparisons. The original optimization-set selection fixes this case."
+    }
+  },
+  "archive": {
+    "path": "qualification/round-169-phase-state-borrow/qualification.tar.gz",
+    "sha256": "3cc5856ff6e7a15fe31510dd81a4cf0ff66aaf311ea986bd36c4b1a744fa671d",
+    "bytes": 525569,
+    "files": 140
+  }
+}
