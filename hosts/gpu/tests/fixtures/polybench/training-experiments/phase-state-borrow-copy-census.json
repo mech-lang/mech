@@ -1,0 +1,399 @@
+{
+  "schema": "mech.polybench.checked-copy-census.v1",
+  "created_at": "2026-12-01T00:16:46.953811+00:00",
+  "physical": {
+    "schema": "mech.polybench.phase-state-borrow-physical.v1",
+    "created_at": "2026-11-30T23:39:44.114747+00:00",
+    "passed": true,
+    "compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
+    "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+    "cases": {
+      "doitgen": {
+        "working": {
+          "pid": 94372,
+          "host_copy_bytes": 15344,
+          "host_copy_calls": 11,
+          "all_copy_bytes": 16072,
+          "all_copy_calls": 14,
+          "by_immediate_host_caller": {
+            "setup": {
+              "count": 1,
+              "bytes": 304
+            },
+            "execute": {
+              "count": 3,
+              "bytes": 5120
+            },
+            "phase": {
+              "count": 8,
+              "bytes": 10224
+            },
+            "other": {
+              "count": 2,
+              "bytes": 424
+            }
+          },
+          "host_copy_sizes": [
+            1648,
+            1256,
+            1168,
+            1344,
+            1344,
+            1736,
+            1256,
+            1168,
+            1344,
+            1344,
+            1736
+          ],
+          "jit_object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2172,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+        },
+        "candidate": {
+          "pid": 96337,
+          "host_copy_bytes": 3984,
+          "host_copy_calls": 3,
+          "all_copy_bytes": 4712,
+          "all_copy_calls": 6,
+          "by_immediate_host_caller": {
+            "setup": {
+              "count": 1,
+              "bytes": 304
+            },
+            "execute": {
+              "count": 1,
+              "bytes": 1648
+            },
+            "phase": {
+              "count": 2,
+              "bytes": 2336
+            },
+            "other": {
+              "count": 2,
+              "bytes": 424
+            }
+          },
+          "host_copy_sizes": [
+            1648,
+            1168,
+            1168
+          ],
+          "jit_object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2172,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+        }
+      },
+      "mvt": {
+        "working": {
+          "pid": 94375,
+          "host_copy_bytes": 15344,
+          "host_copy_calls": 11,
+          "all_copy_bytes": 18832,
+          "all_copy_calls": 23,
+          "by_immediate_host_caller": {
+            "setup": {
+              "count": 1,
+              "bytes": 304
+            },
+            "execute": {
+              "count": 3,
+              "bytes": 5120
+            },
+            "phase": {
+              "count": 8,
+              "bytes": 10224
+            },
+            "other": {
+              "count": 11,
+              "bytes": 3184
+            }
+          },
+          "host_copy_sizes": [
+            1648,
+            1256,
+            1168,
+            1344,
+            1344,
+            1736,
+            1256,
+            1168,
+            1344,
+            1344,
+            1736
+          ],
+          "jit_object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 14812,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+        },
+        "candidate": {
+          "pid": 96347,
+          "host_copy_bytes": 3984,
+          "host_copy_calls": 3,
+          "all_copy_bytes": 7472,
+          "all_copy_calls": 15,
+          "by_immediate_host_caller": {
+            "setup": {
+              "count": 1,
+              "bytes": 304
+            },
+            "execute": {
+              "count": 1,
+              "bytes": 1648
+            },
+            "phase": {
+              "count": 2,
+              "bytes": 2336
+            },
+            "other": {
+              "count": 11,
+              "bytes": 3184
+            }
+          },
+          "host_copy_sizes": [
+            1648,
+            1168,
+            1168
+          ],
+          "jit_object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 14812,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+        }
+      },
+      "durbin": {
+        "working": {
+          "pid": 94378,
+          "host_copy_bytes": 15344,
+          "host_copy_calls": 11,
+          "all_copy_bytes": 17608,
+          "all_copy_calls": 19,
+          "by_immediate_host_caller": {
+            "other": {
+              "count": 7,
+              "bytes": 1960
+            },
+            "setup": {
+              "count": 1,
+              "bytes": 304
+            },
+            "execute": {
+              "count": 3,
+              "bytes": 5120
+            },
+            "phase": {
+              "count": 8,
+              "bytes": 10224
+            }
+          },
+          "host_copy_sizes": [
+            1648,
+            1256,
+            1168,
+            1344,
+            1344,
+            1736,
+            1256,
+            1168,
+            1344,
+            1344,
+            1736
+          ],
+          "jit_object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1_numeric_4",
+              "bytes": 8688,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            },
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 15564,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": [
+                {
+                  "offset": 1040,
+                  "target": "mech_canonical_program_entry_v1_numeric_4",
+                  "actual_address": 34418081792
+                }
+              ]
+            }
+          ],
+          "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+        },
+        "candidate": {
+          "pid": 96350,
+          "host_copy_bytes": 3984,
+          "host_copy_calls": 3,
+          "all_copy_bytes": 6248,
+          "all_copy_calls": 11,
+          "by_immediate_host_caller": {
+            "other": {
+              "count": 7,
+              "bytes": 1960
+            },
+            "setup": {
+              "count": 1,
+              "bytes": 304
+            },
+            "execute": {
+              "count": 1,
+              "bytes": 1648
+            },
+            "phase": {
+              "count": 2,
+              "bytes": 2336
+            }
+          },
+          "host_copy_sizes": [
+            1648,
+            1168,
+            1168
+          ],
+          "jit_object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1_numeric_4",
+              "bytes": 8688,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            },
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 15564,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": [
+                {
+                  "offset": 1040,
+                  "target": "mech_canonical_program_entry_v1_numeric_4",
+                  "actual_address": 47704506368
+                }
+              ]
+            }
+          ],
+          "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+        }
+      }
+    },
+    "doitgen_allocator": {
+      "working": {
+        "operations": {
+          "alloc": 16,
+          "dealloc": 12,
+          "realloc": 0,
+          "zeroed": 2
+        },
+        "requested_bytes": 9584,
+        "request_sizes": {
+          "224": 1,
+          "72": 1,
+          "80": 4,
+          "256": 1,
+          "32": 2,
+          "128": 1,
+          "24": 1,
+          "16": 2,
+          "7680": 1,
+          "408": 1,
+          "160": 1,
+          "112": 1,
+          "104": 1
+        },
+        "jit_bound": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 2172,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "operations": {
+          "alloc": 16,
+          "dealloc": 12,
+          "realloc": 0,
+          "zeroed": 2
+        },
+        "requested_bytes": 9584,
+        "request_sizes": {
+          "224": 1,
+          "72": 1,
+          "80": 4,
+          "256": 1,
+          "32": 2,
+          "128": 1,
+          "24": 1,
+          "16": 2,
+          "7680": 1,
+          "408": 1,
+          "160": 1,
+          "112": 1,
+          "104": 1
+        },
+        "jit_bound": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 2172,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "release_host_entry_frame_bytes": {
+      "working": {
+        "execute": 5472,
+        "phase": 4208
+      },
+      "candidate": {
+        "execute": 3744,
+        "phase": 2752
+      }
+    },
+    "stack_scope": "Static AArch64 frame size reserved by each host routine's entry prologue. These are individual frames, distinct from peak process memory or peak stack.",
+    "copy_scope": "Every binary memcpy/memmove stub reached during the cold checked call was recorded and its immediate caller identified from the stopped executable. Stack-copy amounts cover the checked execute, phase and publication routines. Other routines and source and destination stack offsets are preserved in the raw data. Inlined loads and stores are outside the stub count.",
+    "physical_observations": {
+      "checked_copy_traces": 6,
+      "allocator_traces": 2
+    },
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "remaining_host_copies": {
+      "execute_bytes": 1648,
+      "phase_bytes_each": 1168,
+      "phase_calls": 2,
+      "phase_copy_instruction": "105a47a44:     \tbl\t0x1075d9bb8 <dyld_stub_binder+0x1075d9bb8>",
+      "phase_next_call": "105a47a4c:     \tbl\t0x105a59d94 <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>",
+      "phase_copy_role": "On this release target the successful path copies Invocation before calling its destructor. The two remaining phase copies have the same source-level role."
+    }
+  },
+  "archive": {
+    "path": "qualification/round-169-phase-state-borrow/checked-copy-census.tar.gz",
+    "sha256": "b652407041660475e29825dc2a5e01d9e35decfd8cc4fc4861dbff2ec446f7eb",
+    "bytes": 122791,
+    "files": 86
+  }
+}
