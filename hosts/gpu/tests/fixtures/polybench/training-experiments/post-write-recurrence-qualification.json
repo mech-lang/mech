@@ -1,0 +1,77 @@
+{
+  "qualification": {
+    "schema": "mech.polybench.post-write-recurrence-qualification.v1",
+    "complete": true,
+    "passed": true,
+    "created_at": "2026-12-01T07:54:11.311077+00:00",
+    "source_commit": "97393fa73fc6f22e313f26bb89482ab892ff3af5",
+    "compiler_fingerprint": "887c3a3cf17d0b2077a624e49481d560fde0e40dbdd59a786467767e650e9f3a",
+    "driver_sha256": "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891",
+    "screen_sha256": "0b90f01a3a60a1620edf7612de2f2e2b071c118de8bd3beb80ef58d3f449c320",
+    "passing_focused": 55,
+    "passing_maintained": 1060,
+    "maintained_command_count": 16,
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-182/post-write-recurrence/post-write-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "01fad8f8bc5104fbb7d9b289f00dc2a142b6c00603adadc3a5e1914659765618"
+    },
+    "all30_original_decoded_and_restored": true,
+    "matched_source_reports": 15,
+    "bit_identical_optimization_results": 17002,
+    "controls_checked": 210,
+    "only_changed_generated_text": [
+      "durbin"
+    ],
+    "physical": {
+      "owner-comparison": {
+        "receipt": "training-experiments/post-write-recurrence-owner-comparison.json",
+        "sha256": "4bde535c0b8e75d6924137240e0aa8d754e18ce28a3c9cdcae76ba1fbf4c1990"
+      },
+      "late-replay": {
+        "receipt": "training-experiments/post-write-recurrence-late-replay.json",
+        "sha256": "ca790f5cffc86e19d3c8ecd230dd4f4b0ad9836d4cebadabf8df6d626c513aa2"
+      },
+      "block-cost": {
+        "receipt": "training-experiments/post-write-recurrence-block-cost.json",
+        "sha256": "147d89eb4a0a7916ee047b2868921695287086b1c249130dcbe306acc2c77d4a"
+      },
+      "checked-cost": {
+        "receipt": "training-experiments/post-write-recurrence-checked-cost.json",
+        "sha256": "53ede93509259bcdc3d7c1c732e3595119c0cad4ab7b73868d2d01c415bf7d20"
+      }
+    },
+    "holdout_observations": 0,
+    "initial_performance_observations": 0
+  },
+  "archive": {
+    "path": "qualification/round-182-post-write-recurrence/qualification.tar.gz",
+    "sha256": "a6bb01e19328302fca2cb8551a7967676f931291295307113436f50e97e156c7",
+    "bytes": 582158,
+    "files": 214
+  }
+}
