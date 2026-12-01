@@ -66,6 +66,13 @@ fn actual_lane_exact_and_one_short_keep_setup_error_order_and_debit() {
             let count = descriptor.metadata().call_cache.len();
             let bytes = CallCacheLane::metadata_bytes(count).unwrap();
             let debit = bytes * 8 + 128;
+            let repeated = descriptor
+                .metadata()
+                .call_cache
+                .repeated()
+                .iter()
+                .filter(|&&v| v)
+                .count();
             // These are actual lane-constructor boundaries, NOT whole-turn peaks.
             for mode in 0..5 {
                 let memory = ManagedMemoryBudget::new(if mode == 1 { bytes - 1 } else { bytes });
@@ -79,15 +86,10 @@ fn actual_lane_exact_and_one_short_keep_setup_error_order_and_debit() {
                 match mode {
                     0 => {
                         let lane = result.unwrap();
-                        assert_eq!((stats.0, stats.1, stats.2), (1, count, 0));
+                        assert_eq!((stats.0, stats.1, stats.2), (1, repeated, 0));
                         assert_eq!(memory.used_bytes(), bytes);
-                        assert!(
-                            lane.entries
-                                .iter()
-                                .zip(descriptor.metadata().call_cache.repeated())
-                                .all(|(entry, block)| matches!(entry, CallCacheEntry::Once)
-                                    == !*block)
-                        );
+                        assert_eq!(lane.entries.len(), repeated);
+                        assert!(lane.entries.iter().all(|entry| matches!(entry, CallCacheEntry::Repeated(..))));
                         drop(lane);
                         assert_eq!(work.used(), debit);
                     }
@@ -184,10 +186,8 @@ fn actual_jit_excess_lane_preserves_prior_output_and_same_account_recovery() {
                 || jit.evaluate_into(&args, &mut outputs, limits(), &memory),
             );
         result.unwrap();
-        assert_eq!(
-            (stats.0, stats.1, stats.2),
-            (1, descriptor.metadata().call_cache.len(), 0)
-        );
+        assert_eq!((stats.0, stats.1, stats.2), (1, 0, 0));
+        assert_eq!(descriptor.metadata().call_cache.len(), 1);
         assert!(matches!(
             outputs[0].as_ref().unwrap().data(),
             ValueData::U64(2)

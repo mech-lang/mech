@@ -210,11 +210,10 @@ pub(in crate::native_artifact::program::runtime) enum CallCacheEntry {
     Repeated(NativePreparedLibraryCallCache, u64),
 }
 
-/// Empty prepared-call slots are invocation metadata, not prebound calls.
-/// Their complete concrete backing is admitted during setup. Once slots have
-/// no cache owner; repeated slots separately admit lazy bound metadata.
+/// Every logical site keeps its original setup reservation. Only repeatable
+/// calls receive mutable cache entries for this invocation.
 pub(in crate::native_artifact::program::runtime) struct CallCacheLane<'plan> {
-    layout: &'plan crate::native_artifact::program::prepare::call_cache::Layout,
+    descriptor: &'plan NativeProgramDescriptor,
     entries: Box<[CallCacheEntry]>,
     metadata_nodes: u64,
     metadata_valid: bool,
@@ -228,7 +227,15 @@ impl<'plan> CallCacheLane<'plan> {
         &self,
         site: usize,
     ) -> Option<&CallCacheEntry> {
-        self.entries.get(self.layout.slot(site)?)
+        let metadata = self.descriptor.metadata();
+        let ordinal = metadata.call_cache.slot(site)?;
+        if ordinal >= metadata.call_cache.len() {
+            return None;
+        }
+        match metadata.call_cache_owners.index(ordinal) {
+            Some(slot) => self.entries.get(slot),
+            None => Some(&CallCacheEntry::Once),
+        }
     }
     #[cfg(all(test, feature = "canonical-native-program"))]
     pub(in crate::native_artifact::program::runtime) fn test_entries(&self) -> &[CallCacheEntry] {
@@ -246,9 +253,11 @@ impl<'plan> CallCacheLane<'plan> {
     ) -> Result<T, NativeCollectionInvocationError> {
         self.check_account(work)?;
         work.charge(256, 0)?;
-        let slot = self
-            .layout
+        let metadata = self.descriptor.metadata();
+        let slot = metadata
+            .call_cache
             .slot(site)
+            .and_then(|ordinal| metadata.call_cache_owners.index(ordinal))
             .ok_or(NativeCollectionInvocationError::InvalidInput)?;
         let CallCacheEntry::Repeated(cache, nodes) = self
             .entries
@@ -362,15 +371,12 @@ impl<'plan> CallCacheLane<'plan> {
         // Some covers counted, collection, tail and enclosing nested loops.
         // Phase resume retains the same previous/current/progress state and
         // cannot replay a root block. No new execution authority is created.
-        let entries = call_cache_allocation::allocate(count, bytes, |ordinal| {
-            if !layout.repeated()[ordinal] {
-                CallCacheEntry::Once
-            } else {
-                CallCacheEntry::Repeated(NativePreparedLibraryCallCache::default(), 0)
-            }
+        let owner_count = descriptor.metadata().call_cache_owners.len();
+        let entries = call_cache_allocation::allocate(owner_count, bytes, |_| {
+            CallCacheEntry::Repeated(NativePreparedLibraryCallCache::default(), 0)
         })?;
         Ok(Self {
-            layout,
+            descriptor,
             entries: entries.into_boxed_slice(),
             metadata_nodes: 0,
             metadata_valid: true,

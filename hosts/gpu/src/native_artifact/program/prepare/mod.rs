@@ -81,6 +81,8 @@ pub(in crate::native_artifact) struct ProgramMetadata {
     pub(in crate::native_artifact) calls: Box<[Option<NativePreparedLibraryCall>]>,
     // Complete prepared-call inventory, independently rederived on image load.
     pub(in crate::native_artifact) call_cache: call_cache::Layout,
+    // Runtime storage is derived on prepare and restore, outside the wire format.
+    pub(in crate::native_artifact) call_cache_owners: call_cache::Owners,
     pub(in crate::native_artifact) compositions: composition::Layout,
     // Derived from these exact calls/proofs, including independent image load.
     pub(in crate::native_artifact) call_routes: Box<[call_routes::LibraryCallRoute]>,
@@ -581,6 +583,7 @@ impl PreparedNativeProgram {
             plan,
             schemas: Arc::new(artifact.schemas().clone()),
             calls,
+            call_cache_owners: call_cache::Owners::derive(&call_cache),
             call_cache,
             compositions,
             call_routes,

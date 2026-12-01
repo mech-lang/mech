@@ -8,7 +8,7 @@ use mech_syntax::document::{
 };
 
 #[test]
-fn cache_backing_contains_only_the_complete_prepared_call_inventory() {
+fn call_cache_backing_contains_only_repeatable_prepared_sites() {
     let mut saw_non_library = false;
     for source in [
         "seed<u64> + 1u64\n",
@@ -27,7 +27,8 @@ fn cache_backing_contains_only_the_complete_prepared_call_inventory() {
                 .metadata()
                 .calls
                 .iter()
-                .filter(|c| c.is_some())
+                .zip(descriptor.metadata().plan.blocks())
+                .filter(|(call, block)| call.is_some() && block.iteration().is_some())
                 .count();
             saw_non_library |= descriptor
                 .metadata()
@@ -43,7 +44,7 @@ fn cache_backing_contains_only_the_complete_prepared_call_inventory() {
             assert_eq!(
                 lane.entries.len(),
                 expected,
-                "cache backing includes blocks without prepared calls"
+                "mutable backing must match the repeatable prepared calls"
             );
             for (site, (call, block)) in descriptor
                 .metadata()
@@ -517,3 +518,80 @@ fn preserved_control_checkpoint_edges_cannot_replay_root_sites() {
 }
 
 mod allocation_tests;
+
+#[test]
+fn call_cache_owners_match_source_after_bytecode_and_descriptor_restore() {
+    let catalog = mech_stdlib::source_catalog();
+    let mixed = "+> sequence\ntext := payload<string>\nfirst := sequence/length(text)\nstep(x<u64>) => (next<u64>) := next := x + first + sequence/length(text).\nseed<u64> |4> step\n";
+    for (name, source, has_loop) in [
+        (
+            "doitgen",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/polybench/doitgen.mec"
+            )),
+            false,
+        ),
+        (
+            "atax",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/polybench/atax.mec"
+            )),
+            false,
+        ),
+        ("mixed", mixed, true),
+    ] {
+        for artifact in artifacts(source) {
+            let jit =
+                crate::native_artifact::JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let image = jit.descriptor().encode_build_owned_image().unwrap();
+            // SAFETY: this is the image of the live checked JIT compiled above with this catalog.
+            let restored =
+                unsafe { NativeProgramDescriptor::decode_build_owned_image(&image, &catalog) }
+                    .unwrap();
+            for descriptor in [jit.descriptor(), &restored] {
+                let metadata = descriptor.metadata();
+                let memory = ManagedMemoryBudget::new(256 << 20);
+                let (mut lane, work) = lane(descriptor, &memory);
+                let mut once = 0;
+                let mut owners = std::collections::BTreeSet::new();
+                for (site, (call, block)) in metadata
+                    .calls
+                    .iter()
+                    .zip(metadata.plan.blocks())
+                    .enumerate()
+                {
+                    if call.is_none() {
+                        assert!(lane.entry(site).is_none());
+                    } else if block.iteration().is_some() {
+                        let Some(entry @ CallCacheEntry::Repeated(..)) = lane.entry(site) else {
+                            panic!("repeatable source call lost its owner");
+                        };
+                        assert!(owners.insert(std::ptr::from_ref(entry)));
+                    } else {
+                        assert!(matches!(lane.entry(site), Some(CallCacheEntry::Once)));
+                        assert!(
+                            lane.with_repeated::<()>(site, &work, |_| panic!(
+                                "one-shot site accessed a cache"
+                            ))
+                            .is_err()
+                        );
+                        once += 1;
+                    }
+                }
+                assert!(once > 0, "{name}");
+                assert_eq!(!owners.is_empty(), has_loop, "{name}");
+                assert_eq!(owners.len(), lane.entries.len());
+                assert_eq!(once + owners.len(), metadata.call_cache.len());
+                eprintln!(
+                    "call storage {name} logical={} physical={}",
+                    metadata.call_cache.len(),
+                    lane.entries.len()
+                );
+                drop((lane, work));
+                assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+            }
+        }
+    }
+}

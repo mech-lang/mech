@@ -931,6 +931,7 @@ fn decode_inner<
             plan,
             schemas,
             calls,
+            call_cache_owners: native::program::prepare::call_cache::Owners::derive(&call_cache),
             call_cache,
             compositions,
             call_routes,
