@@ -1,0 +1,375 @@
+{
+  "physical": {
+    "schema": "mech.polybench.lexical-invocation-retirement-physical.v1",
+    "created_at": "2026-12-01T06:25:54.627771+00:00",
+    "complete": true,
+    "registered_gate_passed": true,
+    "registered_plan_sha256": "1b1fa1faabbbe131e95933366de94b450a4846131c4575905558d018c0501ca9",
+    "actors": {
+      "working": {
+        "driver_sha256": "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+        "driver_bytes": 272894960,
+        "phase_copy_sites": {
+          "105897fa4:     \tbl\t0x1075fc578 <dyld_stub_binder+0x1075fc578>": [
+            "105897f98:     \tadd\tx0, sp, #1480",
+            "105897f9c:     \tadd\tx1, sp, #144",
+            "105897fa0:     \tmov\tw2, #1168",
+            "105897fa4:     \tbl\t0x1075fc578 <dyld_stub_binder+0x1075fc578>",
+            "105897fa8:     \tadd\tx0, sp, #1480",
+            "105897fac:     \tbl\t0x1058ab0cc <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>",
+            "105897fb0:     \tmov\tw8, #6",
+            "105897fb4:     \tstr\tw8, [x20]"
+          ]
+        },
+        "phase_assembly_sha256": "deee4797ba72e7147dded4aab2210d95fe3e5c1fb88ba03e73456dad3ebd9fe8",
+        "static_phase_instructions": 658,
+        "phase_stack_adjustments": [
+          "105897708:     \tstp\tx28, x27, [sp, #-96]!",
+          "105897724:     \tsub\tsp, sp, #2656",
+          "1058977b8:     \tadd\tsp, sp, #2656"
+        ],
+        "cases": {
+          "doitgen": {
+            "reached_phase_copies": 2,
+            "phase_bytes": 2336,
+            "1168_byte_moves_anywhere": 2,
+            "total_copy_calls": 6,
+            "total_copy_bytes": 4712,
+            "by_caller": {
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 1,
+                "bytes": 1648
+              },
+              "phase": {
+                "count": 2,
+                "bytes": 2336
+              },
+              "other": {
+                "count": 2,
+                "bytes": 424
+              }
+            },
+            "objects_bound": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 2172,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          },
+          "mvt": {
+            "reached_phase_copies": 2,
+            "phase_bytes": 2336,
+            "1168_byte_moves_anywhere": 2,
+            "total_copy_calls": 11,
+            "total_copy_bytes": 6136,
+            "by_caller": {
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 1,
+                "bytes": 1648
+              },
+              "phase": {
+                "count": 2,
+                "bytes": 2336
+              },
+              "other": {
+                "count": 7,
+                "bytes": 1848
+              }
+            },
+            "objects_bound": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 20432,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          },
+          "durbin": {
+            "reached_phase_copies": 2,
+            "phase_bytes": 2336,
+            "1168_byte_moves_anywhere": 2,
+            "total_copy_calls": 11,
+            "total_copy_bytes": 6248,
+            "by_caller": {
+              "other": {
+                "count": 7,
+                "bytes": 1960
+              },
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 1,
+                "bytes": 1648
+              },
+              "phase": {
+                "count": 2,
+                "bytes": 2336
+              }
+            },
+            "objects_bound": [
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "bytes": 7988,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 15564,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": [
+                  {
+                    "offset": 1040,
+                    "target": "mech_canonical_program_entry_v1_numeric_4",
+                    "actual_address": 35840327680
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "destructor_disassembly": [
+          "105897b64:     \tstur\tq2, [x20, #52]\n105897b68:     \tstur\tq1, [x20, #4]\n105897b6c:     \tstr\tw8, [x20]\n105897b70:     \tadd\tx0, sp, #144\n105897b74:     \tbl\t0x1058ab0cc <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>\n105897b78:     \tmov\tx0, x19",
+          "105897f9c:     \tadd\tx1, sp, #144\n105897fa0:     \tmov\tw2, #1168\n105897fa4:     \tbl\t0x1075fc578 <dyld_stub_binder+0x1075fc578>\n105897fa8:     \tadd\tx0, sp, #1480\n105897fac:     \tbl\t0x1058ab0cc <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>\n105897fb0:     \tmov\tw8, #6",
+          "105898100:     \tstr\tx21, [x8, #1720]\n105898104:     \tb\t0x10589810c <__RINvMs0_NtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime7sessionNtB6_8Prepared3runNCNvMNtBa_8compilerNtB1D_18JitProgramArtifact13evaluate_into0EBe_+0xa04>\n105898108:     \tmov\tx20, x0\n10589810c:     \tadd\tx0, sp, #144\n105898110:     \tbl\t0x1058ab0cc <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>\n105898114:     \tb\t0x10589812c <__RINvMs0_NtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime7sessionNtB6_8Prepared3runNCNvMNtBa_8compilerNtB1D_18JitProgramArtifact13evaluate_into0EBe_+0xa24>"
+        ],
+        "total_stack_frame_bytes": 2752
+      },
+      "candidate": {
+        "driver_sha256": "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad",
+        "driver_bytes": 272894592,
+        "phase_copy_sites": {},
+        "phase_assembly_sha256": "12e2cb24ad969dd224d9b4dfd2c4c4978d266049e1a7032a954d634411772509",
+        "static_phase_instructions": 646,
+        "phase_stack_adjustments": [
+          "1059a8b10:     \tstp\tx28, x27, [sp, #-96]!",
+          "1059a8b2c:     \tsub\tsp, sp, #1536",
+          "1059a8bc0:     \tadd\tsp, sp, #1536"
+        ],
+        "cases": {
+          "doitgen": {
+            "reached_phase_copies": 0,
+            "phase_bytes": 0,
+            "1168_byte_moves_anywhere": 0,
+            "total_copy_calls": 4,
+            "total_copy_bytes": 2376,
+            "by_caller": {
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 1,
+                "bytes": 1648
+              },
+              "other": {
+                "count": 2,
+                "bytes": 424
+              }
+            },
+            "objects_bound": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 2172,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          },
+          "mvt": {
+            "reached_phase_copies": 0,
+            "phase_bytes": 0,
+            "1168_byte_moves_anywhere": 0,
+            "total_copy_calls": 9,
+            "total_copy_bytes": 3800,
+            "by_caller": {
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 1,
+                "bytes": 1648
+              },
+              "other": {
+                "count": 7,
+                "bytes": 1848
+              }
+            },
+            "objects_bound": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 20432,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          },
+          "durbin": {
+            "reached_phase_copies": 0,
+            "phase_bytes": 0,
+            "1168_byte_moves_anywhere": 0,
+            "total_copy_calls": 9,
+            "total_copy_bytes": 3912,
+            "by_caller": {
+              "other": {
+                "count": 7,
+                "bytes": 1960
+              },
+              "setup": {
+                "count": 1,
+                "bytes": 304
+              },
+              "execute": {
+                "count": 1,
+                "bytes": 1648
+              }
+            },
+            "objects_bound": [
+              {
+                "symbol": "mech_canonical_program_entry_v1_numeric_4",
+                "bytes": 7988,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              },
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 15564,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": [
+                  {
+                    "offset": 1040,
+                    "target": "mech_canonical_program_entry_v1_numeric_4",
+                    "actual_address": 39853735936
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "destructor_disassembly": [
+          "1059a8f64:     \tstur\tq2, [x20, #52]\n1059a8f68:     \tstur\tq1, [x20, #4]\n1059a8f6c:     \tstr\tw8, [x20]\n1059a8f70:     \tadd\tx0, sp, #136\n1059a8f74:     \tbl\t0x1059bc4a4 <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>\n1059a8f78:     \tmov\tx0, x19",
+          "1059a9380:     \tbl\t0x1059b3bf0 <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeINtNtB4_6option6OptionINtNtCsgKscDXrlV49_5alloc5boxed3BoxNtNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation8parallel6WorkerEEEB1N_>\n1059a9384:     \tldr\tx8, [sp, #64]\n1059a9388:     \tstr\tx21, [x8, #1720]\n1059a938c:     \tadd\tx0, sp, #136\n1059a9390:     \tbl\t0x1059bc4a4 <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>\n1059a9394:     \tmov\tw8, #6",
+          "1059a94d8:     \tstr\tx21, [x8, #1720]\n1059a94dc:     \tb\t0x1059a94e4 <__RINvMs0_NtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime7sessionNtB6_8Prepared3runNCNvMNtBa_8compilerNtB1D_18JitProgramArtifact13evaluate_into0EBe_+0x9d4>\n1059a94e0:     \tmov\tx20, x0\n1059a94e4:     \tadd\tx0, sp, #136\n1059a94e8:     \tbl\t0x1059bc4a4 <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>\n1059a94ec:     \tb\t0x1059a9504 <__RINvMs0_NtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime7sessionNtB6_8Prepared3runNCNvMNtBa_8compilerNtB1D_18JitProgramArtifact13evaluate_into0EBe_+0x9f4>"
+        ],
+        "total_stack_frame_bytes": 1632
+      }
+    },
+    "optimization_objects_identical": 15,
+    "optimization_values_bit_identical": 17002,
+    "method": "Every memcpy/memmove stub reached between entry to the second checked invocation and its return, including calls outside the phase. Release disassembly covers the former move and the destruction call; the separate checked census verifies outputs. This is a copy count, with no elapsed timing."
+  },
+  "compiler_fingerprint": "0ae684bd2fa82be85fe41b7fce65ca220db2ce01331b52af732f4c8f3abd76b5",
+  "driver_sha256": "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad",
+  "scope": "Two calls to Prepared::run occur during each complete checked invocation. In all six candidate returns the invocation is dropped at its original stack address. The matched host traces include every memcpy/memmove stub in the checked call.",
+  "source_report_checks": 15,
+  "optimization_liveouts": 17002,
+  "focused_tests": {
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "--locked",
+      "--offline",
+      "-p",
+      "mech-gpu",
+      "--no-default-features",
+      "--features",
+      "canonical-native-program",
+      "--lib",
+      "--",
+      "phase_state",
+      "worker_constant_owners",
+      "transactional_numeric_phase",
+      "numeric_output_regions_",
+      "immutable_reduction_view_",
+      "captured_scalar_division_",
+      "--test-threads=1"
+    ],
+    "exit_code": 0,
+    "log": "focused.log",
+    "log_sha256": "a3383fdf533dc96f43f4bc3f82e4a10063c5fe27c2864d3ef2606b3330e74050",
+    "passed": 26
+  },
+  "all30_restored_and_cleanup": {
+    "command": [
+      "/private/tmp/mech-polybench-pr1000-target/release/deps/mech_gpu-82903bb8e2e36806",
+      "--test-threads=1",
+      "polybench_all30_restored_helper_images_match_every_finite_c_liveout",
+      "synchronous_phases_borrow_the_same_session_state_through_publication",
+      "failed_or_unwinding_phase_retires_the_state_before_it_can_resume",
+      "worker_constant_owners_keep_parallel_results_cold_errors_failed_publication_and_retry"
+    ],
+    "exit_code": 0,
+    "passed": 4,
+    "all30_restored": true,
+    "test_executable_sha256": "e8010f84df9a658bbb762b92e30b0c57bc3a52325a8e8aa2bca88e7419079923",
+    "log_sha256": "df322429edf5ac1dae3263ca79a8f585d20a4812dcc282291fe2c853ba3a9a05"
+  },
+  "comparison": "This source is retained as its own executable for the next paired timing, keeping the runtime change distinguishable from the shared-kernel change.",
+  "elapsed_observations": 0,
+  "holdout_timing_observations": 0,
+  "candidate_reached_destructor_calls": {
+    "doitgen": [
+      {
+        "callsite": "0x1059a9390",
+        "stack_pointer": 6159282320,
+        "destructor_argument": 6159282456,
+        "argument_offset": 136
+      },
+      {
+        "callsite": "0x1059a9390",
+        "stack_pointer": 6159282320,
+        "destructor_argument": 6159282456,
+        "argument_offset": 136
+      }
+    ],
+    "mvt": [
+      {
+        "callsite": "0x1059a9390",
+        "stack_pointer": 6125793440,
+        "destructor_argument": 6125793576,
+        "argument_offset": 136
+      },
+      {
+        "callsite": "0x1059a9390",
+        "stack_pointer": 6125793440,
+        "destructor_argument": 6125793576,
+        "argument_offset": 136
+      }
+    ],
+    "durbin": [
+      {
+        "callsite": "0x1059a9390",
+        "stack_pointer": 6157660304,
+        "destructor_argument": 6157660440,
+        "argument_offset": 136
+      },
+      {
+        "callsite": "0x1059a9390",
+        "stack_pointer": 6157660304,
+        "destructor_argument": 6157660440,
+        "argument_offset": 136
+      }
+    ]
+  },
+  "archive": {
+    "path": "qualification/round-179-lexical-invocation-retirement/verified-release-copies.tar.gz",
+    "sha256": "8d489c5e4eb251652665123a2a16d9fd5e9908d4c29e25169c48fe6a624fbc2c",
+    "members": 227,
+    "bytes": 594777
+  }
+}
