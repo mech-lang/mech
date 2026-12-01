@@ -1,0 +1,243 @@
+{
+  "schema": "mech.polybench.private-product-stage-liveness-plan.v1",
+  "created_at": "2026-12-01T07:34:13.599708+00:00",
+  "source_basis": "training-experiments/whole-private-product-schedule-cost.json",
+  "source_sha256": "3b05f1ddc29b195a41dc8de6641de725225ae8ca8af01556baf5dab3265e506b",
+  "physical_evidence": {
+    "schema": "mech.polybench.private-product-tree-stage-body.v1",
+    "stage_sha256": "24991ebb8e9f420b141057674997b25bd3707dfe31be76d17f1192a56ffd15ea",
+    "executed_binding": [
+      {
+        "symbol": "mech_canonical_program_entry_v1",
+        "bytes": 6584,
+        "all_nonrelocation_bytes_identical": true,
+        "call_bindings": []
+      }
+    ],
+    "ordinary_core_comparison": "training-experiments/whole-private-product-schedule-cost.json",
+    "executed_reduction_blocks": [
+      {
+        "start": 6112,
+        "end": 6208,
+        "executions": 2568,
+        "instructions": [
+          [
+            6112,
+            "mov",
+            "x21, x22"
+          ],
+          [
+            6116,
+            "add",
+            "x14, x23, x7, lsl #3"
+          ],
+          [
+            6120,
+            "mul",
+            "x9, x8, x24"
+          ],
+          [
+            6124,
+            "ldr",
+            "q17, [x14, x9]"
+          ],
+          [
+            6128,
+            "mul",
+            "x14, x28, x5"
+          ],
+          [
+            6132,
+            "add",
+            "x14, x1, x14, lsl #3"
+          ],
+          [
+            6136,
+            "add",
+            "x9, x14, x8, lsl #3"
+          ],
+          [
+            6140,
+            "add",
+            "x22, x9, x5, lsl #3"
+          ],
+          [
+            6144,
+            "add",
+            "x19, x22, x5, lsl #3"
+          ],
+          [
+            6148,
+            "add",
+            "x14, x19, x5, lsl #3"
+          ],
+          [
+            6152,
+            "add",
+            "x8, x8, #1"
+          ],
+          [
+            6156,
+            "ld1r.2d",
+            "{ v18 }, [x9]"
+          ],
+          [
+            6160,
+            "fmul.2d",
+            "v18, v18, v17"
+          ],
+          [
+            6164,
+            "fadd.2d",
+            "v21, v21, v18"
+          ],
+          [
+            6168,
+            "ld1r.2d",
+            "{ v18 }, [x22]"
+          ],
+          [
+            6172,
+            "fmul.2d",
+            "v18, v18, v17"
+          ],
+          [
+            6176,
+            "fadd.2d",
+            "v22, v22, v18"
+          ],
+          [
+            6180,
+            "ld1r.2d",
+            "{ v18 }, [x19]"
+          ],
+          [
+            6184,
+            "fmul.2d",
+            "v18, v18, v17"
+          ],
+          [
+            6188,
+            "fadd.2d",
+            "v23, v23, v18"
+          ],
+          [
+            6192,
+            "ld1r.2d",
+            "{ v18 }, [x14]"
+          ],
+          [
+            6196,
+            "fmul.2d",
+            "v17, v18, v17"
+          ],
+          [
+            6200,
+            "fadd.2d",
+            "v24, v24, v17"
+          ],
+          [
+            6204,
+            "mov",
+            "x22, x21"
+          ],
+          [
+            6208,
+            "b",
+            "0x644 <_mech_canonical_program_entry_v1+0x644>"
+          ]
+        ]
+      },
+      {
+        "start": 1304,
+        "end": 1360,
+        "executions": 264,
+        "instructions": [
+          [
+            1304,
+            "add",
+            "x9, x23, x7, lsl #3"
+          ],
+          [
+            1308,
+            "mul",
+            "x14, x8, x24"
+          ],
+          [
+            1312,
+            "ldr",
+            "q27, [x9, x14]"
+          ],
+          [
+            1316,
+            "mul",
+            "x9, x28, x5"
+          ],
+          [
+            1320,
+            "add",
+            "x9, x1, x9, lsl #3"
+          ],
+          [
+            1324,
+            "add",
+            "x9, x9, x8, lsl #3"
+          ],
+          [
+            1328,
+            "add",
+            "x14, x9, x5, lsl #3"
+          ],
+          [
+            1332,
+            "add",
+            "x8, x8, #1"
+          ],
+          [
+            1336,
+            "ld1r.2d",
+            "{ v28 }, [x9]"
+          ],
+          [
+            1340,
+            "fmul.2d",
+            "v28, v28, v27"
+          ],
+          [
+            1344,
+            "fadd.2d",
+            "v1, v1, v28"
+          ],
+          [
+            1348,
+            "ld1r.2d",
+            "{ v28 }, [x14]"
+          ],
+          [
+            1352,
+            "fmul.2d",
+            "v27, v28, v27"
+          ],
+          [
+            1356,
+            "fadd.2d",
+            "v0, v0, v27"
+          ],
+          [
+            1360,
+            "b",
+            "0x4b8 <_mech_canonical_program_entry_v1+0x4b8>"
+          ]
+        ]
+      }
+    ],
+    "address_integer_multiplications": 5664,
+    "integer_register_copies": 5136,
+    "diagnosis": "These counts are confined to the two reached arithmetic bodies. The old schedule carries the stage, progress and source operands across a common eight-parameter kernel. Stage-specific emitted calls to the maintained ordered kernel remove that common dispatch and change the live ranges. Compare measured internal instructions, stack traffic, code size, checked calls, correctness and both memory schedules before timing."
+  },
+  "intended_change": "The private tree shares preparation, conditional memory admission and final publication. Emit each call to the existing checked ordered-product loop with its fixed stage roles, then start the next stage at completion. Keep the admitted tiled and whole-left variants. This removes the eight-parameter dispatch loop and shortens source-operand lifetimes. Compare it to both the shared-loop working compiler and the three ordinary products from working172.",
+  "checks": "Record every visited row/product and every bank write. Keep exact source work, bank reservations, signed zero, late NaN, odd dimensions, zero/rejected dimensions, late error, cancellation and tight-memory fallback. Observe all three reductions separately from the checked call and original C. Report ordinary versus candidate internal instructions, code size and stack; larger generated code is an explicit cost. The previous broad pointer-induction and four-column changes are separate experiments.",
+  "selection": "Compare elapsed time only after a verified change in the hot dynamic work; use fresh optimization controls and an independently frozen reporting holdout.",
+  "holdout_used": false,
+  "elapsed_observations": 0
+}
