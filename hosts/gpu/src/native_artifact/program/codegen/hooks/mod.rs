@@ -564,28 +564,15 @@ impl Hooks {
         let operation = GlobalHelper::decode(operation);
         #[cfg(feature = "canonical-native-program")]
         {
-            let count = b.ins().iconst(types::I64, operands.len() as i64);
-            let capacity = self.library_capacity(b);
-            let valid = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, count);
-            guard(b, valid, error, crate::native_artifact::abi::STATUS_ABI);
-            for (index, &operand) in operands.iter().enumerate() {
-                let value = if is_scalar(operand) {
-                    crate::native_artifact::control_compiler::load(b, locals, operand)?
+            self.library_words(b, site, operation, operands.len(), error, |b, index| {
+                let operand = operands[index];
+                if is_scalar(operand) {
+                    crate::native_artifact::control_compiler::load(b, locals, operand)
                 } else {
-                    // Managed operands are fetched from their exact generation
-                    // in the canonical Value arena, never from native pointers.
-                    b.ins().iconst(types::I64, 0)
-                };
-                b.ins().store(
-                    cranelift_codegen::ir::MemFlags::new(),
-                    value,
-                    self.arguments,
-                    crate::native_artifact::compiler::offset(index)?,
-                );
-            }
-            let zero = b.ins().iconst(types::I64, 0);
-            self.call(b, site, operation, [self.arguments, count, zero], error);
-            Ok(())
+                    // Managed operands come from the current canonical arena.
+                    Ok(b.ins().iconst(types::I64, 0))
+                }
+            })
         }
         #[cfg(not(feature = "canonical-native-program"))]
         {
@@ -594,6 +581,35 @@ impl Hooks {
                 "library operand ABI is not enabled",
             ))
         }
+    }
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn library_words(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        site: usize,
+        operation: GlobalHelper,
+        length: usize,
+        error: Block,
+        mut word: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Result<Value, NativeCompileError>,
+    ) -> Result<(), NativeCompileError> {
+        let count = b.ins().iconst(types::I64, length as i64);
+        let capacity = self.library_capacity(b);
+        let valid = b
+            .ins()
+            .icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, count);
+        guard(b, valid, error, crate::native_artifact::abi::STATUS_ABI);
+        for index in 0..length {
+            let value = word(b, index)?;
+            b.ins().store(
+                MemFlags::new(),
+                value,
+                self.arguments,
+                crate::native_artifact::compiler::offset(index)?,
+            );
+        }
+        let zero = b.ins().iconst(types::I64, 0);
+        self.call(b, site, operation, [self.arguments, count, zero], error);
+        Ok(())
     }
     pub fn call(
         &self,

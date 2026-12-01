@@ -1288,3 +1288,146 @@ fn numeric_product_epilogues_fixed_geometry_uses_live_fees_and_rederives_on_rest
         }
     }
 }
+
+#[test]
+fn numeric_product_epilogues_private_scalar_operand_replays_and_restores() {
+    use crate::native_artifact::codegen::options::OptimizationPass;
+    use crate::native_artifact::program::prepare::numeric_product_epilogues::Step;
+    use mech_core::snapshot::F64Bits;
+    let catalog = mech_stdlib::source_catalog();
+    let mode = NativeProgramLimitMode::NoLimits;
+    for expression in ["(a ** b) / (s - 1.0)", "(a' ** b) / (s - 1.0)"] {
+        let source =
+            format!("a := left<[f64]>\nb := right<[f64]>\ns := scale<f64>\n{expression}\n");
+        for artifact in artifacts(&source) {
+            let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let ordinary = JitProgramArtifact::compile_for_test(
+                &artifact,
+                &catalog,
+                OptimizationPass::NumericMatrixArithmetic,
+            )
+            .unwrap();
+            let metadata = native.descriptor().metadata();
+            let recipe = (0..metadata.plan.blocks().len())
+                .filter_map(|site| metadata.numeric_binary.epilogue(site))
+                .find(|r| {
+                    r.transposed_left() == expression.contains('\'')
+                        && r.steps
+                            .iter()
+                            .any(|s| matches!(s, Step::ScalarOperand { .. }))
+                })
+                .unwrap();
+            let memory = mode.memory_budget();
+            for (rows, columns, scale, product_nan) in [
+                (2, 3, 3.0f64, false),
+                (0, 3, -1.0, false),
+                (3, 0, -1.0, false),
+                (2, 3, 1.0, false),
+                (2, 3, f64::INFINITY, false),
+                (2, 3, f64::from_bits(0x7ff8000000000042), false),
+                (2, 3, -2.0, true),
+                (2, 3, -0.0, false),
+            ] {
+                let left = if recipe.transposed_left() {
+                    [2, rows]
+                } else {
+                    [rows, 2]
+                };
+                let right = [2, columns];
+                let mut left_bits = [(-0.0f64).to_bits(), 2.25f64.to_bits(), (-3.0f64).to_bits()];
+                if product_nan {
+                    left_bits[1] = 0x7ff80000000000b7;
+                }
+                let args = numeric_maps::typed_arguments(
+                    &artifact,
+                    &memory,
+                    &[
+                        ("left", bits_matrix(&left_bits, left), &left),
+                        (
+                            "right",
+                            bits_matrix(&[0.0f64.to_bits(), 1.25f64.to_bits()], right),
+                            &right,
+                        ),
+                        ("scale", Data::F64(F64Bits::from_f64(scale)), &[]),
+                    ],
+                );
+                let mut expected = vec![None; artifact.outputs().len()];
+                ordinary
+                    .evaluate_into(&args, &mut expected, mode.execution(), &memory)
+                    .unwrap();
+                for restored in [false, true] {
+                    let run = if restored {
+                        observe::run_restored
+                    } else {
+                        observe::run
+                    };
+                    let mut out = expected.clone();
+                    let before = contents(&args);
+                    let mut denied = mode.execution();
+                    denied.execution.max_work = 0;
+                    assert!(run(&native, &args, &mut out, denied, &memory).0.is_err());
+                    assert!(out.iter().zip(&expected).all(|(a, b)| {
+                        a.as_ref()
+                            .unwrap()
+                            .shares_frozen_storage(b.as_ref().unwrap())
+                    }));
+                    let (report, counts) = run(&native, &args, &mut out, mode.execution(), &memory);
+                    report.unwrap();
+                    assert_eq!(output_data(&out), output_data(&expected));
+                    assert_eq!(contents(&args), before);
+                    if !product_nan
+                        && scale.is_finite()
+                        && scale != 1.0
+                        && rows != 0
+                        && columns != 0
+                    {
+                        assert!(counts.product_epilogues.contains(&(
+                            recipe.entry as usize,
+                            recipe.nodes.len(),
+                            (rows * columns) as usize,
+                            false
+                        )));
+                        let mut capped = mode.execution();
+                        capped.library.max_scalar_instructions = Some(0);
+                        let (fallback, counts) = run(&native, &args, &mut out, capped, &memory);
+                        fallback.unwrap();
+                        assert!(
+                            !counts
+                                .product_epilogues
+                                .iter()
+                                .any(|r| r.0 == recipe.entry as usize)
+                        );
+                        assert_eq!(output_data(&out), output_data(&expected));
+                    }
+                }
+                drop((expected, args));
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    (0, 0)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn numeric_product_epilogues_private_scalar_operand_requires_closed_uses() {
+    use crate::native_artifact::program::prepare::numeric_product_epilogues::Step;
+    let catalog = mech_stdlib::source_catalog();
+    for tail in ["(p / d, d)", "(p / d, p)", "p / (d + 1.0)"] {
+        let source = format!("p := a<[f64]> ** b<[f64]>\nd := scale<f64> - 1.0\n{tail}\n");
+        for artifact in artifacts(&source) {
+            let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let m = native.descriptor().metadata();
+            assert!(
+                (0..m.plan.blocks().len())
+                    .filter_map(|i| m.numeric_binary.epilogue(i))
+                    .all(|r| r
+                        .steps
+                        .iter()
+                        .all(|s| !matches!(s, Step::ScalarOperand { .. }))),
+                "{tail}"
+            );
+        }
+    }
+}

@@ -555,7 +555,8 @@ impl Invocation<'_, '_, '_> {
                 let v = &m.visits[at];
                 v.progress != Progress::Normal
                     || v.complete
-                    || v.arithmetic
+                    || v.arithmetic != matches!(s, Step::ScalarOperand { .. })
+                    || (v.arithmetic && !fits(1, self.limits.max_scalar_instructions))
                     || v.reject
                     || v.integrity
                     || m.map_admission.group(at).is_some()

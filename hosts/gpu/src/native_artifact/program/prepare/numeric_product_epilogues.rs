@@ -52,6 +52,12 @@ pub(in crate::native_artifact) enum Step {
         output: Value,
         shape: OutputShape,
     },
+    ScalarOperand {
+        site: u32,
+        op: NativeScalarOp,
+        inputs: [Value; 2],
+        output: Value,
+    },
     Empty {
         site: u32,
     },
@@ -59,7 +65,10 @@ pub(in crate::native_artifact) enum Step {
 impl Step {
     pub fn site(&self) -> u32 {
         match *self {
-            Self::Operator { site, .. } | Self::Alias { site, .. } | Self::Empty { site } => site,
+            Self::Operator { site, .. }
+            | Self::Alias { site, .. }
+            | Self::ScalarOperand { site, .. }
+            | Self::Empty { site } => site,
         }
     }
 }
@@ -437,6 +446,7 @@ fn discover(
     let mut best = None;
     let mut prefix_steps = 0;
     let mut independent_product = false;
+    let mut has_scalar_operand = false;
 
     loop {
         let block = plan.blocks().get(at as usize)?;
@@ -575,6 +585,64 @@ fn discover(
                     source,
                     output: *output,
                     shape: OutputShape::derive(b.definition()),
+                }
+            }
+            Action::Scalar(Scalar::Primitive {
+                op,
+                operands,
+                output,
+            }) if product
+                && !independent_product
+                && !has_scalar_operand
+                && nodes.iter().any(|n| n.kind == Kind::Product)
+                && matches!(
+                    op,
+                    NativeScalarOp::F64Add
+                        | NativeScalarOp::F64Sub
+                        | NativeScalarOp::F64Mul
+                        | NativeScalarOp::F64Div
+                ) =>
+            {
+                let [left, right] = operands.as_ref() else {
+                    break;
+                };
+                let definitions = facts.definition_sites(output.get()).ok()?;
+                let reads = facts.read_roles(*output).ok()?;
+                // The scalar is private to the immediately following matrix operation.
+                // Its arguments already dominate this loan, and its single definition
+                // cannot overwrite an input or a previously observable local.
+                let scalar = |v: Value| {
+                    plan.values()[v.get() as usize].scalar_kind() == Some(NativeScalarKind::F64)
+                };
+                if external.len() == MAX_INPUTS
+                    || !scalar(*output)
+                    || !matches!(plan.value_scopes()[output.get() as usize],
+                        mech_engine::native_artifact::NativeIterationValueScope::Immutable { iteration } if iteration == parent)
+                    || !matches!(definitions, [definition] if definition.site() == Some(at))
+                    || !matches!(reads, [Read::Action(site)] if *site == next)
+                    || !operators
+                        .at(next as usize)
+                        .is_some_and(|op| matches!(op.kind, Kind::Elementwise(_)))
+                    || ![*left, *right].into_iter().all(|v| {
+                        scalar(v)
+                            && !bindings.contains_key(&v.get())
+                            && super::numeric_maps::immutable_before(facts, v, entry, parent)
+                                == Ok(true)
+                    })
+                {
+                    break;
+                }
+                // This slot receives computed bits through the existing scalar argument
+                // lane. No operand read of the not-yet-defined output occurs at entry.
+                let leaf = Source::External(external.len());
+                external.push(*output);
+                bindings.insert(output.get(), (*output, leaf));
+                has_scalar_operand = true;
+                Step::ScalarOperand {
+                    site: at,
+                    op: *op,
+                    inputs: [*left, *right],
+                    output: *output,
                 }
             }
             Action::Scalar(Scalar::None) => Step::Empty { site: at },

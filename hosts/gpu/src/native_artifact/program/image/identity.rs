@@ -582,7 +582,8 @@ fn selected_template(
 // IR498 rederives native literal-read proofs and pools their invocation-owned source claims.
 // IR499 derives independent current-axis witnesses for private matrix expression outputs.
 // IR500 shares column operands across adjacent rows of admitted affine F64 maps.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 500;
+// Product epilogues can calculate a private, source-proved scalar argument.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 501;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses
@@ -866,7 +867,8 @@ pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 500;
 // Policy159 funds all three source products, private tile storage and ordered replay.
 // Policy160 admits all source field and constructor fees for private aggregate outputs.
 // Policy161 reserves both original reduction and broadcast work, including ordinary replay.
-pub const NATIVE_PROGRAM_WORK_POLICY_VERSION: u64 = 161;
+// Include the scalar source visit in a closed product and retain original replay.
+pub const NATIVE_PROGRAM_WORK_POLICY_VERSION: u64 = 162;
 pub const NATIVE_PROGRAM_LINK_IDENTITY_BYTES: usize = 192;
 const MAGIC: &[u8; 16] = b"MECHNATIVEPROG\0\0";
 #[derive(Clone, Debug)]

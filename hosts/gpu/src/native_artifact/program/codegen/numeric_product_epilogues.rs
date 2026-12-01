@@ -4,7 +4,7 @@ use super::{hooks::Hooks, numeric_binary::address};
 use crate::native_artifact::program::{
     prepare::{
         numeric_binary::Kind,
-        numeric_product_epilogues::{Candidate, InputValidation, Source},
+        numeric_product_epilogues::{Candidate, InputValidation, Source, Step},
     },
     protocol::{
         GlobalHelper,
@@ -323,14 +323,34 @@ pub(in crate::native_artifact) fn emit_entry(
     {
         return Err(backend("product epilogue lost source entry"));
     }
-    hooks.library_operation(
+    let scalar_operand = recipe.steps.iter().find_map(|step| match *step {
+        Step::ScalarOperand {
+            op, inputs, output, ..
+        } => Some((op, inputs, output)),
+        _ => None,
+    });
+    hooks.library_words(
         b,
         site,
-        GlobalHelper::NumericProductPrepare.raw(),
-        &recipe.scalars.iter().map(|(_, id)| *id).collect::<Vec<_>>(),
-        locals,
-        &is_scalar,
+        GlobalHelper::NumericProductPrepare,
+        recipe.scalars.len(),
         error,
+        |b, index| {
+            let (_, id) = recipe.scalars[index];
+            if let Some((op, [left, right], output)) = scalar_operand
+                && output == id
+            {
+                let left = crate::native_artifact::control_compiler::load(b, locals, left)?;
+                let right = crate::native_artifact::control_compiler::load(b, locals, right)?;
+                return Ok(crate::native_artifact::compiler::primitive(
+                    b,
+                    op,
+                    &[left, right],
+                    error,
+                ));
+            }
+            crate::native_artifact::control_compiler::load(b, locals, id)
+        },
     )?;
     let frame = b.ins().load(types::I64, MemFlags::new(), hooks.result, 0);
     let native = b.create_block();
