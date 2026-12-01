@@ -226,9 +226,8 @@ impl Invocation<'_, '_, '_> {
                     Kind::Transpose { .. } => call.f64_matrix_transpose_source_bound(count)?,
                 };
                 replay = replay.checked_add(node_replay)?;
-                // Every omitted logical factory still has its original shape.
-                mech_core::shape_for_resolved_extents(call.template().output(), &[rows, columns])
-                    .ok()?;
+                // Each admitted operation shares its factory's output schema.
+                // Resolve that node's current extents before using its dimensions.
                 let source_shape = mech_core::shape_for_resolved_extents(
                     m.plan.values()[node.output.get() as usize].definition(),
                     &[rows, columns],

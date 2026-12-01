@@ -355,9 +355,7 @@ impl Invocation<'_, '_, '_> {
             }
         }
         let extents = [rows, columns];
-        if mech_core::shape_for_resolved_extents(call.template().output(), &extents).is_err() {
-            return Ok(Some(0));
-        }
+        // Layout::derive proves the factory and destination have the same schema.
         let Ok(shape) = mech_core::shape_for_resolved_extents(
             m.plan.values()[op.output as usize].definition(),
             &extents,
