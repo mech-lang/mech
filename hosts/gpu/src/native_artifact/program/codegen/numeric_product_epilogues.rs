@@ -25,6 +25,8 @@ use mech_engine::native_artifact::NativeMatchValue;
 use std::mem::offset_of;
 #[path = "numeric_product_chains.rs"]
 mod chains;
+#[path = "numeric_shared_matvec.rs"]
+pub(super) mod shared_matvec;
 #[path = "numeric_product_tiles.rs"]
 mod tiles;
 struct Leaf {
@@ -125,7 +127,29 @@ impl Leaf {
         b.block_params(done)[0]
     }
 }
-impl Epilogue<'_> {
+impl<'a> Epilogue<'a> {
+    pub(super) fn new(
+        b: &mut FunctionBuilder<'_>, frame: Value, recipe: &'a Candidate,
+        is_scalar: &impl Fn(NativeMatchValue) -> bool, cancelled: Block,
+    ) -> Self {
+        let leaves = recipe
+            .external
+            .iter()
+            .enumerate()
+            .map(|(at, &id)| {
+                let base = offset_of!(NumericProductFrame, leaves)
+                    + at * std::mem::size_of::<NumericProductLeaf>();
+                Leaf {
+                    pointer: get(b, frame, base + offset_of!(NumericProductLeaf, pointer)),
+                    scalar: get(b, frame, base + offset_of!(NumericProductLeaf, scalar)),
+                    mode: get(b, frame, base + offset_of!(NumericProductLeaf, mode)),
+                    inline: is_scalar(id),
+                }
+            })
+            .collect();
+        Self { recipe, leaves, cancelled }
+    }
+
     pub(super) fn transposed_left(&self) -> bool {
         self.recipe.transposed_left()
     }
@@ -222,6 +246,57 @@ fn get(b: &mut FunctionBuilder<'_>, frame: Value, offset: usize) -> Value {
     b.ins()
         .load(types::I64, MemFlags::new(), frame, offset as i32)
 }
+// Shared checked numeric body. A consumer can keep this field private until
+// one final aggregate publication; instruction selection/order are unchanged.
+pub(super) fn emit_at(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    recipe: &Candidate,
+    is_scalar: &impl Fn(NativeMatchValue) -> bool,
+    row_pairs: bool,
+    row_quartets: bool,
+    cancelled: Block,
+    complete: Block,
+) -> Value {
+    let left = get(b, frame, offset_of!(NumericBinaryFrame, left));
+    let right = get(b, frame, offset_of!(NumericBinaryFrame, right));
+    let output = get(b, frame, offset_of!(NumericBinaryFrame, output));
+    let count = get(b, frame, offset_of!(NumericBinaryFrame, count));
+    let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
+    let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
+    if let Some(roots) = recipe.product_tree_roots() {
+        tiles::emit(b, frame, roots, left, right, output, count, columns, inner, row_pairs, row_quartets, cancelled, complete);
+    } else if let Some(roots) = recipe.chain_roots() {
+        chains::emit(
+            b, frame, roots, output, count, columns, inner, cancelled, complete,
+        );
+    } else {
+        let epilogue = Epilogue::new(b, frame, recipe, is_scalar, cancelled);
+        if let Some(axis) = recipe.reduction_axis() {
+            super::numeric_reduction_producers::emit(
+                b, output, count, inner, axis, &epilogue, complete,
+            );
+        } else if recipe.pointwise() {
+            super::numeric_pointwise::emit(b, output, count, columns, &epilogue, complete);
+        } else {
+            super::numeric_product::emit_epilogue(
+                b,
+                left,
+                right,
+                output,
+                count,
+                columns,
+                inner,
+                &epilogue,
+                row_pairs,
+                row_quartets,
+                complete,
+            );
+        }
+    }
+    count
+}
+
 pub(in crate::native_artifact) fn emit_entry(
     b: &mut FunctionBuilder<'_>,
     hooks: &Hooks,
@@ -258,61 +333,16 @@ pub(in crate::native_artifact) fn emit_entry(
     let complete = b.create_block();
     b.ins().brif(frame, native, &[], ordinary, &[]);
     b.switch_to_block(native);
-    let left = get(b, frame, offset_of!(NumericBinaryFrame, left));
-    let right = get(b, frame, offset_of!(NumericBinaryFrame, right));
-    let output = get(b, frame, offset_of!(NumericBinaryFrame, output));
-    let count = get(b, frame, offset_of!(NumericBinaryFrame, count));
-    let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
-    let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
-    if let Some(roots) = recipe.product_tree_roots() {
-        tiles::emit(b, frame, roots, left, right, output, count, columns, inner, row_pairs, row_quartets, cancelled, complete);
-    } else if let Some(roots) = recipe.chain_roots() {
-        chains::emit(
-            b, frame, roots, output, count, columns, inner, cancelled, complete,
-        );
-    } else {
-        let leaves = recipe
-            .external
-            .iter()
-            .enumerate()
-            .map(|(at, &id)| {
-                let base = offset_of!(NumericProductFrame, leaves)
-                    + at * std::mem::size_of::<NumericProductLeaf>();
-                Leaf {
-                    pointer: get(b, frame, base + offset_of!(NumericProductLeaf, pointer)),
-                    scalar: get(b, frame, base + offset_of!(NumericProductLeaf, scalar)),
-                    mode: get(b, frame, base + offset_of!(NumericProductLeaf, mode)),
-                    inline: is_scalar(id),
-                }
-            })
-            .collect();
-        let epilogue = Epilogue {
-            recipe,
-            leaves,
-            cancelled,
-        };
-        if let Some(axis) = recipe.reduction_axis() {
-            super::numeric_reduction_producers::emit(
-                b, output, count, inner, axis, &epilogue, complete,
-            );
-        } else if recipe.pointwise() {
-            super::numeric_pointwise::emit(b, output, count, columns, &epilogue, complete);
-        } else {
-            super::numeric_product::emit_epilogue(
-                b,
-                left,
-                right,
-                output,
-                count,
-                columns,
-                inner,
-                &epilogue,
-                row_pairs,
-                row_quartets,
-                complete,
-            );
-        }
-    }
+    let count = emit_at(
+        b,
+        frame,
+        recipe,
+        &is_scalar,
+        row_pairs,
+        row_quartets,
+        cancelled,
+        complete,
+    );
     for (block, cancel, ready, target) in [(complete, 0, 1, target), (cancelled, 1, 0, ordinary)] {
         b.switch_to_block(block);
         let status = b.ins().iconst(types::I64, cancel);

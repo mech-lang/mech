@@ -21,6 +21,7 @@ mod numeric_map_banks;
 mod numeric_phase_reductions;
 mod numeric_prefix;
 mod numeric_product_epilogues;
+mod numeric_product_packs;
 mod numeric_segments;
 mod numeric_tree;
 mod numeric_writes;
@@ -516,7 +517,11 @@ impl Invocation<'_, '_, '_> {
         {
             return Err(invalid("helper while native generator loan is active"));
         }
-        if self.numeric_product.is_some() && tag != GlobalHelper::NumericProductFinish {
+        if self
+            .numeric_product
+            .as_ref()
+            .is_some_and(|loan| tag != loan.finish_tag())
+        {
             return Err(invalid("helper while product epilogue loan is active"));
         }
         if self.numeric_binary.is_some() && tag != GlobalHelper::NumericBinaryFinish {
@@ -656,6 +661,12 @@ impl Invocation<'_, '_, '_> {
             GlobalHelper::NumericProductPrepare | GlobalHelper::NumericProductFinish
         ) {
             return self.numeric_product_helper(site, tag, args);
+        }
+        if matches!(
+            tag,
+            GlobalHelper::NumericProductPackPrepare | GlobalHelper::NumericProductPackFinish
+        ) {
+            return self.numeric_product_pack_helper(site, tag, args);
         }
         if tag == GlobalHelper::NumericTransposeFinish {
             return self.finish_numeric_transpose(site, args);

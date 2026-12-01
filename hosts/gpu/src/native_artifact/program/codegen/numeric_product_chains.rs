@@ -9,7 +9,7 @@ use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp;
 use std::mem::{offset_of, size_of};
 
-fn indices(
+pub(super) fn indices(
     b: &mut FunctionBuilder<'_>,
     end: Value,
     body: impl FnOnce(&mut FunctionBuilder<'_>, Value),

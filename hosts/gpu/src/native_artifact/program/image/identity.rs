@@ -568,7 +568,8 @@ fn selected_template(
 // IR484 streams a sole-use ordered product directly into its transposed consumer.
 // IR485 admits fully consumed inputs to both checked positive-shape streamed products.
 // IR486 admits source-closed pairs of product producers and a tiled final consumer.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 486;
+// IR487 emits one ordered traversal for compatible forward/transposed aggregate fields.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 487;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses
@@ -850,7 +851,8 @@ pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 486;
 // comparison account, including current admission and failed-attempt replay.
 // Policy158 admits all original chain factories and each reached numeric guard.
 // Policy159 funds all three source products, private tile storage and ordered replay.
-pub const NATIVE_PROGRAM_WORK_POLICY_VERSION: u64 = 159;
+// Policy160 admits all source field and constructor fees for private aggregate outputs.
+pub const NATIVE_PROGRAM_WORK_POLICY_VERSION: u64 = 160;
 pub const NATIVE_PROGRAM_LINK_IDENTITY_BYTES: usize = 192;
 const MAGIC: &[u8; 16] = b"MECHNATIVEPROG\0\0";
 #[derive(Clone, Debug)]

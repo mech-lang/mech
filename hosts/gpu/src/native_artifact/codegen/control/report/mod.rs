@@ -15,6 +15,7 @@ pub(in crate::native_artifact) struct CodegenReport {
     pub cfg_cleanup: Option<CfgCleanup>,
     pub scalar_selects: usize,
     pub product_epilogues: Vec<ProductEpilogue>,
+    pub numeric_output_regions: Vec<NumericOutputRegion>,
     pub reduction_producers: Vec<ReductionProducer>,
     pub pointwise_expressions: Vec<ProductEpilogue>,
     pub unsigned_guards: usize,
@@ -761,6 +762,20 @@ pub(in crate::native_artifact) struct ProductEpilogue {
     pub end: u32,
     pub resume: u32,
     pub parent: Option<u32>,
+    pub operators: Vec<u32>,
+    pub sites: Vec<u32>,
+    pub external: Vec<u32>,
+    pub elided_values: Vec<u32>,
+}
+
+#[derive(serde::Serialize)]
+pub(in crate::native_artifact) struct NumericOutputRegion {
+    pub entry: u32,
+    pub end: u32,
+    pub resume: u32,
+    pub parent: Option<u32>,
+    pub fields: Vec<u32>,
+    pub field_order: Vec<usize>,
     pub operators: Vec<u32>,
     pub sites: Vec<u32>,
     pub external: Vec<u32>,
