@@ -1,0 +1,117 @@
+{
+  "schema": "mech.polybench.private-product-stage-liveness-timing-plan.v1",
+  "created_at": "2026-12-01T08:06:48.035341+00:00",
+  "physical_plan": "training-experiments/private-product-stage-liveness-plan.json",
+  "source_controls": {
+    "working182": {
+      "path": "/private/tmp/mech-polybench-optimization/round-182/post-write-recurrence/post-write-driver",
+      "sha256": "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891"
+    },
+    "working181": {
+      "path": "/private/tmp/mech-polybench-optimization/round-181/whole-private-product-schedule/whole-product-driver",
+      "sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1"
+    },
+    "working180": {
+      "path": "/private/tmp/mech-polybench-optimization/round-180/shared-matrix-register-tile/shared-tile-driver",
+      "sha256": "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd"
+    },
+    "working179": {
+      "path": "/private/tmp/mech-polybench-optimization/round-179/lexical-invocation-retirement/lexical-invocation-driver",
+      "sha256": "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad"
+    },
+    "working178": {
+      "path": "/private/tmp/mech-polybench-optimization/round-178/immutable-reduction-views/borrowed-views-driver",
+      "sha256": "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986"
+    },
+    "working177": {
+      "path": "/private/tmp/mech-polybench-optimization/round-177/fixed-product-geometry/fixed-geometry-driver",
+      "sha256": "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4"
+    },
+    "working176": {
+      "path": "/private/tmp/mech-polybench-optimization/round-176/division-placement/captured-division-driver",
+      "sha256": "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571"
+    },
+    "working174": {
+      "path": "/private/tmp/mech-polybench-optimization/round-174/shared-matrix-outputs/shared-matrix-outputs-driver",
+      "sha256": "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973"
+    },
+    "working173": {
+      "path": "/private/tmp/mech-polybench-optimization/round-173/tiled-product-tree/tiled-products-driver",
+      "sha256": "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7"
+    },
+    "working172": {
+      "path": "/private/tmp/mech-polybench-optimization/round-172/covered-streamed-inputs/covered-streamed-inputs-driver",
+      "sha256": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25"
+    },
+    "working171": {
+      "path": "/private/tmp/mech-polybench-optimization/round-171/streamed-matrix-products/streamed-products-driver",
+      "sha256": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f"
+    },
+    "phase169": {
+      "path": "/private/tmp/mech-polybench-optimization/round-169/phase-state-borrow/phase-state-borrow-driver",
+      "sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+    },
+    "working73": {
+      "path": "/private/tmp/mech-polybench-optimization/round-167/relative-tile-rows/relative-tile-rows-driver",
+      "sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+    },
+    "accepted74": {
+      "path": "/private/tmp/mech-polybench-optimization/round-170/shared-shape-resolution/shared-shape-driver",
+      "sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f"
+    },
+    "accepted70": {
+      "path": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+      "sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    }
+  },
+  "screen": {
+    "accepted_actor": "working181",
+    "actors": [
+      "C",
+      "candidate",
+      "candidate_repeat",
+      "working182",
+      "working182_repeat",
+      "working181",
+      "working181_repeat",
+      "working180",
+      "working179",
+      "working178",
+      "working177",
+      "working176",
+      "working174",
+      "working173",
+      "working172",
+      "working171",
+      "phase169",
+      "working73",
+      "accepted74",
+      "accepted70"
+    ],
+    "controls": {
+      "working182": "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891",
+      "working181": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+      "working180": "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd",
+      "working179": "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad",
+      "working178": "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+      "working177": "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4",
+      "working176": "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+      "working174": "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+      "working173": "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7",
+      "working172": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+      "working171": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+      "phase169": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+      "working73": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+      "accepted74": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+      "accepted70": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "schedule_sha256": "504a6ed91140421dbb4b0fae02a60990de0d9425ffa7143539fd45815ea87c8d",
+    "generator_sha256": "f5a1b3c635a54895e1ae1bad569b7dd1ca971d9a4b7b7e6e864916fa157e56fd",
+    "seed": 1831001,
+    "blocks": 20,
+    "observations": 6000,
+    "rule": "Select independent confirmation if the freshly identified accepted compiler and candidate geometric mean Mech/C ratio decreases on optimization15. Report the current working compiler effects independently, including the preceding recurrence compiler, the whole-product and tiled schedules, and the ordinary compiler with three public products. Remeasure all retained winners and C. Use holdout only after freeze, for reporting."
+  },
+  "holdout_used": false,
+  "elapsed_observations": 0
+}
