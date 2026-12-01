@@ -7,7 +7,7 @@ mod image;
 mod lexical_index;
 #[path = "native_collection_shared_templates.rs"]
 mod shared_image;
-use crate::native_artifact::NativeArtifactLoweringError as Error;
+use crate::native_artifact::{NativeArtifactLoweringError as Error, f64_matrix::F64MatrixFactory};
 pub use crate::resident::native_collection_semantics::NativeCollectionPrimitive;
 use crate::{ArtifactSource, ExecutableNodeBody, OperationReference, ProgramArtifact};
 pub(crate) use lexical_index::NativeCollectionLexicalCache;
@@ -35,6 +35,7 @@ pub struct NativeCollectionOperationTemplate {
 struct SelectedCollectionLeaf {
     primitive: NativeCollectionPrimitive,
     implementation_memory: ImplementationMemoryClass,
+    f64_matrix: Option<F64MatrixFactory>,
     // A source selection and its prepared bindings share immutable descriptive
     // metadata. Source headers and every invocation cache remain separate.
     metadata: Arc<SelectedCollectionMetadata>,
@@ -46,6 +47,21 @@ struct SelectedCollectionMetadata {
     output: Schema,
     contract: ResolvedOperationContract,
 }
+#[cfg(test)]
+#[test]
+fn f64_matrix_factory_preserves_selected_leaf_footprint() {
+    // Selected leaf headers contribute to caller geometry for every collection family.
+    type HeaderWithoutFactory = (
+        NativeCollectionPrimitive,
+        Arc<SelectedCollectionMetadata>,
+        ImplementationMemoryClass,
+    );
+    assert_eq!(
+        core::alloc::Layout::new::<SelectedCollectionLeaf>(),
+        core::alloc::Layout::new::<HeaderWithoutFactory>()
+    );
+}
+
 impl serde::Serialize for SelectedCollectionLeaf {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         // Keep the existing wire inventory, field order and struct name.
@@ -85,6 +101,10 @@ impl NativeCollectionOperationTemplate {
     }
     pub fn selected_key(&self) -> &ResidentOperationKey {
         &self.leaf.metadata.selected_key
+    }
+    #[inline]
+    pub(crate) const fn f64_matrix_factory(&self) -> Option<F64MatrixFactory> {
+        self.leaf.f64_matrix
     }
     pub const fn primitive(&self) -> NativeCollectionPrimitive {
         self.leaf.primitive
@@ -144,6 +164,10 @@ impl NativeCollectionLexicalTemplate {
     }
     pub fn selected_key(&self) -> &ResidentOperationKey {
         &self.leaf.metadata.selected_key
+    }
+    #[inline]
+    pub(crate) const fn f64_matrix_factory(&self) -> Option<F64MatrixFactory> {
+        self.leaf.f64_matrix
     }
     pub const fn primitive(&self) -> NativeCollectionPrimitive {
         self.leaf.primitive
@@ -858,6 +882,7 @@ fn select_leaf(
     )?;
     Ok(SelectedCollectionLeaf {
         primitive,
+        f64_matrix: F64MatrixFactory::derive(primitive, &inputs, &output),
         implementation_memory: entry.implementation_memory(),
         metadata: Arc::new(SelectedCollectionMetadata {
             selected_key: entry.key().clone(),

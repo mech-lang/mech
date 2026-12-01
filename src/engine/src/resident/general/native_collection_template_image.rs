@@ -207,6 +207,7 @@ pub(super) fn leaf(
     }
     Ok(SelectedCollectionLeaf {
         primitive,
+        f64_matrix: super::F64MatrixFactory::derive(primitive, &inputs, &output),
         implementation_memory: memory,
         metadata: Arc::new(SelectedCollectionMetadata {
             selected_key: key,

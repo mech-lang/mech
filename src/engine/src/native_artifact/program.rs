@@ -197,14 +197,6 @@ impl NativeProgramOutput {
     }
 }
 
-#[cfg(any(
-    feature = "pure_text",
-    feature = "map_ops",
-    feature = "sequence_buffers"
-))]
-#[path = "program_f64_matrix.rs"]
-mod f64_matrix;
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NativeProgramLibraryTemplate {
     // A selected leaf already owns this immutable metadata. Keep only that
@@ -252,12 +244,6 @@ pub struct NativeProgramLibraryTemplate {
         feature = "sequence_buffers"
     ))]
     selected: SelectedLibrary,
-    #[cfg(any(
-        feature = "pure_text",
-        feature = "map_ops",
-        feature = "sequence_buffers"
-    ))]
-    f64_matrix: Option<f64_matrix::F64MatrixFactory>,
 }
 #[cfg(any(
     feature = "pure_text",
@@ -439,6 +425,18 @@ impl NativeProgramLibraryTemplate {
         feature = "map_ops",
         feature = "sequence_buffers"
     ))]
+    #[inline]
+    pub(super) const fn f64_matrix_factory(&self) -> Option<super::f64_matrix::F64MatrixFactory> {
+        match &self.selected {
+            SelectedLibrary::Root(t) => t.f64_matrix_factory(),
+            SelectedLibrary::Lexical(t) => t.f64_matrix_factory(),
+        }
+    }
+    #[cfg(any(
+        feature = "pure_text",
+        feature = "map_ops",
+        feature = "sequence_buffers"
+    ))]
     pub fn primitive(&self) -> super::NativeCollectionPrimitive {
         match &self.selected {
             SelectedLibrary::Root(t) => t.primitive(),
@@ -485,7 +483,6 @@ impl NativeProgramLibraryTemplate {
     ))]
     pub(crate) fn from_root(t: super::NativeCollectionOperationTemplate) -> Self {
         Self {
-            f64_matrix: f64_matrix::F64MatrixFactory::derive(t.primitive(), t.inputs(), t.output()),
             selected: SelectedLibrary::Root(t),
         }
     }
@@ -496,7 +493,6 @@ impl NativeProgramLibraryTemplate {
     ))]
     pub(crate) fn from_lexical(t: super::NativeCollectionLexicalTemplate) -> Self {
         Self {
-            f64_matrix: f64_matrix::F64MatrixFactory::derive(t.primitive(), t.inputs(), t.output()),
             selected: SelectedLibrary::Lexical(t),
         }
     }

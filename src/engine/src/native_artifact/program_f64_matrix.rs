@@ -4,7 +4,7 @@ use crate::native_artifact::{NativeCollectionPrimitive as Primitive, NativeScala
 use mech_core::{DimensionExpr, FloatWidth, Schema, SchemaBody};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum F64MatrixFactory {
+pub(crate) enum F64MatrixFactory {
     Elementwise(NativeScalarOp),
     Sqrt,
     Product,
@@ -30,7 +30,7 @@ fn scalar(schema: &Schema) -> bool {
 }
 
 impl F64MatrixFactory {
-    pub(super) fn derive(primitive: Primitive, inputs: &[Schema], output: &Schema) -> Option<Self> {
+    pub(crate) fn derive(primitive: Primitive, inputs: &[Schema], output: &Schema) -> Option<Self> {
         let factory = match primitive {
             Primitive::MatrixAdd => Self::Elementwise(NativeScalarOp::F64Add),
             Primitive::MatrixSubtract => Self::Elementwise(NativeScalarOp::F64Sub),
@@ -71,7 +71,7 @@ impl NativeProgramLibraryTemplate {
     /// Selected typed operation. Runtime geometry, owner checks and admission remain per invocation.
     #[inline]
     pub const fn f64_matrix_binary_op(&self) -> Option<NativeScalarOp> {
-        match self.f64_matrix {
+        match self.f64_matrix_factory() {
             Some(F64MatrixFactory::Elementwise(op)) => Some(op),
             _ => None,
         }
@@ -79,7 +79,7 @@ impl NativeProgramLibraryTemplate {
 
     #[inline]
     pub const fn f64_matrix_unary_op(&self) -> Option<NativeScalarOp> {
-        match self.f64_matrix {
+        match self.f64_matrix_factory() {
             Some(F64MatrixFactory::Sqrt) => Some(NativeScalarOp::F64Sqrt),
             _ => None,
         }
@@ -87,7 +87,7 @@ impl NativeProgramLibraryTemplate {
 
     #[inline]
     pub const fn f64_matrix_sum_axis(&self) -> Option<usize> {
-        match self.f64_matrix {
+        match self.f64_matrix_factory() {
             Some(F64MatrixFactory::Sum(axis)) => Some(axis as usize),
             _ => None,
         }
@@ -95,12 +95,12 @@ impl NativeProgramLibraryTemplate {
 
     #[inline]
     pub const fn f64_matrix_transpose(&self) -> bool {
-        matches!(self.f64_matrix, Some(F64MatrixFactory::Transpose))
+        matches!(self.f64_matrix_factory(), Some(F64MatrixFactory::Transpose))
     }
 
     #[inline]
     pub const fn f64_matrix_product(&self) -> bool {
-        matches!(self.f64_matrix, Some(F64MatrixFactory::Product))
+        matches!(self.f64_matrix_factory(), Some(F64MatrixFactory::Product))
     }
 }
 

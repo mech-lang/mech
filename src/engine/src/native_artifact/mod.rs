@@ -44,6 +44,13 @@ pub(crate) mod text_join_sink;
 
 #[cfg(feature = "sequence_buffers")]
 mod buffer_frames;
+#[cfg(any(
+    feature = "pure_text",
+    feature = "map_ops",
+    feature = "sequence_buffers"
+))]
+#[path = "program_f64_matrix.rs"]
+pub(crate) mod f64_matrix;
 mod phase_validation;
 mod program;
 #[cfg(feature = "sequence_buffers")]
