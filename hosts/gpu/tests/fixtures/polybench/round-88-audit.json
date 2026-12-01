@@ -1,0 +1,149 @@
+{
+  "schema": "mech.polybench.formal-audit.v3",
+  "created_at": "2026-12-01T21:39:55.113945+00:00",
+  "compiler_implementation_commit": "8bd2567ab7f349512538227ca9af345df1eb160a",
+  "source_freeze_commit": "4933b0033d95a43483184ce5d29f243708777a41",
+  "compiler_fingerprint": "35f4ae1091ccc575cd5c22446687c1769ff4b44f783ff30dcbd3ca7b10fe8a34",
+  "driver_sha256": "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579",
+  "source_frozen_for_both_sets": true,
+  "owned_raw_observations_reconciled": 1050,
+  "partitions": {
+    "optimization": {
+      "counts": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_incumbent": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "finite_liveouts": 595070,
+      "individual_parity": {
+        "previous_at_or_below_C": [],
+        "candidate_at_or_below_C": [],
+        "count": 15,
+        "program_with_largest_candidate_ratio": "durbin",
+        "largest_candidate_ratio": 17.113532193230366
+      }
+    },
+    "holdout": {
+      "counts": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_incumbent": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "finite_liveouts": 436800,
+      "individual_parity": {
+        "previous_at_or_below_C": [],
+        "candidate_at_or_below_C": [],
+        "count": 15,
+        "program_with_largest_candidate_ratio": "jacobi-1d",
+        "largest_candidate_ratio": 352.6652033668529
+      }
+    }
+  },
+  "matched_confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.0297994902602836,
+    "case_speedups": {
+      "2mm": 0.9968985378821444,
+      "3mm": 0.9694492480217994,
+      "atax": 1.0723845064985202,
+      "bicg": 0.966985441919961,
+      "cholesky": 1.0058836612143391,
+      "correlation": 1.0831050500238208,
+      "covariance": 1.140578313253012,
+      "deriche": 1.1256455218128565,
+      "doitgen": 0.9281379310344828,
+      "durbin": 1.1597938144329896,
+      "gemm": 0.923076923076923,
+      "gramschmidt": 1.0531432274789372,
+      "mvt": 1.032520325203252,
+      "nussinov": 1.0143813130621127,
+      "seidel-2d": 1.0110671480144404
+    },
+    "interval": [
+      0.9737487136692902,
+      1.1188986358555257
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 79,
+      "label": "round-79-whole-private-product-schedule",
+      "compiler_fingerprint": "21cffc9f66c957680985537032b64bb4e228ccdd16b0599335a03a9bbffddcf5",
+      "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "matched_comparisons": "round-88-progress.json",
+  "qualification_checks": 16,
+  "passing_tests": 1079,
+  "passing_focused": 18,
+  "known_native_tests": [
+    "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+    "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+    "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+    "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+    "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+    "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+  ],
+  "history_append_only": true,
+  "performance_acceptance": {
+    "history_index": 88,
+    "label": "round-88-repeated-call-storage",
+    "source_commit": "4933b0033d95a43483184ce5d29f243708777a41",
+    "history_entry_sha256": "b63a816edfb7ca9e0d4926f70047c7b16a373963739b0f88203c8f429bacf916",
+    "scores": {
+      "optimization": 5.955289617935053,
+      "holdout": 23.07781576816954
+    },
+    "previous_measured_index": 87,
+    "run_outcome": "mixed_or_tied",
+    "compared_to_accepted_index": 79,
+    "multipliers_vs_accepted": {
+      "optimization": 0.971062822867827,
+      "holdout": 1.0004017123149151
+    },
+    "performance_gate": "not_promoted",
+    "selection_partition": "optimization",
+    "selection_outcome": "inconclusive",
+    "holdout_use": "reported_only",
+    "selection_policy": "matched-confirmation-v5",
+    "geomean_incumbent_over_candidate_kernel": 1.0297994902602836,
+    "matched_effect_interval": [
+      0.9737487136692902,
+      1.1188986358555257
+    ],
+    "run_outcome_metric": "total_mech_over_c_kernel",
+    "comparison_basis": "incumbent and candidate measured in the same campaign",
+    "reporting_protocol_sha256": "f00c178ed06cb4f4a4b77723d19f0ee14fd65a47a1ef46f8c0d142777cf6c0e2",
+    "accepted_index_after_run": 79
+  },
+  "raw_evidence": {
+    "path": "qualification/round-192-product-boundaries/formal-raw-observations.tar.gz",
+    "sha256": "52589bc25f749d07e126377b82086565b303e19ef532ae070767edb61df99e3a",
+    "bytes": 2781613
+  },
+  "holdout_use": "Reporting only."
+}
