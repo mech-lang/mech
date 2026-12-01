@@ -37,6 +37,7 @@ pub(in crate::native_artifact) struct Candidate {
     pub output: Value,
     pub elided_values: Vec<u32>,
 }
+#[cfg(feature = "canonical-native-program")]
 impl Candidate {
     /// Indices in source computation order. An alias may identify the same
     /// immutable left operand in both fields; its name or dimensions alone cannot.
