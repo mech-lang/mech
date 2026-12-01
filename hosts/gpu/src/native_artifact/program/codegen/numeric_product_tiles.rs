@@ -1,10 +1,9 @@
 //! A closed product tree needs the right product for every output row. Retain
-//! it once, then produce and consume each left tile before reusing its storage.
+//! it once. The admitted working height selects a whole left product or tiles.
 use super::super::numeric_product;
 use super::{address, get};
-use crate::native_artifact::program::{
-    prepare::numeric_product_epilogues::PRODUCT_TILE_ROWS,
-    protocol::abi::{NumericProductFrame, NumericProductLeaf},
+use crate::native_artifact::program::protocol::abi::{
+    NumericBinaryFrame, NumericProductFrame, NumericProductLeaf,
 };
 use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
@@ -37,7 +36,7 @@ pub(super) fn emit(
     let rows = b.ins().udiv(count, columns);
     let right_count = b.ins().imul(inner, columns);
     let first = b.ins().iconst(types::I64, 0);
-    let tile_width = b.ins().iconst(types::I64, PRODUCT_TILE_ROWS as i64);
+    let tile_width = get(b, frame, offset_of!(NumericBinaryFrame, left_mode));
 
     // All three stages use the same ordered dot product. Carry the stage and
     // row through one copy of the SIMD kernel, dispatching only upon its return.

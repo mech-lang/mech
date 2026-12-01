@@ -131,6 +131,7 @@ fn numeric_product_tiles_ordered_rectangles_empty_axes_aliases_and_restored_imag
             [5, 3, 7, 5, 3],
             [8, 4, 6, 2, 4],
             [11, 3, 5, 2, 7],
+            [13, 3, 5, 2, 2],
             [0, 3, 4, 5, 2],
             [3, 0, 4, 5, 2],
             [3, 2, 0, 5, 2],
@@ -208,9 +209,10 @@ fn numeric_product_tiles_ordered_rectangles_empty_axes_aliases_and_restored_imag
                 if positive {
                     let &(site, tile, right) = seen.product_tree_storage.first().unwrap();
                     assert_eq!(seen.product_tree_storage.len(), 1);
+                    let working_rows = if rows.saturating_sub(4) <= columns { rows } else { 4 };
                     assert_eq!(
                         (tile, right),
-                        ((rows.min(4) * shared) as usize, (shared * columns) as usize)
+                        ((working_rows * shared) as usize, (shared * columns) as usize)
                     );
                     assert_eq!(
                         seen.product_epilogues,
@@ -324,5 +326,48 @@ fn numeric_product_tiles_exception_replay_funding_failures_and_retry() {
         assert_eq!(seen.product_tree_storage.len(), 1);
         drop((retried, prior, args));
         assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+    }
+}
+
+#[test]
+fn numeric_product_tiles_uses_the_smaller_bank_when_one_more_byte_is_unavailable() {
+    let catalog = mech_stdlib::source_catalog();
+    let shapes = [[8, 3], [3, 2], [2, 5], [5, 6]];
+    for artifact in artifacts(TREE) {
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        let value = [1.25_f64.to_bits()];
+        let args = inputs(&artifact, &memory, shapes, [&value, &value, &value, &value]);
+        let caller = contents(&args);
+        let original = (memory.used_bytes(), memory.retained_nodes());
+        // Locate this platform's full-bank threshold through the ordinary
+        // restored entry. The two calls on either side differ by one byte.
+        let run = |cap| {
+            let mut limits = mode.execution();
+            limits.library.max_temporary_bytes = Some(cap);
+            let mut output = vec![None; artifact.outputs().len()];
+            let (result, seen) = observe::run_restored(&native, &args, &mut output, limits, &memory);
+            let data = result.ok().map(|_| output_data(&output));
+            let cells = seen.product_tree_storage.first().map(|&(_, left, right)| (left, right));
+            drop(output);
+            assert_eq!(contents(&args), caller);
+            assert_eq!((memory.used_bytes(), memory.retained_nodes()), original);
+            (cells, data)
+        };
+        let (mut low, mut high) = (0u64, u64::MAX);
+        let (large, expected) = run(high);
+        assert_eq!(large, Some((16, 12)));
+        assert!(expected.is_some());
+        while low + 1 < high {
+            let middle = low + (high - low) / 2;
+            if run(middle).0 == large {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        assert_eq!(run(high), (large, expected.clone()));
+        assert_eq!(run(low), (Some((8, 12)), expected));
     }
 }

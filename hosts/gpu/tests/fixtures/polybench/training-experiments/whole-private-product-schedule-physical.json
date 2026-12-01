@@ -1,0 +1,446 @@
+{
+  "schema": "mech.polybench.whole-private-product-schedule-physical.v1",
+  "complete": true,
+  "created_at": "2026-12-01T07:11:18.834109+00:00",
+  "compiler_fingerprint": "21cffc9f66c957680985537032b64bb4e228ccdd16b0599335a03a9bbffddcf5",
+  "program": "3mm",
+  "reached": {
+    "working180": {
+      "binding": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 6584,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ],
+      "pid": 13108,
+      "working_rows": 4,
+      "stages": [
+        {
+          "bank": "right",
+          "written_words": 396
+        },
+        {
+          "bank": "left",
+          "written_words": 72
+        },
+        {
+          "bank": "output",
+          "written_words": 88
+        },
+        {
+          "bank": "left",
+          "written_words": 72
+        },
+        {
+          "bank": "output",
+          "written_words": 88
+        },
+        {
+          "bank": "left",
+          "written_words": 72
+        },
+        {
+          "bank": "output",
+          "written_words": 88
+        },
+        {
+          "bank": "left",
+          "written_words": 72
+        },
+        {
+          "bank": "output",
+          "written_words": 88
+        }
+      ],
+      "f64_multiply": 21600,
+      "f64_add": 21600,
+      "floating_instructions": {
+        "fmul.2d": 21600,
+        "fadd.2d": 21600
+      },
+      "code_bytes": 6584,
+      "stack_bytes": 176,
+      "stage_count": 9,
+      "successful_prepare": 1,
+      "successful_finish": 1,
+      "interval": [
+        456,
+        668
+      ]
+    },
+    "candidate": {
+      "binding": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 6584,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ],
+      "pid": 14118,
+      "working_rows": 16,
+      "stages": [
+        {
+          "bank": "right",
+          "written_words": 396
+        },
+        {
+          "bank": "left",
+          "written_words": 288
+        },
+        {
+          "bank": "output",
+          "written_words": 352
+        }
+      ],
+      "f64_multiply": 21600,
+      "f64_add": 21600,
+      "floating_instructions": {
+        "fmul.2d": 21600,
+        "fadd.2d": 21600
+      },
+      "code_bytes": 6584,
+      "stack_bytes": 192,
+      "stage_count": 3,
+      "successful_prepare": 1,
+      "successful_finish": 1,
+      "interval": [
+        456,
+        672
+      ]
+    }
+  },
+  "allocations": {
+    "schema": "mech.polybench.whole-product-allocations.v1",
+    "complete": true,
+    "checked_calls": 6,
+    "compiler_fingerprint": "21cffc9f66c957680985537032b64bb4e228ccdd16b0599335a03a9bbffddcf5",
+    "timing_observations": 0,
+    "holdout_observations": 0,
+    "cases": {
+      "3mm": {
+        "working172": {
+          "requests": 31,
+          "bytes": 12224,
+          "sizes": {
+            "16": 3,
+            "32": 3,
+            "64": 1,
+            "72": 1,
+            "80": 4,
+            "104": 3,
+            "112": 3,
+            "120": 1,
+            "128": 1,
+            "160": 3,
+            "224": 1,
+            "408": 3,
+            "512": 1,
+            "2304": 1,
+            "2816": 1,
+            "3168": 1
+          },
+          "matrix_helper_sizes": {
+            "16": 3,
+            "32": 3,
+            "104": 3,
+            "112": 3,
+            "160": 3,
+            "408": 3,
+            "2304": 1,
+            "2816": 1,
+            "3168": 1
+          },
+          "matrix_constructor_allocations": 9,
+          "matrix_constructor_sizes": {
+            "32": 3,
+            "112": 3,
+            "160": 3
+          },
+          "ordinary_matrix_helper_allocations": 21,
+          "product_region_allocations": 0,
+          "pid": 14455,
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 4964,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "working180": {
+          "requests": 24,
+          "bytes": 9816,
+          "sizes": {
+            "16": 3,
+            "32": 1,
+            "48": 2,
+            "64": 1,
+            "72": 1,
+            "80": 4,
+            "104": 1,
+            "112": 1,
+            "120": 1,
+            "128": 1,
+            "160": 1,
+            "224": 1,
+            "256": 1,
+            "312": 1,
+            "512": 1,
+            "696": 1,
+            "2816": 1,
+            "3744": 1
+          },
+          "matrix_helper_sizes": {
+            "16": 3,
+            "32": 1,
+            "48": 2,
+            "104": 1,
+            "112": 1,
+            "160": 1,
+            "256": 1,
+            "312": 1,
+            "696": 1,
+            "2816": 1,
+            "3744": 1
+          },
+          "matrix_constructor_allocations": 3,
+          "matrix_constructor_sizes": {
+            "32": 1,
+            "112": 1,
+            "160": 1
+          },
+          "ordinary_matrix_helper_allocations": 0,
+          "product_region_allocations": 14,
+          "pid": 14471,
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 6584,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "candidate": {
+          "requests": 24,
+          "bytes": 11544,
+          "sizes": {
+            "16": 3,
+            "32": 1,
+            "48": 2,
+            "64": 1,
+            "72": 1,
+            "80": 4,
+            "104": 1,
+            "112": 1,
+            "120": 1,
+            "128": 1,
+            "160": 1,
+            "224": 1,
+            "256": 1,
+            "312": 1,
+            "512": 1,
+            "696": 1,
+            "2816": 1,
+            "5472": 1
+          },
+          "matrix_helper_sizes": {
+            "16": 3,
+            "32": 1,
+            "48": 2,
+            "104": 1,
+            "112": 1,
+            "160": 1,
+            "256": 1,
+            "312": 1,
+            "696": 1,
+            "2816": 1,
+            "5472": 1
+          },
+          "matrix_constructor_allocations": 3,
+          "matrix_constructor_sizes": {
+            "32": 1,
+            "112": 1,
+            "160": 1
+          },
+          "ordinary_matrix_helper_allocations": 0,
+          "product_region_allocations": 14,
+          "pid": 14474,
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 6584,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        }
+      },
+      "doitgen": {
+        "working172": {
+          "requests": 17,
+          "bytes": 9568,
+          "sizes": {
+            "16": 1,
+            "24": 1,
+            "32": 2,
+            "72": 1,
+            "80": 4,
+            "104": 1,
+            "112": 1,
+            "128": 1,
+            "160": 1,
+            "224": 1,
+            "256": 1,
+            "408": 1,
+            "7680": 1
+          },
+          "matrix_helper_sizes": {
+            "16": 1,
+            "32": 1,
+            "104": 1,
+            "112": 1,
+            "160": 1,
+            "408": 1,
+            "7680": 1
+          },
+          "matrix_constructor_allocations": 3,
+          "matrix_constructor_sizes": {
+            "32": 1,
+            "112": 1,
+            "160": 1
+          },
+          "ordinary_matrix_helper_allocations": 7,
+          "product_region_allocations": 0,
+          "pid": 14477,
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2172,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "working180": {
+          "requests": 17,
+          "bytes": 9568,
+          "sizes": {
+            "16": 1,
+            "24": 1,
+            "32": 2,
+            "72": 1,
+            "80": 4,
+            "104": 1,
+            "112": 1,
+            "128": 1,
+            "160": 1,
+            "224": 1,
+            "256": 1,
+            "408": 1,
+            "7680": 1
+          },
+          "matrix_helper_sizes": {
+            "16": 1,
+            "32": 1,
+            "104": 1,
+            "112": 1,
+            "160": 1,
+            "408": 1,
+            "7680": 1
+          },
+          "matrix_constructor_allocations": 3,
+          "matrix_constructor_sizes": {
+            "32": 1,
+            "112": 1,
+            "160": 1
+          },
+          "ordinary_matrix_helper_allocations": 7,
+          "product_region_allocations": 0,
+          "pid": 14480,
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2172,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        },
+        "candidate": {
+          "requests": 17,
+          "bytes": 9568,
+          "sizes": {
+            "16": 1,
+            "24": 1,
+            "32": 2,
+            "72": 1,
+            "80": 4,
+            "104": 1,
+            "112": 1,
+            "128": 1,
+            "160": 1,
+            "224": 1,
+            "256": 1,
+            "408": 1,
+            "7680": 1
+          },
+          "matrix_helper_sizes": {
+            "16": 1,
+            "32": 1,
+            "104": 1,
+            "112": 1,
+            "160": 1,
+            "408": 1,
+            "7680": 1
+          },
+          "matrix_constructor_allocations": 3,
+          "matrix_constructor_sizes": {
+            "32": 1,
+            "112": 1,
+            "160": 1
+          },
+          "ordinary_matrix_helper_allocations": 7,
+          "product_region_allocations": 0,
+          "pid": 14533,
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 2172,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ]
+        }
+      }
+    },
+    "tree": {
+      "ordinary_matrix_constructor_allocations": 9,
+      "tiled_matrix_constructor_allocations": 3,
+      "whole_matrix_constructor_allocations": 3,
+      "tiled_scratch_bytes": 3744,
+      "whole_scratch_bytes": 5472,
+      "additional_heap_bytes": 1728
+    },
+    "release_sha256_after_test_only_rebuild": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1"
+  },
+  "elapsed_observations": 0,
+  "source_plan_sha256": "f8e4eac9c5eb336137919df7028193923c58cec81d58529c27adc8a19ef0fadb",
+  "compiler_driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+  "unit_checks": 54,
+  "qualification_steps": "Actual checked source, restored bytecode, and restored native calls; finite and NaN cases; caps, aliases and one-byte budget change. Both release traces bind to all generated bytes.",
+  "bit_identical_optimization_outputs": 17002,
+  "optimization_reports_matched": 15,
+  "extra_heap_bytes": 1728,
+  "diagnostic_retry": "The first allocator trace reached the checked return, then stopped during asynchronous debugger termination. All six calls were retraced with a bounded wait for termination.",
+  "archive": {
+    "path": "qualification/round-181-whole-private-products/staged-products.tar.gz",
+    "sha256": "4ce82aaf587a599f5bd74539595ad6f1e2c8819e9002905d4f439724cc9014d6",
+    "bytes": 112352,
+    "files": 90
+  }
+}

@@ -28,6 +28,63 @@ enum InputOwners {
     Leaves { _inputs: Vec<Option<Value>> },
     Tiles(Box<TileStorage>),
 }
+/// Admit a whole left product if the extra bank fits within the space of the
+/// already required right product and both live memory budgets. A rejected
+/// growth leaves the original tile and its reservation available.
+fn tree_scratch_length(
+    base: (usize, usize),
+    rows: u64,
+    inner: u64,
+    live_bytes: u64,
+    cap: Option<u64>,
+    reservation: &mut ManagedMemoryReservation,
+) -> Result<usize, mech_core::MemoryRuntimeError> {
+    let (right_cells, tiled_length) = base;
+    let expanded = || {
+        let full_left = usize::try_from(rows.checked_mul(inner)?).ok()?;
+        let length = right_cells.checked_add(full_left)?;
+        let added = length.checked_sub(tiled_length)?;
+        if added == 0 || added > right_cells {
+            return None;
+        }
+        core::alloc::Layout::array::<F64Bits>(length).ok()?;
+        let added_bytes = u64::try_from(added).ok()?.checked_mul(size_of::<F64Bits>() as u64)?;
+        let bytes = reservation.capacity_bytes().checked_add(added_bytes)?;
+        fits(live_bytes.checked_add(bytes)?, cap).then_some((length, bytes))
+    };
+    let Some((length, bytes)) = expanded() else {
+        return Ok(tiled_length);
+    };
+    match reservation.resize_capacity(bytes) {
+        Ok(()) => Ok(length),
+        Err(mech_core::MemoryRuntimeError::BudgetExceeded { .. }) => Ok(tiled_length),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(all(test, feature = "canonical-native-program"))]
+#[test]
+fn numeric_product_tiles_whole_schedule_preserves_a_tight_memory_reservation() {
+    use mech_core::ManagedMemoryBudget;
+    // Four rows fit in the old tile; four more need 8 * 8 bytes.
+    let base = (10, 18);
+    for (limit, cap, rows, inner, expected, bytes) in [
+        (164, Some(184), 8, 2, 26, 164),
+        (163, Some(184), 8, 2, 18, 100),
+        (164, Some(183), 8, 2, 18, 100),
+        (164, None, 8, 2, 18, 100),
+        (1000, Some(1000), 10, 2, 18, 100),
+        (1000, Some(1000), u64::MAX, 2, 18, 100),
+    ] {
+        let memory = ManagedMemoryBudget::new(limit);
+        let mut reservation = memory.reserve_capacity(100).unwrap();
+        let chosen = tree_scratch_length(base, rows, inner, 20, cap, &mut reservation).unwrap();
+        assert_eq!((chosen, reservation.capacity_bytes(), memory.used_bytes()), (expected, bytes, bytes));
+        drop(reservation);
+        assert_eq!(memory.used_bytes(), 0);
+    }
+}
+
 struct TileStorage {
     _inputs: Vec<Option<Value>>,
     cells: Box<[F64Bits]>,
@@ -572,10 +629,17 @@ impl Invocation<'_, '_, '_> {
         {
             return Ok(Some(0));
         }
-        let reservation = match memory.reserve_capacity(temporary) {
+        let mut reservation = match memory.reserve_capacity(temporary) {
             Ok(v) => v,
             Err(mech_core::MemoryRuntimeError::BudgetExceeded { .. }) => return Ok(Some(0)),
             Err(e) => return Err(e.into()),
+        };
+        let scratch = match scratch {
+            Some((right, tiled)) => Some((
+                right,
+                tree_scratch_length((right, tiled), rows, inner, prior.live_bytes, caps.max_temporary_bytes, &mut reservation)?,
+            )),
+            None => None,
         };
         let node_probe = match memory.reserve_nodes(nodes) {
             Ok(v) => v,
@@ -700,6 +764,9 @@ impl Invocation<'_, '_, '_> {
         // Publish mutable bank addresses only after their owning loan is in place.
         if let InputOwners::Tiles(storage) = &mut loan.inputs {
             let (right, left) = storage.cells.split_at_mut(storage.right_cells);
+            // Both checked extents are positive. Only a tree uses this mode
+            // as its working height; the issued frame seals it with its owner.
+            loan.frame.product.left_mode = left.len() as u64 / inner;
             loan.frame.product.left = left.as_mut_ptr() as u64;
             loan.frame.product.right = right.as_mut_ptr() as u64;
             #[cfg(all(test, feature = "canonical-native-program"))]
