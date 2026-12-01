@@ -1,0 +1,288 @@
+{
+  "schema": "mech.polybench.fixed-product-geometry-qualification.v1",
+  "complete": true,
+  "qualified_for_source_fixed_family": true,
+  "created_at": "2026-12-01T05:59:19.908977+00:00",
+  "source_commit": "851bc67a7a5240c12796172ecc5d9d4827f61424",
+  "compiler_fingerprint": "84dab4bd0fde417187bd9fe7490c62c6fdded4063a81e2546695cffdaa76fa04",
+  "driver_sha256": "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4",
+  "previous_driver_sha256": "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+  "plan": "training-experiments/fixed-product-geometry-plan.json",
+  "source_coverage": "training-experiments/fixed-product-geometry-source-coverage.json",
+  "optimization_product_recipes": 13,
+  "eligible_optimization_product_recipes": 0,
+  "qualification": {
+    "passing_focused": 34,
+    "passing_maintained": 1056,
+    "maintained_commands": 16,
+    "known_inherited_failures": [
+      "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+      "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+      "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+      "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+      "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+      "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+    ],
+    "restored_original_and_decoded_all_30": true,
+    "optimization_objects_with_identical_native_text_and_generated_stack": 15,
+    "optimization_reports_identical": 15,
+    "bit_identical_optimization_outputs": 17002
+  },
+  "witnesses": {
+    "fixed-product": {
+      "working176": {
+        "whole_checked_allocation_requests": 19,
+        "whole_checked_requested_bytes": 2816,
+        "geometry_requests": 2,
+        "whole_preparation_user_instructions": 9865,
+        "geometry_request_sizes": [
+          32,
+          208
+        ],
+        "generated_code_bytes": 6044,
+        "generated_stack_bytes": 112,
+        "encoded_descriptor_bytes": 16230
+      },
+      "candidate": {
+        "whole_checked_allocation_requests": 17,
+        "whole_checked_requested_bytes": 2576,
+        "geometry_requests": 0,
+        "whole_preparation_user_instructions": 5414,
+        "geometry_request_sizes": [],
+        "generated_code_bytes": 6044,
+        "generated_stack_bytes": 112,
+        "encoded_descriptor_bytes": 16225
+      }
+    },
+    "variable-product": {
+      "working176": {
+        "whole_checked_allocation_requests": 21,
+        "whole_checked_requested_bytes": 2848,
+        "geometry_requests": 4,
+        "whole_preparation_user_instructions": 11179,
+        "geometry_request_sizes": [
+          32,
+          208,
+          16,
+          16
+        ],
+        "generated_code_bytes": 6044,
+        "generated_stack_bytes": 112,
+        "encoded_descriptor_bytes": 20645
+      },
+      "candidate": {
+        "whole_checked_allocation_requests": 21,
+        "whole_checked_requested_bytes": 2848,
+        "geometry_requests": 4,
+        "whole_preparation_user_instructions": 13460,
+        "geometry_request_sizes": [
+          32,
+          208,
+          16,
+          16
+        ],
+        "generated_code_bytes": 6044,
+        "generated_stack_bytes": 112,
+        "encoded_descriptor_bytes": 20646
+      }
+    },
+    "fixed-paired": {
+      "working176": {
+        "whole_checked_allocation_requests": 32,
+        "whole_checked_requested_bytes": 6056,
+        "geometry_requests": 4,
+        "whole_preparation_user_instructions": 22310,
+        "geometry_request_sizes": [
+          32,
+          208,
+          48,
+          312
+        ],
+        "generated_code_bytes": 20448,
+        "generated_stack_bytes": 128,
+        "encoded_descriptor_bytes": 39674
+      },
+      "candidate": {
+        "whole_checked_allocation_requests": 28,
+        "whole_checked_requested_bytes": 5456,
+        "geometry_requests": 0,
+        "whole_preparation_user_instructions": 12181,
+        "geometry_request_sizes": [],
+        "generated_code_bytes": 20448,
+        "generated_stack_bytes": 128,
+        "encoded_descriptor_bytes": 39672
+      }
+    }
+  },
+  "parameterized_control_repeats": {
+    "program": "variable-product",
+    "alternating_pairs": 4,
+    "processes": 8,
+    "totals": {
+      "candidate": [
+        11267,
+        12382,
+        12821,
+        10939
+      ],
+      "working176": [
+        13399,
+        11193,
+        11503,
+        12098
+      ]
+    },
+    "function_groups_by_trial": {
+      "candidate": [
+        {
+          "product preparation helper": 1035,
+          "geometry routines": 986,
+          "external libraries": 2861,
+          "other host code": 6385
+        },
+        {
+          "product preparation helper": 1035,
+          "geometry routines": 986,
+          "other host code": 6385,
+          "external libraries": 3976
+        },
+        {
+          "product preparation helper": 1035,
+          "geometry routines": 986,
+          "external libraries": 4415,
+          "other host code": 6385
+        },
+        {
+          "product preparation helper": 1035,
+          "geometry routines": 986,
+          "external libraries": 2533,
+          "other host code": 6385
+        }
+      ],
+      "working176": [
+        {
+          "product preparation helper": 1021,
+          "geometry routines": 962,
+          "other host code": 6353,
+          "external libraries": 5063
+        },
+        {
+          "product preparation helper": 1021,
+          "geometry routines": 962,
+          "external libraries": 2857,
+          "other host code": 6353
+        },
+        {
+          "product preparation helper": 1021,
+          "geometry routines": 962,
+          "other host code": 6353,
+          "external libraries": 3167
+        },
+        {
+          "product preparation helper": 1021,
+          "geometry routines": 962,
+          "other host code": 6353,
+          "external libraries": 3762
+        }
+      ]
+    },
+    "modules_by_trial": {
+      "candidate": [
+        {
+          "fixed-geometry-driver": 8406,
+          "libsystem_platform.dylib": 362,
+          "libsystem_malloc.dylib": 2435,
+          "libdyld.dylib": 64
+        },
+        {
+          "fixed-geometry-driver": 8406,
+          "libsystem_platform.dylib": 362,
+          "libsystem_malloc.dylib": 3532,
+          "libsystem_kernel.dylib": 18,
+          "libdyld.dylib": 64
+        },
+        {
+          "fixed-geometry-driver": 8406,
+          "libsystem_platform.dylib": 362,
+          "libsystem_malloc.dylib": 3907,
+          "libsystem_kernel.dylib": 82,
+          "libdyld.dylib": 64
+        },
+        {
+          "fixed-geometry-driver": 8406,
+          "libsystem_platform.dylib": 362,
+          "libsystem_malloc.dylib": 2107,
+          "libdyld.dylib": 64
+        }
+      ],
+      "working176": [
+        {
+          "captured-division-driver": 8336,
+          "libsystem_platform.dylib": 362,
+          "libsystem_malloc.dylib": 4555,
+          "libsystem_kernel.dylib": 82,
+          "libdyld.dylib": 64
+        },
+        {
+          "captured-division-driver": 8336,
+          "libsystem_platform.dylib": 362,
+          "libsystem_malloc.dylib": 2431,
+          "libdyld.dylib": 64
+        },
+        {
+          "captured-division-driver": 8336,
+          "libsystem_platform.dylib": 362,
+          "libsystem_malloc.dylib": 2741,
+          "libdyld.dylib": 64
+        },
+        {
+          "captured-division-driver": 8336,
+          "libsystem_platform.dylib": 362,
+          "libsystem_malloc.dylib": 3300,
+          "libsystem_kernel.dylib": 36,
+          "libdyld.dylib": 64
+        }
+      ]
+    },
+    "medians": {
+      "candidate": 11824.5,
+      "working176": 11800.5
+    },
+    "group_medians": {
+      "candidate": {
+        "external libraries": 3418.5,
+        "geometry routines": 986.0,
+        "product preparation helper": 1035.0,
+        "other host code": 6385.0
+      },
+      "working176": {
+        "external libraries": 3464.5,
+        "geometry routines": 962.0,
+        "product preparation helper": 1021.0,
+        "other host code": 6353.0
+      }
+    },
+    "scope": "Additional independent traces of the entire reached callback, with per-symbol dynamic instruction counts. Each instruction belongs to exactly one group within a trial. Group medians do not generally add to a total median.",
+    "timings": 0
+  },
+  "descriptor_layout": {
+    "candidate_inline_descriptor_bytes": 2344,
+    "inline_map_header_bytes": 24,
+    "per_eligible_value_bytes_excluding_owned_slices": 344,
+    "key_bytes": 24,
+    "leaf_allocation_size_bytes": 4064,
+    "scope": "Actual arm64 release Rust layouts. The map is empty for ineligible descriptors. The fixed witnesses fit one leaf. The derived geometry entries are absent from the wire and are rebuilt by the decoder."
+  },
+  "measurement_scope": "The exact instruction probe follows every user-mode control transfer from the original preparation callback entry through its successful return and checks that its returned native frame pointer is nonzero. All six complete witness invocations matched both release compilers on source outputs and reports. Allocator and instruction traces are distinct processes. A separate counter-probe prototype could not bracket the inlined packed geometry and is excluded.",
+  "tuning_or_holdout_elapsed_observations": 0,
+  "previous_formal_result": "round-76-progress.json",
+  "disposition": "Retain the source-fixed preparation feature. The unchanged PolyBench programs have zero matching recipes, so this result has no new PolyBench elapsed measurement or production promotion.",
+  "archive": {
+    "path": "qualification/round-177-fixed-product-geometry/qualification.tar.gz",
+    "sha256": "d9413d9d65590049340e5f9d975db1175839d341d4b43d48c9c5bc7ee4335eb0",
+    "bytes": 834795,
+    "files": 332
+  }
+}

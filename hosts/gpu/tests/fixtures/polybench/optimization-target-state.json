@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1050,
+  "new_performance_observations": 0,
   "latest_experiment": "training-experiments/division-placement-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
@@ -130,15 +130,15 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/division-placement-executed.json",
-  "latest_diagnostic_compiler_fingerprint": "9bf57bc0345c58403f1386c7edacb309eb6e5fb8f6873f1b614cc4409187028f",
+  "latest_diagnostic": "training-experiments/fixed-product-geometry-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "84dab4bd0fde417187bd9fe7490c62c6fdded4063a81e2546695cffdaa76fa04",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/division-placement-screen.json",
   "latest_training_diagnostic_at": "2026-12-01T05:32:07.931279+00:00",
   "latest_training_diagnostic_scope": "2,160 fresh-process optimization15 comparisons with duplicate labels for accepted74 and the candidate, seven additional historical executables and C.",
-  "latest_source_candidate": "training-experiments/division-placement-qualification.json",
-  "latest_source_candidate_status": "Retained working compiler after independent inconclusive.",
-  "working_compiler_fingerprint": "9bf57bc0345c58403f1386c7edacb309eb6e5fb8f6873f1b614cc4409187028f",
+  "latest_source_candidate": "training-experiments/fixed-product-geometry-qualification.json",
+  "latest_source_candidate_status": "Retain the source-fixed preparation feature. The unchanged PolyBench programs have zero matching recipes, so this result has no new PolyBench elapsed measurement or production promotion.",
+  "working_compiler_fingerprint": "84dab4bd0fde417187bd9fe7490c62c6fdded4063a81e2546695cffdaa76fa04",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -148,7 +148,7 @@
   },
   "research_focus": {
     "status": "Retained working compiler after independent inconclusive.",
-    "source_plan": "training-experiments/division-placement-plan.json",
+    "source_plan": "training-experiments/fixed-product-geometry-plan.json",
     "cases": [
       "doitgen",
       "durbin"
@@ -187,7 +187,7 @@
       "speedup_percent": 0.8704216577792634
     },
     "working_at_or_below_C": [],
-    "physical_diagnostic": "training-experiments/division-placement-executed.json",
+    "physical_diagnostic": "training-experiments/fixed-product-geometry-qualification.json",
     "physical_observations": {
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
@@ -283,7 +283,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "525 optimization, 525 reporting-only holdout, freshly interleaved reference, accepted and C controls.",
+  "new_performance_observations_scope": "The source-fixed-only experiment had no qualifying PolyBench recipe. Retired instruction and allocation observations on dedicated witnesses are diagnostic and have no elapsed samples.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -372,12 +372,9 @@
     }
   },
   "latest_diagnostic_findings": [
-    "The checked call reaches an activation admission and six turn callbacks. The generated kernel bytes are identical in the working compiler, the accepted compiler and the earlier fastest training executable.",
-    "The accepted and working executables make the same 17 heap requests for 9568 bytes. Ten occur before the activation entry and ten releases occur after the generated turn. The earlier faster executable makes one additional 16-byte request in product preparation.",
-    "In the complete working call, 26244 of 68955 instructions (38.1%) execute outside the ordered product. The product itself executes 42711 instructions. The original timed C region executes 65096 instructions.",
-    "The complete working call executes code on 82 pages in 735 aligned 128-byte spans. The original timed C region uses 1 page in 4 spans. Page size is 16384 bytes.",
-    "The four admission callbacks together execute 2407 of 15449 instructions in the independent callback trace. Product preparation and finish together execute 11875.",
-    "Eight setup requests come from four fixed typed banks. Each requests its payload and a separate 80-byte owner for its exclusive projection. The other two setup requests create the shared budget and the call-cache entry lane."
+    "Fixed product geometry removed two per-field temporary geometry vectors in the reached preparation callback on source-fixed witnesses.",
+    "All 13 optimization product recipes have parameterized source axes and retain dynamic geometry.",
+    "Published paired elapsed ratios still refer to the independently measured round 76 compiler."
   ],
   "next_source_question": "Which measured physical work in doitgen explains its remaining optimization-set gap versus C and the retained compiler, and can it be removed while preserving the captured division and shared matrix results?",
   "latest_formal_audit": "round-76-audit.json",
