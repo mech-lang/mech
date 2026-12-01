@@ -1,0 +1,17 @@
+{
+  "schema": "mech.polybench.matrix-result-shapes-plan.v1",
+  "created_at": "2026-12-01T21:49:04.860650+00:00",
+  "foundation_commit": "17594bd3e76b7bc795eb92da93e0d20aee999cb3",
+  "foundation_fingerprint": "35f4ae1091ccc575cd5c22446687c1769ff4b44f783ff30dcbd3ca7b10fe8a34",
+  "accepted_history_index": 79,
+  "previous_working_round": 88,
+  "primary": "doitgen",
+  "source_evidence": "training-experiments/matrix-result-shapes-cost.json",
+  "source_evidence_sha256": "e4c8be61adb2ac8ebd89deb239a724f6375ce36ea673524d165fe6c7768ec7b2",
+  "change": "Apply the compiler's existing independent-axis F64 matrix shape proof to ordinary native arithmetic. If a pinned operand has the exact output schema and key and both validated parameter values match the actual output axes, use the resident numeric-matrix replacement constructor. It shares only immutable shape metadata. For other output sizes under that proof, instantiate the two checked axes directly. Other schemas retain the canonical general witness solver.",
+  "preservation": "Preserve all source validation, work and capacity accounting, nonfinite replay, fresh immutable result payload and identity, output publication and actual generated product code. The stored shape is never used as a cache across invocations. A same-area or same-schema input with a different shape cannot qualify. No fixture, benchmark name or dimension in compiler rules.",
+  "physical_gate": "Verify actual output and input shape pointer identity and distinct payloads for both eligible operands, disjoint output sizes and equal-area mismatches, plus independent source and descriptor restoration, caps and error recovery. Trace the complete checked Doitgen process against its immediate working executable. Verify the old solver allocation and separately allocated result shape owner disappear. Record remaining allocations and total requested bytes. Check all thirty finite C outputs and reports and fifteen machine-code objects.",
+  "timing": "Fresh balanced interleaving of optimization15 with C, the candidate, accepted79, working192 and every historically winning binary. Preserve supported local wins and diagnose regressions. Freeze and independently measure both sets only after selection on optimization15.",
+  "holdout_used_for_selection": false,
+  "elapsed_observations": 0
+}

@@ -1,0 +1,4141 @@
+{
+  "schema": "mech.polybench.matrix-result-shape-cost.v1",
+  "created_at": "2026-12-01T21:49:04.755405+00:00",
+  "training_case": "doitgen",
+  "selection_sha256": "821a0f3f6358ff1be46f9d86521263938e5f52f46948298cad079391e86834a2",
+  "candidate": "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579",
+  "cost": {
+    "complete": true,
+    "compiler_fingerprint": "35f4ae1091ccc575cd5c22446687c1769ff4b44f783ff30dcbd3ca7b10fe8a34",
+    "matched_live_code": true,
+    "observations": 182,
+    "actors": {
+      "C": {
+        "original_C": {
+          "ri_instructions": {
+            "blocks": [
+              65145,
+              63700,
+              68648,
+              66107,
+              66092,
+              62550,
+              66240
+            ],
+            "median": 66092
+          },
+          "ri_cycles": {
+            "blocks": [
+              11400,
+              4258,
+              13639,
+              14900,
+              18313,
+              6914,
+              10722
+            ],
+            "median": 11400
+          }
+        }
+      },
+      "working181": {
+        "checked": {
+          "ri_instructions": {
+            "blocks": [
+              75162,
+              73083,
+              76880,
+              74099,
+              74460,
+              74666,
+              76441
+            ],
+            "median": 74666
+          },
+          "ri_cycles": {
+            "blocks": [
+              80760,
+              76772,
+              61858,
+              42126,
+              83525,
+              78735,
+              46658
+            ],
+            "median": 76772
+          }
+        },
+        "freeze": {
+          "ri_instructions": {
+            "blocks": [
+              7459,
+              7141,
+              6908,
+              7563,
+              8409,
+              5219,
+              8342
+            ],
+            "median": 7459
+          },
+          "ri_cycles": {
+            "blocks": [
+              7826,
+              2580,
+              6876,
+              9009,
+              15732,
+              -9283,
+              9700
+            ],
+            "median": 7826
+          }
+        },
+        "prepare_output": {
+          "ri_instructions": {
+            "blocks": [
+              25864,
+              11971,
+              20600,
+              12255,
+              10486,
+              12141,
+              11325
+            ],
+            "median": 12141
+          },
+          "ri_cycles": {
+            "blocks": [
+              43639,
+              22465,
+              -3774,
+              25985,
+              29659,
+              137,
+              31806
+            ],
+            "median": 25985
+          }
+        },
+        "publish_output": {
+          "ri_instructions": {
+            "blocks": [
+              22592,
+              10783,
+              8604,
+              9007,
+              9021,
+              10052,
+              8196
+            ],
+            "median": 9021
+          },
+          "ri_cycles": {
+            "blocks": [
+              22021,
+              13123,
+              7770,
+              16672,
+              13487,
+              10170,
+              12297
+            ],
+            "median": 13123
+          }
+        },
+        "shape": {
+          "ri_instructions": {
+            "blocks": [
+              8068,
+              8052,
+              7583,
+              8647,
+              7674,
+              8452,
+              6398
+            ],
+            "median": 8052
+          },
+          "ri_cycles": {
+            "blocks": [
+              7988,
+              -2220,
+              8473,
+              -1253,
+              3661,
+              12413,
+              8055
+            ],
+            "median": 7988
+          }
+        }
+      },
+      "working183": {
+        "checked": {
+          "ri_instructions": {
+            "blocks": [
+              107015,
+              74393,
+              72630,
+              73576,
+              75081,
+              76648,
+              75740
+            ],
+            "median": 75081
+          },
+          "ri_cycles": {
+            "blocks": [
+              110416,
+              57678,
+              44729,
+              61431,
+              59225,
+              71260,
+              59916
+            ],
+            "median": 59916
+          }
+        },
+        "freeze": {
+          "ri_instructions": {
+            "blocks": [
+              6303,
+              7068,
+              6186,
+              7457,
+              8090,
+              6962,
+              7070
+            ],
+            "median": 7068
+          },
+          "ri_cycles": {
+            "blocks": [
+              4461,
+              7220,
+              10565,
+              -9142,
+              8409,
+              6178,
+              3599
+            ],
+            "median": 6178
+          }
+        },
+        "prepare_output": {
+          "ri_instructions": {
+            "blocks": [
+              19013,
+              13169,
+              12272,
+              18955,
+              12197,
+              12147,
+              12888
+            ],
+            "median": 12888
+          },
+          "ri_cycles": {
+            "blocks": [
+              12841,
+              28809,
+              34087,
+              31275,
+              26302,
+              23188,
+              28140
+            ],
+            "median": 28140
+          }
+        },
+        "publish_output": {
+          "ri_instructions": {
+            "blocks": [
+              8931,
+              9742,
+              10142,
+              10008,
+              16626,
+              15419,
+              6512
+            ],
+            "median": 10008
+          },
+          "ri_cycles": {
+            "blocks": [
+              16398,
+              30088,
+              16784,
+              29174,
+              5642,
+              24320,
+              24354
+            ],
+            "median": 24320
+          }
+        },
+        "shape": {
+          "ri_instructions": {
+            "blocks": [
+              6319,
+              8478,
+              5982,
+              8420,
+              6158,
+              8692,
+              7935
+            ],
+            "median": 7935
+          },
+          "ri_cycles": {
+            "blocks": [
+              11068,
+              9632,
+              3555,
+              8055,
+              6159,
+              6424,
+              -14640
+            ],
+            "median": 6424
+          }
+        }
+      },
+      "working192": {
+        "checked": {
+          "ri_instructions": {
+            "blocks": [
+              73541,
+              75623,
+              74562,
+              77250,
+              75117,
+              77860,
+              73496
+            ],
+            "median": 75117
+          },
+          "ri_cycles": {
+            "blocks": [
+              92730,
+              89972,
+              86278,
+              68802,
+              89948,
+              89112,
+              92173
+            ],
+            "median": 89948
+          }
+        },
+        "freeze": {
+          "ri_instructions": {
+            "blocks": [
+              8716,
+              6563,
+              6493,
+              7186,
+              5413,
+              8657,
+              6729
+            ],
+            "median": 6729
+          },
+          "ri_cycles": {
+            "blocks": [
+              5232,
+              7587,
+              10266,
+              3912,
+              3970,
+              -1549,
+              15222
+            ],
+            "median": 5232
+          }
+        },
+        "prepare_output": {
+          "ri_instructions": {
+            "blocks": [
+              14141,
+              12860,
+              12763,
+              12009,
+              11810,
+              12009,
+              12556
+            ],
+            "median": 12556
+          },
+          "ri_cycles": {
+            "blocks": [
+              27071,
+              14808,
+              35347,
+              29564,
+              21846,
+              17002,
+              25949
+            ],
+            "median": 25949
+          }
+        },
+        "publish_output": {
+          "ri_instructions": {
+            "blocks": [
+              11090,
+              10351,
+              9302,
+              9687,
+              8863,
+              9875,
+              8929
+            ],
+            "median": 9687
+          },
+          "ri_cycles": {
+            "blocks": [
+              18300,
+              9646,
+              20395,
+              3420,
+              10384,
+              -9100,
+              14182
+            ],
+            "median": 10384
+          }
+        },
+        "shape": {
+          "ri_instructions": {
+            "blocks": [
+              7921,
+              7135,
+              4730,
+              6143,
+              8918,
+              7027,
+              5319
+            ],
+            "median": 7027
+          },
+          "ri_cycles": {
+            "blocks": [
+              5830,
+              -1850,
+              -18022,
+              5586,
+              -15794,
+              12788,
+              5084
+            ],
+            "median": 5084
+          }
+        }
+      }
+    },
+    "reference_bytes": "00a9ab691beeb132355c26069b2a1388fcb033ba0d1c6af043e039ea1519dc14",
+    "drivers": {
+      "working192": "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579",
+      "working183": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+      "working181": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1"
+    },
+    "holdout_observations": 0,
+    "elapsed_observations": 0
+  },
+  "source_inventory": {
+    "2mm": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 1
+            }
+          ],
+          "output": 6,
+          "params": 2,
+          "schema": 1,
+          "site": 2
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "FloatingPoint": "W64"
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 0,
+              "value": 4
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 6
+            }
+          ],
+          "output": 7,
+          "params": 2,
+          "schema": 1,
+          "site": 3
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 7
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 2
+            }
+          ],
+          "output": 8,
+          "params": 2,
+          "schema": 1,
+          "site": 4
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "FloatingPoint": "W64"
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 0,
+              "value": 5
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 3
+            }
+          ],
+          "output": 9,
+          "params": 2,
+          "schema": 1,
+          "site": 5
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 8
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 9
+            }
+          ],
+          "output": 10,
+          "params": 2,
+          "schema": 1,
+          "site": 6
+        }
+      ]
+    },
+    "3mm": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 1
+            }
+          ],
+          "output": 4,
+          "params": 2,
+          "schema": 1,
+          "site": 2
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 2
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 3
+            }
+          ],
+          "output": 5,
+          "params": 2,
+          "schema": 1,
+          "site": 3
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 4
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 5
+            }
+          ],
+          "output": 6,
+          "params": 2,
+          "schema": 1,
+          "site": 4
+        }
+      ]
+    },
+    "atax": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            }
+          ],
+          "output": 2,
+          "params": 2,
+          "schema": 1,
+          "site": 2
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 1
+            }
+          ],
+          "output": 3,
+          "params": 2,
+          "schema": 1,
+          "site": 3
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 2
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 3
+            }
+          ],
+          "output": 4,
+          "params": 2,
+          "schema": 1,
+          "site": 4
+        }
+      ]
+    },
+    "bicg": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            }
+          ],
+          "output": 3,
+          "params": 2,
+          "schema": 1,
+          "site": 2
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 3
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 1
+            }
+          ],
+          "output": 4,
+          "params": 2,
+          "schema": 1,
+          "site": 3
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 2
+            }
+          ],
+          "output": 5,
+          "params": 2,
+          "schema": 1,
+          "site": 4
+        }
+      ]
+    },
+    "cholesky": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": false,
+              "schema": 9,
+              "value": 26
+            }
+          ],
+          "output": 32,
+          "params": 0,
+          "schema": 4,
+          "site": 49
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": false,
+              "schema": 9,
+              "value": 49
+            }
+          ],
+          "output": 55,
+          "params": 0,
+          "schema": 4,
+          "site": 92
+        }
+      ]
+    },
+    "correlation": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Parameter": 0
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": false,
+              "schema": 6,
+              "value": 0
+            }
+          ],
+          "output": 8,
+          "params": 1,
+          "schema": 5,
+          "site": 2
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Parameter": 0
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": true,
+              "schema": 5,
+              "value": 8
+            },
+            {
+              "definition": {
+                "FloatingPoint": "W64"
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 2,
+              "value": 1
+            }
+          ],
+          "output": 9,
+          "params": 1,
+          "schema": 5,
+          "site": 3
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 6,
+              "value": 0
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": false,
+              "schema": 5,
+              "value": 9
+            }
+          ],
+          "output": 10,
+          "params": 2,
+          "schema": 6,
+          "site": 4
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 6,
+              "value": 10
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 6,
+              "value": 10
+            }
+          ],
+          "output": 11,
+          "params": 2,
+          "schema": 6,
+          "site": 5
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Parameter": 0
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": false,
+              "schema": 6,
+              "value": 11
+            }
+          ],
+          "output": 12,
+          "params": 1,
+          "schema": 5,
+          "site": 6
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Parameter": 0
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": true,
+              "schema": 5,
+              "value": 12
+            },
+            {
+              "definition": {
+                "FloatingPoint": "W64"
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 2,
+              "value": 1
+            }
+          ],
+          "output": 13,
+          "params": 1,
+          "schema": 5,
+          "site": 7
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Parameter": 0
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": true,
+              "schema": 5,
+              "value": 13
+            }
+          ],
+          "output": 14,
+          "params": 1,
+          "schema": 5,
+          "site": 8
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Parameter": 0
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "FloatingPoint": "W64"
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 2,
+              "value": 19
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": true,
+              "schema": 5,
+              "value": 15
+            }
+          ],
+          "output": 20,
+          "params": 1,
+          "schema": 5,
+          "site": 29
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 6,
+              "value": 10
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": false,
+              "schema": 5,
+              "value": 20
+            }
+          ],
+          "output": 21,
+          "params": 2,
+          "schema": 6,
+          "site": 30
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 6,
+              "value": 21
+            }
+          ],
+          "output": 22,
+          "params": 2,
+          "schema": 6,
+          "site": 31
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 6,
+              "value": 22
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 6,
+              "value": 21
+            }
+          ],
+          "output": 23,
+          "params": 2,
+          "schema": 6,
+          "site": 32
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": false,
+              "schema": 5,
+              "value": 27
+            }
+          ],
+          "output": 33,
+          "params": 1,
+          "schema": 4,
+          "site": 63
+        }
+      ]
+    },
+    "covariance": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Parameter": 0
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": false,
+              "schema": 2,
+              "value": 0
+            }
+          ],
+          "output": 3,
+          "params": 1,
+          "schema": 1,
+          "site": 2
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Parameter": 0
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": true,
+              "schema": 1,
+              "value": 3
+            },
+            {
+              "definition": {
+                "FloatingPoint": "W64"
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 0,
+              "value": 1
+            }
+          ],
+          "output": 4,
+          "params": 1,
+          "schema": 1,
+          "site": 3
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 2,
+              "value": 0
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": false,
+              "schema": 1,
+              "value": 4
+            }
+          ],
+          "output": 5,
+          "params": 2,
+          "schema": 2,
+          "site": 4
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 2,
+              "value": 5
+            }
+          ],
+          "output": 6,
+          "params": 2,
+          "schema": 2,
+          "site": 5
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 2,
+              "value": 6
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 2,
+              "value": 5
+            }
+          ],
+          "output": 7,
+          "params": 2,
+          "schema": 2,
+          "site": 6
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 2,
+              "value": 7
+            },
+            {
+              "definition": {
+                "FloatingPoint": "W64"
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 0,
+              "value": 8
+            }
+          ],
+          "output": 9,
+          "params": 2,
+          "schema": 2,
+          "site": 8
+        }
+      ]
+    },
+    "deriche": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 5,
+              "value": 42
+            }
+          ],
+          "output": 46,
+          "params": 0,
+          "schema": 6,
+          "site": 51
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 5,
+              "value": 47
+            }
+          ],
+          "output": 50,
+          "params": 0,
+          "schema": 6,
+          "site": 63
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 5,
+              "value": 86
+            }
+          ],
+          "output": 90,
+          "params": 0,
+          "schema": 6,
+          "site": 126
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 5,
+              "value": 91
+            }
+          ],
+          "output": 94,
+          "params": 0,
+          "schema": 6,
+          "site": 138
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 64
+                    },
+                    {
+                      "Constant": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": true,
+              "schema": 6,
+              "value": 53
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 64
+                    },
+                    {
+                      "Constant": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": true,
+              "schema": 6,
+              "value": 97
+            }
+          ],
+          "output": 131,
+          "params": 0,
+          "schema": 6,
+          "site": 190
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 64
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 64
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": true,
+              "schema": 7,
+              "value": 39
+            }
+          ],
+          "output": 132,
+          "params": 0,
+          "schema": 7,
+          "site": 193
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 64
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 64
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": true,
+              "schema": 7,
+              "value": 132
+            }
+          ],
+          "output": 133,
+          "params": 0,
+          "schema": 7,
+          "site": 194
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 5,
+              "value": 137
+            }
+          ],
+          "output": 141,
+          "params": 0,
+          "schema": 6,
+          "site": 216
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 5,
+              "value": 142
+            }
+          ],
+          "output": 145,
+          "params": 0,
+          "schema": 6,
+          "site": 228
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 5,
+              "value": 181
+            }
+          ],
+          "output": 185,
+          "params": 0,
+          "schema": 6,
+          "site": 291
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 5,
+              "value": 186
+            }
+          ],
+          "output": 189,
+          "params": 0,
+          "schema": 6,
+          "site": 303
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 64
+                    },
+                    {
+                      "Constant": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": true,
+              "schema": 6,
+              "value": 148
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 64
+                    },
+                    {
+                      "Constant": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": true,
+              "schema": 6,
+              "value": 192
+            }
+          ],
+          "output": 226,
+          "params": 0,
+          "schema": 6,
+          "site": 355
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 64
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 64
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": true,
+              "schema": 7,
+              "value": 134
+            }
+          ],
+          "output": 227,
+          "params": 0,
+          "schema": 7,
+          "site": 358
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 64
+                },
+                {
+                  "Constant": 64
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 64
+                    },
+                    {
+                      "Constant": 64
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": true,
+              "schema": 7,
+              "value": 227
+            }
+          ],
+          "output": 228,
+          "params": 0,
+          "schema": 7,
+          "site": 359
+        }
+      ]
+    },
+    "doitgen": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 1
+            }
+          ],
+          "output": 2,
+          "params": 2,
+          "schema": 1,
+          "site": 2
+        }
+      ]
+    },
+    "durbin": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Parameter": 0
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 1,
+              "same_schema": false,
+              "schema": 11,
+              "value": 35
+            }
+          ],
+          "output": 42,
+          "params": 0,
+          "schema": 6,
+          "site": 47
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 40
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 40
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 7,
+              "value": 48
+            }
+          ],
+          "output": 61,
+          "params": 0,
+          "schema": 8,
+          "site": 88
+        }
+      ]
+    },
+    "gemm": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 1
+            }
+          ],
+          "output": 5,
+          "params": 2,
+          "schema": 1,
+          "site": 2
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "FloatingPoint": "W64"
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 0,
+              "value": 3
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 5
+            }
+          ],
+          "output": 6,
+          "params": 2,
+          "schema": 1,
+          "site": 3
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "FloatingPoint": "W64"
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 0,
+              "value": 4
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 2
+            }
+          ],
+          "output": 7,
+          "params": 2,
+          "schema": 1,
+          "site": 4
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 6
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 7
+            }
+          ],
+          "output": 8,
+          "params": 2,
+          "schema": 1,
+          "site": 5
+        }
+      ]
+    },
+    "gramschmidt": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 20
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 7,
+              "value": 23
+            }
+          ],
+          "output": 29,
+          "params": 0,
+          "schema": 6,
+          "site": 31
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 20
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 20
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 7,
+              "value": 32
+            }
+          ],
+          "output": 37,
+          "params": 0,
+          "schema": 9,
+          "site": 47
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 1
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 20
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 7,
+              "value": 43
+            }
+          ],
+          "output": 49,
+          "params": 0,
+          "schema": 6,
+          "site": 76
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 20
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 20
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 7,
+              "value": 54
+            }
+          ],
+          "output": 61,
+          "params": 0,
+          "schema": 9,
+          "site": 115
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 30
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 30
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 8,
+              "value": 65
+            }
+          ],
+          "output": 77,
+          "params": 0,
+          "schema": 11,
+          "site": 168
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Constant": 20
+                },
+                {
+                  "Constant": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Constant": 1
+                    },
+                    {
+                      "Constant": 20
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 0,
+              "same_schema": false,
+              "schema": 7,
+              "value": 81
+            }
+          ],
+          "output": 92,
+          "params": 0,
+          "schema": 9,
+          "site": 206
+        }
+      ]
+    },
+    "mvt": {
+      "entry": 0,
+      "sites": [
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 2
+            }
+          ],
+          "output": 5,
+          "params": 2,
+          "schema": 1,
+          "site": 2
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 1
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 5
+            }
+          ],
+          "output": 6,
+          "params": 2,
+          "schema": 1,
+          "site": 3
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 0
+            }
+          ],
+          "output": 7,
+          "params": 2,
+          "schema": 1,
+          "site": 4
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 7
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 4
+            }
+          ],
+          "output": 8,
+          "params": 2,
+          "schema": 1,
+          "site": 5
+        },
+        {
+          "definition": {
+            "Matrix": {
+              "dimensions": [
+                {
+                  "Parameter": 0
+                },
+                {
+                  "Parameter": 1
+                }
+              ],
+              "element": {
+                "FloatingPoint": "W64"
+              }
+            }
+          },
+          "inputs": [
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 3
+            },
+            {
+              "definition": {
+                "Matrix": {
+                  "dimensions": [
+                    {
+                      "Parameter": 0
+                    },
+                    {
+                      "Parameter": 1
+                    }
+                  ],
+                  "element": {
+                    "FloatingPoint": "W64"
+                  }
+                }
+              },
+              "params": 2,
+              "same_schema": true,
+              "schema": 1,
+              "value": 8
+            }
+          ],
+          "output": 9,
+          "params": 2,
+          "schema": 1,
+          "site": 6
+        }
+      ]
+    },
+    "nussinov": {
+      "entry": 0,
+      "sites": []
+    },
+    "seidel-2d": {
+      "entry": 0,
+      "sites": []
+    }
+  },
+  "observed_allocations": [
+    {
+      "operation": "zeroed",
+      "requested_bytes": 16,
+      "frames": [
+        "__rustc::__rust_alloc_zeroed",
+        "mech_core::type_system::resolved_value::shape_for_declared_lower_bounds",
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+        "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+        "mech_gpu::native_artifact::program::runtime::hooks::helper",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "polybench_qualification::run",
+        "polybench_qualification::main",
+        "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+        "std::rt::lang_start::<()>::{closure#0}",
+        "std::rt::lang_start_internal",
+        "main",
+        "start"
+      ]
+    },
+    {
+      "operation": "alloc",
+      "requested_bytes": 32,
+      "frames": [
+        "__rustc::__rust_alloc",
+        "mech_core::snapshot::validation::finalized_value::<mech_core::schema::shape::ShapeInstance>",
+        "mech_core::snapshot::validation::numeric_matrix::from_numeric_matrix::<mech_core::schema::shape::ShapeInstance>",
+        "<mech_core::snapshot::validation::Value>::from_f64_matrix",
+        "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+        "mech_gpu::native_artifact::program::runtime::hooks::helper",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "polybench_qualification::run",
+        "polybench_qualification::main",
+        "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+        "std::rt::lang_start::<()>::{closure#0}",
+        "std::rt::lang_start_internal",
+        "main",
+        "start"
+      ]
+    },
+    {
+      "operation": "alloc",
+      "requested_bytes": 160,
+      "frames": [
+        "__rustc::__rust_alloc",
+        "mech_core::snapshot::validation::finalized_value::<mech_core::schema::shape::ShapeInstance>",
+        "mech_core::snapshot::validation::numeric_matrix::from_numeric_matrix::<mech_core::schema::shape::ShapeInstance>",
+        "<mech_core::snapshot::validation::Value>::from_f64_matrix",
+        "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+        "mech_gpu::native_artifact::program::runtime::hooks::helper",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "polybench_qualification::run",
+        "polybench_qualification::main",
+        "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+        "std::rt::lang_start::<()>::{closure#0}",
+        "std::rt::lang_start_internal",
+        "main",
+        "start"
+      ]
+    },
+    {
+      "operation": "alloc",
+      "requested_bytes": 112,
+      "frames": [
+        "__rustc::__rust_alloc",
+        "mech_core::snapshot::validation::finalized_value::<mech_core::schema::shape::ShapeInstance>",
+        "mech_core::snapshot::validation::numeric_matrix::from_numeric_matrix::<mech_core::schema::shape::ShapeInstance>",
+        "<mech_core::snapshot::validation::Value>::from_f64_matrix",
+        "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+        "mech_gpu::native_artifact::program::runtime::hooks::helper",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        "polybench_qualification::run",
+        "polybench_qualification::main",
+        "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+        "std::rt::lang_start::<()>::{closure#0}",
+        "std::rt::lang_start_internal",
+        "main",
+        "start"
+      ]
+    }
+  ],
+  "allocation_receipt": "training-experiments/repeated-call-storage-executed.json",
+  "allocation_receipt_sha256": "4e39334f314f88f5d4e6356d961e1eefa32753ba2aedf7f3e57ee77907f426c2",
+  "source_geometry": {
+    "left": [
+      80,
+      12
+    ],
+    "right": [
+      12,
+      12
+    ],
+    "output": [
+      80,
+      12
+    ]
+  },
+  "method": "Seven randomized pairs per compiler and interval. Each call and single-instruction calibration uses its own checked native process. Prepare, publish, the general shape solver and the typed result constructor are nested intervals. A complete kernel bracket uses the original C binary. Counts are process counters with nonzero sampling variation, independent of elapsed time. The last working allocation capture identifies the reached allocation stacks.",
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-193-matrix-result-shapes/output-shape-cost.tar.gz",
+    "sha256": "bc6dd48c36d82b9980b565d65e58aae043d75629072c1a3a4507c670b97e23c3",
+    "bytes": 131766
+  }
+}
