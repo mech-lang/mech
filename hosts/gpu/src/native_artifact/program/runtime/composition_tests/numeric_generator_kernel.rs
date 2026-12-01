@@ -2,7 +2,7 @@
 //! These functional tests grant no ordinary entry or benchmark qualification.
 use super::*;
 use crate::native_artifact::{
-    codegen::control::plan::CodePlan,
+    codegen::{control::plan::CodePlan, options::{OptimizationOptions, OptimizationPass}},
     program::{
         codegen::numeric_generator,
         prepare::{
@@ -51,6 +51,7 @@ struct Kernel {
 fn compile(
     artifact: &ProgramArtifact,
     region: usize,
+    options: OptimizationOptions,
 ) -> (
     Kernel,
     PreparedNativeProgram,
@@ -101,7 +102,7 @@ fn compile(
         let malformed = b.create_block();
         numeric_generator::emit(
             &mut b,
-            crate::native_artifact::codegen::options::OptimizationOptions::default(),
+            options,
             CodePlan::Program(&prepared),
             &region,
             &banks,
@@ -154,7 +155,7 @@ fn numeric_generator_kernel_executes_source_frames_forward_reverse_and_broadcast
     ];
     for (text, reverse, binary) in cases {
         for artifact in artifacts(&text) {
-            let (kernel, prepared, region, banks) = compile(&artifact, 0);
+            let (kernel, prepared, region, banks) = compile(&artifact, 0, OptimizationOptions::default());
             let _keep_module = &kernel.module;
             let mode = NativeProgramLimitMode::NoLimits;
             let memory = mode.memory_budget();
@@ -348,7 +349,7 @@ fn numeric_generator_kernel_compiles_both_complete_optimization_fixture_roots() 
         "../../../../../tests/fixtures/polybench/deriche.mec"
     )) {
         for root in 0..2 {
-            let (_kernel, _prepared, region, banks) = compile(&artifact, root);
+            let (_kernel, _prepared, region, banks) = compile(&artifact, root, OptimizationOptions::default());
             assert_eq!(region.extents, [64, 64]);
             assert!(banks.elements > 0);
         }
@@ -359,7 +360,7 @@ fn numeric_generator_kernel_compiles_both_complete_optimization_fixture_roots() 
 fn numeric_generator_kernel_rejects_malformed_geometry_epochs_and_overlapping_spans_before_writes()
 {
     for artifact in artifacts(&source("4u64", false, false)) {
-        let (kernel, prepared, region, banks) = compile(&artifact, 0);
+        let (kernel, prepared, region, banks) = compile(&artifact, 0, OptimizationOptions::default());
         let _keep_module = &kernel.module;
         let mut locals = vec![0; prepared.metadata().local_words().unwrap()];
         for input in prepared.metadata().plan.inputs() {
@@ -427,6 +428,144 @@ fn numeric_generator_kernel_rejects_malformed_geometry_epochs_and_overlapping_sp
             assert!(cells.iter().all(|&v| v == 0xfeed_f00d_dead_beef));
             assert!(scratch.iter().all(|&v| v == 0xcafe_babe_dead_beef));
             assert_eq!(input, [1., 2., 3., 4., 5., 6.].map(f64::to_bits));
+        }
+    }
+}
+
+#[test]
+fn numeric_generator_row_views_preserve_private_banks_and_exact_traversals() {
+    let offset = source("4u64", false, false)
+        .replace("input<[f64]:2,3>", "input<[f64]:3,4>")
+        .replace("column <- 1u64..=3u64", "column <- 2u64..5u64")
+        .replace("row <- 1u64..=2u64", "row <- 2u64..=3u64");
+    let horizontal = offset
+        .replace("source<[f64]:3,1>", "source<[f64]:1,3>")
+        .replace("2u64..5u64]'", "2u64..5u64]");
+    let filter = include_str!("../../../../../tests/fixtures/polybench/deriche.mec");
+    for (text, roots, projections) in [
+        (offset.as_str(), 1, 1),
+        (horizontal.as_str(), 1, 1),
+        (filter, 2, 2),
+    ] {
+        for artifact in artifacts(text) {
+            for root in 0..roots {
+                let mut result = None;
+                for borrow in [false, true] {
+                    let options = if borrow {
+                        OptimizationOptions::default()
+                    } else {
+                        OptimizationOptions::without(OptimizationPass::GeneratorRowViews)
+                    };
+                    let (kernel, prepared, region, banks) = compile(&artifact, root, options);
+                    let plan = &prepared.metadata().plan;
+                    let facts = plan.facts();
+                    let [input] = banks.inputs.as_slice() else {
+                        panic!("one pinned input")
+                    };
+                    let [rows, cols] = input.extents;
+                    let input_cells = (0..rows * cols)
+                        .map(|n| (n as f64 + 0.5).to_bits())
+                        .collect::<Vec<_>>();
+                    let locals =
+                        vec![0.25f64.to_bits(); prepared.metadata().local_words().unwrap()];
+                    let poison = 0xcafe_babe_dead_beef;
+                    let mut output = vec![poison; (region.extents[0] * region.extents[1]) as usize];
+                    let mut scratch = vec![poison; banks.elements as usize];
+                    let mut frame = Frame {
+                        output: output.as_mut_ptr() as u64,
+                        output_elements: output.len() as u64,
+                        scratch: scratch.as_mut_ptr() as u64,
+                        scratch_elements: scratch.len() as u64,
+                        epoch: 1,
+                        issued: 1,
+                        source_count: region.count,
+                        ..Default::default()
+                    };
+                    frame.inputs[0] = MatrixView {
+                        input: input_cells.as_ptr() as u64,
+                        count: rows * cols,
+                        rows,
+                        columns: cols,
+                    };
+                    // SAFETY: all spans are aligned, distinct and backed by these live vectors.
+                    assert_eq!(unsafe { (kernel.entry)(&mut frame, locals.as_ptr()) }, 0);
+                    assert_eq!(frame.completed, region.count);
+                    assert!(output.iter().all(|&cell| cell != poison));
+                    let mut matched = 0;
+                    for (map, bridge) in region.maps.iter().zip(&region.map_bridges) {
+                        let Some(row) =
+                            numeric_generators::rows::prove(&facts, &region, &banks, map, bridge)
+                        else {
+                            continue;
+                        };
+                        matched += 1;
+                        let index = banks
+                            .loops
+                            .iter()
+                            .position(|&id| id == map.region.iteration)
+                            .unwrap();
+                        assert_eq!(frame.traversals[index], region.count * (map.count + 1));
+                        let bank = &banks.banks[banks.values[&map.output]];
+                        let cells =
+                            &scratch[bank.offset as usize..(bank.offset + map.count) as usize];
+                        if borrow {
+                            assert!(cells.iter().all(|&value| value == poison), "row was copied");
+                        } else {
+                            let offset =
+                                (region.start + region.count - 2) * cols + row.first_column;
+                            assert_eq!(
+                                cells,
+                                &input_cells[offset as usize..(offset + map.count) as usize]
+                            );
+                        }
+                    }
+                    assert_eq!(matched, projections);
+                    let observation = (output, frame.traversals);
+                    if let Some(control) = &result {
+                        assert_eq!(&observation, control);
+                    }
+                    result = Some(observation);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn numeric_generator_row_views_decline_arithmetic_noncontiguous_and_unbounded_reads() {
+    let base = source("4u64", false, false);
+    for (from, to) in [
+        ("image[row,column]", "image[row,column] + 0.0"),
+        ("image[row,column]", "image[column,row]"),
+        ("column <- 1u64..=3u64", "column <- 2u64..=4u64"),
+        ("row <- 1u64..=2u64", "row <- 2u64..=3u64"),
+        ("row <- 1u64..=2u64", "row <- 0u64..=1u64"),
+    ] {
+        let text = base.replace(from, to);
+        for artifact in artifacts(&text) {
+            let catalog = mech_stdlib::source_catalog();
+            let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let m = jit.descriptor().metadata();
+            let [group] = m.numeric_generators.regions.as_slice() else {
+                panic!("expected generator")
+            };
+            let facts = m.plan.facts();
+            assert!(
+                group
+                    .region
+                    .maps
+                    .iter()
+                    .zip(&group.region.map_bridges)
+                    .all(|(map, bridge)| numeric_generators::rows::prove(
+                        &facts,
+                        &group.region,
+                        &group.banks,
+                        map,
+                        bridge
+                    )
+                    .is_none()),
+                "{to}"
+            );
         }
     }
 }

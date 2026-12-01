@@ -95,6 +95,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     NumericGenerators,
     /// Schema-derived F64 SSA homes inside admitted enclosing generators.
     GeneratorF64Homes,
+    /// Borrow a proved row of a pinned input for private scalar reads.
+    GeneratorRowViews,
     /// Native typed whole-matrix arithmetic; ordinary calls remain the fallback.
     NumericMatrixArithmetic,
     /// Traverse admitted row/column broadcasts with row-local SIMD kernels.

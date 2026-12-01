@@ -16,6 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(in crate::native_artifact) mod banks;
 #[path = "numeric_generator_budget.rs"]
 pub(in crate::native_artifact) mod funding;
+#[cfg(feature = "canonical-native-program")]
+#[path = "numeric_generator_rows.rs"]
+pub(in crate::native_artifact) mod rows;
 
 /// Paid at the original header before any optional caller/owner query.
 pub(in crate::native_artifact) const HEADER_WORK: u64 = 32768;

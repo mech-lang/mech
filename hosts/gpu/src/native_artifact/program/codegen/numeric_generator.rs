@@ -13,7 +13,7 @@ use crate::native_artifact::program::{
     },
     prepare::{
         numeric_generators::{
-            Region,
+            Region, rows,
             banks::{Frame, Layout as Banks, MatrixView},
         },
         readonly_numeric::{ArrayStorage, Operation},
@@ -259,9 +259,21 @@ pub(in crate::native_artifact) fn emit(
             indices.insert(iteration, index);
         }
     }
+    let mut row_views = BTreeMap::new();
+    let mut skipped = BTreeSet::new();
+    if options.enabled(OptimizationPass::GeneratorRowViews) && !region.maps.is_empty() {
+        let facts = plan.facts();
+        for (map, bridge) in region.maps.iter().zip(&region.map_bridges) {
+            if let Some(row) = rows::prove(&facts, region, banks, map, bridge) {
+                skipped.extend(row.sites.iter().copied().filter(|&site| site != map.entry));
+                row_views.insert(map.entry, (map, row));
+            }
+        }
+    }
     let blocks = region
         .sites
         .iter()
+        .filter(|site| !skipped.contains(*site))
         .map(|&s| (s, b.create_block()))
         .collect::<BTreeMap<_, _>>();
     let target = |site| {
@@ -273,8 +285,26 @@ pub(in crate::native_artifact) fn emit(
     };
     let bad = b.create_block();
     b.ins().jump(target(region.header), &[]);
-    for &site in &region.sites {
-        b.switch_to_block(target(site));
+    for (&site, &native_block) in &blocks {
+        b.switch_to_block(native_block);
+        if let Some((map, row)) = row_views.get(&site) {
+            let counter = counts[&map.region.iteration];
+            let old = b.use_var(counter);
+            let valid = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, old, row.previous_limit as i64);
+            require(b, valid, bad);
+            let next = b.ins().iadd_imm(old, row.visits as i64);
+            b.def_var(counter, next);
+
+            let coordinate = words.read(b, region.element as usize);
+            let ordinal = b.ins().iadd_imm(coordinate, -1);
+            let row_start = b.ins().imul_imm(ordinal, row.columns as i64);
+            let index = b.ins().iadd_imm(row_start, row.first_column as i64);
+            let base = words.read(b, layout.slot(row.matrix));
+            let pointer = arrays::address(b, base, index);
+            describe(b, &words, &layout, map.output, pointer, map.extents);
+            b.ins().jump(target(map.after), &[]);
+            continue;
+        }
         let block = &plan.blocks()[site as usize];
         if let Some(&iteration) = banks
             .loops
