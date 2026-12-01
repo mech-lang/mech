@@ -378,6 +378,32 @@ fn rejected_two_loan_loop_reports_reachable_plan_families() {
                 .sum::<u64>(),
             plans["reachable_blocks"]
         );
+        let plan =
+            lower_native_program_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let facts = plan.facts();
+        let layouts = plans["reachable_value_layouts"].as_object().unwrap();
+        assert_eq!(
+            layouts
+                .values()
+                .map(|v| v[0].as_u64().unwrap())
+                .sum::<u64>(),
+            plans["reachable_values"]
+        );
+        for entry in layouts.values() {
+            let example = &entry[1];
+            let value = example["value"].as_u64().unwrap() as u32;
+            for site in example["producer_sites"].as_array().unwrap() {
+                let site = site.as_u64().unwrap() as u32;
+                assert!(facts.is_reachable(site).unwrap());
+                assert!(
+                    facts
+                        .definition_sites(value)
+                        .unwrap()
+                        .iter()
+                        .any(|d| d.site() == Some(site))
+                );
+            }
+        }
         assert_eq!(plans["loops"].as_array().unwrap().len(), 1);
         assert_eq!(
             plans["ownership"]["public_inputs"]

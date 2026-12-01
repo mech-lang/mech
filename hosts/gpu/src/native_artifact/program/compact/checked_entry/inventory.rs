@@ -73,9 +73,13 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         .map(|p| p.value().get())
         .chain(plan.outputs().iter().map(|p| p.value().get()))
         .collect();
-    for &(site, v) in facts.direct_action_outputs() {
-        if reachable.contains(&(site as usize)) {
-            values.insert(v.get());
+    for id in 0..plan.values().len() as u32 {
+        if facts.definition_sites(id).is_ok_and(|defs| {
+            defs.iter()
+                .filter_map(|d| d.site())
+                .any(|s| reachable.contains(&(s as usize)))
+        }) {
+            values.insert(id);
         }
     }
     for c in plan.constants() {
@@ -118,10 +122,19 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         } else {
             &full
         };
+        let producers: Vec<_> = facts
+            .definition_sites(*id)
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|d| d.site())
+            .filter(|s| reachable.contains(&(*s as usize)))
+            .take(2)
+            .collect();
         count(
             &mut value_layouts,
             format!("{family} (supported={supported})"),
-            json!({"value":id,"producer_sites":facts.definition_sites(*id).unwrap_or(&[]).iter().filter_map(|d|d.site()).take(2).collect::<Vec<_>>() }),
+            json!({"value":id, "producer_sites":producers,
+                "origin":producers.first().map(|s| plan.blocks()[*s as usize].origin())}),
         )
     }
     let mut families = BTreeMap::new();
