@@ -1,0 +1,184 @@
+{
+  "qualification": {
+    "schema": "mech.polybench.pooled-literal-owners-qualification.v1",
+    "complete": true,
+    "passed": true,
+    "created_at": "2026-12-01T12:01:35.730295+00:00",
+    "source_commit": "0c3fd76f315b6197e3e978e2062c5cdbcc2663e6",
+    "compiler_fingerprint": "dc4da9a6e297ead2869b69f109aaf448fdd4b6c93c2bac013ca90fe3fd4a2fdc",
+    "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+    "screen_sha256": "b45d7e9a0c0b9e1f14ab3ab62a40b88c4a2a63ac78650b059b03b5ad38c5ec89",
+    "timing_plan_sha256": "4947710d5cd7c6ab0a612804c2d030fb5edc2367cf0bb457e1388ac46be2032c",
+    "passing_focused": 32,
+    "passing_maintained": 1074,
+    "maintained_command_count": 16,
+    "validation": {
+      "scalar_core": 9,
+      "native_and_retained": 23,
+      "maintained": 1074,
+      "maintained_command_groups": 16,
+      "benchmark_protocol": 27
+    },
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-187/pooled-literal-owners/pooled-literals-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "46d8b20af713d10091eb413e6f2229efa15b290795ca4161b7b0b0ca6203960d"
+    },
+    "all30_original_decoded_and_restored": true,
+    "bit_identical_optimization_results": 17002,
+    "unchanged_generated_optimization_programs": 15,
+    "matched_source_reports": 15,
+    "controls_checked": 300,
+    "actual_import_changes": [
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "durbin",
+      "gramschmidt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "physical": {
+      "receipt": "training-experiments/pooled-literal-owners-physical.json",
+      "sha256": "d4f47d32bcf809c7e38101893dde7e8473ea717110a4e5ffc122936060a52694"
+    },
+    "benchmark_telemetry": {
+      "scored_wall_time_observations": 0,
+      "holdout_timing_observations": 0,
+      "incidental_original_C_samples_in_separate_footprint_processes": 91,
+      "Mech_wall_time_observations": 0
+    },
+    "original_test_restoration": {
+      "complete": true,
+      "original_compiler_commit": "a6e50ac7d6542a041472407e5c6849084edee293",
+      "final_compiler_commit": "0c3fd76f315b6197e3e978e2062c5cdbcc2663e6",
+      "initial_fingerprint": "5bd6bc37780f91f0e4a544ac68a76812035409b21674a6aac0f916ec32644473",
+      "final_fingerprint": "dc4da9a6e297ead2869b69f109aaf448fdd4b6c93c2bac013ca90fe3fd4a2fdc",
+      "unchanged_release_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "only_changed_compiler_source": "hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs",
+      "baseline_test_source_sha256": "e711062d07433ab059217530b3d3025ab5fe2b041b746a7483dcb1f522215d03",
+      "initial_state": "The historical port made the collection-builder control receive the words as a runtime input. Its pass on that distinct source is retained only as a diagnostic.",
+      "final_state": "The exact original literal fixture and assertions have been restored. Run it with the seven other pre-existing failures, reproducing them explicitly on the final candidate. No source program or timing boundary changed.",
+      "physical_receipt": "training-experiments/pooled-literal-owners-physical.json",
+      "preliminary_focus_sha256": "2b29474cc783989c2fbbed430ebfbedce15804379e81d8e6f0b681ed5253d110",
+      "preliminary_legacy_sha256": "225382521da62daa896c20b63f9295aa1ce40eee32e6d22f099685416c0e54ad",
+      "elapsed_observations_on_initial_fixture": 0
+    },
+    "startup_cost_on_seven_programs_without_literal_imports": {
+      "complete": true,
+      "physical_sha256": "d4f47d32bcf809c7e38101893dde7e8473ea717110a4e5ffc122936060a52694",
+      "scope": "Disjoint executable-local counts before first generated entry; Rust symbol names with only the prior/candidate constructor rename normalized.",
+      "cases": {
+        "2mm": {
+          "executed_symbol_instruction_changes": {
+            "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": -4,
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup": 18,
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 9
+          },
+          "net_host_instructions": 23
+        },
+        "3mm": {
+          "executed_symbol_instruction_changes": {
+            "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": -4,
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup": 18,
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 9
+          },
+          "net_host_instructions": 23
+        },
+        "atax": {
+          "executed_symbol_instruction_changes": {
+            "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": -4,
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup": 18,
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 9
+          },
+          "net_host_instructions": 23
+        },
+        "bicg": {
+          "executed_symbol_instruction_changes": {
+            "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": -4,
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup": 18,
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 9
+          },
+          "net_host_instructions": 23
+        },
+        "doitgen": {
+          "executed_symbol_instruction_changes": {
+            "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": -4,
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup": 18,
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 9
+          },
+          "net_host_instructions": 23
+        },
+        "gemm": {
+          "executed_symbol_instruction_changes": {
+            "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": -4,
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup": 18,
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 9
+          },
+          "net_host_instructions": 23
+        },
+        "mvt": {
+          "executed_symbol_instruction_changes": {
+            "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": -4,
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup": 18,
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 9
+          },
+          "net_host_instructions": 23
+        }
+      },
+      "holdout_observations": 0,
+      "elapsed_observations": 0
+    },
+    "memory_and_code_sizes": {
+      "receipt": "training-experiments/pooled-literal-owners-footprint.json",
+      "sha256": "a00bff6529679263aaabaf402f4f2aba06cc0834d27ca6bf0c99f7d78e53c4aa",
+      "fresh_processes": 270
+    },
+    "all_programs_against_previous_release": {
+      "bit_identical_finite_outputs": 29482,
+      "source_reports_matched": 30,
+      "elapsed_observations": 0,
+      "receipt_sha256": "c50454608a178e2bc6d03f78d9b1e01605c0511df3c199343417758f4da273ef"
+    },
+    "release_build_repair": {
+      "initial_commit": "f8fc9c6fb9adaafdd21e1afd20c29d3d06b9547f",
+      "initial_log_sha256": "54990d95914a797d5590f4168e5a867beac21d656e49349c8e067dfb6d5d7b47",
+      "fix": "Borrow the selector's claim from the invocation-owned box for the duration of admission.",
+      "elapsed_observations_on_initial_build": 0,
+      "disjoint_loan_log_sha256": "f3b16dbbd660d5c7fccccb1224422dd254872005a7994616b8188342c9c4d537",
+      "intermediate_commit": "dfd624106b9aa80a8257c2deada16ac1456194ef",
+      "resource_check": "Restrict the shared retained-demand calculation to its collections, line views, work meter and library account. Keep the same live selector and original order on both sides of the check."
+    }
+  },
+  "archive": {
+    "path": "qualification/round-187-pooled-literal-owners/qualification.tar.gz",
+    "sha256": "6a146697145d59fda59689e496a59bbedd8619849cd95a8c49db81055798cd81",
+    "bytes": 2361004,
+    "files": 924
+  }
+}
