@@ -1,0 +1,92 @@
+{
+  "schema": "mech.polybench.interrupted-screen.v1",
+  "detected_at": "2026-12-01T20:25:14.935729+00:00",
+  "timing_plan_sha256": "fbad1f835976eea6a1ae5e603e44007960908d8d67151a2000c4a3fcac60ebb5",
+  "schedule_sha256": "ce98119f079a0a0f8af035171681b32332145f8c0759f99c141c59eb01b7d8db",
+  "completed_observations": 2665,
+  "partial_ledger_sha256": "3dfd6bb03754c270e8b3e8b4f3fd37db6a5c2a51b71e2abda2807f8fbd049ee4",
+  "failed_slot": {
+    "program": "3mm",
+    "actor": "working176",
+    "block": 11,
+    "slot": 15
+  },
+  "driver_sha256": "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
+  "exit_status": 101,
+  "stdout_bytes": 0,
+  "stderr_bytes": 0,
+  "free_disk_at_first_inspection": "259 MiB",
+  "classification": "The process supplied no result or diagnostic. Low free disk was observed immediately afterward. The immediate cause of exit 101 is unverified.",
+  "disposition": "Retain and exclude the incomplete campaign in full. Restart the identical registered experiment from its first slot after recovering temporary space and checking the same binary and input without scoring elapsed time.",
+  "partial_scores_computed": 0,
+  "holdout_observations": 0,
+  "fresh_control_preflights": [
+    {
+      "pid": 73826,
+      "exit_code": 0,
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-176/division-placement/captured-division-driver",
+        "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/3mm.mec",
+        "/private/tmp/mech-polybench-optimization/round-191/borrowed-generator-rows/all-programs/3mm-inputs.json",
+        "0"
+      ],
+      "stdout_sha256": "79cc1a6b39e5fb9abcf2e49b82a81b27552bcbc4a4a3f8db2ba5196937bd1f5d",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matched_original_report": true,
+      "finite_outputs": 352
+    },
+    {
+      "pid": 73827,
+      "exit_code": 0,
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-176/division-placement/captured-division-driver",
+        "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/3mm.mec",
+        "/private/tmp/mech-polybench-optimization/round-191/borrowed-generator-rows/all-programs/3mm-inputs.json",
+        "0"
+      ],
+      "stdout_sha256": "496d334b8e363d04b54bbb7b2fa603ff6763c51273a4800d97c488b44c232ddb",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matched_original_report": true,
+      "finite_outputs": 352
+    },
+    {
+      "pid": 73828,
+      "exit_code": 0,
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-176/division-placement/captured-division-driver",
+        "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/3mm.mec",
+        "/private/tmp/mech-polybench-optimization/round-191/borrowed-generator-rows/all-programs/3mm-inputs.json",
+        "0"
+      ],
+      "stdout_sha256": "ec22fd18a2bd741c7c1bf910803d5ac1f4a67c4811b4ed6eb16a4a52b29f8fc0",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matched_original_report": true,
+      "finite_outputs": 352
+    },
+    {
+      "pid": 73829,
+      "exit_code": 0,
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-176/division-placement/captured-division-driver",
+        "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/3mm.mec",
+        "/private/tmp/mech-polybench-optimization/round-191/borrowed-generator-rows/all-programs/3mm-inputs.json",
+        "1"
+      ],
+      "stdout_sha256": "d6c29c8af679b53e72af86b2deba13b4fa6c026707e61a3aed2f308f3521f290",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matched_original_report": true,
+      "finite_outputs": 352
+    }
+  ],
+  "retired_executables_archived": 21,
+  "uncompressed_minus_archived_bytes": 5429090291,
+  "available_bytes_before_restart": 6903521280,
+  "scored_drivers_reverified": 24,
+  "unchanged_schedule_and_generator": true,
+  "incidental_unscored_kernel_samples": 1,
+  "archive": {
+    "path": "qualification/round-191-borrowed-generator-rows/interrupted-before-slot-2666.tar.gz",
+    "sha256": "1af137b3ef6b55789dcdb32140514d2824df2dfe1aacee08c4526aef6a72a8c3",
+    "bytes": 9030576
+  }
+}
