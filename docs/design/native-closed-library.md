@@ -73,11 +73,15 @@ the capacity is released when the result drops. [Rust contract](../../hosts/gpu/
 
 Bounded heaps use ordinary fallible backing and the existing native phase
 fallback. Native parallel entry returns checked refusal. This foundation
-covers heap-owned backing capacity. Work and stack bounds, foreign-call
-validation, target/runtime admission, and managed-route integration remain
-separate obligations.
+covers heap-owned backing capacity. The checked Rust entry adds typed scalar and
+byte loans, cumulative work admission and a bound on generated stack for finite
+acyclic Programs. Foreign library packaging and loop admission remain open.
+[Checked compact invocation](native-compact-checked-invocation-review.md)
 
 ## Guarantee and test-gap matrix
+
+This matrix tracks the broader foreign library boundary. The finite Rust entry has its own
+[executed contract and test inventory](native-compact-checked-invocation-review.md).
 
 | Area | Existing evidence | Proposed guarantee | Implementation and test gap |
 | --- | --- | --- | --- |
@@ -95,6 +99,7 @@ separate obligations.
 
 The compact diagnostic supplies compiler and codec evidence. Its host report
 records selected profile identity, retry outcomes and emitted worker entries.
-The caller-facing ABI and its compatibility tests, plus compact work, stack,
-and target/runtime admission, remain open. Managed execution retains its
-existing admission and recovery contract. [Native compiler architecture](native-compiler-architecture.md)
+The supported Rust entry checks the linked target, runtime fingerprint and
+contract digest before it admits calls. The matrix describes the broader foreign
+library boundary, including packaging and concurrency. Managed execution retains
+its own admission and recovery contract. [Native compiler architecture](native-compiler-architecture.md)
