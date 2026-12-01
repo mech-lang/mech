@@ -1,0 +1,5228 @@
+{
+  "schema": "mech.polybench.repeated-build-diagnostic-plan.v1",
+  "source_receipt_sha256": "4df3edfd22974176972f06f8b80900eaf1c3d407bc6015593d34e2ec6f3af433",
+  "compiler_fingerprint": "0c8d7d63262a895397c4543265c78cd7e0666ee34e48334426ac618cfcd42953",
+  "recheck_script_sha256": "ba377792d9bb44a5fdd4e180f460a126205522fb0c53317043c9f811a1ec596c",
+  "cases": [
+    "3mm",
+    "doitgen",
+    "atax",
+    "2mm"
+  ],
+  "C": {
+    "3mm": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/3mm",
+      "sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d"
+    },
+    "doitgen": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+      "sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e"
+    },
+    "atax": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+      "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092"
+    },
+    "2mm": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+      "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a"
+    }
+  },
+  "actors": {
+    "accepted74": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+    "accepted74_repeat": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+    "working171": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+    "candidate": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+    "candidate_repeat": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25"
+  },
+  "schedule": [
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 0
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 0
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 0
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 0
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 0
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 0
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 0,
+      "block": 0
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 0
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 0
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 0
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 4,
+      "block": 0
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 0
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 0,
+      "block": 0
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 0
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 0
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 3,
+      "block": 0
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 0
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 0
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 0
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 0
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 0
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 0
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 0
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 0
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 1
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 1
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 1
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 1
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 1
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 1
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 1
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 1
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 1
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 1
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 1
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 1
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 1
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 1,
+      "block": 1
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 1
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 1
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 1
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 5,
+      "block": 1
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 1
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 1
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 2,
+      "block": 1
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 1
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 1
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 5,
+      "block": 1
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 2
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 2
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 2,
+      "block": 2
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 2
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 2
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 5,
+      "block": 2
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 2
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 2
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 2
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 2
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 2
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 2
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 2
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 2
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 2
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 2
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 2
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 2
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 2
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 2
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 2
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 3,
+      "block": 2
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 4,
+      "block": 2
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 2
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 0,
+      "block": 3
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 3
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 3
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 3
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 4,
+      "block": 3
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 3
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 3
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 1,
+      "block": 3
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 3
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 3
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 3
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 5,
+      "block": 3
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 3
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 3
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 3
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 3
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 3
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 3
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 3
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 3
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 3
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 3
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 3
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 3
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 4
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 4
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 4
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 4
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 4
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 4
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 0,
+      "block": 4
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 4
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 4
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 3,
+      "block": 4
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 4
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 4
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 4
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 1,
+      "block": 4
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 2,
+      "block": 4
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 4
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 4
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 4
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 4
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 4
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 4
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 4
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 4
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 4
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 5
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 5
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 5
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 5
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 5
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 5
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 5
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 5
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 5
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 5
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 5
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 5
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 5
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 5
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 5
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 3,
+      "block": 5
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 4,
+      "block": 5
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 5
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 5
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 1,
+      "block": 5
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 2,
+      "block": 5
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 5
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 5
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 5
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 6
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 6
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 2,
+      "block": 6
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 6
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 6
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 5,
+      "block": 6
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 6
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 6
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 6
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 6
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 6
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 6
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 6
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 6
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 6
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 6
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 6
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 6
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 6
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 6
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 2,
+      "block": 6
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 6
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 6
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 5,
+      "block": 6
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 7
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 1,
+      "block": 7
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 7
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 7
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 7
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 5,
+      "block": 7
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 7
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 7
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 7
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 3,
+      "block": 7
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 4,
+      "block": 7
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 7
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 7
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 7
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 7
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 7
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 7
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 7
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 7
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 7
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 7
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 7
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 7
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 7
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 8
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 8
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 8
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 8
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 8
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 8
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 8
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 1,
+      "block": 8
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 2,
+      "block": 8
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 8
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 8
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 8
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 8
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 8
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 8
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 3,
+      "block": 8
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 4,
+      "block": 8
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 8
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 8
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 8
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 8
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 8
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 8
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 8
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 9
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 9
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 9
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 9
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 9
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 9
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 9
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 9
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 9
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 9
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 9
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 9
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 0,
+      "block": 9
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 9
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 9
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 3,
+      "block": 9
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 9
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 9
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 0,
+      "block": 9
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 9
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 9
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 9
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 4,
+      "block": 9
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 9
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 0,
+      "block": 10
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 10
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 10
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 10
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 4,
+      "block": 10
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 10
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 10
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 10
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 10
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 10
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 10
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 10
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 10
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 10
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 10
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 10
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 10
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 10
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 0,
+      "block": 10
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 10
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 10
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 3,
+      "block": 10
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 10
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 10
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 11
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 1,
+      "block": 11
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 2,
+      "block": 11
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 11
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 11
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 11
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 11
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 1,
+      "block": 11
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 11
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 11
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 11
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 5,
+      "block": 11
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 11
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 11
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 11
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 11
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 11
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 11
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 11
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 11
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 11
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 11
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 11
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 11
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 12
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 12
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 12
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 12
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 12
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 12
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 12
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 12
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 2,
+      "block": 12
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 12
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 12
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 5,
+      "block": 12
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 12
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 12
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 2,
+      "block": 12
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 12
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 4,
+      "block": 12
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 12
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 12
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 12
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 12
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 12
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 12
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 12
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 13
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 13
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 13
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 13
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 13
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 13
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 13
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 13
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 13
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 13
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 13
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 13
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 13
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 13
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 13
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 13
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 4,
+      "block": 13
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 5,
+      "block": 13
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 0,
+      "block": 13
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 13
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 13
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 13
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 4,
+      "block": 13
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 13
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 0,
+      "block": 14
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 1,
+      "block": 14
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 14
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 14
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 14
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 14
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 14
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 14
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 14
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 14
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 14
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 14
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 14
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 14
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 14
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 14
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 14
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 14
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 14
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 1,
+      "block": 14
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 14
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 14
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 14
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 5,
+      "block": 14
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 15
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 1,
+      "block": 15
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 15
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 3,
+      "block": 15
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 15
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 15
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 15
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 15
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 15
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 3,
+      "block": 15
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 4,
+      "block": 15
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 15
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 15
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 15
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 15
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 15
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 15
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 15
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 15
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 15
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 15
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 15
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 15
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 15
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 16
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 16
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 16
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 16
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 16
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 16
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 16
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 1,
+      "block": 16
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 2,
+      "block": 16
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 16
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 16
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 16
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 16
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 16
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 16
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 3,
+      "block": 16
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 16
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 5,
+      "block": 16
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 16
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 16
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 16
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 16
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 16
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 16
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 17
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 17
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 17
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 17
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 17
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 17
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 17
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 17
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 17
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 17
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 17
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 17
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 0,
+      "block": 17
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 17
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 2,
+      "block": 17
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 17
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 17
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 17
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 0,
+      "block": 17
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 17
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 17
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 3,
+      "block": 17
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 17
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 17
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 0,
+      "block": 18
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 18
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 18
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 3,
+      "block": 18
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 18
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 18
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 18
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 18
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 18
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 18
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 18
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 18
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 18
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 18
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 18
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 18
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 18
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 18
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 18
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 18
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 18
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 18
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 4,
+      "block": 18
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 5,
+      "block": 18
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 19
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 19
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 19
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 3,
+      "block": 19
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 4,
+      "block": 19
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 19
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 19
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 19
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 19
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 3,
+      "block": 19
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 19
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 5,
+      "block": 19
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 19
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 19
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 19
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 19
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 19
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 19
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 19
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 19
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 19
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 19
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 19
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 19
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 20
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 20
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 20
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 20
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 20
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 20
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 0,
+      "block": 20
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 1,
+      "block": 20
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 20
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 20
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 20
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 20
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 20
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 20
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 2,
+      "block": 20
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 20
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 20
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 5,
+      "block": 20
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 20
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 20
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 20
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 20
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 20
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 20
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 21
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 21
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 21
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 21
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 21
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 21
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 21
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 21
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 21
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 21
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 21
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 21
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 0,
+      "block": 21
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 21
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 21
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 21
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 4,
+      "block": 21
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 21
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 21
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 1,
+      "block": 21
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 21
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 3,
+      "block": 21
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 21
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 21
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 22
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 1,
+      "block": 22
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 22
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 22
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 22
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 5,
+      "block": 22
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 22
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 22
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 22
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 22
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 22
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 22
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 22
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 22
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 22
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 22
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 22
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 22
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 22
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 22
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 2,
+      "block": 22
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 22
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 4,
+      "block": 22
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 22
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 23
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 1,
+      "block": 23
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 2,
+      "block": 23
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 23
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 23
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 23
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 0,
+      "block": 23
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 23
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 2,
+      "block": 23
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 23
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 23
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 23
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 23
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 23
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 23
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 23
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 23
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 23
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 23
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 23
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 23
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 23
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 23
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 23
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 24
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 24
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 24
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 24
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 24
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 24
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 24
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 1,
+      "block": 24
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 24
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 3,
+      "block": 24
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 24
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 24
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 24
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 24
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 2,
+      "block": 24
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 24
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 4,
+      "block": 24
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 24
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 24
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 24
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 24
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 24
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 24
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 24
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 25
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 25
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 25
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 25
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 25
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 25
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 25
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 25
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 25
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 25
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 25
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 25
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 25
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 1,
+      "block": 25
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 25
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 3,
+      "block": 25
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 25
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 25
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 0,
+      "block": 25
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 1,
+      "block": 25
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 25
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 25
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 25
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 25
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 26
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 26
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 26
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 3,
+      "block": 26
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 26
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 5,
+      "block": 26
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 26
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 26
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 26
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 26
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 26
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 26
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 26
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 26
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 26
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 26
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 26
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 26
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 26
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 26
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 2,
+      "block": 26
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 26
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 4,
+      "block": 26
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 26
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 0,
+      "block": 27
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 1,
+      "block": 27
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 27
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 27
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 27
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 27
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 0,
+      "block": 27
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 27
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 2,
+      "block": 27
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 27
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 27
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 27
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 27
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 27
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 27
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 27
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 27
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 27
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 27
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 27
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 27
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 27
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 27
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 27
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 28
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 28
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 28
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 28
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 28
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 28
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 28
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 28
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 28
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 3,
+      "block": 28
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 28
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 5,
+      "block": 28
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 0,
+      "block": 28
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 28
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 2,
+      "block": 28
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 28
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 28
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 28
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 28
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 28
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 28
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 28
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 28
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 28
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 29
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 29
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 29
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 29
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 29
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 29
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 29
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 29
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 29
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 29
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 29
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 29
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 29
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 29
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 29
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 29
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 4,
+      "block": 29
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 5,
+      "block": 29
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 29
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 29
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 29
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 29
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 4,
+      "block": 29
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 5,
+      "block": 29
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 30
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 1,
+      "block": 30
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 30
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 30
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 4,
+      "block": 30
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 30
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 30
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 30
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 30
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 30
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 30
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 30
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 30
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 30
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 30
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 30
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 30
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 30
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 0,
+      "block": 30
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 30
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 30
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 30
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 30
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 5,
+      "block": 30
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 31
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 31
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 2,
+      "block": 31
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 3,
+      "block": 31
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 31
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 31
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 31
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 1,
+      "block": 31
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 31
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 31
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 4,
+      "block": 31
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 31
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 31
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 31
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 31
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 3,
+      "block": 31
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 31
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 31
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 31
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 31
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 2,
+      "block": 31
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 31
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 31
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 31
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 32
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 32
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 32
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 32
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 32
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 5,
+      "block": 32
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 0,
+      "block": 32
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 1,
+      "block": 32
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 32
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 32
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 4,
+      "block": 32
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 32
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 0,
+      "block": 32
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 32
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 32
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 32
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 32
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 5,
+      "block": 32
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 32
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 32
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 2,
+      "block": 32
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 32
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 4,
+      "block": 32
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 32
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 33
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 33
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 33
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 33
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 4,
+      "block": 33
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 33
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 33
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 33
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 33
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 33
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 4,
+      "block": 33
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 5,
+      "block": 33
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 33
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 33
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 2,
+      "block": 33
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 3,
+      "block": 33
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 33
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 33
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 33
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 1,
+      "block": 33
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 2,
+      "block": 33
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 3,
+      "block": 33
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 33
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 5,
+      "block": 33
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 0,
+      "block": 34
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 34
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 34
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 34
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 34
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 5,
+      "block": 34
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 0,
+      "block": 34
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 34
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 34
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 3,
+      "block": 34
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 34
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 34
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 0,
+      "block": 34
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 1,
+      "block": 34
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 2,
+      "block": 34
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 3,
+      "block": 34
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 34
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 5,
+      "block": 34
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 0,
+      "block": 34
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 1,
+      "block": 34
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 2,
+      "block": 34
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 3,
+      "block": 34
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 4,
+      "block": 34
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 34
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 35
+    },
+    {
+      "program": "atax",
+      "actor": "working171",
+      "slot": 1,
+      "block": 35
+    },
+    {
+      "program": "atax",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 35
+    },
+    {
+      "program": "atax",
+      "actor": "accepted74",
+      "slot": 3,
+      "block": 35
+    },
+    {
+      "program": "atax",
+      "actor": "C",
+      "slot": 4,
+      "block": 35
+    },
+    {
+      "program": "atax",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 35
+    },
+    {
+      "program": "doitgen",
+      "actor": "working171",
+      "slot": 0,
+      "block": 35
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate",
+      "slot": 1,
+      "block": 35
+    },
+    {
+      "program": "doitgen",
+      "actor": "candidate_repeat",
+      "slot": 2,
+      "block": 35
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 35
+    },
+    {
+      "program": "doitgen",
+      "actor": "accepted74",
+      "slot": 4,
+      "block": 35
+    },
+    {
+      "program": "doitgen",
+      "actor": "C",
+      "slot": 5,
+      "block": 35
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74_repeat",
+      "slot": 0,
+      "block": 35
+    },
+    {
+      "program": "3mm",
+      "actor": "working171",
+      "slot": 1,
+      "block": 35
+    },
+    {
+      "program": "3mm",
+      "actor": "accepted74",
+      "slot": 2,
+      "block": 35
+    },
+    {
+      "program": "3mm",
+      "actor": "C",
+      "slot": 3,
+      "block": 35
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 35
+    },
+    {
+      "program": "3mm",
+      "actor": "candidate",
+      "slot": 5,
+      "block": 35
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate",
+      "slot": 0,
+      "block": 35
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74",
+      "slot": 1,
+      "block": 35
+    },
+    {
+      "program": "2mm",
+      "actor": "working171",
+      "slot": 2,
+      "block": 35
+    },
+    {
+      "program": "2mm",
+      "actor": "accepted74_repeat",
+      "slot": 3,
+      "block": 35
+    },
+    {
+      "program": "2mm",
+      "actor": "candidate_repeat",
+      "slot": 4,
+      "block": 35
+    },
+    {
+      "program": "2mm",
+      "actor": "C",
+      "slot": 5,
+      "block": 35
+    }
+  ],
+  "observations": 864,
+  "holdout_observations": 0,
+  "eligible_for_selection": false,
+  "design": "36 interleaved fresh C and Mech observations per program and actor. Within each group of six blocks every actor occupies every slot and follows every other actor once. Two unchanged executables each run under duplicate labels with identical arguments. All 864 processes independently check finite C outputs; elapsed scope is the existing one-sample cold kernel.",
+  "analysis": "Primary numbers are ratios of per-actor medians divided by the same-case C median. Report both independently labeled accepted-versus-candidate pairs and both same-binary controls. Also report paired geometric speedup using both copies per block and a 95% six-block cluster bootstrap interval. These four cases were selected after the full screen and cannot alter its decision."
+}
