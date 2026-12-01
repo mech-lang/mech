@@ -130,7 +130,7 @@
     "accepted_round": 70
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/phase-state-borrow-qualification.json",
+  "latest_diagnostic": "training-experiments/phase-state-borrow-loss-counters.json",
   "latest_diagnostic_compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/phase-state-borrow-screen.json",
@@ -192,7 +192,13 @@
       "cold_allocation_censuses": 2
     },
     "phase_diagnostic": "training-experiments/doitgen-product-phase-counters.json",
-    "phase_hardware_brackets": 90
+    "phase_hardware_brackets": 90,
+    "loss_diagnostics": [
+      "training-experiments/phase-state-borrow-doitgen-counters.json",
+      "training-experiments/phase-state-borrow-loss-counters.json"
+    ],
+    "allocation_diagnostic": "training-experiments/phase-state-borrow-family-allocations.json",
+    "diagnostic_brackets": 126
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
@@ -284,7 +290,7 @@
       }
     }
   },
-  "latest_diagnostic_findings": "Observed the large stack copies in three different optimization programs. The qualification record reports matched before/after data for the cold checked call and compares allocator requests on the actual Doitgen invocation.",
+  "latest_diagnostic_findings": "Calibrated median checked-call retired instructions fell for BiCG, Doitgen and 3mm while their separately timed medians slowed. The observed instruction counts alone do not explain the wall-clock losses. MVT allocated two 16-byte shape witnesses at each of five source nodes in the fused product helper.",
   "next_source_question": "What reached cost separates BiCG, Doitgen and the regressing three-product chain from MVT, and can a change preserve MVT while recovering those losses?",
   "latest_formal_audit": "round-73-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
