@@ -1,0 +1,2618 @@
+{
+  "schema": "mech.polybench.pooled-literal-runtime-paths.v1",
+  "complete": true,
+  "created_at": "2026-12-01T11:46:42.080713+00:00",
+  "compiler_fingerprint": "5bd6bc37780f91f0e4a544ac68a76812035409b21674a6aac0f916ec32644473",
+  "cases": {
+    "durbin-working186": {
+      "actor": "working186",
+      "program": "durbin",
+      "pid": 1306,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "34e8a6b27c50e3f89eb56e1aab2cd269e5ed4476de9cb880cbec4876ab947bfb",
+      "host_image_instructions": 21229,
+      "disjoint_instructions": {
+        "other": 8660,
+        "independent_import": 7819,
+        "arena_put": 4750
+      },
+      "calls_into_named_bodies": {
+        "independent_import": 10,
+        "arena_put": 10
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 38,
+          "bytes": 14656
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 2472
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2264
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 12496
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 2472
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2264
+          }
+        },
+        "independent_import": {
+          "malloc": {
+            "calls": 20,
+            "bytes": 2160
+          }
+        }
+      },
+      "verified_host_symbols": 79,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "bytes": 10092,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 15564,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1040,
+              "target": "mech_canonical_program_entry_v1_numeric_4",
+              "actual_address": 39035863040
+            }
+          ]
+        }
+      ]
+    },
+    "durbin-literal133": {
+      "actor": "literal133",
+      "program": "durbin",
+      "pid": 1387,
+      "driver_sha256": "ee2965b14fccb9305ba2ab576eb3c5e54f1def2b346c1bbee04194cda02b9cad",
+      "object_sha256": "4956101e056415197b477d61fe9c72db9e6f34b3f2877c8b32a42f0a28ec98b5",
+      "host_image_instructions": 15117,
+      "disjoint_instructions": {
+        "other": 8581,
+        "word_admission": 917,
+        "arena_settle": 4100,
+        "keep_word": 511,
+        "index_admission": 660,
+        "keep_index": 348
+      },
+      "calls_into_named_bodies": {
+        "word_admission": 10,
+        "arena_settle": 10,
+        "keep_word": 7,
+        "index_admission": 3,
+        "keep_index": 3
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 21,
+          "bytes": 12848
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 2472
+        },
+        "memcpy": {
+          "calls": 4,
+          "bytes": 3528
+        },
+        "realloc": {
+          "calls": 2,
+          "bytes": 624
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 12496
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 2472
+          },
+          "memcpy": {
+            "calls": 4,
+            "bytes": 3528
+          }
+        },
+        "keep_word": {
+          "malloc": {
+            "calls": 2,
+            "bytes": 192
+          },
+          "realloc": {
+            "calls": 1,
+            "bytes": 384
+          }
+        },
+        "keep_index": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 160
+          },
+          "realloc": {
+            "calls": 1,
+            "bytes": 240
+          }
+        }
+      },
+      "verified_host_symbols": 67,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "bytes": 8688,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 15564,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1040,
+              "target": "mech_canonical_program_entry_v1_numeric_4",
+              "actual_address": 53749481472
+            }
+          ]
+        }
+      ]
+    },
+    "bicg-working186": {
+      "actor": "working186",
+      "program": "bicg",
+      "pid": 1391,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "0dadd15f1aa803713f16d398a51000a27c7f032ba7661dde184a70daf7f1a7bc",
+      "host_image_instructions": 3512,
+      "disjoint_instructions": {
+        "other": 3512
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1456
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 176
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1952
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1456
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 176
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1952
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 9108,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "gemm-working186": {
+      "actor": "working186",
+      "program": "gemm",
+      "pid": 1395,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "09bd65329dc141de65d9997871d368c5953a2a0b3a157648d8950c1932fedf08",
+      "host_image_instructions": 3519,
+      "disjoint_instructions": {
+        "other": 3519
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1632
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 224
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1952
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1632
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 224
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1952
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 9148,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "2mm-working186": {
+      "actor": "working186",
+      "program": "2mm",
+      "pid": 1404,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "757322433c8df242f3cc40b784ad5dd72f2655c2217d18ed1e989393bf2f0c5c",
+      "host_image_instructions": 3532,
+      "disjoint_instructions": {
+        "other": 3532
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1824
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 264
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1952
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1824
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 264
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1952
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 11704,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "3mm-working186": {
+      "actor": "working186",
+      "program": "3mm",
+      "pid": 1408,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "4b9a240bc635ea907bc1c7eb5d707cd07289d4cb61c80a9724f2c180e1fac713",
+      "host_image_instructions": 3499,
+      "disjoint_instructions": {
+        "other": 3499
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1440
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 184
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1952
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1440
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 184
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1952
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8756,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "atax-working186": {
+      "actor": "working186",
+      "program": "atax",
+      "pid": 1412,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "88eb7eabf314c1cf8f66f82662bdf183e81d27dc33e7b0ce6d7c48152051663f",
+      "host_image_instructions": 3499,
+      "disjoint_instructions": {
+        "other": 3499
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1264
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 136
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1952
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1264
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 136
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1952
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5100,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "cholesky-working186": {
+      "actor": "working186",
+      "program": "cholesky",
+      "pid": 1416,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "53aef1cbf552429b0ffb5b1e4339c3a67356a877c1c2ffd0a39e1c59a06b9f77",
+      "host_image_instructions": 14970,
+      "disjoint_instructions": {
+        "other": 7436,
+        "independent_import": 4684,
+        "arena_put": 2850
+      },
+      "calls_into_named_bodies": {
+        "independent_import": 6,
+        "arena_put": 6
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 30,
+          "bytes": 12592
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 2056
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2264
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 11296
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 2056
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2264
+          }
+        },
+        "independent_import": {
+          "malloc": {
+            "calls": 12,
+            "bytes": 1296
+          }
+        }
+      },
+      "verified_host_symbols": 79,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "bytes": 7776,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 13916,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1044,
+              "target": "mech_canonical_program_entry_v1_numeric_5",
+              "actual_address": 37879971840
+            }
+          ]
+        }
+      ]
+    },
+    "correlation-working186": {
+      "actor": "working186",
+      "program": "correlation",
+      "pid": 1430,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "0ed39d4bd7eaff0155ccc2fdaa526d20f47a326e08792c18f9ce0e5eb9cad024",
+      "host_image_instructions": 12428,
+      "disjoint_instructions": {
+        "other": 6143,
+        "independent_import": 3910,
+        "arena_put": 2375
+      },
+      "calls_into_named_bodies": {
+        "independent_import": 5,
+        "arena_put": 5
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 23,
+          "bytes": 8104
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 688
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1952
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 13,
+            "bytes": 7024
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 688
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1952
+          }
+        },
+        "independent_import": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1080
+          }
+        }
+      },
+      "verified_host_symbols": 79,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 22308,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "covariance-working186": {
+      "actor": "working186",
+      "program": "covariance",
+      "pid": 1445,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "bf471cbf6f80ea40d072f3d6c22acac083d45f7e7e0a2098f55f7b9bf792b206",
+      "host_image_instructions": 5122,
+      "disjoint_instructions": {
+        "other": 3863,
+        "independent_import": 784,
+        "arena_put": 475
+      },
+      "calls_into_named_bodies": {
+        "independent_import": 1,
+        "arena_put": 1
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 12,
+          "bytes": 1952
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 216
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1952
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1736
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 216
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1952
+          }
+        },
+        "independent_import": {
+          "malloc": {
+            "calls": 2,
+            "bytes": 216
+          }
+        }
+      },
+      "verified_host_symbols": 70,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 9436,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "deriche-working186": {
+      "actor": "working186",
+      "program": "deriche",
+      "pid": 1496,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "6a87d75282553afb833ed3e6b1c51c13566154ac7c426e87e76464953ca99126",
+      "host_image_instructions": 20814,
+      "disjoint_instructions": {
+        "other": 9487,
+        "independent_import": 7052,
+        "arena_put": 4275
+      },
+      "calls_into_named_bodies": {
+        "independent_import": 9,
+        "arena_put": 9
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 36,
+          "bytes": 40592
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 7176
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2264
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 38648
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 7176
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2264
+          }
+        },
+        "independent_import": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 1944
+          }
+        }
+      },
+      "verified_host_symbols": 79,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_67",
+          "bytes": 3012,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_142",
+          "bytes": 2744,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_232",
+          "bytes": 3012,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_307",
+          "bytes": 2744,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 54080,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 42376,
+              "target": "mech_canonical_program_entry_v1_numeric_307",
+              "actual_address": 44399289088
+            },
+            {
+              "offset": 35136,
+              "target": "mech_canonical_program_entry_v1_numeric_232",
+              "actual_address": 44399286016
+            },
+            {
+              "offset": 17480,
+              "target": "mech_canonical_program_entry_v1_numeric_142",
+              "actual_address": 44399283200
+            },
+            {
+              "offset": 10256,
+              "target": "mech_canonical_program_entry_v1_numeric_67",
+              "actual_address": 44399280128
+            }
+          ]
+        }
+      ]
+    },
+    "doitgen-working186": {
+      "actor": "working186",
+      "program": "doitgen",
+      "pid": 1517,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "53a87bb8a123ad77d444b98f84c4e41f4d16f33309620526d918fd65e1976b3a",
+      "host_image_instructions": 3466,
+      "disjoint_instructions": {
+        "other": 3466
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1056
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 104
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1952
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1056
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 104
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1952
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 2172,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "gramschmidt-working186": {
+      "actor": "working186",
+      "program": "gramschmidt",
+      "pid": 1522,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "0033e06ab0cddd26b89284660616e64eb6e1852c989cb6c17b26ba85aceedb74",
+      "host_image_instructions": 18598,
+      "disjoint_instructions": {
+        "other": 8542,
+        "independent_import": 6256,
+        "arena_put": 3800
+      },
+      "calls_into_named_bodies": {
+        "independent_import": 8,
+        "arena_put": 8
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 34,
+          "bytes": 26720
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 3056
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2264
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 24992
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 3056
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2264
+          }
+        },
+        "independent_import": {
+          "malloc": {
+            "calls": 16,
+            "bytes": 1728
+          }
+        }
+      },
+      "verified_host_symbols": 79,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "bytes": 47204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 40252,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1500,
+              "target": "mech_canonical_program_entry_v1_numeric_5",
+              "actual_address": 43205787648
+            }
+          ]
+        }
+      ]
+    },
+    "mvt-working186": {
+      "actor": "working186",
+      "program": "mvt",
+      "pid": 1598,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "008deaa156e12435f4b735d3709c6172765f5fa466ba77d027a88a77e1064427",
+      "host_image_instructions": 3545,
+      "disjoint_instructions": {
+        "other": 3545
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1840
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 256
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1952
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1840
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 256
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1952
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 20888,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "nussinov-working186": {
+      "actor": "working186",
+      "program": "nussinov",
+      "pid": 1609,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "853944a7e052d1ae8f3b236e7ab6c79bb06a26262ec2c42d0211ab6cb371ed69",
+      "host_image_instructions": 20438,
+      "disjoint_instructions": {
+        "other": 7871,
+        "independent_import": 7817,
+        "arena_put": 4750
+      },
+      "calls_into_named_bodies": {
+        "independent_import": 10,
+        "arena_put": 10
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 35,
+          "bytes": 15448
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 3664
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2264
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 15,
+            "bytes": 13288
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 3664
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2264
+          }
+        },
+        "independent_import": {
+          "malloc": {
+            "calls": 20,
+            "bytes": 2160
+          }
+        }
+      },
+      "verified_host_symbols": 70,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_6",
+          "bytes": 5764,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 13744,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1116,
+              "target": "mech_canonical_program_entry_v1_numeric_6",
+              "actual_address": 31447040000
+            }
+          ]
+        }
+      ]
+    },
+    "seidel-2d-working186": {
+      "actor": "working186",
+      "program": "seidel-2d",
+      "pid": 1659,
+      "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "object_sha256": "27003288bb2fff260c3c6233a25417e690f824366ee052f2e35f9af6cf68c809",
+      "host_image_instructions": 14136,
+      "disjoint_instructions": {
+        "other": 6586,
+        "independent_import": 4700,
+        "arena_put": 2850
+      },
+      "calls_into_named_bodies": {
+        "independent_import": 6,
+        "arena_put": 6
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 27,
+          "bytes": 12128
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 2704
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2264
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 15,
+            "bytes": 10832
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 2704
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2264
+          }
+        },
+        "independent_import": {
+          "malloc": {
+            "calls": 12,
+            "bytes": 1296
+          }
+        }
+      },
+      "verified_host_symbols": 70,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "bytes": 5756,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 10636,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 960,
+              "target": "mech_canonical_program_entry_v1_numeric_5",
+              "actual_address": 39355973632
+            }
+          ]
+        }
+      ]
+    },
+    "durbin-candidate": {
+      "actor": "candidate",
+      "program": "durbin",
+      "pid": 3476,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "97ffb044733fe4546eb3ed5f78f7f536d3e2af2dd856e7504df99ee672dd4fcc",
+      "host_image_instructions": 15273,
+      "disjoint_instructions": {
+        "other": 8548,
+        "word_admission": 952,
+        "arena_settle": 4150,
+        "keep_word": 532,
+        "index_admission": 669,
+        "keep_index": 422
+      },
+      "calls_into_named_bodies": {
+        "word_admission": 10,
+        "arena_settle": 10,
+        "keep_word": 7,
+        "pool_word": 7,
+        "index_admission": 3,
+        "keep_index": 3
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 20,
+          "bytes": 12656
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 2472
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2272
+        },
+        "realloc": {
+          "calls": 2,
+          "bytes": 400
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 12496
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 2472
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2272
+          }
+        },
+        "keep_word": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          }
+        },
+        "keep_index": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          },
+          "realloc": {
+            "calls": 2,
+            "bytes": 400
+          }
+        }
+      },
+      "verified_host_symbols": 69,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "bytes": 10092,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 15564,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1040,
+              "target": "mech_canonical_program_entry_v1_numeric_4",
+              "actual_address": 33984020480
+            }
+          ]
+        }
+      ]
+    },
+    "bicg-candidate": {
+      "actor": "candidate",
+      "program": "bicg",
+      "pid": 3479,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "3d5dc273273964a7797da8cd42d3a44d86cadd9fba915f58f6841dd4a0e1eefb",
+      "host_image_instructions": 3535,
+      "disjoint_instructions": {
+        "other": 3535
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1456
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 176
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1960
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1456
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 176
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1960
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 9108,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "gemm-candidate": {
+      "actor": "candidate",
+      "program": "gemm",
+      "pid": 3482,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "ed9261cef88e0637faa8b6cc57155ecc366117d5be365a4ba7d6a28a2f52162a",
+      "host_image_instructions": 3542,
+      "disjoint_instructions": {
+        "other": 3542
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1632
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 224
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1960
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1632
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 224
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1960
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 9148,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "2mm-candidate": {
+      "actor": "candidate",
+      "program": "2mm",
+      "pid": 3485,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "722e57bb7f5271ddc34c8f05f74fcbc7e2e053718187f7d2c844fcd167141443",
+      "host_image_instructions": 3555,
+      "disjoint_instructions": {
+        "other": 3555
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1824
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 264
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1960
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1824
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 264
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1960
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 11704,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "3mm-candidate": {
+      "actor": "candidate",
+      "program": "3mm",
+      "pid": 3508,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "f2daafe1647aad0ae19edbf9aedb0401e441c915b8fe5cc441775895e36f0d9a",
+      "host_image_instructions": 3522,
+      "disjoint_instructions": {
+        "other": 3522
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1440
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 184
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1960
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1440
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 184
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1960
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8756,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "atax-candidate": {
+      "actor": "candidate",
+      "program": "atax",
+      "pid": 3563,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "139a9799668902b968cc5de08a00e76851c8cebb90f181e01dfd10db69f8fc75",
+      "host_image_instructions": 3522,
+      "disjoint_instructions": {
+        "other": 3522
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1264
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 136
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1960
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1264
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 136
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1960
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5100,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "cholesky-candidate": {
+      "actor": "candidate",
+      "program": "cholesky",
+      "pid": 3624,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "a029f40828c3f3a1bd6904904a2636cf2c711644902f2bcfa827501d97da3d26",
+      "host_image_instructions": 11455,
+      "disjoint_instructions": {
+        "other": 7392,
+        "word_admission": 544,
+        "arena_settle": 2490,
+        "keep_word": 301,
+        "index_admission": 446,
+        "keep_index": 282
+      },
+      "calls_into_named_bodies": {
+        "word_admission": 6,
+        "arena_settle": 6,
+        "keep_word": 4,
+        "pool_word": 4,
+        "index_admission": 2,
+        "keep_index": 2
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 20,
+          "bytes": 11456
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 2056
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2272
+        },
+        "realloc": {
+          "calls": 1,
+          "bytes": 160
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 11296
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 2056
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2272
+          }
+        },
+        "keep_word": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          }
+        },
+        "keep_index": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          },
+          "realloc": {
+            "calls": 1,
+            "bytes": 160
+          }
+        }
+      },
+      "verified_host_symbols": 69,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "bytes": 7776,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 13916,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1044,
+              "target": "mech_canonical_program_entry_v1_numeric_5",
+              "actual_address": 49554276352
+            }
+          ]
+        }
+      ]
+    },
+    "correlation-candidate": {
+      "actor": "candidate",
+      "program": "correlation",
+      "pid": 3629,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "9ff872264182eb9a1ba87b7ac30afe438879a63aed0798cabb3867d037c193b5",
+      "host_image_instructions": 9249,
+      "disjoint_instructions": {
+        "other": 6116,
+        "word_admission": 680,
+        "arena_settle": 2075,
+        "keep_word": 378
+      },
+      "calls_into_named_bodies": {
+        "word_admission": 5,
+        "arena_settle": 5,
+        "keep_word": 5,
+        "pool_word": 5
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 14,
+          "bytes": 7104
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 688
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1960
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 13,
+            "bytes": 7024
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 688
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1960
+          }
+        },
+        "keep_word": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          }
+        }
+      },
+      "verified_host_symbols": 65,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 22308,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "covariance-candidate": {
+      "actor": "candidate",
+      "program": "covariance",
+      "pid": 3661,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "a2a53eba7cec232ec089d3ebed0f4102aa68093d2b4c8275a4cfeddcfe4cc223",
+      "host_image_instructions": 4525,
+      "disjoint_instructions": {
+        "other": 3904,
+        "word_admission": 136,
+        "arena_settle": 415,
+        "keep_word": 70
+      },
+      "calls_into_named_bodies": {
+        "word_admission": 1,
+        "arena_settle": 1,
+        "keep_word": 1,
+        "pool_word": 1
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 11,
+          "bytes": 1816
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 216
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1960
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1736
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 216
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1960
+          }
+        },
+        "keep_word": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          }
+        }
+      },
+      "verified_host_symbols": 55,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 9436,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "deriche-candidate": {
+      "actor": "candidate",
+      "program": "deriche",
+      "pid": 3664,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "17187770da9cde7a1bcf9aa45335529b4fbfee32c6ab4fb39de775137a23e0d7",
+      "host_image_instructions": 17337,
+      "disjoint_instructions": {
+        "other": 9497,
+        "word_admission": 544,
+        "arena_settle": 2490,
+        "keep_word": 301,
+        "index_admission": 446,
+        "keep_index": 282,
+        "independent_import": 2352,
+        "arena_put": 1425
+      },
+      "calls_into_named_bodies": {
+        "word_admission": 6,
+        "arena_settle": 6,
+        "keep_word": 4,
+        "pool_word": 4,
+        "index_admission": 2,
+        "keep_index": 2,
+        "independent_import": 3,
+        "arena_put": 3
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 26,
+          "bytes": 39456
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 7176
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2272
+        },
+        "realloc": {
+          "calls": 1,
+          "bytes": 160
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 38648
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 7176
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2272
+          }
+        },
+        "keep_word": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          }
+        },
+        "keep_index": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          },
+          "realloc": {
+            "calls": 1,
+            "bytes": 160
+          }
+        },
+        "independent_import": {
+          "malloc": {
+            "calls": 6,
+            "bytes": 648
+          }
+        }
+      },
+      "verified_host_symbols": 91,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_67",
+          "bytes": 3012,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_142",
+          "bytes": 2744,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_232",
+          "bytes": 3012,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_307",
+          "bytes": 2744,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 54080,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 42376,
+              "target": "mech_canonical_program_entry_v1_numeric_307",
+              "actual_address": 52405461760
+            },
+            {
+              "offset": 35136,
+              "target": "mech_canonical_program_entry_v1_numeric_232",
+              "actual_address": 52405458688
+            },
+            {
+              "offset": 17480,
+              "target": "mech_canonical_program_entry_v1_numeric_142",
+              "actual_address": 52405455872
+            },
+            {
+              "offset": 10256,
+              "target": "mech_canonical_program_entry_v1_numeric_67",
+              "actual_address": 52405452800
+            }
+          ]
+        }
+      ]
+    },
+    "doitgen-candidate": {
+      "actor": "candidate",
+      "program": "doitgen",
+      "pid": 3711,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "cb43d8d260afdf85c781a3c557bdeea9f9f1b9e1c4648f276c07cd6ebe4b1352",
+      "host_image_instructions": 3489,
+      "disjoint_instructions": {
+        "other": 3489
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1056
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 104
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1960
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1056
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 104
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1960
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 2172,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "gramschmidt-candidate": {
+      "actor": "candidate",
+      "program": "gramschmidt",
+      "pid": 3720,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "0b10ece9dcf6ebd8773b4cbd449a7fb0fe2d424c97ea98b6da3ebe2c4acdac85",
+      "host_image_instructions": 13783,
+      "disjoint_instructions": {
+        "other": 8464,
+        "word_admission": 816,
+        "arena_settle": 3320,
+        "keep_word": 455,
+        "index_admission": 446,
+        "keep_index": 282
+      },
+      "calls_into_named_bodies": {
+        "word_admission": 8,
+        "arena_settle": 8,
+        "keep_word": 6,
+        "pool_word": 6,
+        "index_admission": 2,
+        "keep_index": 2
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 20,
+          "bytes": 25152
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 3056
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2272
+        },
+        "realloc": {
+          "calls": 1,
+          "bytes": 160
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 18,
+            "bytes": 24992
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 3056
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2272
+          }
+        },
+        "keep_word": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          }
+        },
+        "keep_index": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          },
+          "realloc": {
+            "calls": 1,
+            "bytes": 160
+          }
+        }
+      },
+      "verified_host_symbols": 69,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "bytes": 47204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 40252,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1500,
+              "target": "mech_canonical_program_entry_v1_numeric_5",
+              "actual_address": 53930622976
+            }
+          ]
+        }
+      ]
+    },
+    "mvt-candidate": {
+      "actor": "candidate",
+      "program": "mvt",
+      "pid": 3723,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "164c50acab903d7f792069f1c9fccfa0b7ef15f63af456949cf84f8e68f2ccde",
+      "host_image_instructions": 3568,
+      "disjoint_instructions": {
+        "other": 3568
+      },
+      "calls_into_named_bodies": {},
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 10,
+          "bytes": 1840
+        },
+        "bzero": {
+          "calls": 2,
+          "bytes": 256
+        },
+        "memcpy": {
+          "calls": 2,
+          "bytes": 1960
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 10,
+            "bytes": 1840
+          },
+          "bzero": {
+            "calls": 2,
+            "bytes": 256
+          },
+          "memcpy": {
+            "calls": 2,
+            "bytes": 1960
+          }
+        }
+      },
+      "verified_host_symbols": 41,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 20888,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "nussinov-candidate": {
+      "actor": "candidate",
+      "program": "nussinov",
+      "pid": 3726,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "4594825e1dfb5a9c2a60c502ea86243e3139f5d3907300dc6b605c0d54256520",
+      "host_image_instructions": 14484,
+      "disjoint_instructions": {
+        "other": 7759,
+        "word_admission": 952,
+        "arena_settle": 4150,
+        "keep_word": 532,
+        "index_admission": 669,
+        "keep_index": 422
+      },
+      "calls_into_named_bodies": {
+        "word_admission": 10,
+        "arena_settle": 10,
+        "keep_word": 7,
+        "pool_word": 7,
+        "index_admission": 3,
+        "keep_index": 3
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 17,
+          "bytes": 13448
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 3664
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2272
+        },
+        "realloc": {
+          "calls": 2,
+          "bytes": 400
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 15,
+            "bytes": 13288
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 3664
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2272
+          }
+        },
+        "keep_word": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          }
+        },
+        "keep_index": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          },
+          "realloc": {
+            "calls": 2,
+            "bytes": 400
+          }
+        }
+      },
+      "verified_host_symbols": 60,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_6",
+          "bytes": 5764,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 13744,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1116,
+              "target": "mech_canonical_program_entry_v1_numeric_6",
+              "actual_address": 32339394560
+            }
+          ]
+        }
+      ]
+    },
+    "seidel-2d-candidate": {
+      "actor": "candidate",
+      "program": "seidel-2d",
+      "pid": 3729,
+      "driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
+      "object_sha256": "3f740fb4c1099ffee890c3a587f9720f8293389909ddd9510bba5fa296440d4c",
+      "host_image_instructions": 10605,
+      "disjoint_instructions": {
+        "other": 6542,
+        "word_admission": 544,
+        "arena_settle": 2490,
+        "keep_word": 301,
+        "index_admission": 446,
+        "keep_index": 282
+      },
+      "calls_into_named_bodies": {
+        "word_admission": 6,
+        "arena_settle": 6,
+        "keep_word": 4,
+        "pool_word": 4,
+        "index_admission": 2,
+        "keep_index": 2
+      },
+      "allocator_and_copy_requests": {
+        "malloc": {
+          "calls": 17,
+          "bytes": 10992
+        },
+        "bzero": {
+          "calls": 3,
+          "bytes": 2704
+        },
+        "memcpy": {
+          "calls": 3,
+          "bytes": 2272
+        },
+        "realloc": {
+          "calls": 1,
+          "bytes": 160
+        }
+      },
+      "requests_by_family": {
+        "other": {
+          "malloc": {
+            "calls": 15,
+            "bytes": 10832
+          },
+          "bzero": {
+            "calls": 3,
+            "bytes": 2704
+          },
+          "memcpy": {
+            "calls": 3,
+            "bytes": 2272
+          }
+        },
+        "keep_word": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          }
+        },
+        "keep_index": {
+          "malloc": {
+            "calls": 1,
+            "bytes": 80
+          },
+          "realloc": {
+            "calls": 1,
+            "bytes": 160
+          }
+        }
+      },
+      "verified_host_symbols": 60,
+      "verified_jit": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "bytes": 5756,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 10636,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 960,
+              "target": "mech_canonical_program_entry_v1_numeric_5",
+              "actual_address": 35834970112
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "actual_import_changes": [
+    "cholesky",
+    "correlation",
+    "covariance",
+    "deriche",
+    "durbin",
+    "gramschmidt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "fresh_processes": 31,
+  "scope": "Second checked call, from the host execute function through the first generated instruction. The count includes every reached instruction in executable-local callees. External allocation and copy requests are recorded at their call sites; their library bodies are outside the instruction count. All reached host symbols and the JIT bytes were verified against the bound executables and Objects.",
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "startup_changes_against_working186": {
+    "2mm": {
+      "host_image_instructions": {
+        "previous": 3532,
+        "current": 3555,
+        "difference": 23
+      },
+      "ordinary_imports": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "canonical_arena_puts": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "heap_requests": {
+        "previous": 10,
+        "current": 10,
+        "difference": 0
+      },
+      "heap_bytes_requested": {
+        "previous": 1824,
+        "current": 1824,
+        "difference": 0
+      }
+    },
+    "3mm": {
+      "host_image_instructions": {
+        "previous": 3499,
+        "current": 3522,
+        "difference": 23
+      },
+      "ordinary_imports": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "canonical_arena_puts": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "heap_requests": {
+        "previous": 10,
+        "current": 10,
+        "difference": 0
+      },
+      "heap_bytes_requested": {
+        "previous": 1440,
+        "current": 1440,
+        "difference": 0
+      }
+    },
+    "atax": {
+      "host_image_instructions": {
+        "previous": 3499,
+        "current": 3522,
+        "difference": 23
+      },
+      "ordinary_imports": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "canonical_arena_puts": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "heap_requests": {
+        "previous": 10,
+        "current": 10,
+        "difference": 0
+      },
+      "heap_bytes_requested": {
+        "previous": 1264,
+        "current": 1264,
+        "difference": 0
+      }
+    },
+    "bicg": {
+      "host_image_instructions": {
+        "previous": 3512,
+        "current": 3535,
+        "difference": 23
+      },
+      "ordinary_imports": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "canonical_arena_puts": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "heap_requests": {
+        "previous": 10,
+        "current": 10,
+        "difference": 0
+      },
+      "heap_bytes_requested": {
+        "previous": 1456,
+        "current": 1456,
+        "difference": 0
+      }
+    },
+    "cholesky": {
+      "host_image_instructions": {
+        "previous": 14970,
+        "current": 11455,
+        "difference": -3515
+      },
+      "ordinary_imports": {
+        "previous": 6,
+        "current": 0,
+        "difference": -6
+      },
+      "canonical_arena_puts": {
+        "previous": 6,
+        "current": 0,
+        "difference": -6
+      },
+      "heap_requests": {
+        "previous": 30,
+        "current": 21,
+        "difference": -9
+      },
+      "heap_bytes_requested": {
+        "previous": 12592,
+        "current": 11616,
+        "difference": -976
+      }
+    },
+    "correlation": {
+      "host_image_instructions": {
+        "previous": 12428,
+        "current": 9249,
+        "difference": -3179
+      },
+      "ordinary_imports": {
+        "previous": 5,
+        "current": 0,
+        "difference": -5
+      },
+      "canonical_arena_puts": {
+        "previous": 5,
+        "current": 0,
+        "difference": -5
+      },
+      "heap_requests": {
+        "previous": 23,
+        "current": 14,
+        "difference": -9
+      },
+      "heap_bytes_requested": {
+        "previous": 8104,
+        "current": 7104,
+        "difference": -1000
+      }
+    },
+    "covariance": {
+      "host_image_instructions": {
+        "previous": 5122,
+        "current": 4525,
+        "difference": -597
+      },
+      "ordinary_imports": {
+        "previous": 1,
+        "current": 0,
+        "difference": -1
+      },
+      "canonical_arena_puts": {
+        "previous": 1,
+        "current": 0,
+        "difference": -1
+      },
+      "heap_requests": {
+        "previous": 12,
+        "current": 11,
+        "difference": -1
+      },
+      "heap_bytes_requested": {
+        "previous": 1952,
+        "current": 1816,
+        "difference": -136
+      }
+    },
+    "deriche": {
+      "host_image_instructions": {
+        "previous": 20814,
+        "current": 17337,
+        "difference": -3477
+      },
+      "ordinary_imports": {
+        "previous": 9,
+        "current": 3,
+        "difference": -6
+      },
+      "canonical_arena_puts": {
+        "previous": 9,
+        "current": 3,
+        "difference": -6
+      },
+      "heap_requests": {
+        "previous": 36,
+        "current": 27,
+        "difference": -9
+      },
+      "heap_bytes_requested": {
+        "previous": 40592,
+        "current": 39616,
+        "difference": -976
+      }
+    },
+    "doitgen": {
+      "host_image_instructions": {
+        "previous": 3466,
+        "current": 3489,
+        "difference": 23
+      },
+      "ordinary_imports": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "canonical_arena_puts": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "heap_requests": {
+        "previous": 10,
+        "current": 10,
+        "difference": 0
+      },
+      "heap_bytes_requested": {
+        "previous": 1056,
+        "current": 1056,
+        "difference": 0
+      }
+    },
+    "durbin": {
+      "host_image_instructions": {
+        "previous": 21229,
+        "current": 15273,
+        "difference": -5956
+      },
+      "ordinary_imports": {
+        "previous": 10,
+        "current": 0,
+        "difference": -10
+      },
+      "canonical_arena_puts": {
+        "previous": 10,
+        "current": 0,
+        "difference": -10
+      },
+      "heap_requests": {
+        "previous": 38,
+        "current": 22,
+        "difference": -16
+      },
+      "heap_bytes_requested": {
+        "previous": 14656,
+        "current": 13056,
+        "difference": -1600
+      }
+    },
+    "gemm": {
+      "host_image_instructions": {
+        "previous": 3519,
+        "current": 3542,
+        "difference": 23
+      },
+      "ordinary_imports": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "canonical_arena_puts": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "heap_requests": {
+        "previous": 10,
+        "current": 10,
+        "difference": 0
+      },
+      "heap_bytes_requested": {
+        "previous": 1632,
+        "current": 1632,
+        "difference": 0
+      }
+    },
+    "gramschmidt": {
+      "host_image_instructions": {
+        "previous": 18598,
+        "current": 13783,
+        "difference": -4815
+      },
+      "ordinary_imports": {
+        "previous": 8,
+        "current": 0,
+        "difference": -8
+      },
+      "canonical_arena_puts": {
+        "previous": 8,
+        "current": 0,
+        "difference": -8
+      },
+      "heap_requests": {
+        "previous": 34,
+        "current": 21,
+        "difference": -13
+      },
+      "heap_bytes_requested": {
+        "previous": 26720,
+        "current": 25312,
+        "difference": -1408
+      }
+    },
+    "mvt": {
+      "host_image_instructions": {
+        "previous": 3545,
+        "current": 3568,
+        "difference": 23
+      },
+      "ordinary_imports": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "canonical_arena_puts": {
+        "previous": 0,
+        "current": 0,
+        "difference": 0
+      },
+      "heap_requests": {
+        "previous": 10,
+        "current": 10,
+        "difference": 0
+      },
+      "heap_bytes_requested": {
+        "previous": 1840,
+        "current": 1840,
+        "difference": 0
+      }
+    },
+    "nussinov": {
+      "host_image_instructions": {
+        "previous": 20438,
+        "current": 14484,
+        "difference": -5954
+      },
+      "ordinary_imports": {
+        "previous": 10,
+        "current": 0,
+        "difference": -10
+      },
+      "canonical_arena_puts": {
+        "previous": 10,
+        "current": 0,
+        "difference": -10
+      },
+      "heap_requests": {
+        "previous": 35,
+        "current": 19,
+        "difference": -16
+      },
+      "heap_bytes_requested": {
+        "previous": 15448,
+        "current": 13848,
+        "difference": -1600
+      }
+    },
+    "seidel-2d": {
+      "host_image_instructions": {
+        "previous": 14136,
+        "current": 10605,
+        "difference": -3531
+      },
+      "ordinary_imports": {
+        "previous": 6,
+        "current": 0,
+        "difference": -6
+      },
+      "canonical_arena_puts": {
+        "previous": 6,
+        "current": 0,
+        "difference": -6
+      },
+      "heap_requests": {
+        "previous": 27,
+        "current": 18,
+        "difference": -9
+      },
+      "heap_bytes_requested": {
+        "previous": 12128,
+        "current": 11152,
+        "difference": -976
+      }
+    }
+  },
+  "durbin_against_prior_literal_implementation": {
+    "host_image_instructions": {
+      "previous": 15117,
+      "current": 15273,
+      "difference": 156
+    },
+    "ordinary_imports": {
+      "previous": 0,
+      "current": 0,
+      "difference": 0
+    },
+    "canonical_arena_puts": {
+      "previous": 0,
+      "current": 0,
+      "difference": 0
+    },
+    "heap_requests": {
+      "previous": 23,
+      "current": 22,
+      "difference": -1
+    },
+    "heap_bytes_requested": {
+      "previous": 13472,
+      "current": 13056,
+      "difference": -416
+    }
+  },
+  "archive": {
+    "path": "qualification/round-187-pooled-literal-owners/literal-startup.tar.gz",
+    "sha256": "4398098bd46eb7893126ec9f72831f5af07f85f33e649a975395dd49235a5e5f",
+    "bytes": 905562,
+    "files": 280
+  }
+}
