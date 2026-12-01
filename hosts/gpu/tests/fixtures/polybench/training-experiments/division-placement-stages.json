@@ -1,0 +1,158 @@
+{
+  "schema": "mech.polybench.division-placement-stages.v1",
+  "created_at": "2026-12-01T05:14:09.737325+00:00",
+  "training_program": "durbin",
+  "source": "Coefficient next-alpha, captured by the prefix map and carried into the following state.",
+  "baseline": "b957dbbc39c6b94863b7c79f5837435107769ab13f2aae84c4a4db99dd02c05c",
+  "stages_from_real_compiler": {
+    "object": {
+      "01-emitted-numeric-4": [
+        "block54 inst1460 [v1262] [v1260, v1261]"
+      ],
+      "02-cleaned-numeric-4": [
+        "block54 inst1460 [v1262] [v1240, v765]"
+      ],
+      "03-pre-egraph-u0:0-arity3": [
+        "block54 inst1460 [v1262] [v1240, v765]"
+      ],
+      "04-post-egraph-u0:0-arity3": [
+        "block229 inst4932 [v8272] [v8271, v8265]",
+        "block298 inst1460 [v1262] [v1240, v765]",
+        "block308 inst4713 [v8053] [v8045, v8052]",
+        "block359 inst4859 [v8199] [v8191, v8198]",
+        "block366 inst4834 [v8174] [v8166, v8173]",
+        "block394 inst4891 [v8231] [v8230, v8225]",
+        "block59 inst4907 [v8247] [v8239, v8246]"
+      ],
+      "05-final-clif-numeric-4": [
+        "block229 inst4932 [v8272] [v8271, v8265]",
+        "block298 inst1460 [v1262] [v1240, v765]",
+        "block308 inst4713 [v8053] [v8045, v8052]",
+        "block359 inst4859 [v8199] [v8191, v8198]",
+        "block366 inst4834 [v8174] [v8166, v8173]",
+        "block394 inst4891 [v8231] [v8230, v8225]",
+        "block59 inst4907 [v8247] [v8239, v8246]"
+      ]
+    },
+    "jit": {
+      "01-emitted-numeric-4": [
+        "block54 inst1460 [v1262] [v1260, v1261]"
+      ],
+      "02-cleaned-numeric-4": [
+        "block54 inst1460 [v1262] [v1240, v765]"
+      ],
+      "03-pre-egraph-u0:0-arity3": [
+        "block54 inst1460 [v1262] [v1240, v765]"
+      ],
+      "04-post-egraph-u0:0-arity3": [
+        "block229 inst4932 [v8272] [v8271, v8265]",
+        "block298 inst1460 [v1262] [v1240, v765]",
+        "block308 inst4713 [v8053] [v8045, v8052]",
+        "block359 inst4859 [v8199] [v8191, v8198]",
+        "block366 inst4834 [v8174] [v8166, v8173]",
+        "block394 inst4891 [v8231] [v8230, v8225]",
+        "block59 inst4907 [v8247] [v8239, v8246]"
+      ],
+      "05-final-clif-numeric-4": [
+        "block229 inst4932 [v8272] [v8271, v8265]",
+        "block298 inst1460 [v1262] [v1240, v765]",
+        "block308 inst4713 [v8053] [v8045, v8052]",
+        "block359 inst4859 [v8199] [v8191, v8198]",
+        "block366 inst4834 [v8174] [v8166, v8173]",
+        "block394 inst4891 [v8231] [v8230, v8225]",
+        "block59 inst4907 [v8247] [v8239, v8246]"
+      ]
+    }
+  },
+  "elaborator_clones": [
+    "u0:0 inst1460 Some(block298) -> inst4713 [v8053] block308 before inst2021 operands [v1240, v765]",
+    "u0:0 inst1460 Some(block298) -> inst4834 [v8174] block366 before inst2397 operands [v1240, v765]",
+    "u0:0 inst1460 Some(block298) -> inst4859 [v8199] block359 before inst2386 operands [v1240, v765]",
+    "u0:0 inst1460 Some(block298) -> inst4891 [v8231] block394 before inst2494 operands [v1240, v765]",
+    "u0:0 inst1460 Some(block298) -> inst4907 [v8247] block59 before inst2533 operands [v1240, v765]",
+    "u0:0 inst1460 Some(block298) -> inst4932 [v8272] block229 before inst1486 operands [v1240, v765]"
+  ],
+  "original_source_definition": [
+    "block54",
+    "inst1460",
+    "v1262"
+  ],
+  "static_divisions_by_stage": {
+    "emitted": 1,
+    "after_mech_cleanup": 1,
+    "after_cranelift_legalize_cfg_before_egraph": 1,
+    "after_egraph": 7,
+    "final_clif": 7,
+    "native_numeric_function": 7
+  },
+  "executed_native_divisions": [
+    {
+      "byte_offset": 4776,
+      "opcode": "fdiv",
+      "operands": "d1, d1, d2",
+      "visits": 39
+    },
+    {
+      "byte_offset": 4960,
+      "opcode": "fdiv",
+      "operands": "d16, d16, d17",
+      "visits": 39
+    },
+    {
+      "byte_offset": 5612,
+      "opcode": "fdiv",
+      "operands": "d3, d3, d4",
+      "visits": 39
+    },
+    {
+      "byte_offset": 5816,
+      "opcode": "fdiv",
+      "operands": "d25, d25, d26",
+      "visits": 0
+    },
+    {
+      "byte_offset": 6140,
+      "opcode": "fdiv",
+      "operands": "d22, d22, d23",
+      "visits": 0
+    },
+    {
+      "byte_offset": 8272,
+      "opcode": "fdiv",
+      "operands": "d0, d1, d0",
+      "visits": 0
+    },
+    {
+      "byte_offset": 8480,
+      "opcode": "fdiv",
+      "operands": "d0, d1, d0",
+      "visits": 0
+    }
+  ],
+  "native_counts": {
+    "mech": 117,
+    "C": 39,
+    "positive_pivots": 39
+  },
+  "working_object_sha256": "9ae0016d90dc66a3842ef0700cd43af9bd32c23086282ed368854482444ecf3b",
+  "working173_live_jit_binding": {
+    "symbol": "mech_canonical_program_entry_v1_numeric_4",
+    "file": "/private/tmp/mech-polybench-optimization/round-174/shared-matrix-outputs/retained-durbin/blocks/working173/mech_canonical_program_entry_v1_numeric_4.bin",
+    "address": 40842690560,
+    "size": 8688,
+    "sha256": "173548f14857b7f3276d7f7aec2a7065c85c05a1b209d23006c73e358a7f667d"
+  },
+  "native_trace": "training-experiments/retained-durbin-dynamic-blocks.json",
+  "native_trace_sha256": "b059ee57c001100821f707f5c09f5348c4dee83981391900612dd0a6ba4c1934",
+  "all15_objects_reports_and_finite_outputs_matched": true,
+  "finite_values": 17002,
+  "elapsed_samples": 0,
+  "holdout_used": false,
+  "mechanism": "Cranelift removes the one pure division from its original block during egraph construction. Scoped elaboration places it at its first selected use and emits six explicit clones when that placement does not dominate later uses. Cloning starts during scoped egraph elaboration and before native lowering. Three distinct instructions each execute once on all 39 pivots.",
+  "evidence": {
+    "path": "qualification/round-176-division-placement/durbin-division-stages.tar.gz",
+    "sha256": "95891296d62fc82487b673a91ec9c274fca9a56d0f37365005d7c6d6f672b699",
+    "bytes": 372296,
+    "files": 44
+  }
+}
