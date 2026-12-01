@@ -95,6 +95,6 @@ separate obligations.
 
 The compact diagnostic supplies compiler and codec evidence. Its host report
 records selected profile identity, retry outcomes and emitted worker entries.
-The library's caller-facing ABI, finite compact resource admission and
-compatibility tests remain open. Managed execution retains its existing
-admission and recovery contract. [Native compiler architecture](native-compiler-architecture.md)
+The caller-facing ABI and its compatibility tests, plus compact work, stack,
+and target/runtime admission, remain open. Managed execution retains its
+existing admission and recovery contract. [Native compiler architecture](native-compiler-architecture.md)
