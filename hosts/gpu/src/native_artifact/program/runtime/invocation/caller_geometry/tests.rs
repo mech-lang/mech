@@ -97,18 +97,6 @@ fn run(
     Result<NativeProgramExecutionReport, NativeProgramExecutionError>,
     Vec<Row>,
 ) {
-    run_with_inputs(jit, &[], outputs, memory)
-}
-
-fn run_with_inputs(
-    jit: &crate::native_artifact::JitProgramArtifact,
-    inputs: &[Value],
-    outputs: &mut [Option<Value>],
-    memory: &ManagedMemoryBudget,
-) -> (
-    Result<NativeProgramExecutionReport, NativeProgramExecutionError>,
-    Vec<Row>,
-) {
     ROWS.with(|rows| rows.borrow_mut().clear());
     let entry = jit.test_checked_entry();
     let result = execute(
@@ -122,7 +110,7 @@ fn run_with_inputs(
             unsafe { (*raw).helper = previous };
             status
         },
-        inputs,
+        &[],
         outputs,
         crate::native_artifact::program::runtime::tests::limits(),
         memory,
@@ -234,7 +222,7 @@ fn generated_caller_geometry_includes_prior_roots_without_payload_dependent_work
 
 #[test]
 fn generated_caller_geometry_covers_live_collection_builder_families() {
-    let prelude = "+> sequence\n+> text\n+> map\nwords := input<[string]>\n";
+    let prelude = "+> sequence\n+> text\n+> map\nwords := [\"é\", \"ββ\", \"é\"]\n";
     let mut kinds = 0;
     for (expression, expected_kind) in [
         ("[sequence/length(word) | word <- words]", 1),
@@ -253,32 +241,7 @@ fn generated_caller_geometry_covers_live_collection_builder_families() {
             .unwrap();
             let memory = ManagedMemoryBudget::new(256 * 1024 * 1024);
             let mut outputs = vec![None; artifact.outputs().len()];
-            let port = &artifact.inputs()[0];
-            let definition = artifact.schemas().get(port.schema).unwrap();
-            let shape = mech_core::shape_for_resolved_extents(definition, &[1, 3]).unwrap();
-            let value = ValueDraft {
-                schema: port.schema,
-                shape_values: shape.parameter_values().into(),
-                data: ValueDataDraft::Matrix(
-                    ["é", "ββ", "é"]
-                        .map(|word| ValueDataDraft::String(word.into()))
-                        .into(),
-                ),
-            }
-            .finalize(&SnapshotValidationContext::new(artifact.schemas()))
-            .unwrap();
-            let mut reservation = memory
-                .reserve_capacity(value.memory_budget_admission_bytes(&memory).unwrap())
-                .unwrap();
-            let argument = value.into_memory_budget(&mut reservation).unwrap();
-            drop(reservation);
-            let (result, rows) = run_with_inputs(
-                &jit,
-                core::slice::from_ref(&argument),
-                &mut outputs,
-                &memory,
-            );
-            drop(argument);
+            let (result, rows) = run(&jit, &mut outputs, &memory);
             result.unwrap();
             let node_limit = crate::native_artifact::program::runtime::tests::limits()
                 .library
