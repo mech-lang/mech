@@ -3,6 +3,8 @@ use crate::native_artifact::{compact_runtime::invocation_abi, identity::host_tar
 use sha2::{Digest, Sha256};
 
 pub(crate) const MAGIC: &[u8; 8] = b"MCCTRT01";
+pub(crate) const MAGIC_V2: &[u8; 8] = b"MCCTRT02";
+pub(crate) const ITERATION_HEADER: usize = 184;
 pub(crate) const HEADER: usize = 136;
 pub(crate) const PORT: usize = 56;
 pub(crate) const VERSION: u64 = 1;
@@ -68,6 +70,14 @@ fn word(bytes: &[u8], at: usize) -> u64 {
 }
 
 impl CompactPort {
+    pub(in crate::native_artifact::program) fn admits_byte_row(self) -> bool {
+        self.kind == CompactPortKind::U8
+            && self.shape.is_some_and(|shape| {
+                (shape.row_min..=shape.row_max).contains(&1)
+                    && (!shape.equal_extents || (shape.column_min..=shape.column_max).contains(&1))
+            })
+    }
+
     fn decode(bytes: &[u8]) -> Option<Self> {
         let kind = CompactPortKind::decode(word(bytes, 0))?;
         let shape = if kind == CompactPortKind::U8 {
@@ -101,7 +111,12 @@ impl CompactPort {
 
 pub(crate) fn digest(bytes: &[u8]) -> [u8; 32] {
     let mut hash = Sha256::new();
-    hash.update(b"mech.checked-compact.contract.v1\0");
+    let domain = if bytes.starts_with(MAGIC_V2) {
+        b"mech.checked-compact.contract.v2\0"
+    } else {
+        b"mech.checked-compact.contract.v1\0"
+    };
+    hash.update(domain);
     hash.update(bytes);
     hash.finalize().into()
 }
@@ -114,29 +129,35 @@ pub struct CompactContract<'a> {
 impl<'a> CompactContract<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Result<Self, CompactLinkError> {
         use CompactLinkError as E;
-        if bytes.len() < HEADER || &bytes[..8] != MAGIC || word(bytes, 8) != VERSION {
+        if bytes.len() < HEADER {
             return Err(E::Contract);
         }
+        let policy = word(bytes, 64);
+        let header = match (&bytes[..8], word(bytes, 8), policy) {
+            (magic, VERSION, WORK_POLICY) if magic == MAGIC => HEADER,
+            (magic, 2, 2) if magic == MAGIC_V2 => ITERATION_HEADER,
+            _ => return Err(E::Contract),
+        };
         let target = host_target_tag().ok_or(E::Target)?;
         if bytes[16..24] != target || word(bytes, 56) != BASELINE {
             return Err(E::Target);
         }
-        if bytes[24..56] != invocation_abi::fingerprint(target) {
+        if bytes[24..56] != invocation_abi::fingerprint(target, policy) {
             return Err(E::RuntimeAbi);
         }
-        if word(bytes, 64) != WORK_POLICY || word(bytes, 72) > 1 {
+        if word(bytes, 72) > 1 {
             return Err(E::Contract);
         }
         let count = usize::try_from(word(bytes, 80)).map_err(|_| E::Contract)?;
         if count
             .checked_add(1)
             .and_then(|n| n.checked_mul(PORT))
-            .and_then(|n| n.checked_add(HEADER))
+            .and_then(|n| n.checked_add(header))
             != Some(bytes.len())
         {
             return Err(E::Contract);
         }
-        let mut records = bytes[HEADER..].chunks_exact(PORT);
+        let mut records = bytes[header..].chunks_exact(PORT);
         let output = CompactPort::decode(records.next_back().unwrap()).ok_or(E::Contract)?;
         let mut offset = 0u64;
         for record in records {
@@ -159,13 +180,51 @@ impl<'a> CompactContract<'a> {
         {
             return Err(E::Contract);
         }
+        if let Some(bound) = view.iteration_work() {
+            if count != 1
+                || word(bytes, HEADER) != 0
+                || !view.uses_heap()
+                || view.input(0).is_none_or(|port| !port.admits_byte_row())
+                || !output.admits_byte_row()
+                || bound.chunk == 0
+                || bound.pass == 0
+                || wrapper_work(1, true).and_then(|w| w.checked_add(bound.pass))
+                    != Some(view.fixed_work())
+            {
+                return Err(E::Contract);
+            }
+        }
         Ok(view)
+    }
+    /// Embedded checked-contract format version.
+    pub fn format_version(self) -> u64 {
+        word(self.bytes, 8)
+    }
+    /// Policy used by the linked program to calculate prepaid work.
+    pub fn work_policy_version(self) -> u64 {
+        word(self.bytes, 64)
+    }
+    fn header(self) -> usize {
+        if self.format_version() == 2 {
+            ITERATION_HEADER
+        } else {
+            HEADER
+        }
+    }
+    pub(super) fn iteration_work(self) -> Option<super::iteration_work::IterationWork> {
+        (self.format_version() == 2).then(|| super::iteration_work::IterationWork {
+            chunk: word(self.bytes, 144),
+            growth: word(self.bytes, 152),
+            pass: word(self.bytes, 160),
+            prefix_copies: word(self.bytes, 168),
+            span_copies: word(self.bytes, 176),
+        })
     }
     pub fn input_count(self) -> usize {
         word(self.bytes, 80) as usize
     }
     pub fn inputs(self) -> impl ExactSizeIterator<Item = CompactPort> + 'a {
-        self.bytes[HEADER..self.bytes.len() - PORT]
+        self.bytes[self.header()..self.bytes.len() - PORT]
             .chunks_exact(PORT)
             .map(|r| CompactPort::decode(r).unwrap())
     }
@@ -184,6 +243,7 @@ impl<'a> CompactContract<'a> {
     pub fn fixed_work(self) -> u64 {
         word(self.bytes, 112)
     }
+    /// Static source mutation-site count. Use requirements for the invocation debit.
     pub fn append_site_count(self) -> u64 {
         word(self.bytes, 120)
     }

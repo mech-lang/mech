@@ -54,6 +54,7 @@ fn linked_source_and_decoded_checked_calls() {
         include_str!("compact_backing_probe.rs"),
     )
     .unwrap();
+    let parent = std::env::var_os("MECH_TEST_COMPACT_PARENT_OBJECTS").map(std::path::PathBuf::from);
     let config = configuration();
     let catalog = mech_stdlib::source_catalog();
     let mut sources = Vec::new();
@@ -186,6 +187,27 @@ fn linked_source_and_decoded_checked_calls() {
             }
             let path = host.project().join(format!("{name}.o"));
             fs::write(&path, object.object_bytes()).unwrap();
+            if let Some(dir) = std::env::var_os("MECH_TEST_COMPACT_EXPORT") {
+                let dir = std::path::PathBuf::from(dir).join(form);
+                fs::create_dir_all(&dir).unwrap();
+                fs::copy(&path, dir.join(format!("{name}.o"))).unwrap();
+                fs::write(dir.join(format!("{name}.mbc")),
+                    mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap()).unwrap();
+            }
+            if let Some(parent) = &parent {
+                let dir = parent.join(form);
+                let raw = object.object_bytes();
+                assert_eq!(fs::read(dir.join(format!("{name}.o"))).unwrap(), raw, "{form} {name} object changed");
+                assert_eq!(
+                    fs::read(dir.join(format!("{name}.mbc"))).unwrap(),
+                    mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap(),
+                    "{form} {name} bytecode changed"
+                );
+                let offset = raw.windows(8).position(|magic| magic == b"MCCTRT01").unwrap();
+                let length = 136 + 56 * (1 + contract.input_count());
+                let contract_hash = digest(&raw[offset..offset + length]);
+                println!("v1-compatible form={form} witness={name} object={} contract={contract_hash}", digest(raw));
+            }
             if cfg!(target_os = "macos") {
                 let output = Command::new("nm")
                     .args(["-gUj"])
@@ -199,8 +221,21 @@ fn linked_source_and_decoded_checked_calls() {
                 );
             }
         }
-        fs::write(host.project().join("src/origins.rs"), origins).unwrap();
+        if let Some(dir) = std::env::var_os("MECH_TEST_COMPACT_EXPORT") {
+            fs::write(std::path::PathBuf::from(dir).join(form).join("origins.rs"), &origins).unwrap();
+        }
+        fs::write(host.project().join("src/origins.rs"), &origins).unwrap();
         host.run(form);
+        if let Some(parent)=&parent{
+            let dir=parent.join(form);
+            assert_eq!(fs::read_to_string(dir.join("origins.rs")).unwrap(),origins);
+            fs::copy(dir.join("origins.rs"),host.project().join("src/origins.rs")).unwrap();
+            for (name,_) in &sources{
+                let filename=format!("{name}.o");
+                fs::copy(dir.join(&filename),host.project().join(filename)).unwrap();
+            }
+            host.run(&format!("parent-{form}"));
+        }
     }
 }
 const LINK: &str = r#"

@@ -1,6 +1,21 @@
 mod adapter;
 mod admission;
+mod bounded;
+pub(in crate::native_artifact::program) mod inventory;
+mod lineage;
+pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
+mod selected_loop;
+
+/// Route threading must retain both sides of a certified iteration boundary.
+pub(in crate::native_artifact::program) fn loop_boundary(
+    location: cranelift_codegen::ir::SourceLoc,
+) -> bool {
+    matches!(
+        location.bits() & !provenance::SITE_MASK,
+        provenance::HEADER | provenance::LATCH
+    )
+}
 #[cfg(test)]
 mod tests;
 
@@ -70,6 +85,7 @@ pub(in crate::native_artifact::program) struct CheckedDefinition {
     limits: NativeCompileLimits,
     admission: admission::Admission,
     pub(super) flow: super::flow::Flow,
+    bounded: Option<bounded::Bounded>,
     pub root: Option<Root>,
 }
 impl CheckedDefinition {
@@ -85,13 +101,33 @@ impl CheckedDefinition {
             admission,
             flow,
             root: None,
+            bounded: None,
         })
+    }
+    pub(super) fn prepare(
+        &mut self,
+        prepared: &crate::native_artifact::program::prepare::PreparedNativeProgram,
+        layout: &super::layout::Layout,
+        actions: &[super::recipes::Recipe],
+    ) -> Result<Option<provenance::LoopSites>, NativeCompileError> {
+        if let Some(b) = &self.bounded {
+            return Ok(Some(b.sites.clone()));
+        }
+        if let Some(id) = self.admission.tail {
+            let bounded = bounded::Bounded::derive(prepared, id, &self.flow, layout, actions)?;
+            self.admission.append_sites = bounded.sites.mutations.clone();
+            let sites = bounded.sites.clone();
+            self.bounded = Some(bounded);
+            Ok(Some(sites))
+        } else {
+            Ok(None)
+        }
     }
     pub fn finish(
         &mut self,
         m: &mut PreparedObject,
         plan: &Plan,
-        observation: Option<&mut serde_json::Value>,
+        mut observation: Option<&mut serde_json::Value>,
     ) -> Result<Vec<u8>, NativeCompileError> {
         let root = self
             .root
@@ -119,22 +155,37 @@ impl CheckedDefinition {
             return Err(invalid("unsupported selected root ABI"));
         }
         let entry = adapter::define(m, &root, &a.inputs)?;
-        let r = m.resource_totals(entry, &a.append_sites, observation)?;
+        let bounded = self.bounded.as_ref();
+        let r = m.resource_totals(
+            entry,
+            &a.append_sites,
+            bounded.map(|b| &b.sites),
+            observation.as_deref_mut(),
+        )?;
+        let policy = if bounded.is_some() {
+            2u64
+        } else {
+            contract::WORK_POLICY
+        };
         limit("stack_bytes", r.stack, self.limits.max_stack_bytes)?;
         limit("code_bytes", r.code, self.limits.max_code_bytes)?;
         let target = host_target_tag().ok_or(NativeCompileError::UnsupportedHost)?;
         let mut bytes = Vec::new();
-        bytes.extend(contract::MAGIC);
-        bytes.extend(contract::VERSION.to_le_bytes());
+        bytes.extend(if bounded.is_some() {
+            contract::MAGIC_V2
+        } else {
+            contract::MAGIC
+        });
+        bytes.extend(policy.to_le_bytes());
         bytes.extend(target);
-        bytes.extend(invocation_abi::fingerprint(target));
+        bytes.extend(invocation_abi::fingerprint(target, policy));
         let n = a.inputs.len() as u64;
         let overhead = contract::wrapper_work(n, a.uses_heap())
             .ok_or_else(|| invalid("wrapper work overflow"))?;
         let fixed = resources::add(r.work, overhead)?;
         for word in [
             contract::BASELINE,
-            contract::WORK_POLICY,
+            policy,
             u64::from(a.uses_heap()),
             n,
             next as u64,
@@ -145,6 +196,27 @@ impl CheckedDefinition {
             r.code,
         ] {
             bytes.extend(word.to_le_bytes())
+        }
+        if let Some(b) = bounded {
+            let proof = &b.proof;
+            for word in [
+                proof.input_port as u64,
+                proof.chunk,
+                b.growth,
+                r.work,
+                r.prefixes,
+                r.spans,
+            ] {
+                bytes.extend(word.to_le_bytes())
+            }
+            if let Some(report) = observation {
+                report["clipped_progress"] = serde_json::json!({
+                    "iteration": proof.iteration, "header": proof.header, "latch": proof.latch,
+                    "exit": proof.exit, "cursor_field": proof.cursor_field, "guard": proof.guard,
+                    "length_input": proof.input_port, "span_sites": proof.spans,
+                    "K": proof.chunk, "G": b.growth, "F": r.work, "Cp": r.prefixes, "Cs": r.spans
+                });
+            }
         }
         for &CompactPort {
             kind,

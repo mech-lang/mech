@@ -2,7 +2,7 @@
 use super::{allocation_probe, artifacts, inputs, limits};
 use mech_core::{ManagedMemoryBudget, ValueData, ValueDataDraft as Data};
 use mech_gpu::native_artifact::JitProgramArtifact;
-const COMPONENTS: &str = concat!(
+pub(super) const COMPONENTS: &str = concat!(
     include_str!("../fixtures/native/deflate-huffman-level12.mec"),
     "\n",
     include_str!("../fixtures/native/deflate-optimal-path.mec"),
@@ -15,13 +15,13 @@ const COMPONENTS: &str = concat!(
 fn matrix(bytes: &[u8]) -> Data {
     Data::Matrix(bytes.iter().copied().map(Data::U8).collect())
 }
-fn fixture() -> serde_json::Value {
+pub(super) fn fixture() -> serde_json::Value {
     serde_json::from_str(include_str!(
         "../fixtures/native/deflate-stored-writer-reference.json"
     ))
     .unwrap()
 }
-fn golden(case: &serde_json::Value) -> Vec<u8> {
+pub(super) fn golden(case: &serde_json::Value) -> Vec<u8> {
     let hex = case["expected"]["zlib_hex"].as_str().unwrap();
     let compressed = (0..hex.len())
         .step_by(2)

@@ -70,6 +70,7 @@ pub(super) struct Shared<'a> {
     selected_profiles: &'a SelectedProfiles,
     route_work: Option<&'a RouteWorkCollector>,
     checked: bool,
+    bounded: Option<super::checked_entry::provenance::LoopSites>,
     pub layout: Layout,
     pub actions: Vec<Recipe>,
     pub phases: Vec<phases::Phase>,
@@ -156,7 +157,7 @@ fn define_with_pool<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     route_work: Option<&RouteWorkCollector>,
-    checked: Option<&mut CheckedDefinition>,
+    mut checked: Option<&mut CheckedDefinition>,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let plan = prepared.plan();
     let layout = Layout::derive(plan)?;
@@ -175,6 +176,11 @@ fn define_with_pool<M: ResourceModule>(
     let actions = (0..plan.blocks().len())
         .map(|site| recipes::derive(plan, &layout, site))
         .collect::<Result<Vec<_>, _>>()?;
+    let bounded = checked
+        .as_deref_mut()
+        .map(|c| c.prepare(prepared, &layout, &actions))
+        .transpose()?
+        .flatten();
     let literals = if compiler_inputs
         .var_os("MECH_COMPOSE_READONLY_LOOKUPS")
         .is_some()
@@ -228,6 +234,7 @@ fn define_with_pool<M: ResourceModule>(
     .then(|| word_packs::define_matrix_word(module))
     .transpose()?;
     let shared = Shared {
+        bounded,
         checked: checked.is_some(),
         compiler_inputs,
         selected_profiles,
@@ -1407,9 +1414,17 @@ fn define_entry<M: ResourceModule>(
                         operands,
                         output,
                     } => {
-                        let certified=shared.checked && *operation==mech_engine::native_artifact::NativeCollectionPrimitive::SequenceAppend;
-                        if certified {
-                            b.set_srcloc(super::checked_entry::resources::append_location(site)?);
+                        let location = if let Some(proof) = &shared.bounded {
+                            proof.operation(site)
+                        } else if shared.checked
+                            && *operation == mech_engine::native_artifact::NativeCollectionPrimitive::SequenceAppend
+                        {
+                            Some(super::checked_entry::resources::append_location(site)?)
+                        } else {
+                            None
+                        };
+                        if let Some(location) = location {
+                            b.set_srcloc(location);
                         }
                         arrays.as_ref().expect("concrete allocation entry").emit(
                             b,
@@ -1422,12 +1437,13 @@ fn define_entry<M: ResourceModule>(
                             &retire_before_change[site],
                             site,
                             private,
+                            shared.bounded.as_ref(),
                             *operation,
                             operands,
                             *output,
                             error,
                         )?;
-                        if certified {
+                        if location.is_some() {
                             b.set_srcloc(if route_locations {
                                 cranelift_codegen::ir::SourceLoc::new(site as u32)
                             } else {
@@ -1952,6 +1968,7 @@ fn define_entry<M: ResourceModule>(
                             error,
                         )?;
                     } else {
+                        let actual = b.current_block();
                         emit_source_terminator(
                             &mut b,
                             &words,
@@ -1962,6 +1979,17 @@ fn define_entry<M: ResourceModule>(
                             error,
                             target,
                         );
+                        if let Some(proof) = &shared.bounded {
+                            let location = proof.header(site).or_else(|| match block.terminator() {
+                                Term::Scalar(mech_engine::native_artifact::NativeMatchTerminator::Jump(to))
+                                    if !edges.contains_key(&(to as usize)) => proof.latch(site, to as usize),
+                                _ => None,
+                            });
+                            if let Some(location) = location {
+                                let terminator = b.func.layout.last_inst(actual.expect("source block")).expect("source terminator");
+                                b.func.set_srcloc(terminator, location);
+                            }
+                        }
                     }
                     if let Some(arrays) = &arrays {
                         for (next, edge) in edges {
@@ -1972,7 +2000,10 @@ fn define_entry<M: ResourceModule>(
                                 &owner_flow.retire_on_edge(site, next),
                                 error,
                             );
-                            b.ins().jump(blocks[source_routes[next]].unwrap(), &[]);
+                            let jump = b.ins().jump(blocks[source_routes[next]].unwrap(), &[]);
+                            if let Some(location) = shared.bounded.as_ref().and_then(|proof| proof.latch(site, next)) {
+                                b.func.set_srcloc(jump, location);
+                            }
                         }
                     }
                 }

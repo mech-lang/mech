@@ -16,6 +16,7 @@ use std::collections::{BTreeSet, VecDeque};
 pub(super) struct Admission {
     pub inputs: Vec<CompactPort>,
     pub output: CompactPort,
+    pub tail: Option<u32>,
     pub append_sites: BTreeSet<u32>,
 }
 impl Admission {
@@ -42,7 +43,7 @@ fn dimension(schema: &Schema, d: &D) -> Option<(u64, u64)> {
         _ => None,
     }
 }
-fn bytes(body: &Body) -> bool {
+pub(super) fn bytes(body: &Body) -> bool {
     matches!(body,Body::Matrix{element,dimensions} if **element==Body::UnsignedInteger(I::W8) && dimensions.len()==2)
 }
 pub(super) fn port(schema: &Schema) -> Result<CompactPort, NativeCompileError> {
@@ -109,10 +110,10 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
             .map(|p| port(p.ty().definition()))
             .collect::<Result<_, _>>()?,
         output: port(result.ty().definition())?,
+        tail: None,
         append_sites: BTreeSet::new(),
     };
-    // Refuse a reachable loop or callback at its source node even when the
-    // diagnostic flow builder would reject that form before constructing its graph.
+    // Reject unadmitted control at its source, before generic layout preparation.
     let mut todo = vec![plan.entry() as usize];
     let mut seen = BTreeSet::new();
     while let Some(site) = todo.pop() {
@@ -120,23 +121,78 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
             continue;
         }
         let block = &plan.blocks()[site];
-        let reason = if !matches!(block.terminator(), Term::Scalar(_)) {
-            "checked compact invocation excludes loops"
-        } else if !matches!(
-            block.action(),
-            Action::Scalar(_) | Action::LibraryCall { .. }
-        ) {
-            "unsupported checked compact action"
-        } else {
-            todo.extend(super::super::flow::successors(block.terminator()));
-            continue;
-        };
-        return Err(NativeCompileError::InvalidPlan {
+        let refuse = |reason| NativeCompileError::InvalidPlan {
             node: Some(block.origin().node()),
             reason,
-        });
+        };
+        match block.terminator() {
+            Term::Scalar(_) => {}
+            Term::TailHeader { iteration, .. } => {
+                if result.inputs.len() != 1
+                    || !result.inputs[0].admits_byte_row()
+                    || !result.output.admits_byte_row()
+                {
+                    return Err(refuse(
+                        "bounded iteration requires one public byte input and one byte result",
+                    ));
+                }
+                if result.tail.replace(iteration).is_some() {
+                    return Err(refuse(
+                        "bounded iteration excludes additional or nested loops",
+                    ));
+                }
+            }
+            _ => return Err(refuse("checked compact invocation excludes non-Tail loops")),
+        }
+        if !matches!(
+            block.action(),
+            Action::Scalar(_)
+                | Action::LibraryCall { .. }
+                | Action::Initialize { .. }
+                | Action::Latch { .. }
+                | Action::Structural { .. }
+        ) {
+            return Err(refuse("unsupported checked compact action"));
+        }
+        todo.extend(super::super::flow::successors(block.terminator()));
     }
     let flow = Flow::derive(plan)?;
+    if let Some(iteration) = result.tail {
+        let mech_engine::native_artifact::NativeControlLoop::Tail(tail) =
+            &plan.iterations()[iteration as usize]
+        else {
+            return Err(invalid("expected canonical Tail"));
+        };
+        let edge = (tail.latch() as usize, tail.header() as usize);
+        let mut degree = vec![0; flow.successors.len()];
+        for &i in &seen {
+            for &j in &flow.successors[i] {
+                if (i, j) != edge {
+                    degree[j] += 1;
+                }
+            }
+        }
+        let mut todo: Vec<_> = seen.iter().copied().filter(|&i| degree[i] == 0).collect();
+        let mut count = 0;
+        while let Some(i) = todo.pop() {
+            count += 1;
+            for &j in &flow.successors[i] {
+                if (i, j) != edge {
+                    degree[j] -= 1;
+                    if degree[j] == 0 {
+                        todo.push(j)
+                    }
+                }
+            }
+        }
+        if count != seen.len() {
+            return Err(NativeCompileError::InvalidPlan {
+                node: Some(plan.blocks()[edge.1].origin().node()),
+                reason: "undeclared cycle in bounded compact source graph",
+            });
+        }
+        return Ok((result, flow));
+    }
     let body = |v: NativeMatchValue| plan.values()[v.get() as usize].definition().body();
     // Only definitely owned/empty byte values may cross a success boundary. Checked
     // initialization and the action whitelist establish every byte value's source.

@@ -3,6 +3,7 @@
 use super::super::route_uses::Uses;
 use super::super::word_ranges::{Facts, Range};
 use super::values::{self, Word};
+use crate::native_artifact::program::compact::checked_entry::loop_boundary;
 use cranelift_codegen::dominator_tree::DominatorTree;
 use cranelift_codegen::ir::{Block, Function, Inst, InstructionData as Data, Opcode, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -77,7 +78,7 @@ pub(super) fn find(
     equate_transports: bool,
 ) -> Option<Plan> {
     let source = f.layout.inst_block(edge.inst)?;
-    if !dom.is_reachable(source) {
+    if !dom.is_reachable(source) || loop_boundary(f.srcloc(edge.inst)) {
         return None;
     }
     if let Data::Brif { arg, .. } = f.dfg.insts[edge.inst] {
@@ -109,7 +110,7 @@ pub(super) fn find(
             return None;
         }
         let last = f.layout.last_inst(target)?;
-        if !pure(f, target, last) {
+        if loop_boundary(f.srcloc(last)) || !pure(f, target, last) {
             break;
         }
         let params = f.dfg.block_params(target);
