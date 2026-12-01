@@ -23,6 +23,8 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeMatchValue;
 use std::mem::offset_of;
+#[path = "numeric_product_chains.rs"]
+mod chains;
 struct Leaf {
     pointer: Value,
     scalar: Value,
@@ -260,46 +262,52 @@ pub(in crate::native_artifact) fn emit_entry(
     let count = get(b, frame, offset_of!(NumericBinaryFrame, count));
     let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
     let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
-    let leaves = recipe
-        .external
-        .iter()
-        .enumerate()
-        .map(|(at, &id)| {
-            let base = offset_of!(NumericProductFrame, leaves)
-                + at * std::mem::size_of::<NumericProductLeaf>();
-            Leaf {
-                pointer: get(b, frame, base + offset_of!(NumericProductLeaf, pointer)),
-                scalar: get(b, frame, base + offset_of!(NumericProductLeaf, scalar)),
-                mode: get(b, frame, base + offset_of!(NumericProductLeaf, mode)),
-                inline: is_scalar(id),
-            }
-        })
-        .collect();
-    let epilogue = Epilogue {
-        recipe,
-        leaves,
-        cancelled,
-    };
-    if let Some(axis) = recipe.reduction_axis() {
-        super::numeric_reduction_producers::emit(
-            b, output, count, inner, axis, &epilogue, complete,
+    if let Some(roots) = recipe.chain_roots() {
+        chains::emit(
+            b, frame, roots, output, count, columns, inner, cancelled, complete,
         );
-    } else if recipe.pointwise() {
-        super::numeric_pointwise::emit(b, output, count, columns, &epilogue, complete);
     } else {
-        super::numeric_product::emit_epilogue(
-            b,
-            left,
-            right,
-            output,
-            count,
-            columns,
-            inner,
-            &epilogue,
-            row_pairs,
-            row_quartets,
-            complete,
-        );
+        let leaves = recipe
+            .external
+            .iter()
+            .enumerate()
+            .map(|(at, &id)| {
+                let base = offset_of!(NumericProductFrame, leaves)
+                    + at * std::mem::size_of::<NumericProductLeaf>();
+                Leaf {
+                    pointer: get(b, frame, base + offset_of!(NumericProductLeaf, pointer)),
+                    scalar: get(b, frame, base + offset_of!(NumericProductLeaf, scalar)),
+                    mode: get(b, frame, base + offset_of!(NumericProductLeaf, mode)),
+                    inline: is_scalar(id),
+                }
+            })
+            .collect();
+        let epilogue = Epilogue {
+            recipe,
+            leaves,
+            cancelled,
+        };
+        if let Some(axis) = recipe.reduction_axis() {
+            super::numeric_reduction_producers::emit(
+                b, output, count, inner, axis, &epilogue, complete,
+            );
+        } else if recipe.pointwise() {
+            super::numeric_pointwise::emit(b, output, count, columns, &epilogue, complete);
+        } else {
+            super::numeric_product::emit_epilogue(
+                b,
+                left,
+                right,
+                output,
+                count,
+                columns,
+                inner,
+                &epilogue,
+                row_pairs,
+                row_quartets,
+                complete,
+            );
+        }
     }
     for (block, cancel, ready, target) in [(complete, 0, 1, target), (cancelled, 1, 0, ordinary)] {
         b.switch_to_block(block);

@@ -1,0 +1,203 @@
+//! Row-streamed X' ** (Y ** Z). The first ordered dot feeds each consumer
+//! once. Only the final, zero-initialized private matrix has storeable cells.
+use super::super::numeric_dot_core::{self, Stream};
+use super::{address, finite, get};
+use crate::native_artifact::compiler::f64_arithmetic;
+use crate::native_artifact::program::protocol::abi::{NumericProductFrame, NumericProductLeaf};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_frontend::FunctionBuilder;
+use mech_engine::native_artifact::NativeScalarOp;
+use std::mem::{offset_of, size_of};
+
+fn indices(
+    b: &mut FunctionBuilder<'_>,
+    end: Value,
+    body: impl FnOnce(&mut FunctionBuilder<'_>, Value),
+) {
+    let head = b.create_block();
+    let next = b.create_block();
+    let done = b.create_block();
+    b.append_block_param(head, types::I64);
+    let zero = b.ins().iconst(types::I64, 0);
+    b.ins().jump(head, &[zero.into()]);
+    b.switch_to_block(head);
+    let index = b.block_params(head)[0];
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, index, end);
+    b.ins().brif(more, next, &[], done, &[]);
+    b.switch_to_block(next);
+    body(b, index);
+    let advanced = b.ins().iadd_imm(index, 1);
+    b.ins().jump(head, &[advanced.into()]);
+    b.switch_to_block(done);
+}
+
+fn pairs_and_tail(
+    b: &mut FunctionBuilder<'_>,
+    count: Value,
+    mut body: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
+) {
+    let pairs = b.ins().ushr_imm(count, 1);
+    indices(b, pairs, |b, pair| {
+        let index = b.ins().ishl_imm(pair, 1);
+        body(b, index, true);
+    });
+    let tail = b.create_block();
+    let done = b.create_block();
+    let odd = b.ins().band_imm(count, 1);
+    b.ins().brif(odd, tail, &[], done, &[]);
+    b.switch_to_block(tail);
+    let last = b.ins().iadd_imm(count, -1);
+    body(b, last, false);
+    b.ins().jump(done, &[]);
+    b.switch_to_block(done);
+}
+
+fn lane_type(vector: bool) -> cranelift_codegen::ir::Type {
+    if vector {
+        types::F64.by(2).unwrap()
+    } else {
+        types::F64
+    }
+}
+fn broadcast(b: &mut FunctionBuilder<'_>, scalar: Value, vector: bool) -> Value {
+    if vector {
+        b.ins().splat(lane_type(true), scalar)
+    } else {
+        scalar
+    }
+}
+
+struct Chain {
+    view: Value,
+    producer_left: Value,
+    producer_right: Value,
+    producer_inner: Value,
+    output: Value,
+    rows: Value,
+    columns: Value,
+    shared: Value,
+    cancelled: Block,
+}
+impl Chain {
+    fn dot(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        lhs_row: Value,
+        column: Value,
+        vector: bool,
+    ) -> Value {
+        let lhs_step = b.ins().iconst(types::I64, 8);
+        let rhs_step = b.ins().imul_imm(self.columns, 8);
+        let rhs = address(b, self.producer_right, column);
+        let result = numeric_dot_core::emit(
+            b,
+            &[Stream {
+                pointer: lhs_row,
+                step: lhs_step,
+                vector: false,
+            }],
+            Stream {
+                pointer: rhs,
+                step: rhs_step,
+                vector,
+            },
+            self.producer_inner,
+            vector,
+        )[0];
+        finite(b, result, vector, self.cancelled);
+        result
+    }
+    fn accumulate(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        index: Value,
+        coefficient: Value,
+        produced: Value,
+        vector: bool,
+    ) {
+        let dest = address(b, self.output, index);
+        let old = b.ins().load(lane_type(vector), MemFlags::new(), dest, 0);
+        let term = f64_arithmetic(b, NativeScalarOp::F64Mul, coefficient, produced);
+        let next = f64_arithmetic(b, NativeScalarOp::F64Add, old, term);
+        b.ins().store(MemFlags::new(), next, dest, 0);
+    }
+    fn rows(&self, b: &mut FunctionBuilder<'_>, one_column: bool) {
+        indices(b, self.shared, |b, shared| {
+            let view_start = b.ins().imul(shared, self.rows);
+            let view = address(b, self.view, view_start);
+            let lhs_start = b.ins().imul(shared, self.producer_inner);
+            let lhs = address(b, self.producer_left, lhs_start);
+            if one_column {
+                let zero = b.ins().iconst(types::I64, 0);
+                let dot = self.dot(b, lhs, zero, false);
+                pairs_and_tail(b, self.rows, |b, row, vector| {
+                    let cell = address(b, view, row);
+                    let x = b.ins().load(lane_type(vector), MemFlags::new(), cell, 0);
+                    let produced = broadcast(b, dot, vector);
+                    self.accumulate(b, row, x, produced, vector);
+                });
+            } else {
+                pairs_and_tail(b, self.columns, |b, column, vector| {
+                    let produced = self.dot(b, lhs, column, vector);
+                    indices(b, self.rows, |b, row| {
+                        let cell = address(b, view, row);
+                        let scalar = b.ins().load(types::F64, MemFlags::new(), cell, 0);
+                        let x = broadcast(b, scalar, vector);
+                        let start = b.ins().imul(row, self.columns);
+                        let index = b.ins().iadd(start, column);
+                        self.accumulate(b, index, x, produced, vector);
+                    });
+                });
+            }
+        });
+    }
+}
+
+pub(super) fn emit(
+    b: &mut FunctionBuilder<'_>,
+    frame: Value,
+    roots: [usize; 3],
+    output: Value,
+    count: Value,
+    columns: Value,
+    shared: Value,
+    cancelled: Block,
+    done: Block,
+) {
+    let leaf =
+        |index| offset_of!(NumericProductFrame, leaves) + index * size_of::<NumericProductLeaf>();
+    let [view, lhs, rhs] = roots.map(leaf);
+    let chain = Chain {
+        view: get(b, frame, view + offset_of!(NumericProductLeaf, pointer)),
+        producer_left: get(b, frame, lhs + offset_of!(NumericProductLeaf, pointer)),
+        producer_right: get(b, frame, rhs + offset_of!(NumericProductLeaf, pointer)),
+        producer_inner: get(b, frame, lhs + offset_of!(NumericProductLeaf, mode)),
+        rows: get(b, frame, view + offset_of!(NumericProductLeaf, mode)),
+        output,
+        columns,
+        shared,
+        cancelled,
+    };
+    let choose = b.create_block();
+    let single = b.create_block();
+    let wide = b.create_block();
+    let validate = b.create_block();
+    // A zero-column RHS makes both produced matrices empty, even for a large
+    // shared axis. A zero-row final result can still have a nonempty producer.
+    b.ins().brif(columns, choose, &[], done, &[]);
+    b.switch_to_block(choose);
+    let one = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+    b.ins().brif(one, single, &[], wide, &[]);
+    for (block, one_column) in [(single, true), (wide, false)] {
+        b.switch_to_block(block);
+        chain.rows(b, one_column);
+        b.ins().jump(validate, &[]);
+    }
+    b.switch_to_block(validate);
+    pairs_and_tail(b, count, |b, index, vector| {
+        let cell = address(b, output, index);
+        let value = b.ins().load(lane_type(vector), MemFlags::new(), cell, 0);
+        finite(b, value, vector, cancelled);
+    });
+    b.ins().jump(done, &[]);
+}

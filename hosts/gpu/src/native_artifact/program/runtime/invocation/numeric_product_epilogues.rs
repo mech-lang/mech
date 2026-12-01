@@ -55,6 +55,7 @@ impl Invocation<'_, '_, '_> {
             .ok_or_else(|| invalid("product epilogue outside source proof"))?;
         let reduction_axis = recipe.reduction_axis();
         let product_index = recipe.product_index();
+        let chain = recipe.chain_roots();
         let pointwise = recipe.pointwise();
         if tag != GlobalHelper::NumericProductPrepare
             || args != [self.arguments as u64, recipe.scalars.len() as u64, 0]
@@ -157,7 +158,9 @@ impl Invocation<'_, '_, '_> {
                         }
                         (r, c, 0)
                     }
-                    Kind::Product if Some(index) == product_index => {
+                    Kind::Product
+                        if Some(index) == product_index || (chain.is_some() && index == 1) =>
+                    {
                         let [r, c, k] = call.f64_matrix_product_geometry(inputs[0], inputs[1])?;
                         product_axes = [r, c, k];
                         (r, c, k)
@@ -299,6 +302,16 @@ impl Invocation<'_, '_, '_> {
                 return None;
             }
             let count = rows.checked_mul(columns)?;
+            if chain.is_some() {
+                // Chain leaves carry their actual row strides. All three original
+                // factories above have already admitted the current geometry.
+                for (mode, dimensions) in modes
+                    .iter_mut()
+                    .zip(&external_dims[..recipe.external.len()])
+                {
+                    *mode = u64::try_from(dimensions[1]).ok()?;
+                }
+            }
             // The last-node axis equality above proves these are the same
             // extents. Only the exact same source output may reuse its shape;
             // a differently named alias retains its original validation.
@@ -379,7 +392,11 @@ impl Invocation<'_, '_, '_> {
             // ordered product itself is never repeated across output cells.
             let native_steps =
                 (recipe.nodes.len() as u64).checked_add(recipe.external.len() as u64)?;
-            let physical_cells = if reduction_axis.is_some() {
+            let physical_cells = if chain.is_some() {
+                // Check every produced dot and final cell, also for empty final rows.
+                let [r, c] = node_dims[1];
+                count.checked_add(u64::try_from(r.checked_mul(c)?).ok()?)?
+            } else if reduction_axis.is_some() {
                 count.checked_mul(inner)?
             } else {
                 count

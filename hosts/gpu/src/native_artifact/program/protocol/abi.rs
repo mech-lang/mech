@@ -108,7 +108,8 @@ pub(in crate::native_artifact) struct NumericBinaryFrame {
     pub right_scalar: u64,
 }
 
-/// Private currently pinned leaf; mode is ordinary scalar/exact/column/row.
+/// Private pinned leaf. Ordinary epilogues use a broadcast mode; a source-proved
+/// streamed product uses the current row stride in elements.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(in crate::native_artifact) struct NumericProductLeaf {

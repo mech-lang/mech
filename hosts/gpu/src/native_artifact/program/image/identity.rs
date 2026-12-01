@@ -565,7 +565,8 @@ fn selected_template(
 // IR412 evaluates source-proved nonidentity matrix regions in full private scratch.
 // IR467 selects broadcast classes once and traverses row-local SIMD cells.
 // IR483 shares the reached reduction-term address across adjacent matrix rows.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 483;
+// IR484 streams a sole-use ordered product directly into its transposed consumer.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 484;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses
@@ -845,7 +846,8 @@ pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 483;
 // Policy154 funds whole-generator source work, coexistence and ordinary replay.
 // Policy157 retains complete rectangular row-transpose fees on the same shared
 // comparison account, including current admission and failed-attempt replay.
-pub const NATIVE_PROGRAM_WORK_POLICY_VERSION: u64 = 157;
+// Policy158 admits all original chain factories and each reached numeric guard.
+pub const NATIVE_PROGRAM_WORK_POLICY_VERSION: u64 = 158;
 pub const NATIVE_PROGRAM_LINK_IDENTITY_BYTES: usize = 192;
 const MAGIC: &[u8; 16] = b"MECHNATIVEPROG\0\0";
 #[derive(Clone, Debug)]

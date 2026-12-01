@@ -86,7 +86,32 @@ pub(in crate::native_artifact) struct Candidate {
     pub input_validation: InputValidation,
 }
 impl Candidate {
+    /// Complete source expression X' ** (Y ** Z), with only the final result
+    /// escaping. Roots are immutable matrices admitted at the common entry.
+    pub fn chain_roots(&self) -> Option<[usize; 3]> {
+        let [view, first, last] = self.nodes.as_slice() else {
+            return None;
+        };
+        if !matches!(view.kind, Kind::Transpose { .. })
+            || first.kind != Kind::Product
+            || last.kind != Kind::Product
+            || last.inputs != [Source::Node(0), Source::Node(1)]
+            || !self.scalars.is_empty()
+        {
+            return None;
+        }
+        let Source::External(view) = view.inputs[0] else {
+            return None;
+        };
+        let [Source::External(left), Source::External(right)] = first.inputs else {
+            return None;
+        };
+        Some([view, left, right])
+    }
     pub fn product_index(&self) -> Option<usize> {
+        if self.chain_roots().is_some() {
+            return Some(2);
+        }
         match self.nodes.first()?.kind {
             Kind::Product => Some(0),
             Kind::Transpose { .. } if self.nodes.get(1)?.kind == Kind::Product => Some(1),
@@ -94,11 +119,14 @@ impl Candidate {
         }
     }
     pub fn transposed_left(&self) -> bool {
-        self.product_index() == Some(1)
+        matches!(self.product_index(), Some(1 | 2))
     }
     /// Original physical roots. A virtual transpose is only the product's left
     /// operand; it has no scalar cell value or separately materialized bank.
     pub fn physical_roots(&self) -> Option<[usize; 2]> {
+        if let Some([view, _, right]) = self.chain_roots() {
+            return Some([view, right]);
+        }
         let first = self.nodes.first()?;
         if self.transposed_left() {
             let [Source::Node(0), Source::External(right)] = self.nodes.get(1)?.inputs else {
@@ -299,6 +327,7 @@ fn discover(
     let mut previous = None;
     let mut best = None;
     let mut prefix_steps = 0;
+    let mut independent_product = false;
 
     loop {
         let block = plan.blocks().get(at as usize)?;
@@ -331,7 +360,9 @@ fn discover(
                     || (nodes.is_empty() && op.kind != first)
                     || (!nodes.is_empty()
                         && product
-                        && if view && nodes.len() == 1 {
+                        && if independent_product {
+                            nodes.len() != 2 || op.kind != Kind::Product
+                        } else if view && nodes.len() == 1 {
                             op.kind != Kind::Product
                         } else {
                             !matches!(op.kind, Kind::Elementwise(_) | Kind::Unary(_))
@@ -366,12 +397,27 @@ fn discover(
                 ) else {
                     break;
                 };
-                if view
-                    && ((nodes.len() == 1
-                        && (left != Source::Node(0) || !matches!(right, Source::External(_))))
-                        || (nodes.len() > 1 && [left, right].contains(&Source::Node(0))))
-                {
-                    break;
+                if view {
+                    match nodes.len() {
+                        1 if matches!(
+                            (left, right),
+                            (Source::External(_), Source::External(_))
+                        ) =>
+                        {
+                            // A separate ordered product may feed the transpose consumer.
+                            independent_product = true;
+                        }
+                        1 if left != Source::Node(0) || !matches!(right, Source::External(_)) => {
+                            break;
+                        }
+                        2 if independent_product => {
+                            if [left, right] != [Source::Node(0), Source::Node(1)] {
+                                break;
+                            }
+                        }
+                        2.. if [left, right].contains(&Source::Node(0)) => break,
+                        _ => {}
+                    }
                 }
                 if sum && !matches!(left, Source::Node(_)) {
                     break;
@@ -421,12 +467,16 @@ fn discover(
                 .is_some_and(|n| matches!(n.kind, Kind::Sum { .. } | Kind::Unary(_))))
             && let Some(output) = output(facts, &bindings, &sites, &nodes)
         {
-            best = Some(Candidate {
+            let candidate = Candidate {
                 entry,
                 end: steps.last()?.site(),
                 resume: next,
                 parent,
-                input_validation: input_validation(plan, product, &nodes, &external),
+                input_validation: if independent_product {
+                    InputValidation::Scan
+                } else {
+                    input_validation(plan, product, &nodes, &external)
+                },
                 external: external.clone(),
                 scalars: external
                     .iter()
@@ -444,7 +494,10 @@ fn discover(
                     .copied()
                     .filter(|&v| v != output.get())
                     .collect(),
-            });
+            };
+            if !independent_product || candidate.chain_roots().is_some() {
+                best = Some(candidate);
+            }
         }
         previous = Some(at);
         at = next;
