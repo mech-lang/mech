@@ -5,7 +5,7 @@ use super::{
 use crate::native_artifact::program::prepare::numeric_phase::clipped_progress::ClippedProgress;
 use mech_engine::native_artifact::{
     NativeControlLoop as Loop, NativeIterationAction as Action, NativeMatchAction as Scalar,
-    NativeProgramArtifactPlan as Plan,
+    NativeProgramArtifactPlan as Plan, NativeProgramReadRole as Role,
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,6 +13,17 @@ use std::collections::{BTreeMap, BTreeSet};
 fn count(map: &mut BTreeMap<String, (u64, Value)>, label: String, origin: Value) {
     map.entry(label).or_insert((0, origin)).0 += 1;
 }
+fn reachable_read(role: Role, blocks: &BTreeSet<usize>, live_loop: impl Fn(u32) -> bool) -> bool {
+    match role {
+        Role::Action(site) | Role::Terminator(site) => blocks.contains(&(site as usize)),
+        Role::CollectionSource(id)
+        | Role::LoopSeed(id)
+        | Role::LoopNext(id)
+        | Role::LoopReturned(id) => live_loop(id),
+        Role::Output(_) | Role::Effect(_) => true,
+    }
+}
+
 // Two traversals over reachable edges. Store representatives instead of copying
 // thousands of block IDs for the large acyclic portion.
 fn components(edges: &[Vec<usize>], entry: usize) -> (BTreeSet<usize>, Vec<Vec<usize>>) {
@@ -61,7 +72,6 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
     let facts = plan.facts();
     let frames = facts.buffer_frame_owner_layouts().map(|p| p.0);
     let layout = Layout::derive(plan);
-    use mech_engine::native_artifact::NativeProgramReadRole as Role;
     let live_loop = |id: u32| {
         plan.iterations()
             .get(id as usize)
@@ -84,15 +94,9 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
     }
     for c in plan.constants() {
         if facts.read_roles(c.value()).is_ok_and(|roles| {
-            roles.iter().any(|r| match *r {
-                Role::Action(s) | Role::Terminator(s) => reachable.contains(&(s as usize)),
-                Role::LoopSeed(i) | Role::LoopNext(i) | Role::LoopReturned(i) => live_loop(i),
-                Role::Output(_) | Role::Effect(_) => true,
-                Role::CollectionSource(i) => plan
-                    .collections()
-                    .get(i as usize)
-                    .is_some_and(|c| c.generators().iter().any(|&id| live_loop(id))),
-            })
+            roles
+                .iter()
+                .any(|&role| reachable_read(role, &reachable, live_loop))
         }) {
             values.insert(c.value().get());
         }
@@ -237,4 +241,26 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
             "whole_program_lineage":"not assessed","dependency":"single public loan, one certified loop and supported source actions are required for accumulator lineage"},
         "work_resources":{"status":"not assessed","dependency":"source extent and accumulator lineage must be certified before collecting selected code"},
         "generated_helpers":{"status":"not assessed","dependency":"checked source admission refused before physical selection"}})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collection_source_reads_use_iteration_identity() {
+        let blocks = BTreeSet::from([2]);
+        let live_loop = |id| id == 7;
+        assert!(reachable_read(
+            Role::CollectionSource(7),
+            &blocks,
+            live_loop
+        ));
+        assert!(!reachable_read(
+            Role::CollectionSource(2),
+            &blocks,
+            live_loop
+        ));
+        assert!(reachable_read(Role::Action(2), &blocks, live_loop));
+    }
 }
