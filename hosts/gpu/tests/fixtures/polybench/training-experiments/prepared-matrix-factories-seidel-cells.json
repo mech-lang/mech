@@ -1,0 +1,286 @@
+{
+  "schema": "mech.polybench.seidel-cell-paths.v1",
+  "created_at": "2026-12-01T15:17:51.183128+00:00",
+  "scope": "The first two complete interior rows in the second checked invocation on the original optimization fixture. A window includes one output division and stops just before the next. LLDB single-stepped instructions inside the verified generated function or original C text. Calls outside that text are recorded separately and resumed at their verified return address. Boundary windows include traversal to the following row. These are exclusive instruction counts.",
+  "base_comparison": "training-experiments/prepared-matrix-factories-seidel-costs.json",
+  "original_c_driver_sha256": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4",
+  "current_driver_sha256": "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+  "programs": {
+    "C": {
+      "calls_outside_traced_text": [],
+      "interior": {
+        "transitions": 74,
+        "metrics": {
+          "instructions": {
+            "min": 19,
+            "median": 19.0,
+            "max": 19
+          },
+          "floating_add": {
+            "min": 8,
+            "median": 8.0,
+            "max": 8
+          },
+          "division": {
+            "min": 1,
+            "median": 1.0,
+            "max": 1
+          },
+          "address_multiply_add": {
+            "min": 0,
+            "median": 0.0,
+            "max": 0
+          },
+          "stack_access": {
+            "min": 0,
+            "median": 0.0,
+            "max": 0
+          },
+          "loads": {
+            "min": 3,
+            "median": 3.0,
+            "max": 3
+          },
+          "stores": {
+            "min": 1,
+            "median": 1.0,
+            "max": 1
+          },
+          "control_transfers": {
+            "min": 1,
+            "median": 1.0,
+            "max": 1
+          }
+        },
+        "first_opcodes": {
+          "fdiv": 1,
+          "str": 1,
+          "add": 2,
+          "cmp": 1,
+          "b.ne": 1,
+          "fadd": 8,
+          "fmov": 2,
+          "ldr": 3
+        }
+      },
+      "row_boundary": {
+        "transitions": 2,
+        "metrics": {
+          "instructions": {
+            "min": 31,
+            "median": 31.0,
+            "max": 31
+          },
+          "floating_add": {
+            "min": 8,
+            "median": 8.0,
+            "max": 8
+          },
+          "division": {
+            "min": 1,
+            "median": 1.0,
+            "max": 1
+          },
+          "address_multiply_add": {
+            "min": 1,
+            "median": 1.0,
+            "max": 1
+          },
+          "stack_access": {
+            "min": 0,
+            "median": 0.0,
+            "max": 0
+          },
+          "loads": {
+            "min": 6,
+            "median": 6.0,
+            "max": 6
+          },
+          "stores": {
+            "min": 1,
+            "median": 1.0,
+            "max": 1
+          },
+          "control_transfers": {
+            "min": 2,
+            "median": 2.0,
+            "max": 2
+          }
+        },
+        "first_opcodes": {
+          "fdiv": 1,
+          "str": 1,
+          "add": 4,
+          "cmp": 2,
+          "b.ne": 2,
+          "mov": 1,
+          "fmov": 4,
+          "madd": 1,
+          "sub": 1,
+          "ldr": 4,
+          "ldp": 2,
+          "fadd": 8
+        }
+      }
+    },
+    "working189": {
+      "calls_outside_traced_text": [
+        {
+          "cell": 2,
+          "caller_offset": 3764,
+          "target_symbol": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+        }
+      ],
+      "interior": {
+        "transitions": 74,
+        "metrics": {
+          "instructions": {
+            "min": 133,
+            "median": 134.0,
+            "max": 174
+          },
+          "floating_add": {
+            "min": 8,
+            "median": 8.0,
+            "max": 8
+          },
+          "division": {
+            "min": 1,
+            "median": 1.0,
+            "max": 1
+          },
+          "address_multiply_add": {
+            "min": 10,
+            "median": 10.0,
+            "max": 10
+          },
+          "stack_access": {
+            "min": 12,
+            "median": 12.0,
+            "max": 21
+          },
+          "loads": {
+            "min": 18,
+            "median": 18.0,
+            "max": 31
+          },
+          "stores": {
+            "min": 4,
+            "median": 5.0,
+            "max": 16
+          },
+          "control_transfers": {
+            "min": 13,
+            "median": 13.0,
+            "max": 18
+          }
+        },
+        "first_opcodes": {
+          "fdiv": 1,
+          "mov.d": 1,
+          "and": 10,
+          "mov": 13,
+          "cmp": 19,
+          "b.eq": 3,
+          "stur": 4,
+          "b": 4,
+          "sub": 14,
+          "ccmp": 2,
+          "b.lo": 1,
+          "madd": 10,
+          "ldr": 10,
+          "movk": 2,
+          "ldur": 8,
+          "add": 4,
+          "b.ne": 2,
+          "cset": 11,
+          "uxtb": 2,
+          "b.hs": 2,
+          "cbz": 1,
+          "fadd": 8,
+          "fmov": 1
+        }
+      },
+      "row_boundary": {
+        "transitions": 2,
+        "metrics": {
+          "instructions": {
+            "min": 175,
+            "median": 175.5,
+            "max": 176
+          },
+          "floating_add": {
+            "min": 8,
+            "median": 8.0,
+            "max": 8
+          },
+          "division": {
+            "min": 1,
+            "median": 1.0,
+            "max": 1
+          },
+          "address_multiply_add": {
+            "min": 10,
+            "median": 10.0,
+            "max": 10
+          },
+          "stack_access": {
+            "min": 23,
+            "median": 23.0,
+            "max": 23
+          },
+          "loads": {
+            "min": 25,
+            "median": 25.0,
+            "max": 25
+          },
+          "stores": {
+            "min": 8,
+            "median": 8.5,
+            "max": 9
+          },
+          "control_transfers": {
+            "min": 20,
+            "median": 20.0,
+            "max": 20
+          }
+        },
+        "first_opcodes": {
+          "fdiv": 1,
+          "mov.d": 1,
+          "and": 10,
+          "mov": 22,
+          "cmp": 25,
+          "b.eq": 5,
+          "stur": 8,
+          "b": 5,
+          "sub": 16,
+          "ccmp": 3,
+          "b.lo": 1,
+          "madd": 10,
+          "ldr": 10,
+          "movk": 4,
+          "ldur": 15,
+          "add": 6,
+          "b.ne": 3,
+          "cbnz": 1,
+          "str": 1,
+          "cset": 12,
+          "uxtb": 3,
+          "b.hs": 4,
+          "cbz": 1,
+          "fadd": 8,
+          "fmov": 1
+        }
+      }
+    }
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "initial_observer": "An initial single-step attempt stopped on entering a host helper. The corrected observer records the call site and real callee, then continues from its verified return address. Both binaries were traced again in full.",
+  "archive": {
+    "path": "qualification/round-190-prepared-matrix-factories/seidel-cell-paths.tar.gz",
+    "sha256": "97b1d8f2e9b464a71a1f6b0084108291f781528b3777d5f2953e3b2a33281f7f",
+    "bytes": 49436
+  }
+}
