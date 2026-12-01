@@ -1,0 +1,753 @@
+{
+  "qualification": {
+    "complete": true,
+    "passed": true,
+    "created_at": "2026-12-01T01:44:47.760002+00:00",
+    "schema": "mech.polybench.streamed-products-qualification.v1",
+    "compiler_fingerprint": "ab5f17c645560b4a5cd19543dbd3993afdd1d19390bbb72fa8fd6354d37ae731",
+    "source_commit": "eddf8422c7af4e7a0dbe9645f952ec0f69534a64",
+    "driver_sha256": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+    "screen_sha256": "c8851b93e438d58521528802f60a87fb03dd7c36be16512cbf89d4eb722f1e31",
+    "plan_sha256": "3f540c71c26a5a05ae932117bd42e597467d2fc89e910dbb52e225b76b7206a3",
+    "compiled_cases_with_changed_text": [
+      "atax"
+    ],
+    "shape_cost": {
+      "schema": "mech.polybench.streamed-product-allocation-census.v1",
+      "cases": {
+        "atax": {
+          "accepted74": {
+            "pid": 11066,
+            "requests": 31,
+            "requested_bytes": 17168,
+            "request_sizes": {
+              "16": 3,
+              "32": 3,
+              "48": 1,
+              "72": 1,
+              "80": 4,
+              "88": 1,
+              "104": 3,
+              "112": 3,
+              "128": 1,
+              "160": 3,
+              "224": 1,
+              "304": 1,
+              "336": 1,
+              "384": 1,
+              "408": 3,
+              "12768": 1
+            },
+            "matrix_helper_request_sizes": {
+              "16": 3,
+              "32": 3,
+              "104": 3,
+              "112": 3,
+              "160": 3,
+              "304": 1,
+              "336": 1,
+              "408": 3,
+              "12768": 1
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 4212,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "allocation_by_reached_phase": {
+              "invocation_setup": {
+                "requests": 10,
+                "requested_bytes": 1264
+              },
+              "binary_helper": {
+                "requests": 21,
+                "requested_bytes": 15904
+              }
+            }
+          },
+          "candidate": {
+            "pid": 14487,
+            "requests": 22,
+            "requested_bytes": 3240,
+            "request_sizes": {
+              "16": 3,
+              "32": 1,
+              "48": 2,
+              "72": 1,
+              "80": 4,
+              "88": 1,
+              "104": 1,
+              "112": 1,
+              "128": 2,
+              "160": 1,
+              "224": 1,
+              "312": 1,
+              "336": 1,
+              "384": 1,
+              "696": 1
+            },
+            "matrix_helper_request_sizes": {
+              "16": 3,
+              "32": 1,
+              "48": 1,
+              "104": 1,
+              "112": 1,
+              "128": 1,
+              "160": 1,
+              "312": 1,
+              "336": 1,
+              "696": 1
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 5100,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "allocation_by_reached_phase": {
+              "invocation_setup": {
+                "requests": 10,
+                "requested_bytes": 1264
+              },
+              "product_helper": {
+                "requests": 12,
+                "requested_bytes": 1976
+              }
+            }
+          }
+        },
+        "mvt": {
+          "accepted74": {
+            "pid": 11075,
+            "requests": 47,
+            "requested_bytes": 7456,
+            "request_sizes": {
+              "16": 7,
+              "32": 6,
+              "48": 1,
+              "80": 4,
+              "96": 2,
+              "104": 3,
+              "112": 4,
+              "128": 2,
+              "144": 1,
+              "160": 4,
+              "192": 2,
+              "208": 1,
+              "224": 2,
+              "312": 1,
+              "320": 4,
+              "696": 2,
+              "768": 1
+            },
+            "matrix_helper_request_sizes": {
+              "16": 5,
+              "32": 3,
+              "48": 1,
+              "104": 2,
+              "112": 2,
+              "160": 2,
+              "192": 2,
+              "208": 1,
+              "312": 1,
+              "320": 2,
+              "696": 2
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 14812,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "allocation_by_reached_phase": {
+              "invocation_setup": {
+                "requests": 10,
+                "requested_bytes": 1840
+              },
+              "product_helper": {
+                "requests": 23,
+                "requested_bytes": 3912
+              },
+              "composite_constructor": {
+                "requests": 14,
+                "requested_bytes": 1704
+              }
+            }
+          },
+          "candidate": {
+            "pid": 14490,
+            "requests": 47,
+            "requested_bytes": 7456,
+            "request_sizes": {
+              "16": 7,
+              "32": 6,
+              "48": 1,
+              "80": 4,
+              "96": 2,
+              "104": 3,
+              "112": 4,
+              "128": 2,
+              "144": 1,
+              "160": 4,
+              "192": 2,
+              "208": 1,
+              "224": 2,
+              "312": 1,
+              "320": 4,
+              "696": 2,
+              "768": 1
+            },
+            "matrix_helper_request_sizes": {
+              "16": 5,
+              "32": 3,
+              "48": 1,
+              "104": 2,
+              "112": 2,
+              "160": 2,
+              "192": 2,
+              "208": 1,
+              "312": 1,
+              "320": 2,
+              "696": 2
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 14812,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "allocation_by_reached_phase": {
+              "invocation_setup": {
+                "requests": 10,
+                "requested_bytes": 1840
+              },
+              "product_helper": {
+                "requests": 23,
+                "requested_bytes": 3912
+              },
+              "composite_constructor": {
+                "requests": 14,
+                "requested_bytes": 1704
+              }
+            }
+          }
+        },
+        "3mm": {
+          "accepted74": {
+            "pid": 11078,
+            "requests": 31,
+            "requested_bytes": 12224,
+            "request_sizes": {
+              "16": 3,
+              "32": 3,
+              "64": 1,
+              "72": 1,
+              "80": 4,
+              "104": 3,
+              "112": 3,
+              "120": 1,
+              "128": 1,
+              "160": 3,
+              "224": 1,
+              "408": 3,
+              "512": 1,
+              "2304": 1,
+              "2816": 1,
+              "3168": 1
+            },
+            "matrix_helper_request_sizes": {
+              "16": 3,
+              "32": 3,
+              "104": 3,
+              "112": 3,
+              "160": 3,
+              "408": 3,
+              "2304": 1,
+              "2816": 1,
+              "3168": 1
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 4964,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "allocation_by_reached_phase": {
+              "invocation_setup": {
+                "requests": 10,
+                "requested_bytes": 1440
+              },
+              "binary_helper": {
+                "requests": 21,
+                "requested_bytes": 10784
+              }
+            }
+          },
+          "candidate": {
+            "pid": 14493,
+            "requests": 31,
+            "requested_bytes": 12224,
+            "request_sizes": {
+              "16": 3,
+              "32": 3,
+              "64": 1,
+              "72": 1,
+              "80": 4,
+              "104": 3,
+              "112": 3,
+              "120": 1,
+              "128": 1,
+              "160": 3,
+              "224": 1,
+              "408": 3,
+              "512": 1,
+              "2304": 1,
+              "2816": 1,
+              "3168": 1
+            },
+            "matrix_helper_request_sizes": {
+              "16": 3,
+              "32": 3,
+              "104": 3,
+              "112": 3,
+              "160": 3,
+              "408": 3,
+              "2304": 1,
+              "2816": 1,
+              "3168": 1
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 4964,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ],
+            "allocation_by_reached_phase": {
+              "invocation_setup": {
+                "requests": 10,
+                "requested_bytes": 1440
+              },
+              "binary_helper": {
+                "requests": 21,
+                "requested_bytes": 10784
+              }
+            }
+          }
+        }
+      },
+      "checked_calls": 6,
+      "intermediate_allocation_bytes_removed": 13072,
+      "timing_observations": 0,
+      "holdout_observations": 0,
+      "compiler_fingerprint": "ab5f17c645560b4a5cd19543dbd3993afdd1d19390bbb72fa8fd6354d37ae731"
+    },
+    "atax_hardware_counters": {
+      "schema": "mech.polybench.atax-streamed-profiles.v1",
+      "physical_observations": 42,
+      "timing_observations": 0,
+      "holdout_observations": 0,
+      "created_at": "2026-12-01T01:40:12.286508+00:00",
+      "metrics": {
+        "ri_instructions": {
+          "blocks": {
+            "C": [
+              12999,
+              15009,
+              14170,
+              14359,
+              10888,
+              12540,
+              10560
+            ],
+            "accepted74": [
+              95336,
+              94810,
+              91084,
+              95716,
+              93551,
+              95702,
+              94444
+            ],
+            "candidate": [
+              73872,
+              77271,
+              76929,
+              76983,
+              78283,
+              76378,
+              78257
+            ]
+          },
+          "medians": {
+            "C": 12999,
+            "accepted74": 94810,
+            "candidate": 76983
+          },
+          "accepted74_over_C": 7.293637972151704,
+          "candidate_over_C": 5.92222478652204,
+          "nonpositive": {
+            "C": 0,
+            "accepted74": 0,
+            "candidate": 0
+          }
+        },
+        "ri_cycles": {
+          "blocks": {
+            "C": [
+              5786,
+              3237,
+              11272,
+              10422,
+              7937,
+              503,
+              -3465
+            ],
+            "accepted74": [
+              96746,
+              75243,
+              61110,
+              83394,
+              66903,
+              74255,
+              90823
+            ],
+            "candidate": [
+              63007,
+              100335,
+              95033,
+              92409,
+              78456,
+              80147,
+              88708
+            ]
+          },
+          "medians": {
+            "C": 5786,
+            "accepted74": 75243,
+            "candidate": 88708
+          },
+          "accepted74_over_C": 13.004320774282752,
+          "candidate_over_C": 15.331489802972692,
+          "nonpositive": {
+            "C": 1,
+            "accepted74": 0,
+            "candidate": 0
+          }
+        }
+      },
+      "programs": {
+        "accepted74": {
+          "typed_ir": 483,
+          "work_policy": 157,
+          "code_bytes": 4212,
+          "report": "NativeProgramExecutionReport { work: 10989191932, comparison_work: 463742807, visits: 6, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+          "validation": {
+            "count": 42,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "object_sha256": "dd183821814ba0e4b6c39f6ca2c657a5cd1e70aa276372426366fbdcddd7134d"
+        },
+        "candidate": {
+          "typed_ir": 484,
+          "work_policy": 158,
+          "code_bytes": 5100,
+          "report": "NativeProgramExecutionReport { work: 11003226492, comparison_work: 463744407, visits: 4, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+          "validation": {
+            "count": 42,
+            "finite": true,
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "object_sha256": "b14b5ad272590bbb6199295c43c63ab0f52aa7c255af262397106a538e61b3d6"
+        }
+      },
+      "C_kernel_sha256": "51d6118911281da090d51f62ae5c5800009c74924974b7df14284bf1d719281e",
+      "scope": "Fresh independent stopped-process counter brackets at checked post-flush Mech entry or the actual C non-fresh inline kernel through its loop exit before the second clock. Subtract per-actor one-instruction control within each block. Finite validation and Object binding are independent of timing."
+    },
+    "optimized_finite_liveouts": 17002,
+    "all30_original_decoded_and_restored": true,
+    "passing_focused": 19,
+    "passing_maintained": 1035,
+    "maintained_command_count": 16,
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-171/streamed-matrix-products/streamed-products-library-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "94a9e58f00ce3d15683a964bc621f88816b37fa7fc0f4e2288bf3dcac1fd4996"
+    },
+    "initial_timing_observations": 0,
+    "holdout_observations": 0,
+    "changed_native_regions": {
+      "atax": {
+        "execution_counter_deltas": {
+          "work": 14034560,
+          "comparison_work": 1600,
+          "visits": -2
+        },
+        "code_bytes": 5100,
+        "prior_code_bytes": 4212,
+        "stack_bytes": 112,
+        "prior_stack_bytes": 96,
+        "compiled_product_epilogues": [
+          {
+            "elided_values": [
+              2,
+              3
+            ],
+            "end": 4,
+            "entry": 2,
+            "external": [
+              0,
+              1
+            ],
+            "operators": [
+              2,
+              3,
+              4
+            ],
+            "parent": null,
+            "resume": 5,
+            "sites": [
+              2,
+              3,
+              4
+            ]
+          }
+        ],
+        "prior_epilogues": []
+      }
+    },
+    "test_version_update": {
+      "commit": "0982651ecad64b7298773a0484ecb1ee93b6d34f",
+      "observed": "Two maintained Huffman tests still expected the previous policy number 157. Both now check version 158 and their original exact work charges.",
+      "initial_failure_log_sha256": "33031afca54a504ffe211ad4aa86b536733a71d3021f2001d98c821020eb7e4c",
+      "corrected_focused_log_sha256": "52bdca96ece750cf16a5e164b2dfd223fabd410628592624b77d7c531d4de488",
+      "prior_driver_sha256": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+      "release_binary_identical_after_test_change": true,
+      "timing_observations_before_correction": 0
+    },
+    "initial_hardware_profile": {
+      "reason_repeated": "The qualification test-version fix changed the all-source fingerprint. Both physical runs are retained, with an identical release benchmark executable.",
+      "initial": {
+        "ri_instructions": {
+          "blocks": {
+            "C": [
+              12299,
+              16885,
+              11206,
+              11657,
+              13359,
+              14472,
+              13959
+            ],
+            "accepted74": [
+              93951,
+              93966,
+              94985,
+              96911,
+              95651,
+              93098,
+              94816
+            ],
+            "candidate": [
+              76544,
+              77332,
+              76829,
+              78128,
+              74974,
+              77543,
+              77991
+            ]
+          },
+          "medians": {
+            "C": 13359,
+            "accepted74": 94816,
+            "candidate": 77332
+          },
+          "accepted74_over_C": 7.097537240811438,
+          "candidate_over_C": 5.788756643461337,
+          "nonpositive": {
+            "C": 0,
+            "accepted74": 0,
+            "candidate": 0
+          }
+        },
+        "ri_cycles": {
+          "blocks": {
+            "C": [
+              8821,
+              7039,
+              -2104,
+              16874,
+              1615,
+              10028,
+              9804
+            ],
+            "accepted74": [
+              109952,
+              72476,
+              91985,
+              81285,
+              102247,
+              65590,
+              90861
+            ],
+            "candidate": [
+              69463,
+              97823,
+              90107,
+              88171,
+              89547,
+              76368,
+              69868
+            ]
+          },
+          "medians": {
+            "C": 8821,
+            "accepted74": 90861,
+            "candidate": 88171
+          },
+          "accepted74_over_C": 10.30053281940823,
+          "candidate_over_C": 9.995578732570003,
+          "nonpositive": {
+            "C": 1,
+            "accepted74": 0,
+            "candidate": 0
+          }
+        }
+      },
+      "final": {
+        "ri_instructions": {
+          "blocks": {
+            "C": [
+              12999,
+              15009,
+              14170,
+              14359,
+              10888,
+              12540,
+              10560
+            ],
+            "accepted74": [
+              95336,
+              94810,
+              91084,
+              95716,
+              93551,
+              95702,
+              94444
+            ],
+            "candidate": [
+              73872,
+              77271,
+              76929,
+              76983,
+              78283,
+              76378,
+              78257
+            ]
+          },
+          "medians": {
+            "C": 12999,
+            "accepted74": 94810,
+            "candidate": 76983
+          },
+          "accepted74_over_C": 7.293637972151704,
+          "candidate_over_C": 5.92222478652204,
+          "nonpositive": {
+            "C": 0,
+            "accepted74": 0,
+            "candidate": 0
+          }
+        },
+        "ri_cycles": {
+          "blocks": {
+            "C": [
+              5786,
+              3237,
+              11272,
+              10422,
+              7937,
+              503,
+              -3465
+            ],
+            "accepted74": [
+              96746,
+              75243,
+              61110,
+              83394,
+              66903,
+              74255,
+              90823
+            ],
+            "candidate": [
+              63007,
+              100335,
+              95033,
+              92409,
+              78456,
+              80147,
+              88708
+            ]
+          },
+          "medians": {
+            "C": 5786,
+            "accepted74": 75243,
+            "candidate": 88708
+          },
+          "accepted74_over_C": 13.004320774282752,
+          "candidate_over_C": 15.331489802972692,
+          "nonpositive": {
+            "C": 1,
+            "accepted74": 0,
+            "candidate": 0
+          }
+        }
+      },
+      "same_driver": true,
+      "interpretation": "The reduction in retired instructions reproduced. The direction of calibrated cycle medians differed between independent stopped-process measurements; elapsed-time outcomes come exclusively from the scheduled uninstrumented campaigns."
+    }
+  },
+  "archive": {
+    "path": "qualification/round-171-streamed-products/qualification.tar.gz",
+    "sha256": "4aad7833b8d4cab19feaa37029eee4f193ce0ee0f6203813f23d55ce94824043",
+    "bytes": 996351,
+    "files": 769
+  }
+}
