@@ -130,7 +130,7 @@
     "accepted_round": 74
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/streamed-products-regression-costs.json",
+  "latest_diagnostic": "training-experiments/streamed-products-host-costs.json",
   "latest_diagnostic_compiler_fingerprint": "ab5f17c645560b4a5cd19543dbd3993afdd1d19390bbb72fa8fd6354d37ae731",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/streamed-products-screen.json",
@@ -219,7 +219,9 @@
       "cholesky",
       "covariance",
       "deriche"
-    ]
+    ],
+    "host_diagnostic": "training-experiments/streamed-products-host-costs.json",
+    "host_hardware_brackets": 280
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
@@ -312,11 +314,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "ATAX entered three ordinary matrix computations on accepted74 and one streamed computation on the working compiler. Whole-call and generated instruction counts both fell. The surrounding-work estimate stayed well above the entire C body in both versions.",
-    "Doitgen entered exactly the same product addresses relative to byte-identical JIT code. Its checked instruction medians were similar across both compilers and the duplicate accepted74 control. The outside-product cycle estimate was over 4.6 times the complete C body in all three arms.",
-    "Doitgen and ATAX both retain full invocation preparation, operator admission and output publication. Independent debugger cycle brackets vary, including on the identical executable. They locate broad costs and do not assign a unique cause to the wall-time regression."
+    "ATAX's single streamed prepare callback used a median 25,650 adjusted instructions, compared with 12,329 for the original C body, 12,592 for invocation setup and 9,781 for publication. The working compiler still scans the two positive product inputs in this callback before both reductions read and check their cells.",
+    "Doitgen's working setup, prepare and publication used medians of 12,409, 10,890 and 9,514 adjusted instructions. These are distinct sources of the checked-call overhead.",
+    "The ATAX C cycle control produced three nonpositive differences and a median of 349 cycles. Those particular cycle ratios are too unstable for quantitative attribution; retain the complete observations and use instruction counts to locate the next intervention."
   ],
-  "next_source_question": "Measure checked invocation setup and the reached host operator preparation/publication directly, since these costs persist around the generated numerical loops.",
+  "next_source_question": "Remove the separate input NaN pass only where both streamed products prove complete coverage and all axes are positive. Verify exact output and cancellation plus fresh retained controls.",
   "latest_formal_audit": "round-74-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-74-holdout.json",

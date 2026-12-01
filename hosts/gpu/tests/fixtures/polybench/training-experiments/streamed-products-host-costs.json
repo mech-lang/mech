@@ -1,0 +1,977 @@
+{
+  "schema": "mech.polybench.host-operator-phase-counters.v1",
+  "created_at": "2026-12-01T01:58:15.671944+00:00",
+  "compiler_fingerprint": "ab5f17c645560b4a5cd19543dbd3993afdd1d19390bbb72fa8fd6354d37ae731",
+  "driver_sha256": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+  "measured_source": "training-experiments/streamed-products-screen.json",
+  "measured_source_sha256": "477841ebe41d6529c4daaceda2d8c240c9cb838d14812fedff6dffa3dc1899a0",
+  "physical_observations": 280,
+  "elapsed_time_observations": 0,
+  "holdout_observations": 0,
+  "case_metrics": {
+    "atax": {
+      "ri_instructions": {
+        "parts": {
+          "C": {
+            "original_C": {
+              "per_block": [
+                10083,
+                13073,
+                5938,
+                12722,
+                11888,
+                12574,
+                12329
+              ],
+              "median": 12329,
+              "nonpositive_after_control": 0,
+              "minimum": 5938,
+              "maximum": 13073
+            }
+          },
+          "accepted74": {
+            "finish_2": {
+              "per_block": [
+                9416,
+                16532,
+                11461,
+                8441,
+                10778,
+                -6696,
+                9466
+              ],
+              "median": 9466,
+              "nonpositive_after_control": 1,
+              "minimum": -6696,
+              "maximum": 16532
+            },
+            "finish_3": {
+              "per_block": [
+                10374,
+                7139,
+                8304,
+                8585,
+                8157,
+                9463,
+                8662
+              ],
+              "median": 8585,
+              "nonpositive_after_control": 0,
+              "minimum": 7139,
+              "maximum": 10374
+            },
+            "finish_4": {
+              "per_block": [
+                9387,
+                8289,
+                10081,
+                8081,
+                8994,
+                10235,
+                9620
+              ],
+              "median": 9387,
+              "nonpositive_after_control": 0,
+              "minimum": 8081,
+              "maximum": 10235
+            },
+            "prepare_2": {
+              "per_block": [
+                10026,
+                18949,
+                11417,
+                13052,
+                12885,
+                13772,
+                12000
+              ],
+              "median": 12885,
+              "nonpositive_after_control": 0,
+              "minimum": 10026,
+              "maximum": 18949
+            },
+            "prepare_3": {
+              "per_block": [
+                11490,
+                12560,
+                10875,
+                15462,
+                10081,
+                13628,
+                9821
+              ],
+              "median": 11490,
+              "nonpositive_after_control": 0,
+              "minimum": 9821,
+              "maximum": 15462
+            },
+            "prepare_4": {
+              "per_block": [
+                10344,
+                7844,
+                13217,
+                12065,
+                9138,
+                10585,
+                11773
+              ],
+              "median": 10585,
+              "nonpositive_after_control": 0,
+              "minimum": 7844,
+              "maximum": 13217
+            },
+            "setup": {
+              "per_block": [
+                11720,
+                12162,
+                12632,
+                13566,
+                13256,
+                10864,
+                13852
+              ],
+              "median": 12632,
+              "nonpositive_after_control": 0,
+              "minimum": 10864,
+              "maximum": 13852
+            },
+            "prepare_all": {
+              "per_block": [
+                31860,
+                39353,
+                35509,
+                40579,
+                32104,
+                37985,
+                33594
+              ],
+              "median": 35509,
+              "nonpositive_after_control": 0,
+              "minimum": 31860,
+              "maximum": 40579
+            },
+            "finish_all": {
+              "per_block": [
+                29177,
+                31960,
+                29846,
+                25107,
+                27929,
+                13002,
+                27748
+              ],
+              "median": 27929,
+              "nonpositive_after_control": 0,
+              "minimum": 13002,
+              "maximum": 31960
+            }
+          },
+          "candidate": {
+            "finish_2": {
+              "per_block": [
+                9844,
+                8127,
+                11083,
+                8502,
+                9776,
+                12629,
+                9781
+              ],
+              "median": 9781,
+              "nonpositive_after_control": 0,
+              "minimum": 8127,
+              "maximum": 12629
+            },
+            "prepare_2": {
+              "per_block": [
+                28029,
+                15710,
+                30338,
+                24949,
+                25295,
+                25650,
+                27071
+              ],
+              "median": 25650,
+              "nonpositive_after_control": 0,
+              "minimum": 15710,
+              "maximum": 30338
+            },
+            "setup": {
+              "per_block": [
+                10677,
+                14214,
+                3505,
+                12592,
+                12950,
+                16171,
+                10128
+              ],
+              "median": 12592,
+              "nonpositive_after_control": 0,
+              "minimum": 3505,
+              "maximum": 16171
+            },
+            "prepare_all": {
+              "per_block": [
+                28029,
+                15710,
+                30338,
+                24949,
+                25295,
+                25650,
+                27071
+              ],
+              "median": 25650,
+              "nonpositive_after_control": 0,
+              "minimum": 15710,
+              "maximum": 30338
+            },
+            "finish_all": {
+              "per_block": [
+                9844,
+                8127,
+                11083,
+                8502,
+                9776,
+                12629,
+                9781
+              ],
+              "median": 9781,
+              "nonpositive_after_control": 0,
+              "minimum": 8127,
+              "maximum": 12629
+            }
+          },
+          "accepted74_repeat": {
+            "setup": {
+              "per_block": [
+                12927,
+                15868,
+                3397,
+                11459,
+                12444,
+                12193,
+                11537
+              ],
+              "median": 12193,
+              "nonpositive_after_control": 0,
+              "minimum": 3397,
+              "maximum": 15868
+            }
+          }
+        },
+        "median_over_fresh_original_C": {
+          "accepted74": {
+            "setup": 1.0245762024495093,
+            "prepare_all": 2.8801200421769813,
+            "finish_all": 2.2653094330440426
+          },
+          "candidate": {
+            "setup": 1.021331819287858,
+            "prepare_all": 2.0804607024089545,
+            "finish_all": 0.7933327926028064
+          },
+          "accepted74_repeat": {
+            "setup": 0.9889690972503853
+          }
+        }
+      },
+      "ri_cycles": {
+        "parts": {
+          "C": {
+            "original_C": {
+              "per_block": [
+                349,
+                -1801,
+                -15150,
+                7684,
+                12007,
+                -404,
+                7527
+              ],
+              "median": 349,
+              "nonpositive_after_control": 3,
+              "minimum": -15150,
+              "maximum": 12007
+            }
+          },
+          "accepted74": {
+            "finish_2": {
+              "per_block": [
+                30367,
+                56296,
+                1582,
+                10266,
+                14618,
+                -66552,
+                21656
+              ],
+              "median": 14618,
+              "nonpositive_after_control": 1,
+              "minimum": -66552,
+              "maximum": 56296
+            },
+            "finish_3": {
+              "per_block": [
+                18231,
+                8288,
+                29841,
+                10222,
+                13017,
+                7224,
+                8282
+              ],
+              "median": 10222,
+              "nonpositive_after_control": 0,
+              "minimum": 7224,
+              "maximum": 29841
+            },
+            "finish_4": {
+              "per_block": [
+                16,
+                33243,
+                21969,
+                -218,
+                16310,
+                10591,
+                11646
+              ],
+              "median": 11646,
+              "nonpositive_after_control": 1,
+              "minimum": -218,
+              "maximum": 33243
+            },
+            "prepare_2": {
+              "per_block": [
+                35941,
+                44838,
+                29955,
+                20575,
+                19938,
+                24524,
+                20927
+              ],
+              "median": 24524,
+              "nonpositive_after_control": 0,
+              "minimum": 19938,
+              "maximum": 44838
+            },
+            "prepare_3": {
+              "per_block": [
+                2003,
+                25036,
+                38173,
+                573,
+                15626,
+                22332,
+                15158
+              ],
+              "median": 15626,
+              "nonpositive_after_control": 0,
+              "minimum": 573,
+              "maximum": 38173
+            },
+            "prepare_4": {
+              "per_block": [
+                18829,
+                44562,
+                64384,
+                26904,
+                11468,
+                28666,
+                -633
+              ],
+              "median": 26904,
+              "nonpositive_after_control": 1,
+              "minimum": -633,
+              "maximum": 64384
+            },
+            "setup": {
+              "per_block": [
+                18522,
+                16769,
+                16593,
+                14638,
+                3331,
+                26956,
+                18268
+              ],
+              "median": 16769,
+              "nonpositive_after_control": 0,
+              "minimum": 3331,
+              "maximum": 26956
+            },
+            "prepare_all": {
+              "per_block": [
+                56773,
+                114436,
+                132512,
+                48052,
+                47032,
+                75522,
+                35452
+              ],
+              "median": 56773,
+              "nonpositive_after_control": 0,
+              "minimum": 35452,
+              "maximum": 132512
+            },
+            "finish_all": {
+              "per_block": [
+                48614,
+                97827,
+                53392,
+                20270,
+                43945,
+                -48737,
+                41584
+              ],
+              "median": 43945,
+              "nonpositive_after_control": 1,
+              "minimum": -48737,
+              "maximum": 97827
+            }
+          },
+          "candidate": {
+            "finish_2": {
+              "per_block": [
+                25636,
+                29240,
+                48406,
+                15301,
+                18675,
+                13552,
+                16232
+              ],
+              "median": 18675,
+              "nonpositive_after_control": 0,
+              "minimum": 13552,
+              "maximum": 48406
+            },
+            "prepare_2": {
+              "per_block": [
+                15224,
+                19847,
+                37567,
+                27441,
+                35676,
+                24680,
+                53806
+              ],
+              "median": 27441,
+              "nonpositive_after_control": 0,
+              "minimum": 15224,
+              "maximum": 53806
+            },
+            "setup": {
+              "per_block": [
+                16641,
+                20219,
+                22629,
+                26417,
+                15604,
+                18409,
+                10270
+              ],
+              "median": 18409,
+              "nonpositive_after_control": 0,
+              "minimum": 10270,
+              "maximum": 26417
+            },
+            "prepare_all": {
+              "per_block": [
+                15224,
+                19847,
+                37567,
+                27441,
+                35676,
+                24680,
+                53806
+              ],
+              "median": 27441,
+              "nonpositive_after_control": 0,
+              "minimum": 15224,
+              "maximum": 53806
+            },
+            "finish_all": {
+              "per_block": [
+                25636,
+                29240,
+                48406,
+                15301,
+                18675,
+                13552,
+                16232
+              ],
+              "median": 18675,
+              "nonpositive_after_control": 0,
+              "minimum": 13552,
+              "maximum": 48406
+            }
+          },
+          "accepted74_repeat": {
+            "setup": {
+              "per_block": [
+                30799,
+                36396,
+                39129,
+                17182,
+                15042,
+                27986,
+                17839
+              ],
+              "median": 27986,
+              "nonpositive_after_control": 0,
+              "minimum": 15042,
+              "maximum": 39129
+            }
+          }
+        },
+        "median_over_fresh_original_C": {
+          "accepted74": {
+            "setup": 48.0487106017192,
+            "prepare_all": 162.6733524355301,
+            "finish_all": 125.91690544412607
+          },
+          "candidate": {
+            "setup": 52.74785100286533,
+            "prepare_all": 78.62750716332378,
+            "finish_all": 53.51002865329513
+          },
+          "accepted74_repeat": {
+            "setup": 80.189111747851
+          }
+        }
+      }
+    },
+    "doitgen": {
+      "ri_instructions": {
+        "parts": {
+          "C": {
+            "original_C": {
+              "per_block": [
+                68024,
+                64741,
+                62920,
+                64266,
+                65240,
+                63591,
+                63921
+              ],
+              "median": 64266,
+              "nonpositive_after_control": 0,
+              "minimum": 62920,
+              "maximum": 68024
+            }
+          },
+          "accepted74": {
+            "finish_2": {
+              "per_block": [
+                9170,
+                8143,
+                11471,
+                9875,
+                7922,
+                8970,
+                9320
+              ],
+              "median": 9170,
+              "nonpositive_after_control": 0,
+              "minimum": 7922,
+              "maximum": 11471
+            },
+            "prepare_2": {
+              "per_block": [
+                12447,
+                10199,
+                9067,
+                4396,
+                13191,
+                10949,
+                11262
+              ],
+              "median": 10949,
+              "nonpositive_after_control": 0,
+              "minimum": 4396,
+              "maximum": 13191
+            },
+            "setup": {
+              "per_block": [
+                10797,
+                12421,
+                9004,
+                10659,
+                12627,
+                12011,
+                10859
+              ],
+              "median": 10859,
+              "nonpositive_after_control": 0,
+              "minimum": 9004,
+              "maximum": 12627
+            },
+            "prepare_all": {
+              "per_block": [
+                12447,
+                10199,
+                9067,
+                4396,
+                13191,
+                10949,
+                11262
+              ],
+              "median": 10949,
+              "nonpositive_after_control": 0,
+              "minimum": 4396,
+              "maximum": 13191
+            },
+            "finish_all": {
+              "per_block": [
+                9170,
+                8143,
+                11471,
+                9875,
+                7922,
+                8970,
+                9320
+              ],
+              "median": 9170,
+              "nonpositive_after_control": 0,
+              "minimum": 7922,
+              "maximum": 11471
+            }
+          },
+          "candidate": {
+            "finish_2": {
+              "per_block": [
+                8503,
+                12088,
+                10317,
+                9514,
+                13150,
+                9471,
+                9218
+              ],
+              "median": 9514,
+              "nonpositive_after_control": 0,
+              "minimum": 8503,
+              "maximum": 13150
+            },
+            "prepare_2": {
+              "per_block": [
+                7823,
+                19875,
+                5349,
+                11857,
+                13221,
+                10890,
+                8889
+              ],
+              "median": 10890,
+              "nonpositive_after_control": 0,
+              "minimum": 5349,
+              "maximum": 19875
+            },
+            "setup": {
+              "per_block": [
+                11172,
+                13080,
+                9258,
+                12409,
+                13500,
+                12683,
+                11259
+              ],
+              "median": 12409,
+              "nonpositive_after_control": 0,
+              "minimum": 9258,
+              "maximum": 13500
+            },
+            "prepare_all": {
+              "per_block": [
+                7823,
+                19875,
+                5349,
+                11857,
+                13221,
+                10890,
+                8889
+              ],
+              "median": 10890,
+              "nonpositive_after_control": 0,
+              "minimum": 5349,
+              "maximum": 19875
+            },
+            "finish_all": {
+              "per_block": [
+                8503,
+                12088,
+                10317,
+                9514,
+                13150,
+                9471,
+                9218
+              ],
+              "median": 9514,
+              "nonpositive_after_control": 0,
+              "minimum": 8503,
+              "maximum": 13150
+            }
+          },
+          "accepted74_repeat": {
+            "setup": {
+              "per_block": [
+                12029,
+                19662,
+                12186,
+                8735,
+                10816,
+                12812,
+                13501
+              ],
+              "median": 12186,
+              "nonpositive_after_control": 0,
+              "minimum": 8735,
+              "maximum": 19662
+            }
+          }
+        },
+        "median_over_fresh_original_C": {
+          "accepted74": {
+            "setup": 0.16896959512028134,
+            "prepare_all": 0.17037002458531728,
+            "finish_all": 0.14268820215977343
+          },
+          "candidate": {
+            "setup": 0.19308810257367814,
+            "prepare_all": 0.16945196526934928,
+            "finish_all": 0.1480409547816886
+          },
+          "accepted74_repeat": {
+            "setup": 0.18961814956586687
+          }
+        }
+      },
+      "ri_cycles": {
+        "parts": {
+          "C": {
+            "original_C": {
+              "per_block": [
+                11621,
+                23435,
+                18739,
+                -29013,
+                14316,
+                9875,
+                -1680
+              ],
+              "median": 11621,
+              "nonpositive_after_control": 2,
+              "minimum": -29013,
+              "maximum": 23435
+            }
+          },
+          "accepted74": {
+            "finish_2": {
+              "per_block": [
+                23754,
+                33633,
+                34497,
+                14473,
+                10815,
+                20080,
+                16870
+              ],
+              "median": 20080,
+              "nonpositive_after_control": 0,
+              "minimum": 10815,
+              "maximum": 34497
+            },
+            "prepare_2": {
+              "per_block": [
+                8610,
+                27842,
+                51652,
+                21391,
+                35696,
+                19968,
+                27605
+              ],
+              "median": 27605,
+              "nonpositive_after_control": 0,
+              "minimum": 8610,
+              "maximum": 51652
+            },
+            "setup": {
+              "per_block": [
+                33033,
+                24175,
+                6068,
+                40706,
+                11744,
+                22565,
+                19472
+              ],
+              "median": 22565,
+              "nonpositive_after_control": 0,
+              "minimum": 6068,
+              "maximum": 40706
+            },
+            "prepare_all": {
+              "per_block": [
+                8610,
+                27842,
+                51652,
+                21391,
+                35696,
+                19968,
+                27605
+              ],
+              "median": 27605,
+              "nonpositive_after_control": 0,
+              "minimum": 8610,
+              "maximum": 51652
+            },
+            "finish_all": {
+              "per_block": [
+                23754,
+                33633,
+                34497,
+                14473,
+                10815,
+                20080,
+                16870
+              ],
+              "median": 20080,
+              "nonpositive_after_control": 0,
+              "minimum": 10815,
+              "maximum": 34497
+            }
+          },
+          "candidate": {
+            "finish_2": {
+              "per_block": [
+                25060,
+                32469,
+                31320,
+                23447,
+                40792,
+                29521,
+                18959
+              ],
+              "median": 29521,
+              "nonpositive_after_control": 0,
+              "minimum": 18959,
+              "maximum": 40792
+            },
+            "prepare_2": {
+              "per_block": [
+                30681,
+                38493,
+                31270,
+                12765,
+                23996,
+                9746,
+                -4228
+              ],
+              "median": 23996,
+              "nonpositive_after_control": 1,
+              "minimum": -4228,
+              "maximum": 38493
+            },
+            "setup": {
+              "per_block": [
+                16493,
+                21597,
+                45165,
+                21184,
+                15954,
+                37031,
+                15670
+              ],
+              "median": 21184,
+              "nonpositive_after_control": 0,
+              "minimum": 15670,
+              "maximum": 45165
+            },
+            "prepare_all": {
+              "per_block": [
+                30681,
+                38493,
+                31270,
+                12765,
+                23996,
+                9746,
+                -4228
+              ],
+              "median": 23996,
+              "nonpositive_after_control": 1,
+              "minimum": -4228,
+              "maximum": 38493
+            },
+            "finish_all": {
+              "per_block": [
+                25060,
+                32469,
+                31320,
+                23447,
+                40792,
+                29521,
+                18959
+              ],
+              "median": 29521,
+              "nonpositive_after_control": 0,
+              "minimum": 18959,
+              "maximum": 40792
+            }
+          },
+          "accepted74_repeat": {
+            "setup": {
+              "per_block": [
+                33822,
+                51687,
+                21930,
+                -28814,
+                22289,
+                19175,
+                18766
+              ],
+              "median": 21930,
+              "nonpositive_after_control": 1,
+              "minimum": -28814,
+              "maximum": 51687
+            }
+          }
+        },
+        "median_over_fresh_original_C": {
+          "accepted74": {
+            "setup": 1.9417433955769727,
+            "prepare_all": 2.375441011961105,
+            "finish_all": 1.7279063763875742
+          },
+          "candidate": {
+            "setup": 1.822906806643146,
+            "prepare_all": 2.064882540228896,
+            "finish_all": 2.540314947078565
+          },
+          "accepted74_repeat": {
+            "setup": 1.8871009379571466
+          }
+        }
+      }
+    }
+  },
+  "interpretation": "Seven interleaved process-counter blocks. Received real checked-call setup at Prepared::new_with_budget, and the actual Rust prepare and successful publication callbacks for each entered computation. The two accepted74 setup controls are the identical binary. Callback intervals exclude the generated math and include host helper dispatch. Each reading subtracts a separate one-instruction measurement of its own scope. The scopes are independent process measurements and cannot be added into an exact breakdown of uninstrumented time.",
+  "findings": [
+    "ATAX's single streamed prepare callback used a median 25,650 adjusted instructions, compared with 12,329 for the original C body, 12,592 for invocation setup and 9,781 for publication. The working compiler still scans the two positive product inputs in this callback before both reductions read and check their cells.",
+    "Doitgen's working setup, prepare and publication used medians of 12,409, 10,890 and 9,514 adjusted instructions. These are distinct sources of the checked-call overhead.",
+    "The ATAX C cycle control produced three nonpositive differences and a median of 349 cycles. Those particular cycle ratios are too unstable for quantitative attribution; retain the complete observations and use instruction counts to locate the next intervention."
+  ],
+  "archive": {
+    "path": "qualification/round-171-streamed-products/host-operator-costs.tar.gz",
+    "sha256": "6cfb9ac4bd872de67906be8f3e31447c13c103411f3e16c88a5e964e29bda988",
+    "bytes": 135220,
+    "files": 1604
+  }
+}
