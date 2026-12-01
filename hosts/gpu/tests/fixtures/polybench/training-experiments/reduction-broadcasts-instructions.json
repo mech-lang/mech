@@ -1,0 +1,469 @@
+{
+  "schema": "mech.polybench.ordered-reduction-broadcast-instruction-cost.v1",
+  "created_at": "2026-12-01T10:10:49.054241+00:00",
+  "complete": true,
+  "compiler_fingerprint": "8d5d57a4ff92eb3d2fbcec98432dcdd2b254ff2b893c44c2abad78bb56966fc2",
+  "observer_sha256": "9e38284e4670347c7077ef462a5e14f15a08a6aeeac6f8dc7147ca48a07ac82c",
+  "observations": 140,
+  "method": "Seven matched pairs of the original timed C kernel, both complete checked Mech calls and their centering regions. The centering region starts at the first admission return and ends at the last successful publication return, including intermediate runtime calls. Each measured span subtracts a separately measured one-instruction stop at the same entry. Outside-centering estimates subtract the matched region from the checked call in independent processes. Instruction and cycle counts are separate from elapsed timings.",
+  "cases": {
+    "covariance": {
+      "ri_instructions": {
+        "C": {
+          "original_C": {
+            "median": 76489,
+            "nonpositive": 0,
+            "per_block": [
+              82281,
+              82122,
+              72780,
+              72282,
+              75249,
+              76489,
+              83223
+            ]
+          }
+        },
+        "candidate": {
+          "centering": {
+            "median": 31199,
+            "nonpositive": 0,
+            "per_block": [
+              33929,
+              20436,
+              18444,
+              20454,
+              31199,
+              31974,
+              55472
+            ]
+          },
+          "checked": {
+            "median": 180155,
+            "nonpositive": 0,
+            "per_block": [
+              178439,
+              180155,
+              183480,
+              173820,
+              182895,
+              177876,
+              188163
+            ]
+          },
+          "outside_centering_estimate": {
+            "median": 151696,
+            "nonpositive": 0,
+            "per_block": [
+              144510,
+              159719,
+              165036,
+              153366,
+              151696,
+              145902,
+              132691
+            ]
+          }
+        },
+        "working185": {
+          "centering": {
+            "median": 50709,
+            "nonpositive": 0,
+            "per_block": [
+              50709,
+              60508,
+              48787,
+              52551,
+              46715,
+              47978,
+              59788
+            ]
+          },
+          "checked": {
+            "median": 214660,
+            "nonpositive": 0,
+            "per_block": [
+              214660,
+              196015,
+              218734,
+              217336,
+              194228,
+              239400,
+              201041
+            ]
+          },
+          "outside_centering_estimate": {
+            "median": 163951,
+            "nonpositive": 0,
+            "per_block": [
+              163951,
+              135507,
+              169947,
+              164785,
+              147513,
+              191422,
+              141253
+            ]
+          }
+        }
+      },
+      "ri_cycles": {
+        "C": {
+          "original_C": {
+            "median": 19886,
+            "nonpositive": 0,
+            "per_block": [
+              25471,
+              25886,
+              1786,
+              14246,
+              33127,
+              14705,
+              19886
+            ]
+          }
+        },
+        "candidate": {
+          "centering": {
+            "median": 42255,
+            "nonpositive": 0,
+            "per_block": [
+              42255,
+              32639,
+              40151,
+              33520,
+              112370,
+              96918,
+              61430
+            ]
+          },
+          "checked": {
+            "median": 108184,
+            "nonpositive": 0,
+            "per_block": [
+              147148,
+              108184,
+              141926,
+              106448,
+              103174,
+              172639,
+              104343
+            ]
+          },
+          "outside_centering_estimate": {
+            "median": 75545,
+            "nonpositive": 1,
+            "per_block": [
+              104893,
+              75545,
+              101775,
+              72928,
+              -9196,
+              75721,
+              42913
+            ]
+          }
+        },
+        "working185": {
+          "centering": {
+            "median": 62543,
+            "nonpositive": 0,
+            "per_block": [
+              58705,
+              118353,
+              132832,
+              41169,
+              66726,
+              55898,
+              62543
+            ]
+          },
+          "checked": {
+            "median": 144870,
+            "nonpositive": 0,
+            "per_block": [
+              161148,
+              104409,
+              155556,
+              134451,
+              144870,
+              151011,
+              134639
+            ]
+          },
+          "outside_centering_estimate": {
+            "median": 78144,
+            "nonpositive": 1,
+            "per_block": [
+              102443,
+              -13944,
+              22724,
+              93282,
+              78144,
+              95113,
+              72096
+            ]
+          }
+        }
+      }
+    },
+    "correlation": {
+      "ri_instructions": {
+        "C": {
+          "original_C": {
+            "median": 72273,
+            "nonpositive": 0,
+            "per_block": [
+              82802,
+              65659,
+              65863,
+              75133,
+              72273,
+              69480,
+              81446
+            ]
+          }
+        },
+        "candidate": {
+          "centering": {
+            "median": 31095,
+            "nonpositive": 0,
+            "per_block": [
+              27247,
+              28050,
+              35548,
+              31095,
+              34153,
+              30710,
+              37958
+            ]
+          },
+          "checked": {
+            "median": 347927,
+            "nonpositive": 0,
+            "per_block": [
+              337683,
+              342984,
+              352341,
+              353509,
+              347927,
+              340360,
+              350509
+            ]
+          },
+          "outside_centering_estimate": {
+            "median": 313774,
+            "nonpositive": 0,
+            "per_block": [
+              310436,
+              314934,
+              316793,
+              322414,
+              313774,
+              309650,
+              312551
+            ]
+          }
+        },
+        "working185": {
+          "centering": {
+            "median": 53994,
+            "nonpositive": 0,
+            "per_block": [
+              54740,
+              49384,
+              74620,
+              53994,
+              65664,
+              37266,
+              42057
+            ]
+          },
+          "checked": {
+            "median": 373175,
+            "nonpositive": 0,
+            "per_block": [
+              370670,
+              368073,
+              373175,
+              373529,
+              378068,
+              370745,
+              405472
+            ]
+          },
+          "outside_centering_estimate": {
+            "median": 318689,
+            "nonpositive": 0,
+            "per_block": [
+              315930,
+              318689,
+              298555,
+              319535,
+              312404,
+              333479,
+              363415
+            ]
+          }
+        }
+      },
+      "ri_cycles": {
+        "C": {
+          "original_C": {
+            "median": 14584,
+            "nonpositive": 0,
+            "per_block": [
+              16524,
+              3127,
+              15959,
+              23107,
+              14584,
+              14239,
+              2601
+            ]
+          }
+        },
+        "candidate": {
+          "centering": {
+            "median": 68032,
+            "nonpositive": 0,
+            "per_block": [
+              71628,
+              77330,
+              68032,
+              52966,
+              56547,
+              56978,
+              96199
+            ]
+          },
+          "checked": {
+            "median": 223478,
+            "nonpositive": 0,
+            "per_block": [
+              233050,
+              199535,
+              280541,
+              223478,
+              227282,
+              194545,
+              203061
+            ]
+          },
+          "outside_centering_estimate": {
+            "median": 161422,
+            "nonpositive": 0,
+            "per_block": [
+              161422,
+              122205,
+              212509,
+              170512,
+              170735,
+              137567,
+              106862
+            ]
+          }
+        },
+        "working185": {
+          "centering": {
+            "median": 62916,
+            "nonpositive": 0,
+            "per_block": [
+              71239,
+              143660,
+              105519,
+              44931,
+              58378,
+              62916,
+              49863
+            ]
+          },
+          "checked": {
+            "median": 209572,
+            "nonpositive": 0,
+            "per_block": [
+              217621,
+              195974,
+              196720,
+              191914,
+              258790,
+              209572,
+              254807
+            ]
+          },
+          "outside_centering_estimate": {
+            "median": 146656,
+            "nonpositive": 0,
+            "per_block": [
+              146382,
+              52314,
+              91201,
+              146983,
+              200412,
+              146656,
+              204944
+            ]
+          }
+        }
+      }
+    }
+  },
+  "physical_trace_sha256": "9a01a26b2be55ad34296118d0cb65e56f37e4c1f0373349d8b651bc356125bc3",
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-186-reduction-broadcasts/region-cost.tar.gz",
+    "sha256": "73b277bf6646e6a0be23957433a59e6ec31ed3617a98b0c93857f57283bb6271",
+    "bytes": 253785,
+    "files": 766
+  },
+  "process_memory": {
+    "covariance": {
+      "C": {
+        "release_executable_file_bytes": 35400,
+        "median_process_peak_footprint_bytes": 34636136,
+        "maximum_observed_process_peak_footprint_bytes": 34636136,
+        "minimum_observed_process_peak_footprint_bytes": 34603368,
+        "median_process_footprint_at_return_bytes": 34636136
+      },
+      "working185": {
+        "release_executable_file_bytes": 272975872,
+        "median_process_peak_footprint_bytes": 59621928,
+        "maximum_observed_process_peak_footprint_bytes": 59654648,
+        "minimum_observed_process_peak_footprint_bytes": 59458040,
+        "median_process_footprint_at_return_bytes": 59621928
+      },
+      "candidate": {
+        "release_executable_file_bytes": 272982976,
+        "median_process_peak_footprint_bytes": 59523576,
+        "maximum_observed_process_peak_footprint_bytes": 59589112,
+        "minimum_observed_process_peak_footprint_bytes": 59458064,
+        "median_process_footprint_at_return_bytes": 59523576
+      }
+    },
+    "correlation": {
+      "C": {
+        "release_executable_file_bytes": 35400,
+        "median_process_peak_footprint_bytes": 34652520,
+        "maximum_observed_process_peak_footprint_bytes": 34652520,
+        "minimum_observed_process_peak_footprint_bytes": 34636136,
+        "median_process_footprint_at_return_bytes": 34652520
+      },
+      "working185": {
+        "release_executable_file_bytes": 272975872,
+        "median_process_peak_footprint_bytes": 68026920,
+        "maximum_observed_process_peak_footprint_bytes": 68125200,
+        "minimum_observed_process_peak_footprint_bytes": 67879440,
+        "median_process_footprint_at_return_bytes": 68026920
+      },
+      "candidate": {
+        "release_executable_file_bytes": 272982976,
+        "median_process_peak_footprint_bytes": 67813928,
+        "maximum_observed_process_peak_footprint_bytes": 67895824,
+        "minimum_observed_process_peak_footprint_bytes": 67682832,
+        "median_process_footprint_at_return_bytes": 67813928
+      }
+    }
+  },
+  "process_memory_scope": "Per-process macOS physical footprint as of the successful measured return, across seven independent launches per executable and case. The lifetime peak includes setup, compilation in the Mech process and the benchmark cache flush. The separate allocation trace measures requested bytes inside the checked call."
+}

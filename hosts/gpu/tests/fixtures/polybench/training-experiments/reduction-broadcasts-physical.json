@@ -1,0 +1,488 @@
+{
+  "schema": "mech.polybench.reduction-broadcast-physical.v1",
+  "created_at": "2026-12-01T10:07:41.452511+00:00",
+  "complete": true,
+  "compiler_fingerprint": "8d5d57a4ff92eb3d2fbcec98432dcdd2b254ff2b893c44c2abad78bb56966fc2",
+  "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+  "source_plan_sha256": "069ceeff7a16e2285e04443c50be027207a60f700319c5436500929fa971639e",
+  "cases": {
+    "covariance": {
+      "source_recipe": {
+        "axis": 0,
+        "elided_values": [
+          3,
+          4
+        ],
+        "end": 4,
+        "entry": 2,
+        "external": [
+          0,
+          1
+        ],
+        "operators": [
+          2,
+          3,
+          4
+        ],
+        "parent": null,
+        "resume": 5,
+        "sites": [
+          2,
+          3,
+          4
+        ]
+      },
+      "actors": {
+        "working185": {
+          "pid": 75305,
+          "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 8868,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "generated_bytes": 8868,
+          "generated_stack_bytes": 112,
+          "output_bits_sha256": "7e8769f8a40a2ec0375106d9eeb91d5db25a5ca35ee7f79c4783682e559a152e",
+          "finite_C_comparison": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "whole_checked_call": {
+            "requests": 51,
+            "requested_bytes": 26864,
+            "matrix_constructor_requests": 15,
+            "sizes": {
+              "224": 3,
+              "128": 2,
+              "80": 4,
+              "704": 1,
+              "88": 1,
+              "104": 6,
+              "112": 6,
+              "144": 1,
+              "8": 2,
+              "408": 4,
+              "32": 6,
+              "160": 5,
+              "16": 4,
+              "7168": 1,
+              "208": 1,
+              "64": 1,
+              "6272": 2,
+              "696": 1
+            },
+            "indirect_calls": 20
+          },
+          "source_region": {
+            "requests": 21,
+            "requested_bytes": 10096,
+            "matrix_constructor_requests": 9,
+            "sizes": {
+              "8": 2,
+              "224": 2,
+              "408": 3,
+              "32": 3,
+              "160": 3,
+              "112": 3,
+              "104": 3,
+              "16": 1,
+              "7168": 1
+            },
+            "callbacks": [
+              {
+                "source_site": 2,
+                "object_offset": 400,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::admit"
+              },
+              {
+                "source_site": 2,
+                "object_offset": 468,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 2,
+                "object_offset": 928,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 3,
+                "object_offset": 980,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::admit"
+              },
+              {
+                "source_site": 3,
+                "object_offset": 1064,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 3,
+                "object_offset": 2216,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 4,
+                "object_offset": 2272,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::admit"
+              },
+              {
+                "source_site": 4,
+                "object_offset": 2336,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 4,
+                "object_offset": 3484,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              }
+            ]
+          },
+          "source_report": "NativeProgramExecutionReport { work: 21320590328, comparison_work: 896979634, visits: 9, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }"
+        },
+        "candidate": {
+          "pid": 75328,
+          "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 9436,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "generated_bytes": 9436,
+          "generated_stack_bytes": 112,
+          "output_bits_sha256": "7e8769f8a40a2ec0375106d9eeb91d5db25a5ca35ee7f79c4783682e559a152e",
+          "finite_C_comparison": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "whole_checked_call": {
+            "requests": 42,
+            "requested_bytes": 25560,
+            "matrix_constructor_requests": 9,
+            "sizes": {
+              "224": 1,
+              "128": 3,
+              "80": 4,
+              "704": 1,
+              "88": 1,
+              "104": 4,
+              "112": 4,
+              "144": 1,
+              "48": 1,
+              "312": 1,
+              "8": 2,
+              "16": 4,
+              "7168": 1,
+              "696": 2,
+              "32": 4,
+              "160": 3,
+              "208": 1,
+              "64": 1,
+              "6272": 2,
+              "408": 1
+            },
+            "indirect_calls": 14
+          },
+          "source_region": {
+            "requests": 12,
+            "requested_bytes": 8792,
+            "matrix_constructor_requests": 3,
+            "sizes": {
+              "48": 1,
+              "312": 1,
+              "8": 2,
+              "16": 1,
+              "128": 1,
+              "7168": 1,
+              "696": 1,
+              "32": 1,
+              "160": 1,
+              "112": 1,
+              "104": 1
+            },
+            "callbacks": [
+              {
+                "source_site": 2,
+                "object_offset": 400,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::admit"
+              },
+              {
+                "source_site": 2,
+                "object_offset": 472,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 2,
+                "object_offset": 564,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              }
+            ]
+          },
+          "source_report": "NativeProgramExecutionReport { work: 21330554328, comparison_work: 897016034, visits: 7, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }"
+        }
+      },
+      "original_C_kernel": {
+        "binary_sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+        "kernel_disassembly_sha256": "5270c359d481cff57bd22680077ca48b6c47aaa231744f9152dc9ed4e0a02fd7",
+        "kernel_call_sites": []
+      }
+    },
+    "correlation": {
+      "source_recipe": {
+        "axis": 0,
+        "elided_values": [
+          8,
+          9
+        ],
+        "end": 4,
+        "entry": 2,
+        "external": [
+          0,
+          1
+        ],
+        "operators": [
+          2,
+          3,
+          4
+        ],
+        "parent": null,
+        "resume": 5,
+        "sites": [
+          2,
+          3,
+          4
+        ]
+      },
+      "actors": {
+        "working185": {
+          "pid": 75341,
+          "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 22024,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "generated_bytes": 22024,
+          "generated_stack_bytes": 176,
+          "output_bits_sha256": "d8678f1c1a7520594289048a9515de20cb2789da600d651fad64588e13dc484c",
+          "finite_C_comparison": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "whole_checked_call": {
+            "requests": 111,
+            "requested_bytes": 51632,
+            "matrix_constructor_requests": 30,
+            "sizes": {
+              "224": 7,
+              "408": 6,
+              "80": 4,
+              "2240": 1,
+              "280": 1,
+              "192": 1,
+              "104": 15,
+              "112": 15,
+              "504": 1,
+              "72": 1,
+              "2424": 1,
+              "360": 1,
+              "8": 13,
+              "32": 13,
+              "160": 10,
+              "16": 6,
+              "7168": 2,
+              "208": 3,
+              "64": 2,
+              "696": 3,
+              "128": 1,
+              "2960": 2,
+              "6272": 2
+            },
+            "indirect_calls": 53
+          },
+          "source_region": {
+            "requests": 21,
+            "requested_bytes": 10096,
+            "matrix_constructor_requests": 9,
+            "sizes": {
+              "8": 2,
+              "224": 2,
+              "408": 3,
+              "32": 3,
+              "160": 3,
+              "112": 3,
+              "104": 3,
+              "16": 1,
+              "7168": 1
+            },
+            "callbacks": [
+              {
+                "source_site": 2,
+                "object_offset": 436,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::admit"
+              },
+              {
+                "source_site": 2,
+                "object_offset": 500,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 2,
+                "object_offset": 904,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 3,
+                "object_offset": 952,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::admit"
+              },
+              {
+                "source_site": 3,
+                "object_offset": 1024,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 3,
+                "object_offset": 2172,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 4,
+                "object_offset": 2216,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::admit"
+              },
+              {
+                "source_site": 4,
+                "object_offset": 2268,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 4,
+                "object_offset": 3412,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              }
+            ]
+          },
+          "source_report": "NativeProgramExecutionReport { work: 110916666304, comparison_work: 5210282219, visits: 25, transport_bytes: 8256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }"
+        },
+        "candidate": {
+          "pid": 75368,
+          "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+          "object_binding": [
+            {
+              "symbol": "mech_canonical_program_entry_v1",
+              "bytes": 22308,
+              "all_nonrelocation_bytes_identical": true,
+              "call_bindings": []
+            }
+          ],
+          "generated_bytes": 22308,
+          "generated_stack_bytes": 192,
+          "output_bits_sha256": "d8678f1c1a7520594289048a9515de20cb2789da600d651fad64588e13dc484c",
+          "finite_C_comparison": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 0.0
+          },
+          "whole_checked_call": {
+            "requests": 102,
+            "requested_bytes": 50328,
+            "matrix_constructor_requests": 24,
+            "sizes": {
+              "224": 5,
+              "408": 3,
+              "80": 4,
+              "2240": 1,
+              "280": 1,
+              "192": 1,
+              "104": 13,
+              "112": 13,
+              "504": 1,
+              "72": 1,
+              "2424": 1,
+              "360": 1,
+              "48": 1,
+              "312": 1,
+              "8": 13,
+              "16": 6,
+              "128": 2,
+              "7168": 2,
+              "696": 4,
+              "32": 11,
+              "160": 8,
+              "208": 3,
+              "64": 2,
+              "2960": 2,
+              "6272": 2
+            },
+            "indirect_calls": 47
+          },
+          "source_region": {
+            "requests": 12,
+            "requested_bytes": 8792,
+            "matrix_constructor_requests": 3,
+            "sizes": {
+              "48": 1,
+              "312": 1,
+              "8": 2,
+              "16": 1,
+              "128": 1,
+              "7168": 1,
+              "696": 1,
+              "32": 1,
+              "160": 1,
+              "112": 1,
+              "104": 1
+            },
+            "callbacks": [
+              {
+                "source_site": 2,
+                "object_offset": 444,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::admit"
+              },
+              {
+                "source_site": 2,
+                "object_offset": 508,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              },
+              {
+                "source_site": 2,
+                "object_offset": 592,
+                "target": "mech_gpu::native_artifact::program::runtime::hooks::helper"
+              }
+            ]
+          },
+          "source_report": "NativeProgramExecutionReport { work: 110926627744, comparison_work: 5210318619, visits: 23, transport_bytes: 8256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }"
+        }
+      },
+      "original_C_kernel": {
+        "binary_sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+        "kernel_disassembly_sha256": "c9daf42f0215c56dec7a20f21bed5e79d834f5a7ce7d2ed3a01ad1045c9efad6",
+        "kernel_call_sites": []
+      }
+    }
+  },
+  "independent_processes": 4,
+  "numerical_mechanism": "The sole canonical output belongs to the final broadcast. The two intermediate matrices have zero private banks. Each source-ordered sum and normalization feeds the output traversal while its independent lanes remain in registers.",
+  "method": "Capture every Rust allocator event and indirect JIT call from entry through return of the second checked execution. Attribute individual allocation requests to their reached generated call using entry and return boundaries; reconcile all bound generated functions with each process's Object. C entries describe disassembly of the fixed original timed kernels.",
+  "physical_target_met": true,
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-186-reduction-broadcasts/physical.tar.gz",
+    "sha256": "d5cd2c54f1c517f637d4c27c1f8648e4e83907f09335f00e7118bce9672c2bd6",
+    "bytes": 245050,
+    "files": 44
+  }
+}

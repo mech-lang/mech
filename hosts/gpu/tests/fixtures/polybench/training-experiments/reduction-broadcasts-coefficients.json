@@ -1,0 +1,127 @@
+{
+  "schema": "mech.polybench.reduction-broadcast-coefficient-counts.v1",
+  "complete": true,
+  "created_at": "2026-12-01T10:08:05.379772+00:00",
+  "compiler_fingerprint": "8d5d57a4ff92eb3d2fbcec98432dcdd2b254ff2b893c44c2abad78bb56966fc2",
+  "physical_trace_sha256": "9a01a26b2be55ad34296118d0cb65e56f37e4c1f0373349d8b651bc356125bc3",
+  "cases": {
+    "covariance": {
+      "working185": {
+        "pid": 75401,
+        "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+        "object_binding": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 8868,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "reached_opcodes": {
+          "fdiv.2d": 14,
+          "fsub.2d": 448,
+          "fadd.2d": 448
+        },
+        "fp64_lanes": {
+          "fdiv": 28,
+          "fsub": 896,
+          "fadd": 896
+        },
+        "input_shape": [
+          32,
+          28
+        ]
+      },
+      "candidate": {
+        "pid": 75405,
+        "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+        "object_binding": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 9436,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "reached_opcodes": {
+          "fdiv.2d": 14,
+          "fsub.2d": 448,
+          "fadd.2d": 448
+        },
+        "fp64_lanes": {
+          "fdiv": 28,
+          "fsub": 896,
+          "fadd": 896
+        },
+        "input_shape": [
+          32,
+          28
+        ]
+      }
+    },
+    "correlation": {
+      "working185": {
+        "pid": 75457,
+        "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+        "object_binding": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 22024,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "reached_opcodes": {
+          "fdiv.2d": 14,
+          "fsub.2d": 448,
+          "fadd.2d": 448
+        },
+        "fp64_lanes": {
+          "fdiv": 28,
+          "fsub": 896,
+          "fadd": 896
+        },
+        "input_shape": [
+          32,
+          28
+        ]
+      },
+      "candidate": {
+        "pid": 75460,
+        "driver_sha256": "49f204c3c2ad6b19dbde9c56538d47914ebeea1993d2223f94eee8943f113ff0",
+        "object_binding": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 22308,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "reached_opcodes": {
+          "fdiv.2d": 14,
+          "fsub.2d": 448,
+          "fadd.2d": 448
+        },
+        "fp64_lanes": {
+          "fdiv": 28,
+          "fsub": 896,
+          "fadd": 896
+        },
+        "input_shape": [
+          32,
+          28
+        ]
+      }
+    }
+  },
+  "scope": "From the first successful sum preparation return to the final centering publication. Count each reached F64 add, subtraction and division inside the canonical generated entry. Packed operations contribute two independent F64 lanes.",
+  "conclusion": "The candidate preserves the same number of ordered sum terms, final subtractions, and coefficient divisions as the unfused compiler. Each column mean is normalized once and reused for every output row.",
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-186-reduction-broadcasts/coefficients.tar.gz",
+    "sha256": "3a7dd2001ff18babcabc7cce6ca119bab13db299d653d7ad35fcbe406afb42b4",
+    "bytes": 36233,
+    "files": 26
+  }
+}
