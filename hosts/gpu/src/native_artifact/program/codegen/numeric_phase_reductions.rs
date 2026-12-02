@@ -572,22 +572,16 @@ pub(super) fn emit_from_views_recorded(
         true,
     )
 }
-fn emit_from_views_inner(
+#[path = "numeric_phase_row_dots.rs"]
+pub(super) mod row_dots;
+
+fn fold_count(
     b: &mut FunctionBuilder<'_>,
     source: &crate::native_artifact::program::prepare::numeric_phase::Reduction,
-    plan: &Plan,
     first: Value,
     last: Value,
-    matrices: FoldViews<'_>,
-    captures: &BTreeMap<u32, Value>,
-    typed_folds: bool,
-    ordered_dots: bool,
-    affine_cells: bool,
     miss: Block,
-    slots: Option<&SourceSlots<'_>>,
-    recorded: bool,
-) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
-    let region = &source.region;
+) -> Value {
     let (mut count, overflow) = b.ins().usub_overflow(last, first);
     let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
     require(b, good, miss);
@@ -609,12 +603,31 @@ fn emit_from_views_inner(
         let good = b.ins().icmp_imm(IntCC::Equal, count, source.maximum as i64);
         require(b, good, miss);
     }
-    let count = if source.constant_count {
+    if source.constant_count {
         // Retain the exact guarded source trip count as a native constant.
         b.ins().iconst(types::I64, source.maximum as i64)
     } else {
         count
-    };
+    }
+}
+
+fn emit_from_views_inner(
+    b: &mut FunctionBuilder<'_>,
+    source: &crate::native_artifact::program::prepare::numeric_phase::Reduction,
+    plan: &Plan,
+    first: Value,
+    last: Value,
+    matrices: FoldViews<'_>,
+    captures: &BTreeMap<u32, Value>,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    miss: Block,
+    slots: Option<&SourceSlots<'_>>,
+    recorded: bool,
+) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
+    let region = &source.region;
+    let count = fold_count(b, source, first, last, miss);
     let (frame, loops) = emit_region_selected(
         b,
         region,

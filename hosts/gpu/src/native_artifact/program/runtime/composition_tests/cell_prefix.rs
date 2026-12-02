@@ -373,3 +373,30 @@ fn cell_prefix_load_only_escaping_values_keep_original_checks_and_public_errors(
         }
     }
 }
+
+#[test]
+fn compact_cell_windows_require_bounded_offsets_for_each_integer_subexpression() {
+    use crate::native_artifact::{
+        NativeCompilerConfiguration, emit_compact_closed_object_with_configuration_for_diagnostic,
+    };
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    for (expression, expected_reads) in [
+        ("(a[r - 1u64,c] + a[r,c - 1u64] - a[r + 1u64,c + 1u64]) / gain", Some(3)),
+        ("(a[r,c - 1u64] + a[r,c + 1u64]) / gain", Some(2)),
+        ("(a[r,c] + a[r + offset,c + 1u64]) / gain", None),
+        // The final coordinate lies in the footprint, but the intermediate
+        // addition can fail. Its ordinary source check must stay reachable.
+        ("(a[r + 4u64 - 4u64,c] + a[r - 1u64,c + 1u64]) / gain", None),
+    ] {
+        for artifact in artifacts(&source(expression, [5,7])) {
+            let (_, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            ).unwrap();
+            let windows: Vec<_> = metadata["numeric_phases"].as_array().unwrap().iter()
+                .filter_map(|phase| phase["cell_windows"].as_array())
+                .flatten().map(|row| row[1].as_u64().unwrap()).collect();
+            assert_eq!(windows, expected_reads.into_iter().collect::<Vec<_>>(), "{expression}");
+        }
+    }
+}

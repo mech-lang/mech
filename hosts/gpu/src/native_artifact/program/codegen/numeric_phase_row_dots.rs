@@ -1,0 +1,148 @@
+//! Source-closed ordered reductions over two row-major slices. The compact
+//! caller owns the same current checked views through the private numeric phase.
+use super::{fold_count, require};
+use crate::native_artifact::codegen::common::ssa_words::Words;
+use crate::native_artifact::program::{
+    codegen::{
+        numeric_map::fixed_geometry, numeric_map_dots::paired_terms,
+        numeric_product_epilogues::finite,
+    },
+    prepare::{
+        numeric_maps::dots::{Dot, Expr},
+        numeric_phase::Fold,
+        readonly_numeric::Proof,
+    },
+};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, condcodes::IntCC, types};
+use cranelift_frontend::FunctionBuilder;
+use mech_engine::native_artifact::NativeProgramArtifactPlan;
+
+#[derive(Clone, Copy)]
+enum Row {
+    Capture(u32),
+    Constant(u64),
+}
+
+pub(in crate::native_artifact::program::codegen) struct Rows {
+    matrices: Vec<[u64; 3]>,
+    operands: [(usize, Row); 2],
+}
+
+impl Rows {
+    pub(in crate::native_artifact::program::codegen) fn derive(
+        plan: &NativeProgramArtifactPlan,
+        fold: &Fold,
+    ) -> Option<Self> {
+        let region = &fold.source.region;
+        let dot = Dot::derive(plan, region, None)?;
+        let operand = |index: usize| {
+            let operand = &dot.operands[index];
+            let [row, column] = operand.indices.as_slice() else {
+                return None;
+            };
+            if !matches!(column.expr, Expr::Coordinate(0)) {
+                return None;
+            }
+            let row = match row.expr {
+                Expr::Capture(value) => Row::Capture(value),
+                Expr::Constant(value) => Row::Constant(value),
+                _ => return None,
+            };
+            Some((operand.matrix, row))
+        };
+        let operands = [operand(0)?, operand(1)?];
+        let matrices = region
+            .matrices
+            .iter()
+            .enumerate()
+            .map(|(index, matrix)| {
+                if !operands.iter().any(|&(base, _)| base == index) || matrix.width != 8 {
+                    return None;
+                }
+                let ty = plan.values().get(matrix.value as usize)?;
+                let geometry = fixed_geometry(ty.definition().body())?;
+                (geometry[0] <= isize::MAX as u64 / 8).then_some(geometry)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        if matrices.len() != fold.arrays.len() {
+            return None;
+        }
+        Some(Self { matrices, operands })
+    }
+
+    pub(in crate::native_artifact::program::codegen) fn emit(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        shadow: usize,
+        proof: &Proof,
+        fold: &Fold,
+        miss: Block,
+    ) {
+        let source = &fold.source;
+        let first = words.read(b, source.first as usize);
+        let last = words.read(b, source.last as usize);
+        let count = fold_count(b, source, first, last, miss);
+        let first0 = b.ins().iadd_imm(first, -1);
+        // Source geometry and bounds are checked on the active matrix owner.
+        // No address is retained from a previous state-machine iteration.
+        let mut data = Vec::new();
+        for (&root, &[cells, rows, columns]) in fold.arrays.iter().zip(&self.matrices) {
+            let base = shadow + proof.view(root);
+            let ptr = words.read(b, base);
+            for (lane, expected) in [(1, cells), (2, rows), (3, columns)] {
+                let actual = words.read(b, base + lane);
+                let exact = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+                require(b, exact, miss);
+            }
+            let live = b.ins().icmp_imm(IntCC::NotEqual, ptr, 0);
+            require(b, live, miss);
+            let bytes = b.ins().iconst(types::I64, (cells * 8) as i64);
+            let (_, wraps) = b.ins().uadd_overflow(ptr, bytes);
+            let valid = b.ins().icmp_imm(IntCC::Equal, wraps, 0);
+            require(b, valid, miss);
+            // count is positive. The subtraction is issued only after first0
+            // fits, also rejecting the underflow of a one-based zero start.
+            let valid = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThan, first0, columns as i64);
+            require(b, valid, miss);
+            let available = b.ins().irsub_imm(first0, columns as i64);
+            let fits = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, count, available);
+            require(b, fits, miss);
+            data.push(ptr);
+        }
+        let spans = self.operands.map(|(matrix, row)| {
+            let [_, rows, columns] = self.matrices[matrix];
+            let row = match row {
+                Row::Capture(id) => words.read(b, id as usize),
+                Row::Constant(value) => b.ins().iconst(types::I64, value as i64),
+            };
+            let row0 = b.ins().iadd_imm(row, -1);
+            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, row0, rows as i64);
+            require(b, fits, miss);
+            let row_base = b.ins().imul_imm(row0, columns as i64);
+            let index = b.ins().iadd(row_base, first0);
+            let bytes = b.ins().imul_imm(index, 8);
+            b.ins().iadd(data[matrix], bytes)
+        });
+        let value = paired_terms::emit_contiguous(b, spans[0], spans[1], count);
+        // A nonfinite multiply or partial sum cannot become finite through the
+        // remaining additions. The consuming phase replays the unchanged source
+        // before the fold to recover its exact status and error origin.
+        finite(b, value, false, miss);
+        let bits = b.ins().bitcast(types::I64, MemFlags::new(), value);
+        words.write(
+            b,
+            source
+                .region
+                .reduction
+                .as_ref()
+                .expect("proved reduction")
+                .scalar as usize,
+            bits,
+        );
+    }
+}

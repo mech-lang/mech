@@ -23,6 +23,8 @@ pub struct Row {
     pub zeroed_bytes: u64,
     pub materialized_cells: u64,
     pub phase_calls: u64,
+    pub range_input_reads: u64,
+    pub range_certificates: u64,
     pub live_on_last_exit: u64,
     pub peak_while_active: u64,
 }
@@ -125,6 +127,8 @@ pub unsafe extern "C" fn mech_compact_phase_observe(
             events::CELLS => row.materialized_cells += amount,
             events::COPY => row.emitted_copy_bytes += amount,
             events::PHASE => row.phase_calls += amount,
+            events::RANGE_READS => row.range_input_reads += amount,
+            events::RANGE_CERTIFIED => row.range_certificates += amount,
             _ => {}
         }
     });

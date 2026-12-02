@@ -33,6 +33,8 @@ fn compact_outer_phase_uses_source_ordered_folds_and_exact_cold_exports() {
             let [phase] = &phases[..] else {
                 panic!("expected one enclosing phase: {phases:?}")
             };
+            let direct = phase["contiguous_row_folds"].as_array().map_or(0, |v| v.len());
+            assert_eq!(direct, if expected == 2 { 2 } else { 0 });
             let folds = phase["ordered_folds"].as_array().unwrap();
             assert_eq!(folds.len(), expected);
             let decisions = meta["compact_phase_admission"].as_array().unwrap();

@@ -13,7 +13,7 @@ use crate::native_artifact::{
     codegen::common::ssa_words::Words,
     program::{
         codegen::{
-            numeric_phase_maps::emit_compact_projection_consumers,
+            numeric_phase_maps::{ProjectionWork, emit_compact_projection_consumers},
             numeric_phase_reductions::{CompactMapOutput, emit_compact_range_map},
         },
         prepare::{
@@ -584,15 +584,25 @@ impl<'a> Transition<'a> {
             pivot,
             norm,
             ordinary,
-            |b, end, restored| {
+            |b, event| {
                 arrays.source(self.entry);
-                arrays.work(b, work_events::COPY, |b| {
-                    let columns = b.ins().isub(end, pivot);
-                    let bytes = (self.group.rows * 8) as i64;
-                    // Every overwritten cell was saved; a failed attempt also
-                    // read the saved bits and restored its registered bank.
-                    b.ins().imul_imm(columns, if restored { bytes * 2 } else { bytes })
-                });
+                match event {
+                    ProjectionWork::ReadFactors => arrays.work(b, work_events::RANGE_READS,
+                        |b| b.ins().iconst(types::I64, self.group.rows as i64)),
+                    ProjectionWork::ReadMatrix => arrays.work(b, work_events::RANGE_READS, |b| {
+                        let trailing = b.ins().irsub_imm(pivot, self.group.columns as i64);
+                        let round = b.ins().iadd_imm(trailing, 1);
+                        let covered = b.ins().band_imm(round, -2);
+                        b.ins().imul_imm(covered, self.group.rows as i64)
+                    }),
+                    ProjectionWork::RangeCertified => arrays.work(b, work_events::RANGE_CERTIFIED,
+                        |b| b.ins().iconst(types::I64, 1)),
+                    ProjectionWork::Journal { through, restored } => arrays.work(b, work_events::COPY, |b| {
+                        let columns = b.ins().isub(through, pivot);
+                        let bytes = (self.group.rows * 8) as i64;
+                        b.ins().imul_imm(columns, if restored { bytes * 2 } else { bytes })
+                    }),
+                }
             },
         );
         arrays.source(self.entry);

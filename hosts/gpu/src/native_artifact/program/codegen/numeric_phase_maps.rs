@@ -1036,6 +1036,8 @@ fn admitted_projection(
     }
 }
 
+pub(in crate::native_artifact::program) use super::projection_schedule::ProjectionWork;
+
 pub(in crate::native_artifact::program) fn emit_compact_projection_consumers(
     b: &mut FunctionBuilder<'_>,
     group: &crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers,
@@ -1046,7 +1048,7 @@ pub(in crate::native_artifact::program) fn emit_compact_projection_consumers(
     pivot: Value,
     norm: Value,
     miss: Block,
-    record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
+    record: impl FnMut(&mut FunctionBuilder<'_>, ProjectionWork),
 ) -> bool {
     admitted_projection(group, q, a, Some(a_output), r, pivot, norm)
         .emit_exclusive(b, miss, record)

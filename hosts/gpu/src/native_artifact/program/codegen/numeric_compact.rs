@@ -57,6 +57,9 @@ pub(in crate::native_artifact) struct Report {
     proven_child_entry_checks: Vec<(usize, super::traversal_facts::Check)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ordered_folds: Vec<(usize, u32, u64)>,
+    pub contiguous_row_folds: Vec<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cell_windows: Vec<(usize, usize)>,
     /// Exact callback instructions for source-work Objects only. These are
     /// counted separately from arithmetic and storage-service calls.
     #[serde(skip)]
@@ -205,11 +208,18 @@ pub(in crate::native_artifact) fn emit(
             blocks[&site]
         }
     };
-    let (read_packs, boolean_successors) = {
+    let (read_packs, boolean_successors, cell_windows) = {
         let facts = program.metadata().plan.facts();
         (
             super::numeric_read_packs::derive(&facts, proof),
             super::numeric_branches::derive(&facts, proof),
+            if proof.actions.iter().filter(|(_, op)| matches!(op, Operation::CellRead { .. })).nth(1).is_some() {
+                super::numeric_cell_prefix::derive(&facts, proof).into_iter()
+                    .filter_map(|prefix| super::numeric_cell_prefix::windows::Window::derive(&facts, prefix))
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            },
         )
     };
     // Packing can bypass every original scalar definition in these regions.
@@ -220,6 +230,7 @@ pub(in crate::native_artifact) fn emit(
     let pack_snapshot_sites = read_packs
         .iter()
         .flat_map(|pack| pack.sites())
+        .chain(cell_windows.iter().flat_map(|window| window.prefix.sites.iter().copied()))
         .collect::<BTreeSet<_>>();
     let versions = super::numeric_loop_windows::derive(
         code,
@@ -314,6 +325,8 @@ pub(in crate::native_artifact) fn emit(
         version_entry_gates: Vec::new(),
         proven_child_entry_checks: Vec::new(),
         ordered_folds: Vec::new(),
+        contiguous_row_folds: Vec::new(),
+        cell_windows: Vec::new(),
         store_observers: BTreeSet::new(),
         reflected_maps: Vec::new(),
         typed_stores: Vec::new(),
@@ -433,6 +446,13 @@ pub(in crate::native_artifact) fn emit(
             }
         }
 
+        if let Some(window) = cell_windows.iter().find(|w| w.prefix.first == site && version.is_none()) {
+            let slow = b.create_block();
+            b.set_cold_block(slow);
+            window.emit(b, &words, shadow, proof, slow, target(window.prefix.next));
+            report.cell_windows.push((site, window.prefix.read_sites.len()));
+            b.switch_to_block(slow);
+        }
         if let Some(pack) = read_packs.iter().find(|pack| pack.first == site) {
             let address = version
                 .and_then(|v| v.addresses.iter().find(|address| address.site == site))
@@ -489,13 +509,21 @@ pub(in crate::native_artifact) fn emit(
                 let miss = b.create_block();
                 b.set_cold_block(miss);
                 boundaries.insert(miss);
-                super::numeric_phase_reductions::emit(
-                    b, &words, shadow, proof, fold, &program.metadata().plan,
-                    controls.enabled(OptimizationPass::TypedMapFolds),
-                    controls.enabled(OptimizationPass::OrderedMapDots),
-                    controls.enabled(OptimizationPass::AffineMapCells),
-                    None, miss,
-                )?;
+                if let Some(rows) = controls.enabled(OptimizationPass::OrderedMapDots)
+                    .then(|| super::numeric_phase_reductions::row_dots::Rows::derive(&program.metadata().plan, fold))
+                    .flatten()
+                {
+                    rows.emit(b, &words, shadow, proof, fold, miss);
+                    report.contiguous_row_folds.push(site);
+                } else {
+                    super::numeric_phase_reductions::emit(
+                        b, &words, shadow, proof, fold, &program.metadata().plan,
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        None, miss,
+                    )?;
+                }
                 b.ins().jump(target(fold.source.after), &[]);
                 b.switch_to_block(miss);
                 let exported = native.handoff(b, &words, site)?
