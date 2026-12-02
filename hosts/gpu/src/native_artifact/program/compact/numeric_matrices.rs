@@ -398,13 +398,35 @@ pub(super) fn emit(
         _ => return Err(backend("compact F64 operation source arity differs")),
     };
     operation.check_shape(b, [rows, columns], error);
-    if let (Some(ProductView::BorrowedTranspose), Computation::Transpose(input)) = (view, &computation) {
-        // Only the product interprets these swapped axes against the
-        // original row-major backing. The ordinary result owner transfer
-        // keeps the source alive through that consumer.
-        let words_out = [input.data, input.len, input.capacity, rows, columns, input.owner];
-        arrays::write(words, b, layout.slot(output.get()), &words_out);
-        return Ok(());
+    let mut transpose_done = None;
+    if let Computation::Transpose(input) = &computation {
+        let share = |b: &mut FunctionBuilder<'_>| {
+            let result = [input.data, input.len, input.capacity, rows, columns, input.owner];
+            arrays::write(words, b, layout.slot(output.get()), &result);
+        };
+        if view == Some(ProductView::BorrowedTranspose)
+            || operation.shape.iter().any(|axis| matches!(axis, Axis::Fixed(0 | 1)))
+        {
+            // A vector has the same canonical cell order on either axis.
+            // A proved product view handles the changed strides internally.
+            // Ordinary result ownership retains the unchanged base and capacity.
+            share(b);
+            return Ok(());
+        }
+        if operation.shape.iter().any(|axis| matches!(axis, Axis::Parameter { .. })) {
+            let narrow_rows = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, rows, 1);
+            let narrow_columns = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, 1);
+            let contiguous = b.ins().bor(narrow_rows, narrow_columns);
+            let borrowed = b.create_block();
+            let materialize = b.create_block();
+            let done = b.create_block();
+            b.ins().brif(contiguous, borrowed, &[], materialize, &[]);
+            b.switch_to_block(borrowed);
+            share(b);
+            b.ins().jump(done, &[]);
+            b.switch_to_block(materialize);
+            transpose_done = Some(done);
+        }
     }
     let count = cell_count(b, rows, columns, error);
     let element = layout.ty(output.get()).element()?;
@@ -466,5 +488,9 @@ pub(super) fn emit(
     result[3] = rows;
     result[4] = columns;
     arrays::write(words, b, layout.slot(output.get()), &result);
+    if let Some(done) = transpose_done {
+        b.ins().jump(done, &[]);
+        b.switch_to_block(done);
+    }
     Ok(())
 }
