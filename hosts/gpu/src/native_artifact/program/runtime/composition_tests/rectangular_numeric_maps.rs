@@ -1165,3 +1165,49 @@ fn rectangular_numeric_maps_pay_each_original_row_transpose_comparison_fee() {
         }
     }
 }
+
+#[test]
+fn compact_masked_maps_keep_live_aliases_and_simultaneous_reads_in_linked_objects() {
+    use crate::native_artifact::{
+        NativeCompilerConfiguration, emit_compact_closed_object_with_configuration_for_diagnostic,
+    };
+    use std::{fs, path::Path, process::Command};
+
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/native/compact-masked-map-alias.mec"
+    ));
+    let host = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/compact_masked_map_alias.rs");
+    let config = NativeCompilerConfiguration::capture([]);
+    let catalog = mech_stdlib::source_catalog();
+    let mut first_error = None;
+    for artifact in artifacts(source) {
+        let (object, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
+            &artifact, &catalog, &config, false, None,
+        ).unwrap();
+        assert_eq!(metadata["symbol"], "mech_compact_closed_v2");
+        assert_eq!(metadata["input_words"], 9);
+        assert_eq!(metadata["output_words"], 12);
+        let ports = metadata["inputs"].as_array().unwrap();
+        let offsets = ["matrix", "selection", "passes", "failAt"].map(|wanted| {
+            let port = ports.iter().find(|port| {
+                mech_engine::decode_source_input_name(port["name"].as_str().unwrap()).as_deref() == Some(wanted)
+            }).unwrap();
+            port["input_offset"].as_u64().unwrap().to_string()
+        });
+
+        let temp = tempfile::tempdir().unwrap();
+        fs::write(temp.path().join("entry.o"), object).unwrap();
+        let worker = temp.path().join(format!("worker{}", std::env::consts::EXE_SUFFIX));
+        let linked = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+            .current_dir(temp.path())
+            .args(["--edition=2024", "-C", "link-arg=entry.o", "-o"])
+            .arg(&worker).arg(&host).output().unwrap();
+        assert!(linked.status.success(), "{}", String::from_utf8_lossy(&linked.stderr));
+        let run = Command::new(worker).args(offsets).output().unwrap();
+        assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+        let error_origin = String::from_utf8(run.stdout).unwrap().trim().parse::<u64>().unwrap();
+        assert!(error_origin < metadata["source_blocks"].as_u64().unwrap());
+        assert_eq!(error_origin, *first_error.get_or_insert(error_origin));
+    }
+}

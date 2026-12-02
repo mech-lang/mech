@@ -956,20 +956,24 @@ fn define_entry<M: Module>(
                 .cloned()
                 .collect::<Vec<_>>();
             let classes = super::utf8_classes::State::reserve(&mut b, &class_proofs, &flow);
+            // Native partition workers keep their caller-owned inputs.
+            let reusable_owners = worker.is_none().then_some(&owner_flow);
             #[cfg(feature = "early-region-emission")]
             let collections = if let Some(unit) = unit {
                 Collections::new_scoped(
                     &mut b,
                     prepared,
+                    &layout,
+                    reusable_owners,
                     zero,
                     |id| unit.owns_iteration(id),
                     |id| unit.owns_collection(id),
                 )?
             } else {
-                Collections::new(&mut b, prepared, zero)?
+                Collections::new(&mut b, prepared, &layout, reusable_owners, zero)?
             };
             #[cfg(not(feature = "early-region-emission"))]
-            let collections = Collections::new(&mut b, prepared, zero)?;
+            let collections = Collections::new(&mut b, prepared, &layout, reusable_owners, zero)?;
             #[cfg(feature = "early-region-emission")]
             let region_packets = unit
                 .filter(|u| !u.helper && !share_source_packets)

@@ -4,13 +4,17 @@
 use super::{
     arrays::{self, Arrays},
     constants::Initial,
-    layout::{Layout, LayoutKind, Type},
+    layout::{ARRAY_OWNER, Layout, LayoutKind, Type},
+    owner_flow::OwnerFlow,
     packed,
     word_collections::Kernel,
 };
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
-    codegen::{numeric_phase_reductions::emit_compact_range_map, numeric_transpose},
+    codegen::{
+        numeric_phase_reductions::{CompactMapOutput, emit_compact_range_map},
+        numeric_transpose,
+    },
     prepare::{PreparedNativeProgram, numeric_maps::Region, numeric_phase::masks::Mask},
 };
 use crate::native_artifact::{
@@ -18,7 +22,9 @@ use crate::native_artifact::{
     compiler::{backend, guard},
 };
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{Block, InstBuilder, Value, types};
+use cranelift_codegen::ir::{
+    Block, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value, types,
+};
 use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::Module;
 use mech_engine::native_artifact::{
@@ -34,11 +40,45 @@ const INVALID: u64 = 0x19403;
 // native cursor keeps only its endpoints.
 const MAX_RANGE_LENGTH: u64 =
     (isize::MAX as usize / std::mem::size_of::<mech_core::snapshot::ValueDataDraft>() - 2) as u64;
+// This single non-escaping slot is reused by all eligible synchronous maps
+// in the function. Keep large maps on the usual heap-backed result path.
+const MAX_MASKED_MAP_SCRATCH_BYTES: u32 = 16 * 1024;
+
+#[derive(Clone)]
+struct MaskedReuse {
+    source: usize,
+    bytes: u32,
+}
+
+impl MaskedReuse {
+    fn derive(
+        plan: &Plan,
+        layout: &Layout,
+        owners: &OwnerFlow,
+        region: &Region,
+        mask: &Mask,
+    ) -> Option<Self> {
+        let Loop::Collection(generator) = &plan.iterations()[region.iteration as usize] else {
+            return None;
+        };
+        let source = layout.slot(region.matrices[mask.base()].value);
+        let owner = source + ARRAY_OWNER;
+        if !owners.live_at_entry(generator.header() as usize, owner)
+            || owners.live_at_entry(generator.exit() as usize, owner)
+        {
+            return None;
+        }
+        let bytes = u32::try_from(mask.rows().checked_mul(mask.columns())?.checked_mul(8)?).ok()?;
+        (bytes <= MAX_MASKED_MAP_SCRATCH_BYTES).then_some(Self { source, bytes })
+    }
+}
+
 #[derive(Clone)]
 struct RectangularMap {
     rows: u64,
     row_major: Variable,
     mask: Option<Mask>,
+    reuse: Option<MaskedReuse>,
 }
 #[derive(Clone)]
 struct Cursor {
@@ -52,6 +92,7 @@ pub(super) struct Collections {
     rows_set: Vec<Option<Variable>>,
     dense_scalar_cursors: Vec<Option<u32>>,
     rectangles: Vec<Option<RectangularMap>>,
+    masked_scratch: Option<StackSlot>,
     uniform_f64: Vec<NativeUniformWordCollection>,
 }
 fn variable(b: &mut FunctionBuilder<'_>, zero: Value) -> Variable {
@@ -113,15 +154,19 @@ impl Collections {
     pub fn new(
         b: &mut FunctionBuilder<'_>,
         prepared: &PreparedNativeProgram,
+        layout: &Layout,
+        owners: Option<&OwnerFlow>,
         zero: Value,
     ) -> Result<Self, NativeCompileError> {
-        Self::new_scoped(b, prepared, zero, |_| true, |_| true)
+        Self::new_scoped(b, prepared, layout, owners, zero, |_| true, |_| true)
     }
     /// Each physical unit owns complete cursor/builder scopes. Unowned scopes
     /// receive no SSA variables, while canonical resource IDs remain stable.
     pub(super) fn new_scoped(
         b: &mut FunctionBuilder<'_>,
         prepared: &PreparedNativeProgram,
+        layout: &Layout,
+        owners: Option<&OwnerFlow>,
         zero: Value,
         owns_iteration: impl Fn(usize) -> bool,
         owns_collection: impl Fn(usize) -> bool,
@@ -215,13 +260,26 @@ impl Collections {
                 && owns_collection(region.collection as usize)
                 && owns_collection(rectangle.inner_collection as usize)
             {
+                let mask = Mask::derive_compact_rectangle(plan, region);
+                let reuse = owners.zip(mask.as_ref()).and_then(|(owners, mask)| {
+                    MaskedReuse::derive(plan, layout, owners, region, mask)
+                });
                 rectangles[region.collection as usize] = Some(RectangularMap {
                     rows,
                     row_major: variable(b, zero),
-                    mask: Mask::derive_compact_rectangle(plan, region),
+                    mask,
+                    reuse,
                 });
             }
         }
+        let masked_scratch = rectangles
+            .iter()
+            .flatten()
+            .filter_map(|rectangle| rectangle.reuse.as_ref().map(|reuse| reuse.bytes))
+            .max()
+            .map(|bytes| {
+                b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3))
+            });
         let uniform_f64 = facts.uniform_f64_collections().into_iter()
             .filter(|proof| owns_iteration(proof.iteration() as usize) && owns_collection(proof.collection() as usize))
             .collect();
@@ -231,6 +289,7 @@ impl Collections {
             rows_set,
             dense_scalar_cursors,
             rectangles,
+            masked_scratch,
             uniform_f64,
         })
     }
@@ -702,30 +761,86 @@ impl Collections {
             b.switch_to_block(next);
             input
         });
+        let reuse_route = if let (Some(reuse), Some(scratch), Some(input)) =
+            (&rectangle.reuse, self.masked_scratch, identity)
+        {
+            let owner = words.read(b, reuse.source + ARRAY_OWNER);
+            let capacity = words.read(b, reuse.source + 2);
+            let inspect = b.create_block();
+            let fresh = b.create_block();
+            let compute = b.create_block();
+            b.append_block_param(compute, types::I64); // backing for evaluation
+            b.append_block_param(compute, types::I64); // owner of the final view
+            b.append_block_param(compute, types::I8); // whether backing is scratch
+            let present = b.ins().icmp_imm(IntCC::NotEqual, owner, 0);
+            let same_capacity = b.ins().icmp(IntCC::Equal, cells, capacity);
+            let candidate = b.ins().band(present, same_capacity);
+            b.ins().brif(candidate, inspect, &[], fresh, &[]);
+            b.switch_to_block(inspect);
+            let references = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+            let unique = b.ins().icmp_imm(IntCC::Equal, references, 1);
+            let scratch = b.ins().stack_addr(types::I64, scratch, 0);
+            let yes = b.ins().iconst(types::I8, 1);
+            b.ins().brif(
+                unique,
+                compute,
+                &[scratch.into(), owner.into(), yes.into()],
+                fresh,
+                &[],
+            );
+            b.switch_to_block(fresh);
+            Some((compute, input))
+        } else {
+            None
+        };
         let element = layout.ty(region.output).element()?;
-        let mut view = arrays.allocate(b, cells, element, false, declined)?;
+        let fresh = arrays.allocate(b, cells, element, false, declined)?;
         if let Some(input) = identity {
-            // The new owner is private. Preserve every unchanged cell bit
-            // and leave all captured owners immutable during evaluation.
-            arrays.copy(b, view[0], input, bytes);
+            // This private result owns a copy of the unchanged complement.
+            arrays.copy(b, fresh[0], input, bytes);
         }
-        // The exact source finish publishes only after the selected checks
-        // and stores succeed. Failure releases the buffer before replay.
+        let (data, capacity, owner, write_back) = if let Some((compute, original)) = reuse_route {
+            let no = b.ins().iconst(types::I8, 0);
+            b.ins().jump(compute, &[fresh[0].into(), fresh[5].into(), no.into()]);
+            b.switch_to_block(compute);
+            let [data, owner, reuse] = b.block_params(compute)[..] else {
+                unreachable!()
+            };
+            (data, cells, owner, Some((reuse, original)))
+        } else {
+            (fresh[0], fresh[2], fresh[5], None)
+        };
+        // Every reached cell observes the old views. The reusable result
+        // publishes its checked cells from scratch only after they all succeed.
         emit_compact_range_map(
-            b, region, plan, first, columns, &views, &captures, Some((view[0], bytes)),
-            rectangle.mask.as_ref(), failed,
+            b,
+            region,
+            plan,
+            first,
+            columns,
+            &views,
+            &captures,
+            Some(CompactMapOutput { data, bytes, write_back }),
+            rectangle.mask.as_ref(),
+            failed,
         )?;
-        view[1] = cells;
-        view[3] = rows;
-        view[4] = columns;
-        self.replace(b, arrays, id, &view, error);
+        let result = write_back.map_or(data, |(reuse, original)| {
+            b.ins().select(reuse, original, data)
+        });
+        self.replace(b, arrays, id, &[result, cells, capacity, rows, columns, owner], error);
         let one = b.ins().iconst(types::I64, 1);
         b.def_var(rectangle.row_major, one);
         b.def_var(cursor.index, columns);
         b.ins().jump(exit, &[]);
 
         b.switch_to_block(failed);
-        arrays.free_private(b, view[5], error);
+        if let Some((reuse, _)) = write_back {
+            let release = b.create_block();
+            b.set_cold_block(release);
+            b.ins().brif(reuse, ordinary, &[], release, &[]);
+            b.switch_to_block(release);
+        }
+        arrays.free_private(b, owner, error);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(declined);
         b.ins().jump(ordinary, &[]);

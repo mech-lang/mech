@@ -643,9 +643,17 @@ fn emit_from_views_inner(
     Ok((value, loops))
 }
 
+pub(in crate::native_artifact) struct CompactMapOutput {
+    pub data: Value,
+    pub bytes: Value,
+    /// When the old owner can be reused, the map wrote to separate scratch.
+    /// Publish the selected cells into this old backing only after success.
+    pub write_back: Option<(Value, Value)>,
+}
+
 /// Emit a checked compact range map or ordered scalar fold. The caller
-/// retains the captured owners and handles publication, release and replay.
-/// A masked destination already holds a complete copy of its identity input.
+/// retains the captured owners and handles release and replay. A masked result
+/// uses either a complete private copy or scratch for selected write-back.
 pub(in crate::native_artifact) fn emit_compact_range_map(
     b: &mut FunctionBuilder<'_>,
     region: &crate::native_artifact::program::prepare::numeric_maps::Region,
@@ -654,17 +662,52 @@ pub(in crate::native_artifact) fn emit_compact_range_map(
     count: Value,
     matrices: &[[Value; 4]],
     captures: &BTreeMap<u32, Value>,
-    output: Option<(Value, Value)>,
+    output: Option<CompactMapOutput>,
     mask: Option<&crate::native_artifact::program::prepare::numeric_phase::masks::Mask>,
     miss: Block,
 ) -> Result<Option<Value>, NativeCompileError> {
     let selection = mask
         .map(|mask| super::numeric_map::selection::Selection::new(b, mask, captures))
         .transpose()?;
+    let whole_output_initialized = output.as_ref().and_then(|output| {
+        output.write_back.map(|(reuse, _)| b.ins().icmp_imm(IntCC::Equal, reuse, 0))
+    });
     let frame = emit_region_with_selection(
-        b, region, plan, first, count, FoldViews { words: matrices, admitted: &[] },
-        captures, true, true, true, output, selection.as_ref(), None, miss,
+        b,
+        region,
+        plan,
+        first,
+        count,
+        FoldViews { words: matrices, admitted: &[] },
+        captures,
+        true,
+        true,
+        true,
+        output.as_ref().map(|output| (output.data, output.bytes)),
+        selection.as_ref(),
+        whole_output_initialized,
+        miss,
     )?;
+    if let Some((scratch, (reuse, base))) =
+        output.and_then(|output| output.write_back.map(|route| (output.data, route)))
+    {
+        let selection = selection
+            .as_ref()
+            .ok_or_else(|| backend("compact map write-back lacks its selected domain"))?;
+        let publish = b.create_block();
+        let done = b.create_block();
+        b.ins().brif(reuse, publish, &[], done, &[]);
+        b.switch_to_block(publish);
+        let mask = mask.expect("the write-back selection was built from the mask");
+        if region.output_width != 8 {
+            return Err(backend("compact selected publication requires F64 cells"));
+        }
+        super::numeric_phase_maps::publish_compact_selected_rows(
+            b, selection, scratch, base, mask.columns(),
+        );
+        b.ins().jump(done, &[]);
+        b.switch_to_block(done);
+    }
     Ok(region.reduction.as_ref().map(|_| {
         b.ins().load(types::I64, MemFlags::new(), frame, offset_of!(Frame, fold) as i32)
     }))

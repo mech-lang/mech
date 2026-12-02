@@ -805,6 +805,71 @@ fn publish_selected(
     b.switch_to_block(done);
     Ok(())
 }
+
+/// The selected compact result is already complete in separate scratch.
+/// Transfer these disjoint row spans in backing order. All source reads and
+/// checks finished before entry, so publication cannot cross a failure edge.
+pub(super) fn publish_compact_selected_rows(
+    b: &mut FunctionBuilder<'_>,
+    selection: &super::numeric_map::selection::Selection,
+    scratch: cranelift_codegen::ir::Value,
+    base: cranelift_codegen::ir::Value,
+    columns: u64,
+) {
+    let row_stride = columns as i64 * 8;
+    for ([first_column, first_row], [column_count, row_count]) in selection.windows(b) {
+        let row_offset = b.ins().imul_imm(first_row, row_stride);
+        let column_offset = b.ins().imul_imm(first_column, 8);
+        let first = b.ins().iadd(row_offset, column_offset);
+        let row_bytes = b.ins().imul_imm(column_count, 8);
+        let packed_bytes = b.ins().band_imm(row_bytes, -16);
+        let has_vectors = b.ins().icmp_imm(IntCC::NotEqual, packed_bytes, 0);
+        let has_tail = b.ins().icmp(IntCC::NotEqual, row_bytes, packed_bytes);
+        let rows = b.create_block();
+        let vectors = b.create_block();
+        let tail = b.create_block();
+        let scalar = b.create_block();
+        let advance = b.create_block();
+        let done = b.create_block();
+        b.append_block_param(rows, types::I64);
+        b.append_block_param(rows, types::I64);
+        b.append_block_param(vectors, types::I64);
+        let zero = b.ins().iconst(types::I64, 0);
+        let any_rows = b.ins().icmp_imm(IntCC::NotEqual, row_count, 0);
+        let any_columns = b.ins().icmp_imm(IntCC::NotEqual, column_count, 0);
+        let nonempty = b.ins().band(any_rows, any_columns);
+        b.ins().brif(nonempty, rows, &[first.into(), row_count.into()], done, &[]);
+        b.switch_to_block(rows);
+        let row_offset = b.block_params(rows)[0];
+        let remaining = b.block_params(rows)[1];
+        let source = b.ins().iadd(scratch, row_offset);
+        let target = b.ins().iadd(base, row_offset);
+        b.ins().brif(has_vectors, vectors, &[zero.into()], tail, &[]);
+        b.switch_to_block(vectors);
+        let offset = b.block_params(vectors)[0];
+        let input = b.ins().iadd(source, offset);
+        let output = b.ins().iadd(target, offset);
+        let words = b.ins().load(types::I8X16, MemFlags::new(), input, 0);
+        b.ins().store(MemFlags::new(), words, output, 0);
+        let next = b.ins().iadd_imm(offset, 16);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, packed_bytes);
+        b.ins().brif(more, vectors, &[next.into()], tail, &[]);
+        b.switch_to_block(tail);
+        b.ins().brif(has_tail, scalar, &[], advance, &[]);
+        b.switch_to_block(scalar);
+        let input = b.ins().iadd(source, packed_bytes);
+        let output = b.ins().iadd(target, packed_bytes);
+        let word = b.ins().load(types::I64, MemFlags::new(), input, 0);
+        b.ins().store(MemFlags::new(), word, output, 0);
+        b.ins().jump(advance, &[]);
+        b.switch_to_block(advance);
+        let next = b.ins().iadd_imm(row_offset, row_stride);
+        let remaining = b.ins().iadd_imm(remaining, -1);
+        b.ins().brif(remaining, rows, &[next.into(), remaining.into()], done, &[]);
+        b.switch_to_block(done);
+    }
+}
+
 fn publish_complete(
     b: &mut FunctionBuilder<'_>,
     scratch: cranelift_codegen::ir::Value,
