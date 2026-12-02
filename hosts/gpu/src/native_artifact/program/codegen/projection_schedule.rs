@@ -1,11 +1,11 @@
 //! Column groups keep each projection live through both private consumers.
 use super::numeric_dot_core::{self, Stream};
-use super::numeric_product_epilogues::finite;
+use super::numeric_product_epilogues::{finite, nonfinite_mask, require_finite_mask};
 use super::numeric_transaction::LoopBound;
 use crate::native_artifact::compiler::f64_arithmetic;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
-use mech_engine::native_artifact::NativeScalarOp::{F64Mul, F64Sub};
+use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul, F64Sub};
 use std::collections::BTreeSet;
 
 /// All pointers have passed the phase's current-owner, fixed extent and
@@ -26,6 +26,71 @@ impl AdmittedProjection {
     fn advance(b: &mut FunctionBuilder<'_>, pointer: Value, at: Value) -> Value {
         let offset = b.ins().imul_imm(at, 8);
         b.ins().iadd(pointer, offset)
+    }
+
+    fn use_fixed_rows(&self) -> bool {
+        // Hoisted factors must fit alongside the accumulator and temporaries
+        // in the target's SIMD register file. Keep larger shapes in the
+        // bounded streaming schedule.
+        let limit = if cfg!(target_arch = "aarch64") { 24 } else { 8 };
+        (1..=limit).contains(&self.rows)
+            && (self.rows - 1)
+                .checked_mul(self.columns)
+                .and_then(|cells| cells.checked_mul(8))
+                .is_some_and(|offset| i32::try_from(offset).is_ok())
+    }
+
+    fn fixed_group(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        column: Value,
+        r_row: Value,
+        vector: bool,
+        factors: &[Value],
+        rollback: Block,
+    ) {
+        let a_column = Self::advance(b, self.a, column);
+        let upper = Self::advance(b, r_row, column);
+        let kind = if vector { types::F64X2 } else { types::F64 };
+        let mut sum = b.ins().f64const(0.0);
+        if vector {
+            sum = b.ins().splat(kind, sum);
+        }
+        let factors: Vec<_> = factors
+            .iter()
+            .copied()
+            .map(|factor| if vector { factor } else { b.ins().extractlane(factor, 0) })
+            .collect();
+        for (row, &q) in factors.iter().enumerate() {
+            let offset = (row as u64 * self.columns * 8) as i32;
+            let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
+            let (left, right) = if self.q_is_left_operand { (q, old) } else { (old, q) };
+            let term = f64_arithmetic(b, F64Mul, left, right);
+            sum = f64_arithmetic(b, F64Add, sum, term);
+        }
+        finite(b, sum, vector, rollback);
+        b.ins().store(MemFlags::new(), sum, upper, 0);
+
+        // This tile writes only disjoint, unpublished transaction storage.
+        // Preserve each update and remember every exceptional result until
+        // the tile completes, before the transaction can expose any pointer.
+        let mask_kind = if vector { types::I64X2 } else { types::I8 };
+        let mut bad = if vector {
+            let zero = b.ins().iconst(types::I64, 0);
+            b.ins().splat(mask_kind, zero)
+        } else {
+            b.ins().iconst(mask_kind, 0)
+        };
+        for (row, q) in factors.into_iter().enumerate() {
+            let offset = (row as u64 * self.columns * 8) as i32;
+            let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
+            let scaled = f64_arithmetic(b, F64Mul, q, sum);
+            let updated = f64_arithmetic(b, F64Sub, old, scaled);
+            let invalid = nonfinite_mask(b, updated, vector);
+            bad = b.ins().bor(bad, invalid);
+            b.ins().store(MemFlags::new(), updated, a_column, offset);
+        }
+        require_finite_mask(b, bad, vector, rollback);
     }
 
     fn group(
@@ -123,6 +188,24 @@ impl AdmittedProjection {
         let remainder = b.create_block();
         let tail = b.create_block();
         let done = b.create_block();
+        let factors = self.use_fixed_rows().then(|| {
+            // The pivot equal to the last column has no trailing consumers.
+            // Enter the shared factor preheader only if a tile will read it.
+            let preheader = b.create_block();
+            let active = b.ins().icmp_imm(
+                IntCC::UnsignedLessThan,
+                self.pivot,
+                self.columns as i64,
+            );
+            b.ins().brif(active, preheader, &[], done, &[]);
+            b.switch_to_block(preheader);
+            (0..self.rows)
+                .map(|row| {
+                    let value = b.ins().load(types::F64, MemFlags::new(), self.q, (row * 8) as i32);
+                    b.ins().splat(types::F64X2, value)
+                })
+                .collect::<Vec<_>>()
+        });
         b.append_block_param(head, types::I64);
         b.ins().jump(head, &[self.pivot.into()]);
         b.switch_to_block(head);
@@ -132,7 +215,11 @@ impl AdmittedProjection {
             .icmp_imm(IntCC::UnsignedLessThan, column, (self.columns - 1) as i64);
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
-        self.group(b, column, r_row, true, rollback, &mut loops);
+        if let Some(factors) = &factors {
+            self.fixed_group(b, column, r_row, true, factors, rollback);
+        } else {
+            self.group(b, column, r_row, true, rollback, &mut loops);
+        }
         let next = b.ins().iadd_imm(column, 2);
         let latch = b.current_block().unwrap();
         b.ins().jump(head, &[next.into()]);
@@ -142,7 +229,11 @@ impl AdmittedProjection {
             .icmp_imm(IntCC::UnsignedLessThan, column, self.columns as i64);
         b.ins().brif(odd, tail, &[], done, &[]);
         b.switch_to_block(tail);
-        self.group(b, column, r_row, false, rollback, &mut loops);
+        if let Some(factors) = &factors {
+            self.fixed_group(b, column, r_row, false, factors, rollback);
+        } else {
+            self.group(b, column, r_row, false, rollback, &mut loops);
+        }
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
         loops.push(LoopBound {
@@ -153,3 +244,7 @@ impl AdmittedProjection {
         loops
     }
 }
+
+#[cfg(test)]
+#[path = "projection_schedule_tests.rs"]
+mod tests;

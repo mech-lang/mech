@@ -64,6 +64,15 @@ pub(super) fn nonfinite_mask(b: &mut FunctionBuilder<'_>, value: Value, vector: 
 }
 pub(super) fn finite(b: &mut FunctionBuilder<'_>, value: Value, vector: bool, cancelled: Block) {
     let bad = nonfinite_mask(b, value, vector);
+    require_finite_mask(b, bad, vector, cancelled);
+}
+
+pub(super) fn require_finite_mask(
+    b: &mut FunctionBuilder<'_>,
+    bad: Value,
+    vector: bool,
+    cancelled: Block,
+) {
     let bad = if vector { b.ins().vany_true(bad) } else { bad };
     let good = b.create_block();
     b.ins().brif(bad, cancelled, &[], good, &[]);
