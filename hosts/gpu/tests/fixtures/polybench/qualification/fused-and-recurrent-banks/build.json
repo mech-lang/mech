@@ -1,0 +1,24 @@
+{
+  "source_commit": "b6bddc5a8a0361e6ddf77608434c6650dccd491c",
+  "compiler_sha256": "0ff93e37a053e54b1d47f8227cae1486510193b1e72c4652d7728a9f8371e636",
+  "build": "   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 1m 04s\n",
+  "committed_source_hashes": {
+    "hosts/gpu/src/native_artifact/compact_runtime/mod.rs": "d340cbbe31391242fc0cd8f884a888979f7c1d7d0a343b030efa9f1a8513f1e3",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "bfc2011bbfa3cc875b79ae981105c35a4ddf1faf0237897643dcc727755f1483",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "c6e9fb6b48627581fbd07b618590c7c58f7516437d81b6b7eff7dba24451ffba",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs": "40126b6c491d5e11b25ea50c8393634db30627d6337594d9965dbe6bc4f44b5a",
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs": "4a8099f9ccbc29fc6de5a29fbcdf2f9172217aba2cc9c9c4c8703d6b987c0833",
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule_tests.rs": "debc3aae39bccf7df5cc014c4be6d52a0ef16e3f8ad5f15952f01c1325da8770",
+    "hosts/gpu/src/native_artifact/program/compact/arrays.rs": "205e1c276171bf28aaf21ee7526d774fb1605fd1ce5f0e7fd85607df17544562",
+    "hosts/gpu/src/native_artifact/program/compact/collections.rs": "8d773ece7260483893358d0936e17a92b8d924357cef29679162f681c95527b2",
+    "hosts/gpu/src/native_artifact/program/compact/emit.rs": "00b708a52bbb0fe18f637dbc930580b777a63ed6cda364ad87a05ed171db6b33",
+    "hosts/gpu/src/native_artifact/program/compact/mod.rs": "b42dfc45590799792dbb7715a1b432b8512e13760d239e0152550d4ab0191b78",
+    "hosts/gpu/src/native_artifact/program/compact/projection_transition.rs": "70583e9545c355857aae190d3ac4499d251da699f48483e061a1f9ce33944950",
+    "scripts/benchmark-polybench-automatic-storage.py": "106cbcbbd1e5a1e5e1a59f0ec739cfdde9d5084d6d46d9782db938b6634ea5b4",
+    "scripts/polybench_compact/automatic.rs": "9fdc9eaa22b4721cd5ce83ec153d5e9c9609f6287eb31cdfff1fc38de9d016b9",
+    "scripts/polybench_compact/gramschmidt-complete.c": "9639055c2057de07f1edaf5e3e4814844889a747ecb084dae63b5fee202d1de6",
+    "scripts/polybench_compact/gramschmidt.rs": "b6f05de12307eaa8d0380f6b8d1fb268c8bead39e7c23eb04ca9d0d6582d300a",
+    "scripts/prepare-polybench-complete-control.py": "d544cc0a833a0b5b34901ddc1d6ae52a8a62a26fc72974ec10ae405d36663381",
+    "scripts/qualify-polybench-automatic-storage.py": "01f698e8877d4b30b7a7e4145df6e5e1ddc7eb5dafc3dbc662ffbfe8a65944b9"
+  }
+}
