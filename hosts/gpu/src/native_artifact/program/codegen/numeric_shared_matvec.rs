@@ -120,6 +120,22 @@ impl Products {
     }
 }
 
+/// One row-major matrix supplies both ordered products. The output banks
+/// are distinct from one another and all inputs, and the forward bank starts
+/// at +0. Both axes are positive and the caller has checked all spans.
+pub(in crate::native_artifact::program) fn ordered_pair(
+    b: &mut FunctionBuilder<'_>,
+    matrix: Value,
+    factors: [Value; 2],
+    outputs: [Value; 2],
+    rows: Value,
+    columns: Value,
+) {
+    let [x, y] = factors;
+    let [forward, reverse] = outputs;
+    Products { matrix, x, y, forward, reverse, columns }.column_tiles(b, rows);
+}
+
 /// Leaves the builder in the ordinary independent-field block. Any failure
 /// from either epilogue discards both banks and replays original source order.
 pub(in crate::native_artifact::program::codegen) fn emit(
@@ -156,15 +172,7 @@ pub(in crate::native_artifact::program::codegen) fn emit(
     let independent = b.create_block();
     b.ins().brif(compatible, shared, &[], independent, &[]);
     b.switch_to_block(shared);
-    let products = Products {
-        matrix: a,
-        x,
-        y,
-        forward: outputs[0],
-        reverse: outputs[1],
-        columns: cols,
-    };
-    products.column_tiles(b, rows);
+    ordered_pair(b, a, [x, y], outputs, rows, cols);
     // Products are private until checked in their original evaluation order.
     // Scalar epilogue indices are logical rows of single-column result banks.
     for (field, recipe_field) in recipe.fields.iter().enumerate() {

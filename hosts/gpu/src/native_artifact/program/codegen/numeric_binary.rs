@@ -54,7 +54,7 @@ fn scalar_at(
     b.switch_to_block(done);
     b.block_params(done)[0]
 }
-pub(super) fn flat(
+pub(in crate::native_artifact::program) fn flat(
     b: &mut FunctionBuilder<'_>,
     op: NativeScalarOp,
     left: Value,

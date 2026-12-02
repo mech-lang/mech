@@ -30,7 +30,7 @@ mod chains;
 #[path = "numeric_product_epilogue_tiles.rs"]
 mod epilogue_tiles;
 #[path = "numeric_shared_matvec.rs"]
-pub(super) mod shared_matvec;
+pub(in crate::native_artifact::program) mod shared_matvec;
 #[path = "numeric_product_tiles.rs"]
 mod tiles;
 struct Leaf {

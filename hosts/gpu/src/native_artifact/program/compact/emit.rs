@@ -813,6 +813,11 @@ fn define_entry<M: Module>(
             .flatten();
         let storage_refusal = storage_plan.as_ref().and_then(super::numeric_matrices::automatic::refusal);
         let automatic = storage_plan.as_ref().filter(|_| storage_refusal.is_none());
+        let shared_products = (worker.is_none() && workers.is_empty() && memory && !partitioned
+            && !is_helper && !observe && phases.is_empty() && terminal_appends.is_none()
+            && route_sites.is_empty() && !route_locations && automatic.is_none())
+            .then(|| super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions))
+            .flatten();
         let checked_symbol = if automatic.is_some() {
             super::numeric_matrices::automatic::DYNAMIC
         } else if terminal_appends.is_some() {
@@ -1155,6 +1160,9 @@ fn define_entry<M: Module>(
             #[cfg(feature = "early-region-emission")]
             if let Some(unit) = unit.filter(|u| u.helper) {
                 unit.split.bind_owner_homes(&mut words, input)?;
+            }
+            if let (Some(shared), Some(arrays)) = (&shared_products, &arrays) {
+                shared.emit(module, &mut b, &words, layout, arrays, output)?;
             }
             if !is_helper && let Some(arrays) = &arrays {
                 for &value in &flow.inputs {
@@ -2829,6 +2837,9 @@ fn define_entry<M: Module>(
                 if let Some(storage) = &storage_plan {
                     report["automatic_matrix_storage_plan"] = storage.summary();
                 }
+            }
+            if let Some(shared) = &shared_products {
+                report["shared_matrix_vector_products"] = shared.summary();
             }
             if let Some(mut automatic) = automatic_report {
                 automatic["dynamic_fallback"] = serde_json::json!({"symbol":checked_symbol,"code_bytes":code_bytes,"stack_bytes":stack_bytes});

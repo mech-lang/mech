@@ -129,6 +129,9 @@ enum Kernel {
     Elementwise(NativeScalarOp),
 }
 
+#[path = "shared_products.rs"]
+pub(super) mod shared_products;
+
 #[path = "matrix_storage.rs"]
 pub(super) mod storage;
 
