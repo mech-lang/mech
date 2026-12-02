@@ -1,8 +1,8 @@
 {
   "schema": "mech.polybench.transaction-entry-funding-executed.v1",
   "complete": true,
-  "created_at": "2026-12-02T00:38:57.241915+00:00",
-  "compiler_fingerprint": "fb19352cef47cbd56679a7ce9036c637b991aaffddb8bdd7e45f3cd016a108f8",
+  "created_at": "2026-12-02T00:49:27.200839+00:00",
+  "compiler_fingerprint": "ab2e11ee6a40ecfaf503a3f6ebee22cb1268d9a3b7413c5e0607ac6068f7335f",
   "target_physical_gate": true,
   "changes": {
     "durbin": [
@@ -2884,7 +2884,7 @@
   "method": "Traced every reached basic block of the original inlined C kernel and the current generated Mech numeric function throughout a complete cold checked call. Validated every observed edge or return, jump-table destinations, actual function code and caller. Counts exclude instructions inside callees and distinguish SP-relative load/store instructions from other addressing; they do not estimate cycle cost.",
   "archive": {
     "path": "qualification/round-196-transaction-funding/durbin-basic-blocks.tar.gz",
-    "sha256": "0d93a09606865b9b9cf54615681cbbfd611a872c4f8482ad7f567931f6053f0f",
-    "bytes": 100935
+    "sha256": "7b9ce2a98b57dccd9b24166dd8695b6ba6e6754cc13a50d0e39b9ee4b33bcc2a",
+    "bytes": 100936
   }
 }
