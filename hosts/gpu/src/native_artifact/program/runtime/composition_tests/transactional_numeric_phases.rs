@@ -760,21 +760,42 @@ fn transactional_map_first_use_facts_emit_only_on_the_certified_direct_source_si
             OptimizationPass::TransactionalMapFacts,
         )
         .unwrap();
-        for (object, expected) in [(&fast, 3), (&baseline, 0)] {
-            let metadata = object.metadata();
+        let unscheduled = crate::native_artifact::program::compiler::emit_program_object_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::PhaseProjectionConsumers,
+        )
+        .unwrap();
+        let inspect = |metadata: serde_json::Value| {
             let rows = metadata["compiled_numeric_write_loops"].as_array().unwrap();
             let row = rows
                 .iter()
                 .find(|row| row["transactional_phase_certified"] == true)
                 .unwrap();
-            assert_eq!(
-                row["transactional_map_first_use_facts"]
-                    .as_array()
-                    .unwrap()
-                    .len(),
-                expected
-            );
-        }
+            let sites = row["transactional_map_first_use_facts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|fact| fact[0].as_u64().unwrap())
+                .collect::<Vec<_>>();
+            let fused_consumers = row["fused_projection_consumers"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .skip(1)
+                .map(|site| site.as_u64().unwrap())
+                .collect::<Vec<_>>();
+            (sites, fused_consumers)
+        };
+        let (unfused_sites, _) = inspect(unscheduled.metadata());
+        assert_eq!(unfused_sites.len(), 3);
+        let (sites, fused_consumers) = inspect(fast.metadata());
+        assert_eq!(fused_consumers.len(), 2);
+        let expected = unfused_sites.into_iter()
+            .filter(|site| !fused_consumers.contains(site))
+            .collect::<Vec<_>>();
+        assert_eq!(sites, expected);
+        assert!(inspect(baseline.metadata()).0.is_empty());
     }
 }
 
@@ -1008,5 +1029,61 @@ fn transactional_numeric_phases_post_write_recurrence_keeps_paid_prefix_and_alia
             (memory.used_bytes(), memory.retained_snapshot_nodes()),
             (0, 0)
         );
+    }
+}
+
+#[test]
+fn transactional_bank_views_reach_complete_maps_and_post_write_reductions() {
+    for (source, expected_geometry) in [
+        (
+            include_str!("../../../../../tests/fixtures/polybench/gramschmidt.mec"),
+            [600, 20, 30],
+        ),
+        (
+            include_str!("../../../../../tests/fixtures/polybench/durbin.mec"),
+            [40, 40, 1],
+        ),
+    ] {
+        for artifact in artifacts(source) {
+            let catalog = mech_stdlib::source_catalog();
+            let fast = crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
+            let baseline = crate::native_artifact::program::compiler::emit_program_object_for_test(
+                &artifact,
+                &catalog,
+                OptimizationPass::TransactionalBankViews,
+            )
+            .unwrap();
+            let geometry = |object: &serde_json::Value| {
+                object["compiled_numeric_write_loops"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|row| row["transactional_phase_certified"] == true)
+                    .flat_map(|row| row["transactional_bank_views"].as_array().into_iter().flatten())
+                    .map(|view| view[2].clone())
+                    .collect::<Vec<_>>()
+            };
+            assert!(geometry(&fast.metadata()).contains(&serde_json::json!(expected_geometry)));
+            assert!(geometry(&baseline.metadata()).is_empty());
+        }
+    }
+}
+
+#[test]
+fn transactional_projection_consumers_are_scheduled_together() {
+    let source = include_str!("../../../../../tests/fixtures/polybench/gramschmidt.mec");
+    for artifact in artifacts(source) {
+        let catalog = mech_stdlib::source_catalog();
+        let active = crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
+        let original = crate::native_artifact::program::compiler::emit_program_object_for_test(
+            &artifact, &catalog, OptimizationPass::PhaseProjectionConsumers,
+        ).unwrap();
+        let present = |object: &serde_json::Value| {
+            object["compiled_numeric_write_loops"].as_array().unwrap().iter()
+                .any(|row| row["transactional_phase_certified"] == true
+                    && row["fused_projection_consumers"].as_array().is_some_and(|s| s.len() == 3))
+        };
+        assert!(present(&active.metadata()));
+        assert!(!present(&original.metadata()));
     }
 }

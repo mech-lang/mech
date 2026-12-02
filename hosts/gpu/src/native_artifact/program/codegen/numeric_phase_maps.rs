@@ -13,6 +13,8 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
 use std::collections::BTreeMap;
+
+use super::numeric_phase_reductions::{BankViews, FoldViews, child_views};
 /// Descriptive emission information; authority remains in the source mask.
 pub(super) struct MapEmission {
     pub mask: Option<(u32, u8)>,
@@ -108,6 +110,7 @@ pub(super) fn emit(
     ordered_dots: bool,
     affine_cells: bool,
     record_loops: bool,
+    banks: Option<&BankViews>,
     miss: Block,
     slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
 ) -> Result<MapEmission, NativeCompileError> {
@@ -171,11 +174,10 @@ pub(super) fn emit(
         b.ins().stack_addr(types::I64, slot, 0)
     };
     let capacity = b.ins().iconst(types::I64, i64::from(bytes));
-    let matrices = replacement
-        .arrays
-        .iter()
-        .map(|&array| std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane)))
-        .collect::<Vec<[_; 4]>>();
+    let (matrices, admitted) = child_views(
+        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, banks,
+    )?;
+    let matrices = FoldViews { words: &matrices, admitted: &admitted };
     let captures = source
         .region
         .captures
@@ -275,7 +277,7 @@ pub(super) fn emit(
             plan,
             first,
             count,
-            &matrices,
+            matrices,
             &captures,
             typed_folds,
             ordered_dots,
@@ -295,7 +297,7 @@ pub(super) fn emit(
             plan,
             first,
             count,
-            &matrices,
+            matrices,
             &captures,
             typed_folds,
             ordered_dots,
@@ -370,7 +372,6 @@ struct TransactionInputs {
     bytes: u32,
     destination: cranelift_codegen::ir::Value,
     destination_end: cranelift_codegen::ir::Value,
-    matrices: Vec<[cranelift_codegen::ir::Value; 4]>,
     old: cranelift_codegen::ir::Value,
     initialized: cranelift_codegen::ir::Value,
 }
@@ -428,11 +429,6 @@ fn checked_transaction_inputs(
     span(b, destination, bytes, miss);
     let bytes_word = b.ins().iconst(types::I64, i64::from(bytes));
     let destination_end = b.ins().iadd(destination, bytes_word);
-    let matrices = replacement
-        .arrays
-        .iter()
-        .map(|&array| std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane)))
-        .collect::<Vec<[_; 4]>>();
     let old = words.read(b, view);
     span(b, old, bytes, miss);
     let old_end = b.ins().iadd(old, bytes_word);
@@ -458,7 +454,6 @@ fn checked_transaction_inputs(
         bytes,
         destination,
         destination_end,
-        matrices,
         old,
         initialized: equal,
     })
@@ -484,6 +479,7 @@ pub(super) fn emit_transactional(
     typed_folds: bool,
     ordered_dots: bool,
     affine_cells: bool,
+    banks: Option<&BankViews>,
     miss: Block,
     slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
 ) -> Result<MapEmission, NativeCompileError> {
@@ -508,13 +504,6 @@ pub(super) fn emit_transactional(
             .ok_or_else(|| backend("transactional map lacks bank"))?;
         let destination = words.read(b, shadow + bank);
         let old = words.read(b, view);
-        let matrices = replacement
-            .arrays
-            .iter()
-            .map(|&array| {
-                std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane))
-            })
-            .collect();
         let bytes_word = b.ins().iconst(types::I64, i64::from(fact.bytes));
         let destination_end = b.ins().iadd(destination, bytes_word);
         let first = b.ins().iconst(types::I64, fact.first as i64);
@@ -536,7 +525,6 @@ pub(super) fn emit_transactional(
             bytes: fact.bytes,
             destination,
             destination_end,
-            matrices,
             old,
             initialized,
         }
@@ -549,10 +537,12 @@ pub(super) fn emit_transactional(
         bytes,
         destination,
         destination_end,
-        matrices,
         old,
         initialized,
     } = inputs;
+    let (matrices, admitted) = child_views(
+        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, banks,
+    )?;
     // No distinct current source view may alias a bank that is about to change.
     for (index, &array) in replacement.arrays.iter().enumerate() {
         if array == target {
@@ -605,7 +595,7 @@ pub(super) fn emit_transactional(
         plan,
         first,
         count,
-        &matrices,
+        FoldViews { words: &matrices, admitted: &admitted },
         &captures,
         typed_folds,
         ordered_dots,
@@ -853,4 +843,93 @@ fn publish_complete(
     });
     b.switch_to_block(done);
     Ok(())
+}
+
+/// These three original summary sites have already been debited by the
+/// enclosing transaction. The unpublished projection is consumed here.
+pub(super) fn emit_projection_consumers(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    group: &crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers,
+    dirty: &BTreeMap<usize, cranelift_frontend::Variable>,
+    miss: Block,
+) -> Result<MapEmission, NativeCompileError> {
+    use crate::native_artifact::program::prepare::readonly_numeric::Operation;
+    use cranelift_codegen::ir::{Value, types::I64};
+
+    let inputs = |at| match proof.action(at) {
+        Some(Operation::Map { replacement }) => Ok(replacement.as_ref()),
+        _ => Err(backend("projection consumer lost its source matrix summary")),
+    };
+    let upper = inputs(group.row_store)?;
+    let update = inputs(group.column_update)?;
+    let a = checked_transaction_inputs(b, words, shadow, proof, update, miss)?;
+    let r = checked_transaction_inputs(b, words, shadow, proof, upper, miss)?;
+    let pivot = words.read(b, group.pivot as usize);
+    let nz = b.ins().icmp_imm(IntCC::NotEqual, pivot, 0);
+    let in_range = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, pivot, group.columns as i64);
+    let valid = b.ins().band(nz, in_range);
+    require(b, valid, miss);
+    let q_bank = proof.map_bank(group.normalized)
+        .ok_or_else(|| backend("projection lost the normalized column bank"))?;
+    let q_base = shadow + proof.view(group.normalized);
+    let q = words.read(b, q_base);
+    let owner = words.read(b, shadow + q_bank);
+    let same = b.ins().icmp(IntCC::Equal, q, owner);
+    require(b, same, miss);
+    for (lane, n) in [(1, group.rows), (2, group.rows), (3, 1)] {
+        let word = words.read(b, q_base + lane);
+        let good = b.ins().icmp_imm(IntCC::Equal, word, n as i64);
+        require(b, good, miss);
+    }
+    let bytes = u32::try_from(group.rows.checked_mul(8).ok_or_else(|| backend("projection column span overflow"))?)
+        .map_err(|_| backend("projection column span exceeds the finite map envelope"))?;
+    span(b, q, bytes, miss);
+    let q_end = b.ins().iadd_imm(q, i64::from(bytes));
+    let disjoint = |b: &mut FunctionBuilder<'_>, [first, first_end]: [Value; 2], [second, second_end]: [Value; 2]| {
+        let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, first_end, second);
+        let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, second_end, first);
+        let separate = b.ins().bor(before, after);
+        require(b, separate, miss);
+    };
+    disjoint(b, [a.destination, a.destination_end], [r.destination, r.destination_end]);
+    disjoint(b, [q, q_end], [a.destination, a.destination_end]);
+    disjoint(b, [q, q_end], [r.destination, r.destination_end]);
+    let mut loops = Vec::new();
+    let one = b.ins().iconst(I64, 1);
+    for (root, picked) in [(group.data, &a), (group.upper, &r)] {
+        b.def_var(dirty[&root], one);
+        let copy = b.create_block();
+        let initialized = b.create_block();
+        b.ins().brif(picked.initialized, initialized, &[], copy, &[]);
+        b.switch_to_block(copy);
+        initialize_scratch(b, picked.old, picked.destination, picked.bytes, 8, &mut loops)?;
+        b.ins().jump(initialized, &[]);
+        b.switch_to_block(initialized);
+    }
+    let norm = words.read(b, group.norm as usize);
+    let norm = b.ins().bitcast(types::F64, MemFlags::new(), norm);
+    loops.extend(super::projection_schedule::AdmittedProjection {
+        q,
+        a: a.destination,
+        r: r.destination,
+        pivot,
+        norm,
+        rows: group.rows,
+        columns: group.columns,
+        q_is_left_operand: group.normalized_is_left_operand,
+    }.emit(b, miss));
+    for (root, pointer) in [(group.data, a.destination), (group.upper, r.destination)] {
+        words.write(b, shadow + proof.view(root), pointer);
+        words.write(b, shadow + proof.private_flag(root), one);
+    }
+    Ok(MapEmission {
+        mask: None,
+        source_selector: update.source.region.header,
+        guarded_initialization_bytes: None,
+        compound: None,
+        loop_bounds: loops,
+    })
 }

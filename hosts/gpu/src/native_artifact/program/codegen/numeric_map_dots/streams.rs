@@ -75,7 +75,7 @@ impl Prepared {
         }
     }
 }
-fn expression(
+pub(super) fn expression(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,
     index: &Index,

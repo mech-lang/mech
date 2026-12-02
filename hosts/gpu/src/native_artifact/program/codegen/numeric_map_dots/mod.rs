@@ -19,6 +19,7 @@ use std::{collections::BTreeMap, mem::offset_of};
 mod batch;
 pub(super) mod cells;
 pub(super) use cells::SameCell;
+mod paired_terms;
 mod streams;
 mod windows;
 
@@ -73,7 +74,7 @@ pub(super) fn emit(
     complete: Block,
 ) -> Result<(), NativeCompileError> {
     emit_inner(
-        b, frame, region, plan, captures, matrices, start, count, output, complete, None,
+        b, frame, region, plan, captures, matrices, start, count, output, complete, None, &[],
     )
     .map(|_| ())
 }
@@ -89,6 +90,7 @@ pub(super) fn emit_recorded(
     output: Value,
     complete: Block,
     maximum: u64,
+    admitted: &[super::numeric_phase_reductions::AdmittedView],
 ) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
     emit_inner(
         b,
@@ -102,6 +104,7 @@ pub(super) fn emit_recorded(
         output,
         complete,
         Some(maximum),
+        admitted,
     )
 }
 fn emit_inner(
@@ -116,6 +119,7 @@ fn emit_inner(
     output: Value,
     complete: Block,
     maximum: Option<u64>,
+    admitted: &[super::numeric_phase_reductions::AdmittedView],
 ) -> Result<Vec<super::numeric_transaction::LoopBound>, NativeCompileError> {
     let dot = Dot::derive(plan, region, None);
     let batch = if dot.is_none() {
@@ -143,8 +147,24 @@ fn emit_inner(
     b.ins().brif(empty, done, &[], work, &[]);
     b.switch_to_block(work);
     if let Some(dot) = dot {
-        let mut streams = Vec::new();
-        for operand in &dot.operands {
+        let unit_steps = dot.operands.each_ref().map(|operand| {
+            let view = admitted.iter().find(|view| view.index == operand.matrix)?;
+            paired_terms::Direction::unit(operand, view.geometry)
+        });
+        let result = if let (Some(maximum), [Some(left), Some(right)]) = (maximum, unit_steps)
+            && maximum >= 2
+        {
+            let [a, c] = &dot.operands;
+            let (ap, an, _, _) = matrices[a.matrix];
+            let (cp, cn, _, _) = matrices[c.matrix];
+            let ap = paired_terms::first_pointer(b, &context, a, ap, an, start, count)?;
+            let cp = paired_terms::first_pointer(b, &context, c, cp, cn, start, count)?;
+            let (value, loop_) = paired_terms::emit(b, [(ap, left), (cp, right)], count, maximum);
+            context.loops.borrow_mut().push(loop_);
+            value
+        } else {
+            let mut streams = Vec::new();
+            for operand in &dot.operands {
             let (pointer, cells, rows, columns) = matrices[operand.matrix];
             streams.push(
                 streams::prepare(
@@ -172,6 +192,8 @@ fn emit_inner(
             values[0]
         } else {
             numeric_dot_core::emit(b, &streams[..1], streams[1], count, false)[0]
+        };
+            result
         };
         super::numeric_product_epilogues::finite(b, result, false, slow);
         let word = b.ins().bitcast(types::I64, MemFlags::new(), result);

@@ -91,6 +91,7 @@ pub(in crate::native_artifact) mod numeric_map;
 mod numeric_map_dots;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_phase_maps;
+mod projection_schedule;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_paired_maps;
 #[cfg(feature = "canonical-native-program")]

@@ -254,7 +254,12 @@ pub(in crate::native_artifact) struct Report {
     pub transactional_post_write_recurrence: Option<(usize, usize)>,
     /// Compiler-only reason the optional route was declined or held closed.
     pub transactional_phase_decline: Option<String>,
+    /// Child factory, private root and geometry emitted on a certified path.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transactional_bank_views: Vec<(u32, usize, [u64; 3])>,
     pub transactional_phase_prices: Vec<TransactionPartReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fused_projection_consumers: Option<(usize, usize, usize)>,
     /// Source site, target, outer count, fixed axes and bank bytes. Diagnostic
     /// only; ephemeral first-use evidence is never descriptor/image authority.
     pub transactional_map_first_use_facts: Vec<(usize, usize, u64, [u64; 2], u32)>,
@@ -986,6 +991,19 @@ pub(in crate::native_artifact) fn emit_entry(
         .as_ref()
         .and(prefix_recipe.as_ref())
         .map(|(p, _)| post_write_bank::WorkingBank::new(b, *p));
+    let transaction_bank_views = (transaction.is_some()
+        && controls.enabled(OptimizationPass::TransactionalBankViews))
+        .then(|| super::numeric_phase_reductions::BankViews::derive(
+            proof,
+            prefix_recipe.as_ref().map(|(post, _)| post),
+        ));
+    let projection_group = (transaction_bank_views.is_some()
+        && entry_covers_debits
+        && controls.enabled(OptimizationPass::PhaseProjectionConsumers))
+        .then(|| crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers::derive(
+            &program.metadata().plan,
+            proof,
+        )).flatten();
     let mut bank_controls = BTreeSet::new();
     let mut scalar_failure_entries = BTreeMap::new();
     let mut first_write_debits = None;
@@ -1051,6 +1069,8 @@ pub(in crate::native_artifact) fn emit_entry(
         transactional_post_write_recurrence: None,
         transactional_phase_decline: transaction_decline.map(str::to_owned),
         transactional_phase_prices: Vec::new(),
+        fused_projection_consumers: None,
+        transactional_bank_views: Vec::new(),
         transactional_map_first_use_facts: Vec::new(),
         fixed_template_instructions: 0,
         scalar_input_loads: proof.scalar_inputs.len() + proof.scalar_captures.len(),
@@ -1229,6 +1249,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 );
             }
         }
+        let bank_views = if transactional { transaction_bank_views.as_ref() } else { None };
         let source_slots = (transaction.is_some() && version.is_none())
             .then(|| transaction_slots.source(site, transactional));
         let complete_pack = |pack: &super::numeric_read_packs::Pack| {
@@ -1817,6 +1838,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         miss,
                         source_slots.as_ref(),
                         working_bank.as_ref().map(|_| &movable_captures),
+                        bank_views,
                     )?;
                     transaction_loops.extend(loops);
                 } else {
@@ -1853,7 +1875,32 @@ pub(in crate::native_artifact) fn emit_entry(
                 let paired = prefix_recipe
                     .as_ref()
                     .filter(|(prefix, _)| transactional && prefix.map_site == site);
-                let mask = if let Some((_, recipe)) = paired {
+                let fused_projection = projection_group.as_ref().filter(|group| {
+                    transactional && [group.producer, group.row_store, group.column_update].contains(&site)
+                });
+                let mask = if let Some(group) = fused_projection {
+                    if site == group.column_update {
+                        super::numeric_phase_maps::emit_projection_consumers(
+                            b,
+                            &words,
+                            shadow,
+                            proof,
+                            group,
+                            &transaction.as_ref().unwrap().2,
+                            reduction_miss.ok_or_else(|| backend("shared projection lost rollback"))?,
+                        )?
+                    } else {
+                        // Retain the original source summary debit. The group
+                        // keeps the projection in registers at its last site.
+                        super::numeric_phase_maps::MapEmission {
+                            mask: None,
+                            source_selector: replacement.source.region.header,
+                            guarded_initialization_bytes: None,
+                            compound: None,
+                            loop_bounds: Vec::new(),
+                        }
+                    }
+                } else if let Some((_, recipe)) = paired {
                     let (scratch, _) = bank_pointers
                         .ok_or_else(|| backend("post-write map lacks its admitted working bank"))?;
                     let bound = super::numeric_paired_maps::emit_private(
@@ -1900,6 +1947,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         controls.enabled(OptimizationPass::TypedMapFolds),
                         controls.enabled(OptimizationPass::OrderedMapDots),
                         controls.enabled(OptimizationPass::AffineMapCells),
+                        bank_views,
                         reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?,
                         source_slots.as_ref(),
                     )?
@@ -1930,6 +1978,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         controls.enabled(OptimizationPass::OrderedMapDots),
                         controls.enabled(OptimizationPass::AffineMapCells),
                         transaction.is_some() && version.is_none(),
+                        bank_views,
                         reduction_miss
                             .ok_or_else(|| backend("phase map lost its original cold edge"))?,
                         source_slots.as_ref(),
@@ -3188,6 +3237,13 @@ pub(in crate::native_artifact) fn emit_entry(
                 if let Some(gate) = gate_inst {
                     b.func.dfg.replace(gate).iconst(types::I8, 1);
                     report.transactional_phase_certified = true;
+                    if let Some(group) = &projection_group {
+                        report.fused_projection_consumers =
+                            Some((group.producer, group.row_store, group.column_update));
+                    }
+                    if let Some(banks) = &transaction_bank_views {
+                        report.transactional_bank_views = banks.selected();
+                    }
                     if entry_covers_debits {
                         let phase = proof.phase.as_ref().unwrap();
                         report
