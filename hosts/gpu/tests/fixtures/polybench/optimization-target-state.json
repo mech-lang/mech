@@ -81,10 +81,10 @@
   },
   "experiment": {
     "result": {
-      "path": "training-experiments/r226-latched-product-streams-result.json",
-      "sha256": "7fd4167f44123b26c119c8df0a1190257484c92151c3b32ba1836f7a1f11ec4d"
+      "path": "training-experiments/r227-matvec-column-tiles-result.json",
+      "sha256": "8de3f49df162c10b881f929273d495476aa883841dabe75e1e12c5e04145650a"
     },
-    "observations": 792,
+    "observations": 288,
     "selected": false,
     "kind": "component"
   },
@@ -98,12 +98,12 @@
     "selected": false
   },
   "latest_component": {
-    "campaign_id": "r226-latched-product-streams",
+    "campaign_id": "r227-matvec-column-tiles",
     "result": {
-      "path": "training-experiments/r226-latched-product-streams-result.json",
-      "sha256": "7fd4167f44123b26c119c8df0a1190257484c92151c3b32ba1836f7a1f11ec4d"
+      "path": "training-experiments/r227-matvec-column-tiles-result.json",
+      "sha256": "8de3f49df162c10b881f929273d495476aa883841dabe75e1e12c5e04145650a"
     },
-    "component_id": "latched-ordinary-product-streams",
+    "component_id": "shared-matvec-column-tiles",
     "foundation": "round-103-integration-foundation.json",
     "qualification": "passed",
     "local_timing": "inconclusive",
@@ -113,7 +113,7 @@
   },
   "component_ledger": {
     "path": "component-retention-ledger.json",
-    "sha256": "2c5b09293104110c28b2a65f2dad0c3a4655493dbb45e9b703a8c2ed2f5545f9"
+    "sha256": "03e5c7137200c8b3ad67fe3d328833799a4ef8de7c2dd46ef30ef8df2e20ff4d"
   },
   "components": {
     "r158-typed-f64-residence-component-v1": {
@@ -154,6 +154,20 @@
       "integration": "awaiting_integrated_screen",
       "disposition": "retain_qualified_timing_unresolved",
       "production_promoted": false
+    },
+    "r227-matvec-column-tiles": {
+      "campaign_id": "r227-matvec-column-tiles",
+      "result": {
+        "path": "training-experiments/r227-matvec-column-tiles-result.json",
+        "sha256": "8de3f49df162c10b881f929273d495476aa883841dabe75e1e12c5e04145650a"
+      },
+      "component_id": "shared-matvec-column-tiles",
+      "foundation": "round-103-integration-foundation.json",
+      "qualification": "passed",
+      "local_timing": "inconclusive",
+      "integration": "awaiting_integrated_screen",
+      "disposition": "retain_qualified_timing_unresolved",
+      "production_promoted": false
     }
   },
   "accepted_history_index": 102,
@@ -164,9 +178,9 @@
   "accepted_optimization_receipt_sha256": "ff014dcb7ec032c14275973f432e2d42d5b4fec6c014fdfae5b4bab037b95221",
   "working_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "latest_formal_audit": "round-103-audit.json",
-  "latest_experiment": "training-experiments/r226-latched-product-streams-result.json",
+  "latest_experiment": "training-experiments/r227-matvec-column-tiles-result.json",
   "latest_experiment_selected": false,
-  "new_performance_observations": 792,
+  "new_performance_observations": 288,
   "remaining_cases_by_margin": [
     {
       "case": "durbin",

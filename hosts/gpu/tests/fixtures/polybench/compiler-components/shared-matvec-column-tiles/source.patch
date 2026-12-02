@@ -1,0 +1,244 @@
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_shared_matvec.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_shared_matvec.rs
+@@ -1,6 +1,9 @@
+-//! Both fields consume the same immutable matrix. The two words in a SIMD load
+-//! contribute to consecutive terms of the forward dot and independent reverse dots.
+-use super::{Epilogue, address, chains::indices, get};
++//! Shared matrix/vector products with ordered sums across both output axes.
++use super::{
++    Epilogue, address,
++    chains::{broadcast, indices, lane_type, pairs_and_tail},
++    get,
++};
+ use crate::native_artifact::compiler::f64_arithmetic;
+ use crate::native_artifact::program::{
+     prepare::numeric_product_packs::Candidate,
+@@ -24,110 +27,96 @@
+     reverse: Value,
+     columns: Value,
+ }
+-#[derive(Clone, Copy)]
+-struct InputRow {
+-    matrix: Value,
+-    reverse_factor: Value,
+-}
+-
+ impl Products {
+-    fn column_group<const ROWS: usize>(
++    /// The surrounding shared-input guard proves both axes nonzero and all
++    /// operand spans live. The forward bank starts at +0 from the pack loan.
++    /// Each column tile resumes each row's sum, while its independent reverse
++    /// sums stay in registers until the whole row dimension is consumed.
++    fn column_tile<const PACKS: usize>(
+         &self,
+         b: &mut FunctionBuilder<'_>,
+-        rows: &[InputRow; ROWS],
+         column: Value,
+-        sums: [Value; ROWS],
+-        pair: bool,
+-    ) -> [Value; ROWS] {
+-        let ty = if pair {
+-            types::F64.by(2).unwrap()
+-        } else {
+-            types::F64
+-        };
+-        let x_addr = address(b, self.x, column);
+-        let x = b.ins().load(ty, MemFlags::new(), x_addr, 0);
+-        let reverse_addr = address(b, self.reverse, column);
+-        let mut reverse = b.ins().load(ty, MemFlags::new(), reverse_addr, 0);
+-        let next = std::array::from_fn(|i| {
+-            let matrix_addr = address(b, rows[i].matrix, column);
+-            let cells = b.ins().load(ty, MemFlags::new(), matrix_addr, 0);
+-            let y = if pair {
+-                b.ins().splat(ty, rows[i].reverse_factor)
+-            } else {
+-                rows[i].reverse_factor
+-            };
+-            // The row sequence is the source reduction order for each reverse output.
+-            let reverse_term = f64_arithmetic(b, F64Mul, cells, y);
+-            reverse = f64_arithmetic(b, F64Add, reverse, reverse_term);
+-            let terms = f64_arithmetic(b, F64Mul, cells, x);
+-            if pair {
++        rows: Value,
++        vector: bool,
++    ) {
++        let lanes = lane_type(vector);
++        let matrix = address(b, self.matrix, column);
++        let weights = address(b, self.x, column);
++        let row_pitch = b.ins().imul_imm(self.columns, 8);
++        let reverse = address(b, self.reverse, column);
++        let step = if vector { 16 } else { 8 };
++        let x: [Value; PACKS] = std::array::from_fn(|pack| {
++            b.ins().load(lanes, MemFlags::new(), weights, pack as i32 * step)
++        });
++        let zero = b.ins().f64const(0.0);
++        let initial = broadcast(b, zero, vector);
++        let body = b.create_block();
++        let done = b.create_block();
++        for _ in 0..4 {
++            b.append_block_param(body, types::I64);
++        }
++        for _ in 0..PACKS {
++            b.append_block_param(body, lanes);
++            b.append_block_param(done, lanes);
++        }
++        let mut first: Vec<BlockArg> = [matrix, self.forward, self.y, rows]
++            .into_iter()
++            .map(BlockArg::from)
++            .collect();
++        first.extend([initial; PACKS].map(BlockArg::from));
++        b.ins().jump(body, &first);
++        b.switch_to_block(body);
++        let params = b.block_params(body).to_vec();
++        let [matrix, forward, y, remaining] = [params[0], params[1], params[2], params[3]];
++        let factor = b.ins().load(types::F64, MemFlags::new(), y, 0);
++        let factor = broadcast(b, factor, vector);
++        let mut sum = b.ins().load(types::F64, MemFlags::new(), forward, 0);
++        let sums: [BlockArg; PACKS] = std::array::from_fn(|pack| {
++            let cells = b.ins().load(lanes, MemFlags::new(), matrix, pack as i32 * step);
++            let term = f64_arithmetic(b, F64Mul, cells, factor);
++            let next = f64_arithmetic(b, F64Add, params[4 + pack], term);
++            let terms = f64_arithmetic(b, F64Mul, cells, x[pack]);
++            if vector {
+                 let low = b.ins().extractlane(terms, 0);
+                 let high = b.ins().extractlane(terms, 1);
+-                let partial = f64_arithmetic(b, F64Add, sums[i], low);
+-                f64_arithmetic(b, F64Add, partial, high)
++                sum = f64_arithmetic(b, F64Add, sum, low);
++                sum = f64_arithmetic(b, F64Add, sum, high);
+             } else {
+-                f64_arithmetic(b, F64Add, sums[i], terms)
++                sum = f64_arithmetic(b, F64Add, sum, terms);
+             }
++            next.into()
+         });
+-        b.ins().store(MemFlags::new(), reverse, reverse_addr, 0);
+-        next
++        b.ins().store(MemFlags::new(), sum, forward, 0);
++
++        let matrix = b.ins().iadd(matrix, row_pitch);
++        let forward = b.ins().iadd_imm(forward, 8);
++        let y = b.ins().iadd_imm(y, 8);
++        let remaining = b.ins().iadd_imm(remaining, -1);
++        let mut next: Vec<BlockArg> = [matrix, forward, y, remaining]
++            .into_iter()
++            .map(BlockArg::from)
++            .collect();
++        next.extend_from_slice(&sums);
++        b.ins().brif(remaining, body, &next, done, &sums);
++        b.switch_to_block(done);
++        let results = b.block_params(done).to_vec();
++        for (pack, value) in results.into_iter().enumerate() {
++            b.ins().store(MemFlags::new(), value, reverse, pack as i32 * step);
++        }
+     }
+
+-    fn row_group<const ROWS: usize>(&self, b: &mut FunctionBuilder<'_>, first: Value) {
+-        let rows: [InputRow; ROWS] = std::array::from_fn(|i| {
+-            let index = b.ins().iadd_imm(first, i as i64);
+-            let start = b.ins().imul(index, self.columns);
+-            let matrix = address(b, self.matrix, start);
+-            let y = address(b, self.y, index);
+-            let reverse_factor = b.ins().load(types::F64, MemFlags::new(), y, 0);
+-            InputRow {
+-                matrix,
+-                reverse_factor,
+-            }
++    fn column_tiles(&self, b: &mut FunctionBuilder<'_>, rows: Value) {
++        let full = b.ins().ushr_imm(self.columns, 3);
++        indices(b, full, |b, tile| {
++            let column = b.ins().ishl_imm(tile, 3);
++            self.column_tile::<4>(b, column, rows, true);
+         });
+-        let zero = b.ins().iconst(types::I64, 0);
+-        let initial = b.ins().f64const(0.0);
+-        let even = b.ins().band_imm(self.columns, -2);
+-        let head = b.create_block();
+-        let pair = b.create_block();
+-        let remainder = b.create_block();
+-        let tail = b.create_block();
+-        let store = b.create_block();
+-        b.append_block_param(head, types::I64);
+-        for _ in 0..ROWS {
+-            b.append_block_param(head, types::F64);
+-            b.append_block_param(store, types::F64);
+-        }
+-        let head_args = |column: Value, sums: [Value; ROWS]| {
+-            std::iter::once(column)
+-                .chain(sums)
+-                .map(BlockArg::from)
+-                .collect::<Vec<_>>()
+-        };
+-        b.ins().jump(head, &head_args(zero, [initial; ROWS]));
+-        b.switch_to_block(head);
+-        let j = b.block_params(head)[0];
+-        let sums = std::array::from_fn(|i| b.block_params(head)[1 + i]);
+-        let more = b.ins().icmp(IntCC::UnsignedLessThan, j, even);
+-        b.ins().brif(more, pair, &[], remainder, &[]);
+-        b.switch_to_block(pair);
+-        let next_sums = self.column_group(b, &rows, j, sums, true);
+-        let next_j = b.ins().iadd_imm(j, 2);
+-        b.ins().jump(head, &head_args(next_j, next_sums));
+-        b.switch_to_block(remainder);
+-        let more = b.ins().icmp(IntCC::UnsignedLessThan, j, self.columns);
+-        b.ins()
+-            .brif(more, tail, &[], store, &sums.map(BlockArg::from));
+-        b.switch_to_block(tail);
+-        let last = self.column_group(b, &rows, j, sums, false);
+-        b.ins().jump(store, &last.map(BlockArg::from));
+-        b.switch_to_block(store);
+-        for i in 0..ROWS {
+-            let sum = b.block_params(store)[i];
+-            let row = b.ins().iadd_imm(first, i as i64);
+-            let out = address(b, self.forward, row);
+-            b.ins().store(MemFlags::new(), sum, out, 0);
+-        }
++        let first_tail = b.ins().ishl_imm(full, 3);
++        let remaining = b.ins().band_imm(self.columns, 7);
++        pairs_and_tail(b, remaining, |b, offset, vector| {
++            let column = b.ins().iadd(first_tail, offset);
++            self.column_tile::<1>(b, column, rows, vector);
++        });
+     }
+ }
+
+@@ -175,17 +164,7 @@
+         reverse: outputs[1],
+         columns: cols,
+     };
+-    let groups = b.ins().ushr_imm(rows, 2);
+-    indices(b, groups, |b, group| {
+-        let first = b.ins().ishl_imm(group, 2);
+-        products.row_group::<4>(b, first);
+-    });
+-    let after_groups = b.ins().band_imm(rows, -4);
+-    let remaining = b.ins().band_imm(rows, 3);
+-    indices(b, remaining, |b, tail| {
+-        let first = b.ins().iadd(after_groups, tail);
+-        products.row_group::<1>(b, first);
+-    });
++    products.column_tiles(b, rows);
+     // Products are private until checked in their original evaluation order.
+     // Scalar epilogue indices are logical rows of single-column result banks.
+     for (field, recipe_field) in recipe.fields.iter().enumerate() {
+--- a/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_packs.rs
++++ b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_packs.rs
+@@ -931,6 +931,18 @@
+             (4, 1, 1, vec![(-0.0f64).to_bits(), 1.0f64.to_bits()]),
+             (
+                 6,
++                19,
++                1,
++                vec![
++                    1e16f64.to_bits(),
++                    1.0f64.to_bits(),
++                    (-1e16f64).to_bits(),
++                    (-0.0f64).to_bits(),
++                    2.5f64.to_bits(),
++                ],
++            ),
++            (
++                6,
+                 4,
+                 1,
+                 vec![

@@ -1,0 +1,253 @@
+{
+  "schema": "mech.polybench.component-result.v2",
+  "campaign_id": "r227-matvec-column-tiles",
+  "created_at": "2026-12-02T14:32:02.930794+00:00",
+  "foundation": "round-103-integration-foundation.json",
+  "qualification": {
+    "path": "training-experiments/r227-matvec-column-tiles-qualification.json",
+    "sha256": "6fc1683552b914139f4495a44a4effb1e06b3c98d35b2b96a6e509d20407abe0"
+  },
+  "plan_sha256": "d8d770407fe79aa597521cf432ea7e692973690963e47639d0d61216b4fccbf5",
+  "campaign_sha256": "c5105522d2f71d11eb1ebaaa554ef6152ef382e0c8b72b312663075b5c635826",
+  "compiler_fingerprint": "c2cbb8a9192d40ed27ecac42feffb3ad725590ec5bd06030da3e09da751d20e6",
+  "driver_sha256": "c2ff737e6697d140004cedbdef999517404977bc77644e00098472491c36a54e",
+  "statistics": {
+    "schema": "mech.polybench.component-statistics.v2",
+    "campaign_id": "r227-matvec-column-tiles",
+    "component_id": "shared-matvec-column-tiles",
+    "stage": "local",
+    "performance_observations": 288,
+    "holdout_observations": 0,
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142225,
+      "confidence": 0.95,
+      "resampling": "Within each of four epochs resample six complete actor blocks. The same block indices are used across all cases in each draw."
+    },
+    "groups": {
+      "affected": {
+        "A/B": {
+          "ratio": 1.0122700604699548,
+          "interval95": [
+            0.9382608083920945,
+            1.0872892144040178
+          ],
+          "classification": "inconclusive"
+        },
+        "B/C": {
+          "ratio": 1.0646727496922428,
+          "interval95": [
+            0.9982017662667124,
+            1.124707784946827
+          ],
+          "classification": "inconclusive"
+        },
+        "A/C": {
+          "ratio": 1.0777363487116798,
+          "interval95": [
+            1.0189416086090712,
+            1.1340653173387596
+          ],
+          "classification": "supported_improvement"
+        }
+      },
+      "controls": {
+        "A/B": {
+          "ratio": 1.0324470309729468,
+          "interval95": [
+            0.9796437494006799,
+            1.09771473479745
+          ],
+          "classification": "inconclusive"
+        },
+        "B/C": {
+          "ratio": 0.9833051632962573,
+          "interval95": [
+            0.9302168195677356,
+            1.0457358464910933
+          ],
+          "classification": "inconclusive"
+        },
+        "A/C": {
+          "ratio": 1.0152104963855892,
+          "interval95": [
+            0.9669512358596959,
+            1.073436072020555
+          ],
+          "classification": "inconclusive"
+        }
+      },
+      "measured_cases": {
+        "A/B": {
+          "ratio": 1.0223087686579873,
+          "interval95": [
+            0.982071238751502,
+            1.0682887580997162
+          ],
+          "classification": "inconclusive"
+        },
+        "B/C": {
+          "ratio": 1.0231804396064295,
+          "interval95": [
+            0.9865929585783058,
+            1.0568489208678296
+          ],
+          "classification": "inconclusive"
+        },
+        "A/C": {
+          "ratio": 1.0460063353289868,
+          "interval95": [
+            1.0132715031055783,
+            1.0813797499420355
+          ],
+          "classification": "supported_improvement"
+        }
+      }
+    },
+    "individual": {
+      "2mm": {
+        "median_seconds": {
+          "A": 1.2896e-05,
+          "B": 1.2438e-05,
+          "C": 1.2791500000000001e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 1.0368226402958676,
+            "interval95": [
+              0.9685401416756888,
+              1.1045281598862733
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 0.9723644607747332,
+            "interval95": [
+              0.9094157011377207,
+              1.0478415841584159
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 1.0081694875503262,
+            "interval95": [
+              0.9348539057841383,
+              1.0741010101010102
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "bicg": {
+        "median_seconds": {
+          "A": 1.25e-05,
+          "B": 1.1625000000000001e-05,
+          "C": 1.06455e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 1.075268817204301,
+            "interval95": [
+              1.001799948572898,
+              1.1428582417582418
+            ],
+            "classification": "supported_improvement"
+          },
+          "B/C": {
+            "ratio": 1.0920107087501763,
+            "interval95": [
+              0.9907555555555555,
+              1.134904761904762
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 1.1742050631722325,
+            "interval95": [
+              1.0629777777777778,
+              1.2235764705882353
+            ],
+            "classification": "supported_improvement"
+          }
+        }
+      },
+      "doitgen": {
+        "median_seconds": {
+          "A": 1.14375e-05,
+          "B": 1.1125e-05,
+          "C": 1.1187999999999999e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 1.0280898876404496,
+            "interval95": [
+              0.9523889057750761,
+              1.139132003970044
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 0.9943689667500895,
+            "interval95": [
+              0.9208387615479771,
+              1.0780913096465736
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 1.0223006792992493,
+            "interval95": [
+              0.9563277016257572,
+              1.1353634760003715
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "mvt": {
+        "median_seconds": {
+          "A": 1.1396e-05,
+          "B": 1.19585e-05,
+          "C": 1.15205e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 0.952962328051177,
+            "interval95": [
+              0.8487349996178247,
+              1.0681818181818181
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 1.038019183195174,
+            "interval95": [
+              0.9691256380701466,
+              1.1433548387096775
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 0.9891931773794541,
+            "interval95": [
+              0.940255147151699,
+              1.08113708395329
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      }
+    },
+    "qualification": "passed",
+    "local_timing": "inconclusive",
+    "integration": "awaiting_integrated_screen",
+    "disposition": "retain_qualified_timing_unresolved",
+    "selected_for_formal": false,
+    "production_promoted": false
+  },
+  "archive": {
+    "path": "qualification/round-227-matvec-column-tiles/component-campaign.tar.gz",
+    "sha256": "77671096e19ae0c817357873c360f5445c9b260b88f1c88139b4eac2a5148f78"
+  }
+}

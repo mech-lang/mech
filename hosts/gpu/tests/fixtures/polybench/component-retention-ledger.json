@@ -349,6 +349,36 @@
       "production_promoted": false,
       "performance_observations": 792,
       "holdout_observations": 0
+    },
+    {
+      "campaign_id": "r227-matvec-column-tiles",
+      "component_id": "shared-matvec-column-tiles",
+      "stage": "local",
+      "previous_ledger_sha256": "2c5b09293104110c28b2a65f2dad0c3a4655493dbb45e9b703a8c2ed2f5545f9",
+      "result": {
+        "path": "training-experiments/r227-matvec-column-tiles-result.json",
+        "sha256": "8de3f49df162c10b881f929273d495476aa883841dabe75e1e12c5e04145650a"
+      },
+      "foundation": "round-103-integration-foundation.json",
+      "source": {
+        "compiler_fingerprint": "c2cbb8a9192d40ed27ecac42feffb3ad725590ec5bd06030da3e09da751d20e6",
+        "driver_sha256": "c2ff737e6697d140004cedbdef999517404977bc77644e00098472491c36a54e",
+        "qualification": {
+          "path": "training-experiments/r227-matvec-column-tiles-qualification.json",
+          "sha256": "6fc1683552b914139f4495a44a4effb1e06b3c98d35b2b96a6e509d20407abe0"
+        },
+        "implementations": {
+          "disabled": "One matrix traversal in four-row groups with forward sums in registers and reverse sums read and written for each row group.",
+          "enabled": "One matrix traversal in eight-column tiles with the reverse sums retained across all rows and a forward partial stored per tile."
+        }
+      },
+      "qualification": "passed",
+      "local_timing": "inconclusive",
+      "integration": "awaiting_integrated_screen",
+      "disposition": "retain_qualified_timing_unresolved",
+      "production_promoted": false,
+      "performance_observations": 288,
+      "holdout_observations": 0
     }
   ]
 }
