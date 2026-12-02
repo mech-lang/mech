@@ -262,7 +262,13 @@
     ],
     "reason": "Largest new Mech/C ratio in the completed optimization screen.",
     "current_cost_receipt": "training-experiments/empty-source-activation-next-training-cost.json",
-    "current_cost_receipt_sha256": "5c9986786aa149cffaa46a1c8f4652ec0bfafe1bf74d9290e4b917cd517c0cc4"
+    "current_cost_receipt_sha256": "5c9986786aa149cffaa46a1c8f4652ec0bfafe1bf74d9290e4b917cd517c0cc4",
+    "current_recurrence_blocks": {
+      "receipt": "training-experiments/empty-source-activation-current-recurrence-blocks.json",
+      "sha256": "40d0b8dfb9358118d8b5d361ad6dacb48003aaae95977ec71d2b547af7f1987b",
+      "program": "durbin",
+      "holdout_used": false
+    }
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
