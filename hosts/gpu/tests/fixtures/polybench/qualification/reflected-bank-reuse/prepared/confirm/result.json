@@ -1,0 +1,42 @@
+{
+  "schema": "mech.polybench.automatic-storage-timing.v1",
+  "complete": true,
+  "case": "durbin",
+  "phase": "confirm",
+  "lane": "prepared",
+  "boundary": "One complete ordinary mech_compact_closed_v2 call on a prepared packet, system heap and result descriptor. Source-required storage, allocation, numerical work and owned output construction are inside. Input setup, inspection and release are outside. Compare to the published strict C kernel with its returned y storage ready and recurrence scratch local to the kernel.",
+  "plan_sha256": "e4fd2d930fc609ccf801227990553151a3481b50474408034c41c0190c689468",
+  "observations_sha256": "6e98581806bdd0270c4a39eaa8798359cea339e264dd4d8f1cd47c2c0138c23b",
+  "counts": {
+    "previous-prepared": 24,
+    "candidate-prepared": 24,
+    "pinned-c": 24
+  },
+  "holdout_observations": 0,
+  "previous_ratio": 5.886847705994072,
+  "new_ratio": 1.8671109254275942,
+  "speedup": 3.1529180327868853,
+  "previous_ratio_interval95": [
+    5.511298577513079,
+    6.281011500459558
+  ],
+  "new_ratio_interval95": [
+    1.7060329222003068,
+    1.9784829139324775
+  ],
+  "speedup_interval95": [
+    2.9994783515910277,
+    3.461836998706339
+  ],
+  "speedup_percent": 215.29180327868852,
+  "speedup_percent_interval95": [
+    199.94783515910277,
+    246.1836998706339
+  ],
+  "assessment": "speedup",
+  "evidence": {
+    "path": "evidence.tar.gz",
+    "sha256": "a321ed5d0338eea65fd26a323a0d40c5febb24cc0da411d395ec6fe3cf3d8069",
+    "bytes": 901420
+  }
+}
