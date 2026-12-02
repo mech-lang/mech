@@ -617,6 +617,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
     if plan.epilogue.is_some() {
         info["direct_refusals"]["matrix_operand_requires_broadcast"] = json!(UNSUPPORTED);
+        info["direct_refusal_order"] = json!("The direct entry returns at the first unsupported source operation encountered. Later operations may have invalid geometry. The ordinary entry replays source order on refusal.");
     }
     Ok(info)
 }

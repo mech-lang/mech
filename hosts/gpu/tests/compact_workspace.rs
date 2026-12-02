@@ -99,3 +99,84 @@ fn workspace_query_reuses_colors_and_restores_source_bounds_above_the_tier() {
         assert_eq!(plan.requirements(&input[..8]), Err(INVALID));
     }
 }
+
+#[test]
+fn workspace_query_sizes_only_the_final_epilogue_result_or_the_full_broadcast_fallback() {
+    use mech_gpu::native_artifact::compact_runtime::{
+        ALLOCATION, F64ProductPlacement, F64StackPlan, F64WorkspacePlan, F64WorkspaceStep, INVALID,
+        Workspace, WorkspaceSlot,
+    };
+    let source = [
+        (2, 5, F64WorkspaceStep::Product(0, 1)),
+        (3, 6, F64WorkspaceStep::Broadcast(3, 5)),
+        (4, 7, F64WorkspaceStep::Broadcast(4, 2)),
+        (5, 8, F64WorkspaceStep::Broadcast(6, 7)),
+    ];
+    let steps = [(0, 1, 5), (3, 5, 6), (4, 2, 7), (6, 7, 8)].map(|(lhs, rhs, output)| {
+        F64ProductPlacement {
+            operands: [lhs, rhs],
+            output,
+            axes: [(Some(0), 0, None), (Some(1), 0, None)],
+            scratch: None,
+        }
+    });
+    let ports = [
+        (0, 0, true),
+        (1, 6, true),
+        (2, 12, true),
+        (3, 18, false),
+        (4, 19, false),
+    ];
+    let positioned = ports.map(|(id, at, _)| (id, at, None));
+    let plan = F64WorkspacePlan {
+        inputs: &ports,
+        steps: &source,
+        automatic: Some(F64StackPlan {
+            tier_bytes: 0,
+            slots: 0,
+            inputs: &positioned,
+            products: &steps,
+        }),
+    };
+    let backing = [0.0f64; 64];
+    for (rows, columns, c_rows, c_columns, words, owners) in [
+        (2, 4, 2, 4, 8, 1),
+        (3, 2, 3, 2, 6, 1),
+        (0, 4, 0, 4, 0, 0),
+        // The third source matrix repeats along one or both axes. The ordinary
+        // fallback reserves all four materializations in source order.
+        (2, 4, 1, 4, 28, 4),
+        (2, 4, 2, 1, 26, 4),
+        (2, 4, 1, 1, 25, 4),
+    ] {
+        let mut packet = Vec::new();
+        for (r, c) in [(rows, 3), (3, columns), (c_rows, c_columns)] {
+            packet.extend([backing.as_ptr() as u64, r * c, 64, r, c, 0]);
+        }
+        packet.extend([(-0.0f64).to_bits(), f64::NAN.to_bits()]);
+        let bound = plan.requirements(&packet).unwrap();
+        assert_eq!(
+            (bound.payload_words(), bound.owner_slots()),
+            (words, owners)
+        );
+        if owners != 0 {
+            let mut payload = vec![std::mem::MaybeUninit::<u64>::uninit(); words];
+            let mut slots: Vec<_> = (0..owners).map(|_| WorkspaceSlot::default()).collect();
+            assert!(Workspace::new(bound, &mut payload, &mut slots).is_ok());
+            assert!(matches!(
+                Workspace::new(bound, &mut payload[..words - 1], &mut slots),
+                Err(ALLOCATION)
+            ));
+            assert!(matches!(
+                Workspace::new(bound, &mut payload, &mut slots[..owners - 1]),
+                Err(ALLOCATION)
+            ));
+        }
+        assert_eq!(plan.requirements(&packet[..19]), Err(INVALID));
+        if rows != 0 {
+            packet[15] = 5;
+            packet[13] = 5 * c_columns;
+            assert_eq!(plan.requirements(&packet), Err(INVALID));
+        }
+    }
+}

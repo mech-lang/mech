@@ -14,7 +14,9 @@ pub struct F64ProductPlacement {
     pub output: usize,
     /// Optional shared dimension ordinal, inclusive minimum, inclusive maximum.
     pub axes: [(Option<u32>, usize, Option<usize>); 2],
-    /// The final result escapes. Every other product names a private color.
+    /// A physical intermediate names a private color. In a fused product
+    /// epilogue all preceding operations are SSA cells and only the final
+    /// operation materializes a result.
     pub scratch: Option<usize>,
 }
 
@@ -23,6 +25,7 @@ pub struct F64StackPlan<'a> {
     pub slots: usize,
     /// Canonical value, packet word offset, and any exact source geometry.
     pub inputs: &'a [(usize, usize, Option<[usize; 2]>)],
+    /// Source-ordered product and any compiler-proved pointwise epilogue.
     pub products: &'a [F64ProductPlacement],
 }
 
@@ -77,25 +80,60 @@ fn broadcast_axis(a: usize, b: usize) -> Result<usize, u64> {
 }
 
 impl F64StackPlan<'_> {
-    fn result_shape(&self, input: &[u64]) -> Option<[usize; 2]> {
-        let mut shapes = Shapes::new();
+    fn result_shape(&self, input: &[u64], source: &F64WorkspacePlan<'_>) -> Option<[usize; 2]> {
+        let ports: BTreeMap<_, _> = source
+            .inputs
+            .iter()
+            .map(|&(id, offset, matrix)| (id, (offset, matrix)))
+            .collect();
+        let ops: BTreeMap<_, _> = source.steps.iter().map(|(_, id, op)| (*id, op)).collect();
+        let mut shapes = BTreeMap::new();
         for &(id, offset, exact) in self.inputs {
-            let shape = input_shape(input, offset, true).ok()?;
+            let &(source_offset, matrix) = ports.get(&id)?;
+            if source_offset != offset {
+                return None;
+            }
+            let shape = if matrix {
+                input_shape(input, offset, true).ok()?
+            } else {
+                input.get(offset)?;
+                [1, 1]
+            };
             if exact.is_some_and(|fixed| fixed != shape) {
                 return None;
             }
-            shapes.insert(id, shape);
+            shapes.insert(id, (shape, matrix));
         }
         let mut capacities = vec![0; self.slots];
         let mut result = None;
         for product in self.products {
-            let [rows, inner] = *shapes.get(&product.operands[0])?;
-            let [rhs, columns] = *shapes.get(&product.operands[1])?;
+            let (left, lhs_matrix) = *shapes.get(&product.operands[0])?;
+            let (right, rhs_matrix) = *shapes.get(&product.operands[1])?;
+            let shape = match ops.get(&product.output)? {
+                F64WorkspaceStep::Product(_, _)
+                    if lhs_matrix && rhs_matrix && left[1] == right[0] =>
+                {
+                    [left[0], right[1]]
+                }
+                F64WorkspaceStep::Broadcast(_, _) => {
+                    let out = [
+                        broadcast_axis(left[0], right[0]).ok()?,
+                        broadcast_axis(left[1], right[1]).ok()?,
+                    ];
+                    // A scalar is an inline word, including when an axis has
+                    // extent zero. A singleton matrix is still a matrix.
+                    if lhs_matrix && left != out || rhs_matrix && right != out {
+                        return None;
+                    }
+                    out
+                }
+                _ => return None,
+            };
+            let [rows, columns] = shape;
             let bytes = rows.checked_mul(columns)?.checked_mul(size_of::<f64>())?;
-            if inner != rhs || bytes > isize::MAX as usize {
+            if bytes > isize::MAX as usize {
                 return None;
             }
-            let shape = [rows, columns];
             for (extent, (_, minimum, maximum)) in shape.into_iter().zip(product.axes) {
                 if extent < minimum || maximum.is_some_and(|n| extent > n) {
                     return None;
@@ -111,7 +149,7 @@ impl F64StackPlan<'_> {
             } else {
                 result = Some(shape);
             }
-            shapes.insert(product.output, shape);
+            shapes.insert(product.output, (shape, true));
         }
         let stack_bytes = capacities
             .into_iter()
@@ -132,7 +170,7 @@ impl F64WorkspacePlan<'_> {
         if let Some([r, c]) = self
             .automatic
             .as_ref()
-            .and_then(|plan| plan.result_shape(input))
+            .and_then(|plan| plan.result_shape(input, self))
         {
             requirements.require_f64_matrix(r, c)?;
             return Ok(requirements);
@@ -142,6 +180,7 @@ impl F64WorkspacePlan<'_> {
             let shape = if matrix {
                 input_shape(input, offset, false)?
             } else {
+                input.get(offset).ok_or(INVALID)?;
                 [1, 1]
             };
             if shapes.insert(id, shape).is_some() {

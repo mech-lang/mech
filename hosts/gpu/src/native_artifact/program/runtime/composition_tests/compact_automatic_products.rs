@@ -450,3 +450,113 @@ fn compact_product_epilogue_refuses_shared_intermediates_and_extra_products() {
         }
     }
 }
+
+fn check_epilogue_packet_edges(direct: Direct, normal: Owned, sites: [u64; 2]) {
+    let matrices = [[1.0f64; 9]; 4];
+    let guard = u64::MAX;
+    // A 25-word input packet with room for a complete result on each side.
+    let mut bank = [guard; 33];
+    for (i, cells) in matrices.iter().enumerate() {
+        let start = 4 + i * 6;
+        bank[start..start + 6].copy_from_slice(&[cells.as_ptr() as u64, 4, 9, 2, 2, 0]);
+    }
+    bank[28] = 17.0_f64.to_bits();
+    let prior = bank;
+    // SAFETY: the four output cells are physically present in the same bank.
+    // The first overlaps the packet's trailing unused scalar and must be rejected.
+    let base = bank.as_mut_ptr();
+    let status = unsafe { direct(base.add(4), base.add(28).cast(), 4) };
+    assert_eq!((status.status, status.origin), (runtime::INVALID, sites[1]));
+    assert_eq!(bank, prior);
+    for start in [0, 29] {
+        // SAFETY: the destination exactly precedes or follows the packet. Each
+        // of the four external matrices is disjoint from the entire bank.
+        let base = bank.as_mut_ptr();
+        let status = unsafe { direct(base.add(4), base.add(start).cast(), 4) };
+        assert_eq!(status.status, 0);
+        assert_eq!(bank[start..start + 4], [4.0_f64.to_bits(); 4]);
+        assert_eq!(bank[4..29], prior[4..29]);
+    }
+
+    // C is a valid 1x2 row broadcast at the first sum. D is an incompatible
+    // 3x3 at the next sum. Both buffers physically hold all declared cells.
+    let c = 4 + 2 * 6;
+    bank[c + 1] = 2;
+    bank[c + 3] = 1;
+    let d = 4 + 3 * 6;
+    bank[d + 1] = 9;
+    bank[d + 3] = 3;
+    bank[d + 4] = 3;
+    let mut output = [guard; 6];
+    let input = bank[4..29].as_ptr();
+    // SAFETY: the initialized inputs and the disjoint output stay live during each call.
+    let first = unsafe { direct(input, output.as_mut_ptr().cast(), 4) };
+    assert_eq!((first.status, first.origin), (0x19303, sites[0]));
+    assert_eq!(output, [guard; 6]);
+    let mut heap = runtime::Heap::new();
+    let status = unsafe {
+        normal(
+            (&mut heap as *mut runtime::Heap).cast(),
+            input,
+            output.as_mut_ptr(),
+        )
+    };
+    assert_eq!((status.status, status.origin), (runtime::INVALID, sites[1]));
+    assert_eq!(output, [guard; 6]);
+    heap.discard_private();
+    assert_eq!(heap.counters.live_payload_bytes, 0);
+}
+
+#[test]
+fn compact_product_epilogue_trailing_scalar_and_first_unsupported_operation() {
+    let source = "p := A<[f64]> ** B<[f64]>\nq := p + C<[f64]>\nd := D<[f64]>\nunused := trailing<f64>\nq + d\n";
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in super::artifacts(source) {
+        let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
+            .unwrap();
+        let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
+        let mut module = test_module();
+        let meta =
+            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
+                .unwrap();
+        let ports = meta["inputs"].as_array().unwrap();
+        let layout = ports
+            .iter()
+            .map(|row| {
+                (
+                    mech_engine::decode_source_input_name(row["name"].as_str().unwrap()).unwrap(),
+                    row["input_offset"].as_u64().unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            layout,
+            [("A", 0), ("B", 6), ("C", 12), ("D", 18), ("trailing", 24)]
+                .map(|(n, v)| (n.to_owned(), v))
+        );
+        assert_eq!(meta["input_words"], 25);
+        let route = &meta["automatic_matrix_storage"];
+        assert_eq!(route["selected"], true);
+        let steps = route["plan"]["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 3);
+        module.finalize_definitions().unwrap();
+        let symbol = |name| {
+            let Some(FuncOrDataId::Func(id)) = module.get_name(name) else {
+                panic!("missing {name}");
+            };
+            module.get_finalized_function(id)
+        };
+        // SAFETY: the generated symbols implement their declared compact ABIs
+        // and this module owns both through all synchronous calls.
+        let direct: Direct = unsafe { std::mem::transmute(symbol("mech_compact_f64_into_v1")) };
+        let normal: Owned = unsafe { std::mem::transmute(symbol("mech_compact_closed_v2")) };
+        check_epilogue_packet_edges(
+            direct,
+            normal,
+            [
+                steps[1]["site"].as_u64().unwrap(),
+                steps[2]["site"].as_u64().unwrap(),
+            ],
+        );
+    }
+}

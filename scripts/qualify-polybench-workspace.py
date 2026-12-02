@@ -20,9 +20,15 @@ def load_worker_tools(root):
 def automatic_source(meta):
     route = meta.get("automatic_matrix_storage", {})
     plan = route.get("plan", {})
+    steps = plan.get("steps", [])
+    product_only = bool(steps) and all(step["op"] == "product" for step in steps)
+    epilogue = (len(steps) >= 2 and steps[0]["op"] == "product"
+                and all(step["op"] == "broadcast" for step in steps[1:])
+                and all(step["storage"] == "scalar or independent SIMD lanes" for step in steps[:-1])
+                and steps[-1]["storage"] == "result" and plan["scratch_slots"] == 0)
     if not (route.get("selected")
             and route["arithmetic"]["symbol"] == "mech_compact_f64_products"
-            and all(step["op"] == "product" for step in plan["steps"])):
+            and (product_only or epilogue)):
         return [
             "const AUTO_TIER: Option<(usize,usize)> = None;",
             "const AUTO_INPUTS: &[(usize,usize,Option<[usize;2]>)] = &[];",
@@ -46,7 +52,7 @@ def automatic_source(meta):
     operands = {value for step in plan["steps"] for value in step["operands"]}
     for port in plan["inputs"]:
         if port["value"] in operands:
-            assert port["matrix"]
+            assert epilogue or port["matrix"]
             fixed = port["fixed_shape"]
             shape = "None" if fixed is None else f"Some([{','.join(map(integer, fixed))}])"
             inputs.append(f"({integer(port['value'])},{integer(port['packet_offset'])},{shape})")
@@ -55,7 +61,7 @@ def automatic_source(meta):
     for step in plan["steps"]:
         assert step["fully_overwritten"] and len(step["operands"]) == len(step["output_schema"]) == 2
         place = step["storage"]
-        slot = "None" if place == "result" else optional(place["scratch_slot"])
+        slot = "None" if epilogue or place == "result" else optional(place["scratch_slot"])
         operands = ",".join(map(integer, step["operands"]))
         axes = ",".join(map(axis, step["output_schema"]))
         products.append(f"ProductAllocation {{ operands: [{operands}], output: {integer(step['output'])}, "
