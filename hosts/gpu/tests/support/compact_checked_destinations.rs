@@ -517,16 +517,30 @@ fn borrowed_destinations_refuse_unproved_paths() {
             "true => twice | false => frame-chunks-at(twice",
             "true => final | false => frame-chunks-at(final",
         );
+    // Both arms have the original public schema. The condition reads the
+    // constructed row so the reachable loop is part of the admission decision.
+    let built = base
+        .replace("data := input", "base := prefix<[u8]>\ndata := input")
+        .replace("reserve(prefix<[u8]>,", "reserve(base,")
+        .replace("((n == 0u64)?", "built := ((n == 0u64)?");
+    let borrowed =
+        format!("{built}((sequence/length(built) == 0u64)? | true => base | false => base)\n");
+    let owned_result = "bounded result must publish the latest owned accumulator";
+    let current = "mutation must extend the current owned accumulator";
+    let invariant = "bounded chunk requires invariant public end and clipped minimum";
+    let one_span = "multiple payload spans on a traversal path";
     let cases = [
-        ("borrowed result", base.replace(bypass, "prefix<[u8]>")),
-        ("reserve only", base.replace(bypass, "ready")),
+        ("borrowed result", owned_result, borrowed),
+        ("reserve only", owned_result, base.replace(bypass, "ready")),
         (
             "stale result",
+            owned_result,
             base.replace(result, "true => header | false => frame-chunks-at(payload"),
         ),
-        ("stale mutation", stale),
+        ("stale mutation", current, stale),
         (
             "ambiguous prefix",
+            "destination requires one distinct public prefix loan",
             base.replace(
                 reserve,
                 r#"choice := (marker<bool>? | true => prefix<[u8]> | false => other<[u8]>)
@@ -535,6 +549,7 @@ ready := sequence/reserve(choice, 0u64)"#,
         ),
         (
             "second destination",
+            current,
             base.replace(
                 reserve,
                 r#"other := sequence/append(auxiliary<[u8]>, 1u8)
@@ -543,25 +558,30 @@ ready := sequence/reserve(prefix<[u8]>, sequence/length(other))"#,
         ),
         (
             "unrelated span source",
+            invariant,
             base.replace(entry, "frame-chunks-at(ready, auxiliary<[u8]>, 0u64, n)"),
         ),
         (
             "span outside loop",
+            "uncertified payload span",
             base.replace(bypass, "sequence/append-sublist(ready, data, 0u64, n)"),
         ),
-        ("duplicate span", two_spans),
-        ("duplicate span on error path", failing),
+        ("duplicate span", one_span, two_spans),
+        ("duplicate span on error path", one_span, failing),
         (
             "changed recurrence",
+            "bounded latch must carry cursor plus certified chunk",
             base.replace("next := at + length", "next := at + 1u64"),
         ),
         (
             "changed end",
+            invariant,
             base.replace(entry, "frame-chunks-at(ready, data, 0u64, n + 1u64)"),
         ),
-        ("dynamic chunk", base.replace("7u64", "end")),
+        ("dynamic chunk", invariant, base.replace("7u64", "end")),
         (
             "second loop",
+            "bounded iteration excludes additional or nested loops",
             base.replace(
                 reserve,
                 r#"first := frame-chunks-at(prefix<[u8]>, data, 0u64, n)
@@ -569,13 +589,13 @@ ready := sequence/reserve(first, 0u64)"#,
             ),
         ),
     ];
-    for (obligation, text) in cases {
+    for (obligation, reason, text) in cases {
         for (form, a) in ["source", "bytecode"].into_iter().zip(&artifacts(&text).0) {
             let err = emit(a, "refused", None)
                 .err()
                 .unwrap_or_else(|| panic!("admitted {obligation}/{form}"));
             assert!(
-                matches!(err, NativeCompileError::InvalidPlan { .. }),
+                matches!(&err, NativeCompileError::InvalidPlan { node: Some(_), reason: r } if *r == reason),
                 "{obligation}/{form}: {err}"
             );
             println!("destination-refusal obligation={obligation:?} form={form} error={err}");

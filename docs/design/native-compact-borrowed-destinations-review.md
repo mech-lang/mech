@@ -8,7 +8,7 @@ The compiler starts at each payload span in the Tail. It follows the span’s ac
 
 Working backward from the span destination, the compiler traces the precise owner lane through fixed aggregates, earlier mutation results and the Tail seed. Every reaching definition must identify the same public prefix. Working forward, it intersects ownership and current-destination facts at joins and keeps the union of possible execution phases. The seed may be borrowed. Each continuing latch and every successful return must carry the latest owned-or-empty destination. One payload span must execute on every complete iteration. Byte or bounded little-endian appends establish ownership even when their count is zero. Reserve preserves initialized length and ownership and retires stale destination aliases.
 
-Owner retention and release use the existing native owner flow. A reserve can copy a borrowed prefix through the existing writable path. Its selected copy contributes to the prefix-copy bound, and its fixed helper contributes to the one-pass charge. Failure uses the existing native status and origin channel.
+Owner retention and release use the existing native owner flow. A reserve can copy a borrowed prefix through the existing writable path. Its selected copy contributes to the prefix-copy bound, and its fixed helper contributes to the one-pass charge. Failure uses the existing native status and origin channel. When terminal append selection finds a payload span in a borrowed-destination route, that input range runs through the ordinary certified loop. Prefix-only terminal routes remain eligible for the existing checked helper.
 
 ## Invocation contract
 

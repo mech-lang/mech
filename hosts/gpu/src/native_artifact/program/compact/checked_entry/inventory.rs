@@ -153,7 +153,8 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         .collect();
     let mut value_layouts = BTreeMap::new();
     for id in &values {
-        let body = plan.values()[*id as usize].definition().body();
+        let schema = plan.values()[*id as usize].definition();
+        let body = schema.body();
         let supported = bounded::supported_layout(body);
         let family = layout_family(body);
         let producers: Vec<_> = facts
@@ -191,7 +192,7 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         count(
             &mut value_layouts,
             format!("{family} (supported={supported})"),
-            json!({"value":id, "schema":body, "producer_sites":producers,
+            json!({"value":id, "schema":schema, "producer_sites":producers,
                 "origin":origin.map(|(s,_)|plan.blocks()[s as usize].origin()),"origin_kind":origin.map(|(_,k)|k),
                 "public_port":plan.inputs().iter().position(|p|p.value().get()==*id)}),
         )

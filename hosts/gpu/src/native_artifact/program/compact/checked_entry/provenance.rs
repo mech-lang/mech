@@ -44,6 +44,9 @@ impl LoopSites {
             mutations,
         })
     }
+    pub(in crate::native_artifact::program::compact) fn borrows_destination(&self) -> bool {
+        self.constructor.is_none()
+    }
     pub(in crate::native_artifact::program::compact) fn operation(
         &self,
         site: usize,
