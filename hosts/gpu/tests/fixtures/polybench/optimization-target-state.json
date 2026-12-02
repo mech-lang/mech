@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 768,
+  "new_performance_observations": 0,
   "latest_experiment": "training-experiments/reduction-epilogues-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
@@ -130,15 +130,15 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/reduction-epilogues-follow-up.json",
-  "latest_diagnostic_compiler_fingerprint": "c7e6808d88c713f96bd1934cc73e82eae0234f8346722157942d333d7f759057",
+  "latest_diagnostic": "training-experiments/reused-product-geometry-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "d048693fc0b3875d99c426a930824f2c6abe5551e4276b590a9b14ac2225f037",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/reduction-epilogues-qualification.json",
-  "latest_source_candidate_status": "Ordered reduction epilogue confirmation classified inconclusive.",
-  "working_compiler_fingerprint": "c7e6808d88c713f96bd1934cc73e82eae0234f8346722157942d333d7f759057",
+  "latest_source_candidate": "training-experiments/reused-product-geometry-qualification.json",
+  "latest_source_candidate_status": "A checked product reuses geometry at the first observed exact extents.",
+  "working_compiler_fingerprint": "d048693fc0b3875d99c426a930824f2c6abe5551e4276b590a9b14ac2225f037",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -275,7 +275,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Targeted fresh optimization retiming and separate live helper tracing.",
+  "new_performance_observations_scope": "Untimed output, per-operator resource, fallback and reached-allocation verification.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -364,11 +364,10 @@
     }
   },
   "latest_diagnostic_findings": [
-    "correlation: 7.276x to 7.105x C, +2.41% speedup against immediate working.",
-    "gemm: 2.773x to 2.691x C, +3.04% speedup against immediate working.",
-    "3mm: 5.096x to 5.387x C, -5.40% speedup against immediate working."
+    "Repeated product geometry derivations across optimization fell from 14 to 0.",
+    "Reusable checked geometry was reached by 8 optimization programs."
   ],
-  "next_source_question": "Reuse pure product geometry derived for an exact runtime shape without reusing admission, owners, or work. The reached shape derivation costs 1,308 instructions in 3mm, 1,627 in GEMM, and 1,849 in the fused Correlation region.",
+  "next_source_question": "Measure the reused checked geometry against fresh original C, working and accepted controls.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-101-holdout.json",

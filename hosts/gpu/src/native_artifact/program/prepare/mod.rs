@@ -129,7 +129,7 @@ pub(in crate::native_artifact) struct ProgramMetadata {
     pub(in crate::native_artifact) numeric_maps: numeric_maps::Layout,
     // Pure source-derived cache, rebuilt independently on every image load.
     pub(in crate::native_artifact) numeric_binary: numeric_binary::Layout,
-    pub(in crate::native_artifact) fixed_product_geometries: super::runtime::FixedProductGeometries,
+    pub(in crate::native_artifact) product_geometries: super::runtime::ProductGeometries,
     // Complete source/bank/funding cache; independently rebuilt on image load.
     pub(in crate::native_artifact) numeric_generators: numeric_generators::funding::Layout,
     // Pure nonserialized source funds; rebuilt with exact selected calls.
@@ -613,7 +613,7 @@ impl PreparedNativeProgram {
             utf8_reads,
             numeric_maps,
             numeric_binary,
-            fixed_product_geometries: Default::default(),
+            product_geometries: Default::default(),
             numeric_generators,
             nested_numeric,
             word_collections,
@@ -644,7 +644,7 @@ impl PreparedNativeProgram {
         };
         metadata.derive_empty_activation();
         metadata.setup_geometry = super::runtime::SetupGeometry::derive(&metadata).ok();
-        metadata.fixed_product_geometries = super::runtime::FixedProductGeometries::derive(&metadata);
+        metadata.product_geometries = super::runtime::ProductGeometries::derive(&metadata);
         utf8_reads::derive_replay_facts(&mut metadata).map_err(str::to_owned)?;
         metadata.worker_value_slots = worker_values::derive(&metadata)?;
         Ok(Self {

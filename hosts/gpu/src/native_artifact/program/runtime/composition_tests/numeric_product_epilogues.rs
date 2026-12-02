@@ -1239,7 +1239,7 @@ fn numeric_product_epilogues_fixed_geometry_uses_live_fees_and_rederives_on_rest
                 let (site, recipe) = (0..m.plan.blocks().len())
                     .find_map(|s| Some((s, m.numeric_binary.epilogue(s)?)))
                     .unwrap();
-                assert_eq!(m.fixed_product_geometries.contains(site, None), eligible);
+                assert_eq!(m.product_geometries.contains_fixed(site, None), eligible);
                 if eligible {
                     let mut axes = [[1usize; 2]; MAX_INPUTS];
                     for (at, &id) in recipe.external.iter().enumerate() {
@@ -1297,6 +1297,45 @@ fn numeric_product_epilogues_fixed_geometry_uses_live_fees_and_rederives_on_rest
         }
     }
 }
+
+#[test]
+fn numeric_product_epilogues_observed_geometry_uses_exact_axes_and_current_fees() {
+    use crate::native_artifact::program::prepare::numeric_product_epilogues::MAX_INPUTS;
+    let catalog = mech_stdlib::source_catalog();
+    let source = "p := a<[f64]> ** b<[f64]>\ns := c<[f64]>\np + s\n";
+    let mut first = [[1usize; 2]; MAX_INPUTS];
+    first[..3].copy_from_slice(&[[2, 3], [3, 2], [2, 2]]);
+    let mut other = first;
+    other[..3].copy_from_slice(&[[4, 1], [1, 5], [4, 5]]);
+    let mut invalid = first;
+    invalid[1][0] = 4;
+    for artifact in artifacts(source) {
+        let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let restored = super::super::tests::restore_admitted_helper_descriptor(&jit);
+        for m in [jit.descriptor().metadata(), restored.metadata()] {
+            let (site, recipe) = (0..m.plan.blocks().len())
+                .find_map(|s| Some((s, m.numeric_binary.epilogue(s)?)))
+                .unwrap();
+            assert_eq!(recipe.external.len(), 3);
+            let observed = || m.product_geometries.observed_axes(site, None);
+            assert_eq!(observed(), None);
+            assert!(m.product_geometry(site, None, recipe, invalid, [0; MAX_INPUTS]).is_none());
+            assert_eq!(observed(), None);
+            for present in [first, first, other, first, invalid] {
+                for bytes in [[0; MAX_INPUTS], [37; MAX_INPUTS], [u64::MAX; MAX_INPUTS]] {
+                    let actual = m.product_geometry(site, None, recipe, present, bytes);
+                    let expected = m.derive_product_geometry(recipe, present, bytes, true);
+                    if bytes[0] == 0 && present != invalid {
+                        assert!(expected.is_some());
+                    }
+                    assert_eq!(actual, expected);
+                    assert_eq!(observed(), Some(first));
+                }
+            }
+        }
+    }
+}
+
 
 #[test]
 fn numeric_product_epilogues_private_scalar_operand_replays_and_restores() {

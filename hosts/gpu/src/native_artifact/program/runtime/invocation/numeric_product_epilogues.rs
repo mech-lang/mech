@@ -126,9 +126,9 @@ pub(in crate::native_artifact::program::runtime) struct ProductGeometry {
     pub(super) max_elements: u64,
     pub(super) credit: u64,
 }
-#[path = "numeric_fixed_product_geometry.rs"]
-mod fixed;
-pub(in crate::native_artifact) use fixed::FixedProductGeometries;
+#[path = "numeric_product_geometry.rs"]
+mod geometry;
+pub(in crate::native_artifact) use geometry::ProductGeometries;
 // The invocation retains its original one-pointer pending lane. The large
 // multi-output state is boxed only when that strategy is actually selected.
 pub(in crate::native_artifact::program::runtime) enum Loan {

@@ -977,7 +977,7 @@ fn decode_inner<
             utf8_reads,
             numeric_maps,
             numeric_binary,
-            fixed_product_geometries: Default::default(),
+            product_geometries: Default::default(),
             numeric_generators,
             nested_numeric,
             frozen_maps,
@@ -999,8 +999,8 @@ fn decode_inner<
     descriptor.metadata.derive_empty_activation();
     descriptor.metadata.setup_geometry =
         native::program::runtime::SetupGeometry::derive(&descriptor.metadata).ok();
-    descriptor.metadata.fixed_product_geometries =
-        native::program::runtime::FixedProductGeometries::derive(&descriptor.metadata);
+    descriptor.metadata.product_geometries =
+        native::program::runtime::ProductGeometries::derive(&descriptor.metadata);
     native::program::prepare::utf8_reads::derive_replay_facts(&mut descriptor.metadata)
         .map_err(str::to_owned)?;
     descriptor.metadata.worker_value_slots =

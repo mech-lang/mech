@@ -21,7 +21,7 @@ mod numeric_map_banks;
 mod numeric_phase_reductions;
 mod numeric_prefix;
 mod numeric_product_epilogues;
-pub(in crate::native_artifact) use numeric_product_epilogues::FixedProductGeometries;
+pub(in crate::native_artifact) use numeric_product_epilogues::ProductGeometries;
 mod numeric_product_packs;
 mod numeric_segments;
 mod numeric_tree;
