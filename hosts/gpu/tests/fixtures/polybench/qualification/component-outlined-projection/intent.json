@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "outlined-projection",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/declarations/outlined-projection/source.md",
+      "sha256": "0c65dca1b5c75c413ffe26ead3a9ac2b592eb939d7a52366046900de8be32713"
+    }
+  ],
+  "hypothesis": "Place the source-proved transactional projection in a local compiled function so repeated stack loads of the matrix address and spilled working values can disappear without changing reads, source-ordered arithmetic, or rollback.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

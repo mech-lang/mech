@@ -1,0 +1,164 @@
+{
+  "cases": [
+    "gramschmidt"
+  ],
+  "decision": "Keep the previous Gram\u2013Schmidt compiler. The outlined variant removed repeated integer frame loads but both complete-call stages regressed with confidence intervals below zero. Both compiled-entry point estimates were also slower, with intervals spanning zero. Preserve the measured variant and diagnostics for subsequent work.",
+  "retained_for_suite": false,
+  "measured_source": "9f36e39e24b72d343b2695391062bf2449e56472",
+  "previous_source": "c9ab0f1565afbfdb2ac03239a43b901177303490",
+  "physical_compatibility": {
+    "measured_source": "9f36e39e24b72d343b2695391062bf2449e56472",
+    "training_only": true,
+    "scope": [
+      "gramschmidt"
+    ],
+    "actors": {
+      "gramschmidt": {
+        "A": {
+          "original": {
+            "object": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+            "entry": "22a0ab1cb504190cba9ced6feb44f42f2053db1087809e9716c563eb0a02f3aa",
+            "whole": "bbc7c3884ad83f1edf991221d2229965acaab02f2cf79955bd6e138216f08376",
+            "arguments": [
+              "whole"
+            ],
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  20,
+                  30
+                ],
+                [
+                  30,
+                  30
+                ],
+                [
+                  20,
+                  30
+                ]
+              ],
+              "cells": 2100,
+              "max_absolute_error": 0.0,
+              "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+            },
+            "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+            "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+          },
+          "decoded": {
+            "object": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+            "entry": "22a0ab1cb504190cba9ced6feb44f42f2053db1087809e9716c563eb0a02f3aa",
+            "whole": "bbc7c3884ad83f1edf991221d2229965acaab02f2cf79955bd6e138216f08376",
+            "arguments": [
+              "whole"
+            ],
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  20,
+                  30
+                ],
+                [
+                  30,
+                  30
+                ],
+                [
+                  20,
+                  30
+                ]
+              ],
+              "cells": 2100,
+              "max_absolute_error": 0.0,
+              "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+            },
+            "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+            "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+          }
+        },
+        "B": {
+          "original": {
+            "object": "829a2ee22826c5057dbc3f7ccab9c6f294f2696332b65b65a82d1c9e7e1e599d",
+            "entry": "bbdaf50cdcc0ebcb1910f7cd76a1680baa0dcc6f7b63752a037b3fe05c9673df",
+            "whole": "aadcda711aa12e7a19b01a33059ab1edd0511eb417502c129ce26be89fe274c3",
+            "arguments": [
+              "whole"
+            ],
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  20,
+                  30
+                ],
+                [
+                  30,
+                  30
+                ],
+                [
+                  20,
+                  30
+                ]
+              ],
+              "cells": 2100,
+              "max_absolute_error": 0.0,
+              "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+            },
+            "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+            "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+          },
+          "decoded": {
+            "object": "829a2ee22826c5057dbc3f7ccab9c6f294f2696332b65b65a82d1c9e7e1e599d",
+            "entry": "bbdaf50cdcc0ebcb1910f7cd76a1680baa0dcc6f7b63752a037b3fe05c9673df",
+            "whole": "aadcda711aa12e7a19b01a33059ab1edd0511eb417502c129ce26be89fe274c3",
+            "arguments": [
+              "whole"
+            ],
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  20,
+                  30
+                ],
+                [
+                  30,
+                  30
+                ],
+                [
+                  20,
+                  30
+                ]
+              ],
+              "cells": 2100,
+              "max_absolute_error": 0.0,
+              "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+            },
+            "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+            "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+          }
+        }
+      }
+    },
+    "verified_evidence": [
+      {
+        "path": "/private/tmp/mech-polybench-optimization/projection-outline/qualification.json",
+        "sha256": "262cc8331587c094734d7e59ebaeb0942e2b0697451758091177d166c829c1c9"
+      },
+      {
+        "path": "/private/tmp/mech-polybench-optimization/projection-outline/candidate-counts/workload.json",
+        "sha256": "b35a24c384dd67809b0b6b024b5abfec3a54e02d08e965d932e6cbea2577798c"
+      },
+      {
+        "path": "/private/tmp/mech-polybench-optimization/projection-outline/baseline-linked-counts/workload.json",
+        "sha256": "f9b8947b3cb739863b477cff50c41721858ffbb5cfb8f020c425cf65b8f3f09f"
+      }
+    ]
+  },
+  "matched_component_plan": "8f66b0a64263b14cc0e8af07fedfe7775a1b027c0cbe597ebeced0d133ed248b",
+  "physical_evidence_sha256": "8d73201f932088623aada71fa21121a6f7bd97294e8628ea8e93864f6353b6ae"
+}

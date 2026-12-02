@@ -1,0 +1,662 @@
+{
+  "mvt": {
+    "A": {
+      "original": {
+        "matrix_word_loads": 3200,
+        "matrix_bytes_loaded": 25600,
+        "source": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/arms/full-candidate/entry/mvt/original",
+        "object": "c8b0dc494bfb3e87b8e81fa6c0aebbfe25706763c05a6bdfc29fa6d231799cac",
+        "worker": "2f143cd3249b88aeecee92dbcb40c0ef5b21901fc27877c6d99af64241731931",
+        "hits": [
+          {
+            "object_offset": 6036,
+            "group": "words-1",
+            "word": 4235159975,
+            "op": "ldr",
+            "args": "d7, [x13, x15]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 6044,
+            "group": "words-1",
+            "word": 4235159856,
+            "op": "ldr",
+            "args": "d16, [x9, x15]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 6052,
+            "group": "words-1",
+            "word": 4235159857,
+            "op": "ldr",
+            "args": "d17, [x9, x15]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 6060,
+            "group": "words-1",
+            "word": 4235159858,
+            "op": "ldr",
+            "args": "d18, [x9, x15]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 7188,
+            "group": "words-1",
+            "word": 4235622580,
+            "op": "ldr",
+            "args": "d20, [x5, x22, lsl #3]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 7196,
+            "group": "words-1",
+            "word": 4235491477,
+            "op": "ldr",
+            "args": "d21, [x4, x20, lsl #3]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 7204,
+            "group": "words-1",
+            "word": 4235491510,
+            "op": "ldr",
+            "args": "d22, [x5, x20, lsl #3]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 7208,
+            "group": "words-1",
+            "word": 4235491475,
+            "op": "ldr",
+            "args": "d19, [x4, x20, lsl #3]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          }
+        ]
+      },
+      "decoded": {
+        "matrix_word_loads": 3200,
+        "matrix_bytes_loaded": 25600,
+        "source": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/arms/full-candidate/entry/mvt/decoded",
+        "object": "c8b0dc494bfb3e87b8e81fa6c0aebbfe25706763c05a6bdfc29fa6d231799cac",
+        "worker": "2f143cd3249b88aeecee92dbcb40c0ef5b21901fc27877c6d99af64241731931",
+        "hits": [
+          {
+            "object_offset": 6036,
+            "group": "words-1",
+            "word": 4235159975,
+            "op": "ldr",
+            "args": "d7, [x13, x15]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 6044,
+            "group": "words-1",
+            "word": 4235159856,
+            "op": "ldr",
+            "args": "d16, [x9, x15]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 6052,
+            "group": "words-1",
+            "word": 4235159857,
+            "op": "ldr",
+            "args": "d17, [x9, x15]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 6060,
+            "group": "words-1",
+            "word": 4235159858,
+            "op": "ldr",
+            "args": "d18, [x9, x15]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 7188,
+            "group": "words-1",
+            "word": 4235622580,
+            "op": "ldr",
+            "args": "d20, [x5, x22, lsl #3]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 7196,
+            "group": "words-1",
+            "word": 4235491477,
+            "op": "ldr",
+            "args": "d21, [x4, x20, lsl #3]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 7204,
+            "group": "words-1",
+            "word": 4235491510,
+            "op": "ldr",
+            "args": "d22, [x5, x20, lsl #3]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          },
+          {
+            "object_offset": 7208,
+            "group": "words-1",
+            "word": 4235491475,
+            "op": "ldr",
+            "args": "d19, [x4, x20, lsl #3]",
+            "hits_two_calls": 800,
+            "hits_per_call": 400
+          }
+        ]
+      }
+    },
+    "B": {
+      "original": {
+        "matrix_word_loads": 1600,
+        "matrix_bytes_loaded": 12800,
+        "source": "/private/tmp/mech-polybench-optimization/compact-shared-matvec/actual/mvt/original",
+        "object": "81d00f9b474c937fbb9f08a97052db6aadd416159c22a9d8ea9744e56d331d5d",
+        "worker": "a1de99635e5e965d4ace68c80e35c46b15392b0b17e69e52ac6688aeeb6ae734",
+        "hits": [
+          {
+            "object_offset": 1308,
+            "group": "words-1",
+            "word": 4248830083,
+            "op": "ldr",
+            "args": "d3, [x4]",
+            "hits_two_calls": 0,
+            "hits_per_call": 0
+          },
+          {
+            "object_offset": 1732,
+            "group": "words-2",
+            "word": 1035993538,
+            "op": "ldr",
+            "args": "q2, [x14]",
+            "hits_two_calls": 0,
+            "hits_per_call": 0
+          },
+          {
+            "object_offset": 1888,
+            "group": "words-2",
+            "word": 1035993364,
+            "op": "ldr",
+            "args": "q20, [x8]",
+            "hits_two_calls": 400,
+            "hits_per_call": 200
+          },
+          {
+            "object_offset": 1892,
+            "group": "words-2",
+            "word": 1035994387,
+            "op": "ldr",
+            "args": "q19, [x8, #16]",
+            "hits_two_calls": 400,
+            "hits_per_call": 200
+          },
+          {
+            "object_offset": 1896,
+            "group": "words-2",
+            "word": 1035995409,
+            "op": "ldr",
+            "args": "q17, [x8, #32]",
+            "hits_two_calls": 400,
+            "hits_per_call": 200
+          },
+          {
+            "object_offset": 1900,
+            "group": "words-2",
+            "word": 1035996432,
+            "op": "ldr",
+            "args": "q16, [x8, #48]",
+            "hits_two_calls": 400,
+            "hits_per_call": 200
+          }
+        ]
+      },
+      "decoded": {
+        "matrix_word_loads": 1600,
+        "matrix_bytes_loaded": 12800,
+        "source": "/private/tmp/mech-polybench-optimization/compact-shared-matvec/actual/mvt/decoded",
+        "object": "81d00f9b474c937fbb9f08a97052db6aadd416159c22a9d8ea9744e56d331d5d",
+        "worker": "a1de99635e5e965d4ace68c80e35c46b15392b0b17e69e52ac6688aeeb6ae734",
+        "hits": [
+          {
+            "object_offset": 1308,
+            "group": "words-1",
+            "word": 4248830083,
+            "op": "ldr",
+            "args": "d3, [x4]",
+            "hits_two_calls": 0,
+            "hits_per_call": 0
+          },
+          {
+            "object_offset": 1732,
+            "group": "words-2",
+            "word": 1035993538,
+            "op": "ldr",
+            "args": "q2, [x14]",
+            "hits_two_calls": 0,
+            "hits_per_call": 0
+          },
+          {
+            "object_offset": 1888,
+            "group": "words-2",
+            "word": 1035993364,
+            "op": "ldr",
+            "args": "q20, [x8]",
+            "hits_two_calls": 400,
+            "hits_per_call": 200
+          },
+          {
+            "object_offset": 1892,
+            "group": "words-2",
+            "word": 1035994387,
+            "op": "ldr",
+            "args": "q19, [x8, #16]",
+            "hits_two_calls": 400,
+            "hits_per_call": 200
+          },
+          {
+            "object_offset": 1896,
+            "group": "words-2",
+            "word": 1035995409,
+            "op": "ldr",
+            "args": "q17, [x8, #32]",
+            "hits_two_calls": 400,
+            "hits_per_call": 200
+          },
+          {
+            "object_offset": 1900,
+            "group": "words-2",
+            "word": 1035996432,
+            "op": "ldr",
+            "args": "q16, [x8, #48]",
+            "hits_two_calls": 400,
+            "hits_per_call": 200
+          }
+        ]
+      }
+    }
+  },
+  "bicg": {
+    "A": {
+      "original": {
+        "matrix_word_loads": 3192,
+        "matrix_bytes_loaded": 25536,
+        "source": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/arms/full-candidate/entry/bicg/original",
+        "object": "4a550778af32506c98197a0e154b927372b88cfaf148b77f6e68bc22d895b52d",
+        "worker": "7d7cd2644762d702fa95ec609193e179bb9df31b7158b9c5f68e17d7dba8cc44",
+        "hits": [
+          {
+            "object_offset": 2104,
+            "group": "words-1",
+            "word": 4234573848,
+            "op": "ldr",
+            "args": "d24, [x0, x6, lsl #3]",
+            "hits_two_calls": 76,
+            "hits_per_call": 38
+          },
+          {
+            "object_offset": 2108,
+            "group": "words-1",
+            "word": 4235491575,
+            "op": "ldr",
+            "args": "d23, [x7, x20, lsl #3]",
+            "hits_two_calls": 76,
+            "hits_per_call": 38
+          },
+          {
+            "object_offset": 2380,
+            "group": "words-1",
+            "word": 4235098340,
+            "op": "ldr",
+            "args": "d4, [x7, x14, lsl #3]",
+            "hits_two_calls": 760,
+            "hits_per_call": 380
+          },
+          {
+            "object_offset": 2388,
+            "group": "words-1",
+            "word": 4235491333,
+            "op": "ldr",
+            "args": "d5, [x0, x20, lsl #3]",
+            "hits_two_calls": 760,
+            "hits_per_call": 380
+          },
+          {
+            "object_offset": 2396,
+            "group": "words-1",
+            "word": 4235491558,
+            "op": "ldr",
+            "args": "d6, [x7, x20, lsl #3]",
+            "hits_two_calls": 760,
+            "hits_per_call": 380
+          },
+          {
+            "object_offset": 2400,
+            "group": "words-1",
+            "word": 4235491331,
+            "op": "ldr",
+            "args": "d3, [x0, x20, lsl #3]",
+            "hits_two_calls": 760,
+            "hits_per_call": 380
+          },
+          {
+            "object_offset": 2988,
+            "group": "words-1",
+            "word": 4234635291,
+            "op": "ldr",
+            "args": "d27, [x0, x7]",
+            "hits_two_calls": 84,
+            "hits_per_call": 42
+          },
+          {
+            "object_offset": 2996,
+            "group": "words-1",
+            "word": 4234635292,
+            "op": "ldr",
+            "args": "d28, [x0, x7]",
+            "hits_two_calls": 84,
+            "hits_per_call": 42
+          },
+          {
+            "object_offset": 3276,
+            "group": "words-1",
+            "word": 4234635267,
+            "op": "ldr",
+            "args": "d3, [x0, x7]",
+            "hits_two_calls": 756,
+            "hits_per_call": 378
+          },
+          {
+            "object_offset": 3284,
+            "group": "words-1",
+            "word": 4234635588,
+            "op": "ldr",
+            "args": "d4, [x10, x7]",
+            "hits_two_calls": 756,
+            "hits_per_call": 378
+          },
+          {
+            "object_offset": 3292,
+            "group": "words-1",
+            "word": 4234635600,
+            "op": "ldr",
+            "args": "d16, [x10, x7]",
+            "hits_two_calls": 756,
+            "hits_per_call": 378
+          },
+          {
+            "object_offset": 3300,
+            "group": "words-1",
+            "word": 4234635281,
+            "op": "ldr",
+            "args": "d17, [x0, x7]",
+            "hits_two_calls": 756,
+            "hits_per_call": 378
+          }
+        ]
+      },
+      "decoded": {
+        "matrix_word_loads": 3192,
+        "matrix_bytes_loaded": 25536,
+        "source": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/arms/full-candidate/entry/bicg/decoded",
+        "object": "4a550778af32506c98197a0e154b927372b88cfaf148b77f6e68bc22d895b52d",
+        "worker": "7d7cd2644762d702fa95ec609193e179bb9df31b7158b9c5f68e17d7dba8cc44",
+        "hits": [
+          {
+            "object_offset": 2104,
+            "group": "words-1",
+            "word": 4234573848,
+            "op": "ldr",
+            "args": "d24, [x0, x6, lsl #3]",
+            "hits_two_calls": 76,
+            "hits_per_call": 38
+          },
+          {
+            "object_offset": 2108,
+            "group": "words-1",
+            "word": 4235491575,
+            "op": "ldr",
+            "args": "d23, [x7, x20, lsl #3]",
+            "hits_two_calls": 76,
+            "hits_per_call": 38
+          },
+          {
+            "object_offset": 2380,
+            "group": "words-1",
+            "word": 4235098340,
+            "op": "ldr",
+            "args": "d4, [x7, x14, lsl #3]",
+            "hits_two_calls": 760,
+            "hits_per_call": 380
+          },
+          {
+            "object_offset": 2388,
+            "group": "words-1",
+            "word": 4235491333,
+            "op": "ldr",
+            "args": "d5, [x0, x20, lsl #3]",
+            "hits_two_calls": 760,
+            "hits_per_call": 380
+          },
+          {
+            "object_offset": 2396,
+            "group": "words-1",
+            "word": 4235491558,
+            "op": "ldr",
+            "args": "d6, [x7, x20, lsl #3]",
+            "hits_two_calls": 760,
+            "hits_per_call": 380
+          },
+          {
+            "object_offset": 2400,
+            "group": "words-1",
+            "word": 4235491331,
+            "op": "ldr",
+            "args": "d3, [x0, x20, lsl #3]",
+            "hits_two_calls": 760,
+            "hits_per_call": 380
+          },
+          {
+            "object_offset": 2988,
+            "group": "words-1",
+            "word": 4234635291,
+            "op": "ldr",
+            "args": "d27, [x0, x7]",
+            "hits_two_calls": 84,
+            "hits_per_call": 42
+          },
+          {
+            "object_offset": 2996,
+            "group": "words-1",
+            "word": 4234635292,
+            "op": "ldr",
+            "args": "d28, [x0, x7]",
+            "hits_two_calls": 84,
+            "hits_per_call": 42
+          },
+          {
+            "object_offset": 3276,
+            "group": "words-1",
+            "word": 4234635267,
+            "op": "ldr",
+            "args": "d3, [x0, x7]",
+            "hits_two_calls": 756,
+            "hits_per_call": 378
+          },
+          {
+            "object_offset": 3284,
+            "group": "words-1",
+            "word": 4234635588,
+            "op": "ldr",
+            "args": "d4, [x10, x7]",
+            "hits_two_calls": 756,
+            "hits_per_call": 378
+          },
+          {
+            "object_offset": 3292,
+            "group": "words-1",
+            "word": 4234635600,
+            "op": "ldr",
+            "args": "d16, [x10, x7]",
+            "hits_two_calls": 756,
+            "hits_per_call": 378
+          },
+          {
+            "object_offset": 3300,
+            "group": "words-1",
+            "word": 4234635281,
+            "op": "ldr",
+            "args": "d17, [x0, x7]",
+            "hits_two_calls": 756,
+            "hits_per_call": 378
+          }
+        ]
+      }
+    },
+    "B": {
+      "original": {
+        "matrix_word_loads": 1596,
+        "matrix_bytes_loaded": 12768,
+        "source": "/private/tmp/mech-polybench-optimization/compact-shared-matvec/actual/bicg/original",
+        "object": "51666576846dec3fd638a17123beb1430cb3fc78984553cbdd13a8f755d61083",
+        "worker": "88aaa029a33fb55cdf47cc6c53b65454a1a3cd5a35cc8cff46d0ded2f4331e7a",
+        "hits": [
+          {
+            "object_offset": 856,
+            "group": "words-1",
+            "word": 4248830370,
+            "op": "ldr",
+            "args": "d2, [x13]",
+            "hits_two_calls": 0,
+            "hits_per_call": 0
+          },
+          {
+            "object_offset": 1092,
+            "group": "words-2",
+            "word": 1035993380,
+            "op": "ldr",
+            "args": "q4, [x9]",
+            "hits_two_calls": 252,
+            "hits_per_call": 126
+          },
+          {
+            "object_offset": 1248,
+            "group": "words-2",
+            "word": 1035993368,
+            "op": "ldr",
+            "args": "q24, [x8]",
+            "hits_two_calls": 336,
+            "hits_per_call": 168
+          },
+          {
+            "object_offset": 1252,
+            "group": "words-2",
+            "word": 1035994390,
+            "op": "ldr",
+            "args": "q22, [x8, #16]",
+            "hits_two_calls": 336,
+            "hits_per_call": 168
+          },
+          {
+            "object_offset": 1256,
+            "group": "words-2",
+            "word": 1035995412,
+            "op": "ldr",
+            "args": "q20, [x8, #32]",
+            "hits_two_calls": 336,
+            "hits_per_call": 168
+          },
+          {
+            "object_offset": 1260,
+            "group": "words-2",
+            "word": 1035996435,
+            "op": "ldr",
+            "args": "q19, [x8, #48]",
+            "hits_two_calls": 336,
+            "hits_per_call": 168
+          }
+        ]
+      },
+      "decoded": {
+        "matrix_word_loads": 1596,
+        "matrix_bytes_loaded": 12768,
+        "source": "/private/tmp/mech-polybench-optimization/compact-shared-matvec/actual/bicg/decoded",
+        "object": "51666576846dec3fd638a17123beb1430cb3fc78984553cbdd13a8f755d61083",
+        "worker": "88aaa029a33fb55cdf47cc6c53b65454a1a3cd5a35cc8cff46d0ded2f4331e7a",
+        "hits": [
+          {
+            "object_offset": 856,
+            "group": "words-1",
+            "word": 4248830370,
+            "op": "ldr",
+            "args": "d2, [x13]",
+            "hits_two_calls": 0,
+            "hits_per_call": 0
+          },
+          {
+            "object_offset": 1092,
+            "group": "words-2",
+            "word": 1035993380,
+            "op": "ldr",
+            "args": "q4, [x9]",
+            "hits_two_calls": 252,
+            "hits_per_call": 126
+          },
+          {
+            "object_offset": 1248,
+            "group": "words-2",
+            "word": 1035993368,
+            "op": "ldr",
+            "args": "q24, [x8]",
+            "hits_two_calls": 336,
+            "hits_per_call": 168
+          },
+          {
+            "object_offset": 1252,
+            "group": "words-2",
+            "word": 1035994390,
+            "op": "ldr",
+            "args": "q22, [x8, #16]",
+            "hits_two_calls": 336,
+            "hits_per_call": 168
+          },
+          {
+            "object_offset": 1256,
+            "group": "words-2",
+            "word": 1035995412,
+            "op": "ldr",
+            "args": "q20, [x8, #32]",
+            "hits_two_calls": 336,
+            "hits_per_call": 168
+          },
+          {
+            "object_offset": 1260,
+            "group": "words-2",
+            "word": 1035996435,
+            "op": "ldr",
+            "args": "q19, [x8, #48]",
+            "hits_two_calls": 336,
+            "hits_per_call": 168
+          }
+        ]
+      }
+    }
+  }
+}

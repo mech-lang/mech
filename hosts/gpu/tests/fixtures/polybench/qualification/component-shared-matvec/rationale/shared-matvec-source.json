@@ -1,0 +1,93 @@
+{
+  "schema": "compact.shared-matrix-vector.declaration.v1",
+  "optimization_set_only": true,
+  "score_observations": 0,
+  "declared_cases": [
+    "mvt",
+    "bicg"
+  ],
+  "cases": {
+    "mvt": {
+      "geometry": [
+        40,
+        40
+      ],
+      "previous_numeric_object": "c8b0dc494bfb3e87b8e81fa6c0aebbfe25706763c05a6bdfc29fa6d231799cac",
+      "previous_ordinary_entry": "2f143cd3249b88aeecee92dbcb40c0ef5b21901fc27877c6d99af64241731931",
+      "previous_complete_actor": "df0fa543cd87dd5c7b38aeeb52bddbd4d3d75564d770971e3cddb55a88b00eeb",
+      "strict_c_kernel": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+      "strict_c_complete": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd",
+      "source": "dcdbc81b044cf721648a6527ed9f6c6c5d99304f9d65fca4b7590e615a2f1f83",
+      "baseline_measured_storage": {
+        "requests": 4,
+        "requested_bytes": 1280,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 960
+      },
+      "claimed_matrix_word_reads_per_call": {
+        "previous": 3200,
+        "candidate": 1600
+      },
+      "claimed_private_payload_requests": {
+        "previous": 4,
+        "candidate": 2
+      },
+      "claimed_total_requested_bytes": {
+        "previous": 1280,
+        "candidate": 640
+      },
+      "new_forward_bank_zero_initialization_bytes": 320,
+      "expected_private_bank_high_water_bytes": 640,
+      "selection": "Both source fields share precisely one immutable physical matrix; one is a product with its transposed view. Optional exact-vector additions follow the original ordered dot.",
+      "normal_boundaries": [
+        "complete ordinary call vs strict complete C",
+        "prepared ordinary entry vs pinned strict C"
+      ]
+    },
+    "bicg": {
+      "geometry": [
+        42,
+        38
+      ],
+      "previous_numeric_object": "4a550778af32506c98197a0e154b927372b88cfaf148b77f6e68bc22d895b52d",
+      "previous_ordinary_entry": "7d7cd2644762d702fa95ec609193e179bb9df31b7158b9c5f68e17d7dba8cc44",
+      "previous_complete_actor": "b2ac3f2e67596d478c9c28fdecb68d8de6e07afefae621531a8e7388453f26eb",
+      "strict_c_kernel": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+      "strict_c_complete": "122736fc29cea956f3f3b06e5a95b34b0e2cabf0b22684787b8d7a3e85892e83",
+      "source": "ad80eb32865012a68fd64dc0a32cf16139b20c882b4d9a165aacda59666f2084",
+      "baseline_measured_storage": {
+        "requests": 2,
+        "requested_bytes": 640,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 640
+      },
+      "claimed_matrix_word_reads_per_call": {
+        "previous": 3192,
+        "candidate": 1596
+      },
+      "claimed_private_payload_requests": {
+        "previous": 2,
+        "candidate": 2
+      },
+      "claimed_total_requested_bytes": {
+        "previous": 640,
+        "candidate": 640
+      },
+      "new_forward_bank_zero_initialization_bytes": 336,
+      "expected_private_bank_high_water_bytes": 640,
+      "selection": "Both source fields share precisely one immutable physical matrix; one is a product with its transposed view. Optional exact-vector additions follow the original ordered dot.",
+      "normal_boundaries": [
+        "complete ordinary call vs strict complete C",
+        "prepared ordinary entry vs pinned strict C"
+      ]
+    }
+  },
+  "eligibility": "One closed straight-line, two-field pack with the same immutable matrix origin on opposite axes, matching column-vector factors and optional exact-length vector additions. Positive dynamic axes and borrowed inputs. Both result banks are private. Reuse the existing numeric_product_packs proof and numeric_shared_matvec emitter.",
+  "exceptional_paths": "Malformed or unsupported geometry, including empty axes and widening broadcast, takes the ordinary compact source route. A bounded heap takes that route before allocation. System second-bank failure releases the first unreferenced reservation and replays original source order.",
+  "arithmetic": "Separate ordered multiply and add for each product starting from +0. Optional bias added after the full dot with original operand order, matching the unchanged Mech program. Upstream MVT adds into its preexisting bias from the first term, so Mech vs C keeps the existing comparison tolerance; old vs new Mech gets a bitwise check.",
+  "source_work": "MVT eliminates two intermediate owner reservations. Both cases remove one whole source matrix load pass without changing multiplication/addition counts. The paired column-tile body revisits the forward result across column tiles and initializes that bank to +0. There is no claim of a twofold reduction in total bytes or time.",
+  "strict_c_assembly": "BiCG traverses a single matrix loop with two actual loads of the same A[i,j] at 0x1000033c8 and 0x1000033dc in the timed copy. Current Mech has separate generated product loops. MVT C has separate forward/reverse traversals; the prepared donor adds each term to the original accumulator.",
+  "measurements": "Require matched fresh A/B/strict C, 24 balanced blocks per screen plus independent 24 per confirmation across both intended cases. Ownership, checked origins and returned bit patterns qualify before scoring. Holdout excluded from any selection."
+}
