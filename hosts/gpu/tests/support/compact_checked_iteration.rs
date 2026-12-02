@@ -91,11 +91,8 @@ fn reference(input: &[u8], chunk: usize, header: usize, stored: bool) -> Vec<u8>
 }
 #[test]
 fn linked_stored_and_framing_programs() {
-    let mut host = Host::new(
-        "bounded-iteration-witness",
-        include_str!("compact_checked_iteration_driver.rs"),
-        LINK,
-    );
+    let driver = include_str!("compact_checked_iteration_driver.rs");
+    let mut host = Host::new("bounded-iteration-witness", driver, LINK);
     fs::write(
         host.project().join("src/compact_backing_probe.rs"),
         include_str!("compact_backing_probe.rs"),
@@ -188,7 +185,7 @@ fn linked_stored_and_framing_programs() {
                     panic!("header-append sites {origins:?}")
                 };
                 let header = format!("const HEADER_ORIGIN: u64 = {origin};\n");
-                fs::write(host.project().join("src/header.rs"), &header).unwrap();
+                host.write_driver_with_constants(driver, &header);
                 if let Some(dest) = &export {
                     fs::write(dest.join("header.rs"), header).unwrap();
                 }

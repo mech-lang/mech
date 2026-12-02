@@ -44,11 +44,8 @@ fn configuration() -> NativeCompilerConfiguration {
 }
 #[test]
 fn linked_source_and_decoded_checked_calls() {
-    let mut host = Host::new(
-        "compact-invocation-witness",
-        include_str!("compact_checked_driver.rs"),
-        LINK,
-    );
+    let driver = include_str!("compact_checked_driver.rs");
+    let mut host = Host::new("compact-invocation-witness", driver, LINK);
     fs::write(
         host.project().join("src/compact_backing_probe.rs"),
         include_str!("compact_backing_probe.rs"),
@@ -58,11 +55,8 @@ fn linked_source_and_decoded_checked_calls() {
     if let Some(parent) = &parent {
         for form in ["source", "bytecode"] {
             let dir = parent.join(form);
-            fs::copy(
-                dir.join("origins.rs"),
-                host.project().join("src/origins.rs"),
-            )
-            .unwrap();
+            let origins = fs::read_to_string(dir.join("origins.rs")).unwrap();
+            host.write_driver_with_constants(driver, &origins);
             for (name, _) in WITNESSES {
                 let file = format!("{name}.o");
                 fs::copy(dir.join(&file), host.project().join(file)).unwrap();
@@ -262,7 +256,7 @@ fn linked_source_and_decoded_checked_calls() {
                 origins
             );
         }
-        fs::write(host.project().join("src/origins.rs"), &origins).unwrap();
+        host.write_driver_with_constants(driver, &origins);
         host.run(form);
     }
 }
