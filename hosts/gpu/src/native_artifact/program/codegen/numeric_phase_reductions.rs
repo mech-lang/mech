@@ -643,10 +643,9 @@ fn emit_from_views_inner(
     Ok((value, loops))
 }
 
-/// Lower a compact private destination through the same source-ordered
-/// rectangular emitter. The caller retains the captured owners and handles
-/// release and replay if a checked source operation declines.
-pub(in crate::native_artifact) fn emit_compact_rectangle(
+/// Emit a checked compact range map or ordered scalar fold. The caller
+/// retains the captured owners and handles publication, release and replay.
+pub(in crate::native_artifact) fn emit_compact_range_map(
     b: &mut FunctionBuilder<'_>,
     region: &crate::native_artifact::program::prepare::numeric_maps::Region,
     plan: &Plan,
@@ -654,14 +653,16 @@ pub(in crate::native_artifact) fn emit_compact_rectangle(
     count: Value,
     matrices: &[[Value; 4]],
     captures: &BTreeMap<u32, Value>,
-    output: (Value, Value),
+    output: Option<(Value, Value)>,
     miss: Block,
-) -> Result<(), NativeCompileError> {
-    emit_region_with_selection(
+) -> Result<Option<Value>, NativeCompileError> {
+    let frame = emit_region_with_selection(
         b, region, plan, first, count, FoldViews { words: matrices, admitted: &[] },
-        captures, true, true, true, Some(output), None, None, miss,
+        captures, true, true, true, output, None, None, miss,
     )?;
-    Ok(())
+    Ok(region.reduction.as_ref().map(|_| {
+        b.ins().load(types::I64, MemFlags::new(), frame, offset_of!(Frame, fold) as i32)
+    }))
 }
 
 /// Shared checked map DAG emission from current admitted views. The optional

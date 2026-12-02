@@ -10,7 +10,7 @@ use super::{
 };
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
-    codegen::{numeric_phase_reductions::emit_compact_rectangle, numeric_transpose},
+    codegen::{numeric_phase_reductions::emit_compact_range_map, numeric_transpose},
     prepare::{PreparedNativeProgram, numeric_maps::Region},
 };
 use crate::native_artifact::{
@@ -82,6 +82,29 @@ fn needs_transpose(b: &mut FunctionBuilder<'_>, rows: Value, columns: Value) -> 
     let rows = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, rows, 1);
     let columns = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, columns, 1);
     b.ins().band(rows, columns)
+}
+
+fn checked_map_inputs(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    layout: &Layout,
+    region: &Region,
+    ordinary: Block,
+) -> (Vec<[Value; 4]>, BTreeMap<u32, Value>) {
+    let views = region.matrices.iter().map(|matrix| {
+        let home = layout.slot(matrix.value);
+        let [data, length, capacity, rows, columns] =
+            [0, 1, 2, 3, 4].map(|lane| words.read(b, home + lane));
+        let valid = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+        let check = b.create_block();
+        b.ins().brif(valid, check, &[], ordinary, &[]);
+        b.switch_to_block(check);
+        [data, length, rows, columns]
+    }).collect();
+    let captures = region.captures.iter()
+        .map(|&value| (value, words.read(b, layout.slot(value))))
+        .collect();
+    (views, captures)
 }
 
 impl Collections {
@@ -564,6 +587,47 @@ impl Collections {
         }
         Ok(true)
     }
+    pub(super) fn ordered_fold(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        arrays: &Arrays,
+        plan: &Plan,
+        region: &Region,
+        retire: &[usize],
+        after: Block,
+        error: Block,
+    ) -> Result<(), NativeCompileError> {
+        let reduction = region.reduction.as_ref().expect("proved ordered fold");
+        let cursor = self.cursor(region.iteration)?;
+        let index = b.use_var(cursor.index);
+        let first = b.use_var(cursor.start);
+        let count = b.use_var(cursor.count);
+        let view = self.view(b, region.collection);
+        let mut fresh = b.ins().icmp_imm(IntCC::Equal, index, 0);
+        for lane in [view[1], view[2], view[5]] {
+            let empty = b.ins().icmp_imm(IntCC::Equal, lane, 0);
+            fresh = b.ins().band(fresh, empty);
+        }
+        let fold = b.create_block();
+        let ordinary = b.create_block();
+        b.ins().brif(fresh, fold, &[], ordinary, &[]);
+        b.switch_to_block(fold);
+        let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
+        // The accumulator stays private through every checked source term.
+        // The eliminated map and sum each have only the proved next consumer.
+        let value = emit_compact_range_map(
+            b, region, plan, first, count, &views, &captures, None, ordinary,
+        )?.ok_or_else(|| backend("compact ordered fold lost its scalar result"))?;
+        words.write(b, layout.slot(reduction.scalar), value);
+        b.def_var(cursor.index, count);
+        arrays.retire(b, words, retire, error);
+        b.ins().jump(after, &[]);
+        b.switch_to_block(ordinary);
+        Ok(())
+    }
+
     fn rectangular_map(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -606,27 +670,15 @@ impl Collections {
         b.ins().brif(admitted, allocate, &[], ordinary, &[]);
         b.switch_to_block(allocate);
 
-        let views = region.matrices.iter().map(|matrix| {
-            let home = layout.slot(matrix.value);
-            let [data, length, capacity, rows, columns] =
-                [0, 1, 2, 3, 4].map(|lane| words.read(b, home + lane));
-            let valid = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
-            let check = b.create_block();
-            b.ins().brif(valid, check, &[], ordinary, &[]);
-            b.switch_to_block(check);
-            [data, length, rows, columns]
-        }).collect::<Vec<_>>();
-        let captures = region.captures.iter()
-            .map(|&value| (value, words.read(b, layout.slot(value))))
-            .collect();
+        let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let cells = b.ins().imul(rows, columns);
         let bytes = b.ins().imul_imm(cells, 8);
         let element = layout.ty(region.output).element()?;
         let mut view = arrays.allocate(b, cells, element, false, declined)?;
         // Capture reads are synchronous. Only the exact source finish can
         // publish the output, after every cell has been checked and stored.
-        emit_compact_rectangle(
-            b, region, plan, first, columns, &views, &captures, (view[0], bytes), failed,
+        emit_compact_range_map(
+            b, region, plan, first, columns, &views, &captures, Some((view[0], bytes)), failed,
         )?;
         view[1] = cells;
         view[3] = rows;

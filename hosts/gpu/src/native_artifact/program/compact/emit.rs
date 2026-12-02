@@ -35,7 +35,8 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
     NativeControlLoop as Loop, NativeIterationAction as Action, NativeIterationTerminator as Term,
-    NativeMatchAction as Scalar, NativeScalarAggregateAction as Aggregate,
+    NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
+    NativeScalarAggregateAction as Aggregate,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1906,6 +1907,24 @@ fn define_entry<M: Module>(
                                 plan,
                                 target(exit),
                                 error,
+                            )?;
+                        }
+                        if let Some(region) = prepared.metadata().numeric_maps.at_header(site)
+                            && region.range
+                            && let Some(reduction) = &region.reduction
+                            && let Term::Scalar(Branch::Jump(next)) =
+                                plan.blocks()[reduction.select as usize].terminator()
+                            && owns_source(next as usize)
+                            && region.sites.iter()
+                                .chain(&reduction.finish_path)
+                                .chain(&reduction.continuation)
+                                .all(|&at| owns_source(at as usize))
+                            && let Some(after) = blocks[source_routes[next as usize]]
+                        {
+                            let retire = owner_flow.retire_bypass(site, next as usize, &[]);
+                            collections.ordered_fold(
+                                &mut b, &words, layout, arrays.as_ref().unwrap(), plan,
+                                region, &retire, after, error,
                             )?;
                         }
                         collections.header(
