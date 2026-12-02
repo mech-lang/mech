@@ -459,52 +459,8 @@ def measure(args):
 
 
 def report(args):
-    plan = read(args.out / "plan.json")
-    freeze = read(args.out / "freeze.json")
-    reporter = runpy.run_path(str(verify(plan["sources"]["reporter"])))
-    print("# Complete-call and prepared-entry performance\n")
-    print(
-        "Each row compares fresh Mech/C ratios at a single boundary. Speedup equals previous Mech time divided by current Mech time, minus one.\n"
-    )
-    direct = []
-    for group, path, p in (
-        ("optimization", "plan.json", plan),
-        ("holdout", "freeze.json", freeze),
-    ):
-        print("## " + group.capitalize() + " set\n")
-        print(
-            "| Program | Whole previous/C | Whole current/C | Speedup | Entry previous/C | Entry current/C | Speedup |"
-        )
-        print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
-        both = {}
-        for lane in LANES:
-            key = group + "-" + lane
-            aggregated, rows = reporter["rows"](
-                args.out / key, p["stages"][key], sha(args.out / path)
-            )
-            if lane == "direct":
-                direct.extend((group, n, v) for n, v in rows.items())
-            else:
-                both[lane] = {**rows, "Geometric mean": aggregated["aggregate"]}
-        for name in [
-            "Geometric mean",
-            *sorted(
-                (n for n in both["whole"] if n != "Geometric mean"),
-                key=lambda n: -both["whole"][n]["new_ratio"],
-            ),
-        ]:
-            values = [v for l in PRIMARY for v in reporter["ratios"](both[l][name])]
-            print("| " + " | ".join([name, *values]) + " |")
-        print()
-    print("## Direct numerical entries\n")
-    if direct:
-        print(
-            "| Set | Program | Previous direct/C | Current direct/C | Speedup |\n| --- | --- | ---: | ---: | ---: |"
-        )
-        for g, n, v in sorted(direct, key=lambda row: -row[2]["new_ratio"]):
-            print("| " + " | ".join([g, n, *reporter["ratios"](v)]) + " |")
-    else:
-        print("No direct entries were measured.")
+    render = runpy.run_path(str(HERE / "report-polybench-boundaries.py"))["markdown"]
+    print("\n".join(render(args.out)))
 
 
 def main():

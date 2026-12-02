@@ -8,6 +8,17 @@ Whole measures the ordinary call with data already available, including binding,
 
 Run `python3 verify.py` to reproduce the optimization and holdout results and verify actor identities, complete raw process logs and stratified paired intervals.
 
+## Programs faster than C
+
+The headline count uses complete end-to-end calls. At each boundary a win means the unrounded median Mech/C ratio is strictly below 1.0. Each program counts once. The previous compiler was timed in this same run.
+
+| Boundary | Set | Previous wins | Current wins | Current winners (Mech/C) |
+|---|---|---:|---:|---|
+| Complete call | Optimization | 3/15 | 3/15 | gemm (0.863×), covariance (0.789×), doitgen (0.744×) |
+| Complete call | Holdout | 0/15 | 0/15 | None |
+| Compiled entry | Optimization | 2/15 | 1/15 | doitgen (0.733×) |
+| Compiled entry | Holdout | 0/15 | 0/15 | None |
+
 ## Released measurements
 
 | Partition | Boundary | Previous Mech/C | Current Mech/C | Speedup | 95% interval |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the complete-call and direct-kernel results of one frozen integration."""
+"""Report measured Mech/C ratios and parity wins for one frozen integration."""
 import argparse
 from collections import defaultdict
 import hashlib
@@ -61,9 +61,43 @@ def rows(folder, stage, plan_hash):
     return stats, programs
 
 
+def parity_table(individual):
+    yield "## Programs faster than C"
+    yield ""
+    yield ("The headline count uses complete end-to-end calls. At each boundary a win "
+           "means the unrounded median Mech/C ratio is strictly below 1.0. Each "
+           "program counts once. The previous compiler was timed in this same run.")
+    yield ""
+    yield "| Boundary | Set | Previous wins | Current wins | Current winners (Mech/C) |"
+    yield "|---|---|---:|---:|---|"
+    for lane, label in (("whole", "Complete call"), ("entry", "Compiled entry")):
+        for group, lanes in individual.items():
+            scores = lanes[lane]
+            previous = sum(r["previous_ratio"] < 1.0 for r in scores.values())
+            current = sorted(((r["new_ratio"], n) for n, r in scores.items() if r["new_ratio"] < 1.0), reverse=True)
+            names = ", ".join(f"{n} ({ratio:.3f}×)" if f"{ratio:.3f}" != "1.000" else f"{n} (<1.000×)"
+                              for ratio, n in current) or "None"
+            yield f"| {label} | {group.capitalize()} | {previous}/{len(scores)} | {len(current)}/{len(scores)} | {names} |"
+
+
 def markdown(folder):
     plan = read(folder / "plan.json")
     plan_hash = digest(folder / "plan.json")
+    holdout, holdout_hash = plan, plan_hash
+    if "holdout-whole" not in plan["stages"]:
+        holdout = read(folder / "freeze.json")
+        holdout_hash = digest(folder / "freeze.json")
+        if holdout["parent_plan"]["sha256"] != plan_hash:
+            raise ValueError("Holdout freeze belongs to a different optimization plan")
+
+    def measured(group, lane):
+        stage = group + "-" + lane
+        owner, fingerprint = (holdout, holdout_hash) if group == "holdout" else (plan, plan_hash)
+        definition = owner["stages"][stage]
+        if lane != "direct" and set(definition["scope"]) != set(definition["population"]):
+            raise ValueError(f"{stage} has incomplete primary coverage")
+        return rows(folder / stage, definition, fingerprint)
+
     yield "# Complete-call and compiled-entry timings"
     yield ""
     yield f"Compiler commit `{plan['commit']}`. Ratios are Mech time divided by strict C time. Speedup is 100 × (previous Mech time / current Mech time − 1). Each timing cell uses fresh measurements at that boundary."
@@ -74,8 +108,7 @@ def markdown(folder):
     for group in ("optimization", "holdout"):
         individual[group] = {}
         for lane, label in (("whole", "Complete call"), ("entry", "Compiled entry")):
-            stage = group + "-" + lane
-            stat, programs = rows(folder/stage, plan["stages"][stage], plan_hash)
+            stat, programs = measured(group, lane)
             individual[group][lane] = programs
             agg = stat.get("aggregate")
             interval = "—"
@@ -86,6 +119,8 @@ def markdown(folder):
                                      *ratios(agg), interval]) + " |"
     yield ""
     yield "Each partition contains 15 programs. Individual holdout results are reported after the compiler decision was frozen. The complete-call and compiled-entry ratios have different C denominators."
+    yield ""
+    yield from parity_table(individual)
     for group, lanes in individual.items():
         yield ""
         yield "## " + group.capitalize()
@@ -106,8 +141,7 @@ def markdown(folder):
     yield "| Program | Previous Mech/C | Current Mech/C | Speedup |"
     yield "|---|---:|---:|---:|"
     for group in ("optimization", "holdout"):
-        stage = group + "-direct"
-        _, programs = rows(folder/stage, plan["stages"][stage], plan_hash)
+        _, programs = measured(group, "direct")
         for name in sorted(programs, key=lambda n:-programs[n]["new_ratio"]):
             yield "| " + " | ".join([name, *ratios(programs[name])]) + " |"
 
