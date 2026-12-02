@@ -1,0 +1,200 @@
+{
+  "stage": "confirm",
+  "scope": [
+    "deriche"
+  ],
+  "lane": "compact-system-entry",
+  "blocks": 24,
+  "seed": 12501801516203787084,
+  "schedule": [
+    {
+      "block": 0,
+      "order": "ACB",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 1,
+      "order": "ABC",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 2,
+      "order": "CBA",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 3,
+      "order": "BAC",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 4,
+      "order": "CAB",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 5,
+      "order": "BCA",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 6,
+      "order": "BAC",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 7,
+      "order": "ABC",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 8,
+      "order": "CBA",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 9,
+      "order": "BCA",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 10,
+      "order": "ACB",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 11,
+      "order": "CAB",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 12,
+      "order": "BAC",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 13,
+      "order": "CAB",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 14,
+      "order": "CBA",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 15,
+      "order": "ACB",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 16,
+      "order": "ABC",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 17,
+      "order": "BCA",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 18,
+      "order": "ACB",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 19,
+      "order": "CBA",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 20,
+      "order": "BAC",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 21,
+      "order": "BCA",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 22,
+      "order": "ABC",
+      "cases": [
+        "deriche"
+      ]
+    },
+    {
+      "block": 23,
+      "order": "CAB",
+      "cases": [
+        "deriche"
+      ]
+    }
+  ],
+  "actor_hashes": {
+    "deriche": {
+      "A": {
+        "worker": "ee8b25b26e3f40e698223c23056de43a11297c59e1c31486bbb68c3cdc61554e",
+        "object": "392bd3f78debe81e593869bfbaeff997a7f5175778583a5de92ebba1cae03272"
+      },
+      "B": {
+        "worker": "3a8b84ea6dc11296aa89631f1bdd7e6a45e0839c15d21d9ff4164627b101e654",
+        "object": "fb39119dba7e3ebd0cc556bb7c13f06aae8815b09f7ff2797380a3463ca5a3e2"
+      },
+      "C": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/intent.json",
+    "sha256": "7b3b0ee569c5acca0ac3e13e6e1d9c3e234480af797fc4590df7b3d62cbbb716"
+  },
+  "binding": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/binding.json",
+    "sha256": "bb569291e2f3fb60d28e711dda5aed7beb387d4d99106a512bd01f547a4ab08c"
+  }
+}

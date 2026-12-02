@@ -1,0 +1,17 @@
+{
+  "cases": 30,
+  "qualified_forms_per_arm": 60,
+  "calls_timed": 0,
+  "worker_source_sha256": "d8a3a7a108b6b490793e8313366c9a3cbad064a72feba35d5b84ba4db13758a9",
+  "source_and_decoded_output_agreement": "all 30 cases on both compilers, warm and actual",
+  "qualifications": {
+    "previous": {
+      "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/all-previous/qualification.json",
+      "sha256": "a5ea1f35cfd1f3e52438aaa26e71fa4e755cfedff122bcf82ee0af36c46a316a"
+    },
+    "candidate": {
+      "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/all-candidate/qualification.json",
+      "sha256": "9ee1ca7d44849a4cd557b0c1ecb3d82b28f147838c66f8c027440e9faecf41ce"
+    }
+  }
+}

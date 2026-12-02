@@ -1,0 +1,232 @@
+{
+  "compilers": {
+    "previous": "0ff93e37a053e54b1d47f8227cae1486510193b1e72c4652d7728a9f8371e636",
+    "candidate": "c38af337c7df7389ac40cfe3f3d68be3b4516612d581da9071336a086850e599"
+  },
+  "native_calls_timed": 0,
+  "primary": {
+    "original": {
+      "previous": {
+        "heap_totals": {
+          "payload_requests": 666,
+          "requested_bytes": 795008,
+          "heap_copy_bytes": 176128,
+          "zeroed_bytes": 131072,
+          "live_payload_bytes": 32768,
+          "peak_payload_bytes": 111040
+        },
+        "explicit_copy_bytes": 65536,
+        "selected_phase_calls": {
+          "67": 64,
+          "142": 64,
+          "232": 64,
+          "307": 64
+        },
+        "score_object": "392bd3f78debe81e593869bfbaeff997a7f5175778583a5de92ebba1cae03272",
+        "work_object": "f09699d17bc76c9836b7484b515c2330f115c5bef7eb295cc66d6b2601d27185",
+        "liveout": "6e3f92743b0927066bbc6faeb03dad366d5585de8968686bab1b33733b728cc7",
+        "ordinary_size": {
+          "code_bytes": 25168,
+          "stack_bytes": 992,
+          "object_bytes": 29376
+        }
+      },
+      "candidate": {
+        "heap_totals": {
+          "payload_requests": 6,
+          "requested_bytes": 196608,
+          "heap_copy_bytes": 0,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 32768,
+          "peak_payload_bytes": 65536
+        },
+        "explicit_copy_bytes": 65536,
+        "selected_phase_calls": {
+          "35": 1,
+          "200": 1
+        },
+        "score_object": "fb39119dba7e3ebd0cc556bb7c13f06aae8815b09f7ff2797380a3463ca5a3e2",
+        "work_object": "ee10800eeb4a050602ee62028f4cd103de5ff8ae1f406c7920f5da6e6e92283f",
+        "liveout": "6e3f92743b0927066bbc6faeb03dad366d5585de8968686bab1b33733b728cc7",
+        "ordinary_size": {
+          "code_bytes": 36904,
+          "stack_bytes": 38640,
+          "object_bytes": 41400
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "heap_totals": {
+          "payload_requests": 666,
+          "requested_bytes": 795008,
+          "heap_copy_bytes": 176128,
+          "zeroed_bytes": 131072,
+          "live_payload_bytes": 32768,
+          "peak_payload_bytes": 111040
+        },
+        "explicit_copy_bytes": 65536,
+        "selected_phase_calls": {
+          "67": 64,
+          "142": 64,
+          "232": 64,
+          "307": 64
+        },
+        "score_object": "392bd3f78debe81e593869bfbaeff997a7f5175778583a5de92ebba1cae03272",
+        "work_object": "f09699d17bc76c9836b7484b515c2330f115c5bef7eb295cc66d6b2601d27185",
+        "liveout": "6e3f92743b0927066bbc6faeb03dad366d5585de8968686bab1b33733b728cc7",
+        "ordinary_size": {
+          "code_bytes": 25168,
+          "stack_bytes": 992,
+          "object_bytes": 29376
+        }
+      },
+      "candidate": {
+        "heap_totals": {
+          "payload_requests": 6,
+          "requested_bytes": 196608,
+          "heap_copy_bytes": 0,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 32768,
+          "peak_payload_bytes": 65536
+        },
+        "explicit_copy_bytes": 65536,
+        "selected_phase_calls": {
+          "35": 1,
+          "200": 1
+        },
+        "score_object": "fb39119dba7e3ebd0cc556bb7c13f06aae8815b09f7ff2797380a3463ca5a3e2",
+        "work_object": "ee10800eeb4a050602ee62028f4cd103de5ff8ae1f406c7920f5da6e6e92283f",
+        "liveout": "6e3f92743b0927066bbc6faeb03dad366d5585de8968686bab1b33733b728cc7",
+        "ordinary_size": {
+          "code_bytes": 36904,
+          "stack_bytes": 38640,
+          "object_bytes": 41400
+        }
+      }
+    }
+  },
+  "transfer": {
+    "3x5-same/original": {
+      "selected": true,
+      "old_storage": [
+        19,
+        1176,
+        40,
+        240,
+        272
+      ],
+      "new_storage": [
+        2,
+        240,
+        0,
+        0,
+        240
+      ],
+      "output_bits_exact": true,
+      "zero_slot_origin": 21,
+      "one_slot_origin": 33
+    },
+    "3x5-same/decoded": {
+      "selected": true,
+      "old_storage": [
+        19,
+        1176,
+        40,
+        240,
+        272
+      ],
+      "new_storage": [
+        2,
+        240,
+        0,
+        0,
+        240
+      ],
+      "output_bits_exact": true,
+      "zero_slot_origin": 21,
+      "one_slot_origin": 33
+    },
+    "5x4-subtract/original": {
+      "selected": true,
+      "old_storage": [
+        30,
+        1568,
+        192,
+        320,
+        416
+      ],
+      "new_storage": [
+        2,
+        320,
+        0,
+        0,
+        320
+      ],
+      "output_bits_exact": true,
+      "zero_slot_origin": 21,
+      "one_slot_origin": 33
+    },
+    "5x4-subtract/decoded": {
+      "selected": true,
+      "old_storage": [
+        30,
+        1568,
+        192,
+        320,
+        416
+      ],
+      "new_storage": [
+        2,
+        320,
+        0,
+        0,
+        320
+      ],
+      "output_bits_exact": true,
+      "zero_slot_origin": 21,
+      "one_slot_origin": 33
+    },
+    "5x5-strided/original": {
+      "selected": false,
+      "old_storage": [
+        30,
+        2088,
+        160,
+        400,
+        456
+      ],
+      "new_storage": [
+        30,
+        2088,
+        160,
+        400,
+        456
+      ],
+      "output_bits_exact": true,
+      "zero_slot_origin": 21,
+      "one_slot_origin": 33
+    },
+    "5x5-strided/decoded": {
+      "selected": false,
+      "old_storage": [
+        30,
+        2088,
+        160,
+        400,
+        456
+      ],
+      "new_storage": [
+        30,
+        2088,
+        160,
+        400,
+        456
+      ],
+      "output_bits_exact": true,
+      "zero_slot_origin": 21,
+      "one_slot_origin": 33
+    }
+  },
+  "pre_fix_one_slot_origin": 165
+}

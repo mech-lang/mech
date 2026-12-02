@@ -1,0 +1,11 @@
+{
+  "2969fa941575b82ecee92c0bac4931e9d09644156cfe842e58df9b0725327e7f": "evidence/integration/01-whole-confirm-result.json",
+  "466b9edc830cfc52bc541629a02c3bc83487a8c0f40489f569dcdfdb7030d266": "evidence/binding/03-matched-work-evidence.json",
+  "5729bb759ad68a5a22d87c912d67a7d4cb50bfd019faba7910c29c03a2bd782c": "evidence/binding/06-matched-previous-work-report.json",
+  "7dda824645b669699a1b99f5707e7c4b9005733ad6be9ee8bb9ad6608ed46896": "evidence/integration/02-prepared-confirm-result.json",
+  "8149c530b3b1849972dcb9d60b75a4e91c64ca811dc611272fdd7fb9884bb30f": "evidence/binding/00-review-intent.json",
+  "932fae290814a9cecfbc8361ac75a86c7356b21219463da7c5c67fe4d386f312": "evidence/binding/05-matched-previous-evidence.json",
+  "949edea24ee9fa901537e720b5f4d50264b52dce309c9884254548a67b923b60": "evidence/binding/01-standard-fresh-qualification.json",
+  "edf6238db592b94b97f92946f68c6855bfa5af8bb39a058da2290b3a21a7da47": "evidence/binding/02-matched-score-evidence.json",
+  "fedb0d901eb677ea7ab2c9662b8f856d9a9a9aefec3ac6f0a2ff18e7d1b7de97": "evidence/binding/04-matched-candidate-work-report.json"
+}
