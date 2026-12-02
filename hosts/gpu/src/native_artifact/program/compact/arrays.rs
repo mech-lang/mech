@@ -793,6 +793,59 @@ impl Arrays {
         view: &[Value],
         values: &[Value],
         element: &Type,
+        full_count: Option<Value>,
+        error: Block,
+    ) -> Result<Vec<Value>, NativeCompileError> {
+        let Some(count) = full_count else {
+            return self.append_collection_incrementally(b, view, values, element, error);
+        };
+        let first = b.ins().icmp_imm(IntCC::Equal, view[2], 0);
+        let large_enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, count, 4);
+        let representable = b.ins().icmp_imm(
+            IntCC::UnsignedLessThanOrEqual, count, (isize::MAX / 8) as i64,
+        );
+        let first = b.ins().band(first, large_enough);
+        let suitable = b.ins().band(first, representable);
+        let eager = b.create_block();
+        let decline = b.create_block();
+        let ordinary = b.create_block();
+        let done = b.create_block();
+        b.set_cold_block(decline);
+        b.append_block_param(decline, types::I64);
+        for _ in 0..6 {
+            b.append_block_param(done, types::I64);
+        }
+        b.ins().brif(suitable, eager, &[], ordinary, &[]);
+        b.switch_to_block(eager);
+        // Use the final capacity of the ordinary doubling policy. Allocate
+        // only at the first actual yield. A failed optional allocation leaves
+        // the empty builder able to use its original four-element allocation.
+        let prior = b.ins().iadd_imm(count, -1);
+        let leading = b.ins().clz(prior);
+        let width = b.ins().iconst(types::I64, 64);
+        let exponent = b.ins().isub(width, leading);
+        let one = b.ins().iconst(types::I64, 1);
+        let capacity = b.ins().ishl(one, exponent);
+        let mut reserved = self.allocate(b, capacity, element, false, decline)?;
+        packed::store(b, reserved[0], element, values)?;
+        reserved[1] = one;
+        reserved[4] = one;
+        b.ins().jump(done, &reserved.into_iter().map(Into::into).collect::<Vec<_>>());
+        b.switch_to_block(decline);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        let next = self.append_collection_incrementally(b, view, values, element, error)?;
+        b.ins().jump(done, &next.into_iter().map(Into::into).collect::<Vec<_>>());
+        b.switch_to_block(done);
+        Ok(b.block_params(done).to_vec())
+    }
+
+    fn append_collection_incrementally(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        view: &[Value],
+        values: &[Value],
+        element: &Type,
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
         let one = b.ins().iconst(types::I64, 1);

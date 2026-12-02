@@ -4,7 +4,7 @@
 use super::{
     arrays::{self, Arrays},
     constants::Initial,
-    layout::{Layout, Type},
+    layout::{Layout, LayoutKind, Type},
     packed,
     word_collections::Kernel,
 };
@@ -24,6 +24,7 @@ use cranelift_module::Module;
 use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeCollectionResult as ResultKind,
     NativeCollectionSource as Source, NativeControlLoop as Loop, NativeIterationAction as Action,
+    NativeIterationTerminator as Terminator, NativeMatchTerminator as Branch,
     NativeProgramArtifactPlan as Plan,
 };
 use mech_engine::{ComprehensionKind, MatrixBlockRows};
@@ -39,6 +40,7 @@ pub(super) struct Collections {
     builders: Vec<Vec<Variable>>,
     cursors: Vec<Option<Cursor>>,
     rows_set: Vec<Option<Variable>>,
+    dense_scalar_cursors: Vec<Option<u32>>,
 }
 fn variable(b: &mut FunctionBuilder<'_>, zero: Value) -> Variable {
     let v = b.declare_var(types::I64);
@@ -138,10 +140,32 @@ impl Collections {
             .enumerate()
             .map(|(id, _)| owns_collection(id).then(|| variable(b, zero)))
             .collect();
+        let facts = plan.facts();
+        let dense_scalar_cursors = plan.collections().iter().enumerate().map(|(id, definition)| {
+            if !owns_collection(id)
+                || !matches!(definition.kind(), ComprehensionKind::Matrix | ComprehensionKind::MatrixPreserveShape)
+            {
+                return None;
+            }
+            let [iteration] = definition.generators() else { return None };
+            let Loop::Collection(cursor) = plan.iterations().get(*iteration as usize)? else {
+                return None;
+            };
+            let push = plan.blocks().get(definition.push() as usize)?;
+            // The one yield is local to this source cursor, reaches the latch
+            // on every completed binding, and jumps directly to that latch.
+            (owns_iteration(*iteration as usize)
+                && cursor.collection() as usize == id
+                && push.iteration() == Some(*iteration)
+                && push.terminator() == Terminator::Scalar(Branch::Jump(cursor.latch()))
+                && facts.strictly_dominates(definition.push(), cursor.latch()).ok()?)
+                .then_some(*iteration)
+        }).collect();
         Ok(Self {
             builders,
             cursors,
             rows_set,
+            dense_scalar_cursors,
         })
     }
     fn cursor(&self, id: u32) -> Result<&Cursor, NativeCompileError> {
@@ -415,7 +439,17 @@ impl Collections {
                 }
                 let view = self.view(b, *collection);
                 let values = arrays::read(words, b, layout, *value);
-                let next = arrays.append_collection(b, &view, &values, element, error)?;
+                let full_count = if matches!(
+                    element.kind,
+                    LayoutKind::Scalar { bytes: 8, float: true, .. }
+                ) {
+                    self.dense_scalar_cursors[*collection as usize]
+                        .map(|iteration| self.cursor(iteration).map(|c| b.use_var(c.count)))
+                        .transpose()?
+                } else {
+                    None
+                };
+                let next = arrays.append_collection(b, &view, &values, element, full_count, error)?;
                 self.replace(b, arrays, *collection, &next, error);
             }
             Action::CollectionFinish { collection } => {
