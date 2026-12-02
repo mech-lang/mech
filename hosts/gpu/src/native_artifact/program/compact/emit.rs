@@ -931,7 +931,6 @@ fn define_entry<M: Module>(
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
         let mut omitted_copy_owners = Vec::new();
-        let carried_projection;
         {
             let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
             let entry = b.create_block();
@@ -1024,17 +1023,6 @@ fn define_entry<M: Module>(
                 .map(|u| u.split.reserve(&mut b))
                 .transpose()?;
             row_generators = collections.row_generator_summary(prepared);
-            // Overlapping native splices must have an explicitly verified effect
-            // and continuation before they can transport a private payload fact.
-            let carry = if let [transition] = projections.as_slice()
-                && phases.is_empty() && product_views.is_empty() && packs.is_empty()
-                && reductions.is_empty() && chains.is_empty() && overwrite_reuse.is_empty()
-                && workers.is_empty() && word_kernels.is_empty() && classes.is_empty()
-                && transition.carried_bound(prepared, &flow, actions)
-            {
-                Some((transition, super::projection_transition::Epoch::new(&mut b, zero)))
-            } else { None };
-            carried_projection = carry.map(|(transition, _)| transition.entry);
             let reuse_state = overwrite_reuse
                 .iter()
                 .map(|proof| super::overwrite_reuse::State::declare(module, &mut b, proof, zero))
@@ -1768,10 +1756,6 @@ fn define_entry<M: Module>(
                         }
                     }
                 }
-                if let Some((transition, epoch)) = carry
-                    && transition.outer == site {
-                    epoch.header(&mut b);
-                }
                 if let Some(phase) = phases.iter().find(|phase| phase.header == site) {
                     phase.emit(
                         module,
@@ -1818,14 +1802,11 @@ fn define_entry<M: Module>(
                     let next = map.source.source.after as usize;
                     map.emit(module, &mut b, &words, layout, arrays.as_ref().expect("concrete storage"),
                         &collections, plan, blocks[next].expect("checked map continuation"), error)?;
-                    // This block executes only when the proved private factor
-                    // map declined. A later projection may establish a new fact.
-                    if let Some((_, epoch)) = carry { epoch.invalidate(&mut b); }
                     remaining[next] -= 1;
                     if remaining[next] == 0 { b.seal_block(blocks[next].unwrap()); }
                 }
                 if let Some(transition) = projections.iter().find(|p| p.entry == site) {
-                    transition.emit(module, &mut b, input, carry.map(|(_,e)|e), &words, layout, arrays.as_ref().expect("concrete storage"),
+                    transition.emit(module, &mut b, input, &words, layout, arrays.as_ref().expect("concrete storage"),
                         &collections, plan, blocks[transition.exit].expect("transition exit"), error)?;
                     remaining[transition.exit] -= 1;
                     if remaining[transition.exit] == 0 {
@@ -2909,9 +2890,6 @@ fn define_entry<M: Module>(
                 report["closed_row_generators"] = serde_json::json!(row_generators);
             }
             report["transpose_product_views"] = serde_json::json!(view_decisions);
-            if let Some(site) = carried_projection {
-                report["source_carried_projection_bound"] = serde_json::json!(site);
-            }
             if !projections.is_empty() {
                 report["projection_transitions"] = serde_json::json!(projections.iter().map(|p|p.summary()).collect::<Vec<_>>());
             }
