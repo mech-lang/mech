@@ -1,0 +1,244 @@
+{
+  "stage": "screen",
+  "lane": "compact-system-entry",
+  "scope": [
+    "3mm",
+    "doitgen"
+  ],
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-automatic/intent.json",
+    "sha256": "46a8c1bbdc68beb3f6fc83247c117dcaf2c9fe7d001c29b866aae7addb8cb375"
+  },
+  "binding": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-automatic/binding.json",
+    "sha256": "fcb36bbeef619f26867e6e0b4a47dc0b4c31dac2384e5ef8eea978fb2e6e56dc"
+  },
+  "actor_hashes": {
+    "3mm": {
+      "A": {
+        "worker": "438926bf04adae489e49fd346c48c52bff9d8de2c5663b485badd76c8b73cbdc",
+        "object": "634a14c09d80c8523984625439d31c77bc15f0592360749457d45f0440714d02"
+      },
+      "B": {
+        "worker": "3bc9b4c6ec253bca9bbf10bab12c17a0da6bd29f2a97592ff5593346eb00ea5c",
+        "object": "4ad0235792926cc11e70d3020b40e3b0d15a8a06035ef72ce9cfd964b92c1808"
+      },
+      "C": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d"
+    },
+    "doitgen": {
+      "A": {
+        "worker": "e48935b59c927a421c7b3be4664c3cf5f9d39d24df8f742f05206f6ee3d261d3",
+        "object": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a"
+      },
+      "B": {
+        "worker": "ea8e7381507b2aabd91f33b277ab53ad229974d0215c1912431427dbcab2b957",
+        "object": "77585ed756ea872301e09ed46bbf45a4f10d4fdf24dbc58c040230dda08d9f83"
+      },
+      "C": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e"
+    }
+  },
+  "seed": 3605172087206962604,
+  "schedule": [
+    {
+      "block": 0,
+      "order": "CBA",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 1,
+      "order": "BAC",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 2,
+      "order": "BCA",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 3,
+      "order": "CAB",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 4,
+      "order": "ABC",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 5,
+      "order": "ACB",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 6,
+      "order": "BAC",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    },
+    {
+      "block": 7,
+      "order": "CAB",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 8,
+      "order": "ACB",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    },
+    {
+      "block": 9,
+      "order": "ABC",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 10,
+      "order": "BCA",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    },
+    {
+      "block": 11,
+      "order": "CBA",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    },
+    {
+      "block": 12,
+      "order": "BAC",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 13,
+      "order": "ABC",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    },
+    {
+      "block": 14,
+      "order": "ACB",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 15,
+      "order": "CBA",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 16,
+      "order": "CAB",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    },
+    {
+      "block": 17,
+      "order": "BCA",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    },
+    {
+      "block": 18,
+      "order": "ACB",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    },
+    {
+      "block": 19,
+      "order": "BAC",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 20,
+      "order": "BCA",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 21,
+      "order": "CBA",
+      "cases": [
+        "3mm",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 22,
+      "order": "CAB",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    },
+    {
+      "block": 23,
+      "order": "ABC",
+      "cases": [
+        "doitgen",
+        "3mm"
+      ]
+    }
+  ],
+  "blocks": 24,
+  "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+  "start_unix": 1796239931.406231,
+  "start_load": [
+    8.24169921875,
+    5.4501953125,
+    5.7119140625
+  ],
+  "repo_head_before_execution": "1c3247242d7e854b3d60b52a79c6303332e475c5"
+}

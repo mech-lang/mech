@@ -1,0 +1,26 @@
+{
+  "schema": "mech.polybench.automatic-storage-timing.v1",
+  "complete": true,
+  "case": "doitgen",
+  "phase": "confirm",
+  "lane": "kernel",
+  "boundary": "Complete numerical kernel: the candidate direct entry performs current-geometry checks and compiler-generated scratch planning on every invocation; only the input and visible destination are ready externally. Published pinned C begins with all upstream buffers prepared. Validation excluded.",
+  "plan_sha256": "156005dc9b8319cdcbe5fd21f59f67900eef590d65a47c8321a563e146eb91eb",
+  "observations_sha256": "46811a28af6775152b4d290c26c98d471accda8685de899a8003b4db5fbf2618",
+  "counts": {
+    "raw": 24,
+    "pinned-c": 24
+  },
+  "holdout_observations": 0,
+  "new_ratio": 0.7017920418300653,
+  "new_ratio_interval95": [
+    0.647616362094709,
+    0.7693623226121801
+  ],
+  "assessment": "below C",
+  "evidence": {
+    "path": "evidence.tar.gz",
+    "sha256": "1161bd1ca41b9cafd4dd2e33144589f3bacc78e6dc817c6f05e843aa05a77e17",
+    "bytes": 507251
+  }
+}

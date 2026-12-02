@@ -1,0 +1,298 @@
+{
+  "schema": "mech.polybench.automatic-storage-evidence.v1",
+  "scope": "two predeclared changed optimization objects, complete 30-program correctness",
+  "performance_selection": "optimization only",
+  "holdout_timing_observations": 0,
+  "primary": {
+    "3mm/whole/screen": {
+      "previous_ratio": 1.604193200744587,
+      "new_ratio": 1.2410110708337414,
+      "speedup": 1.2926501934159629,
+      "previous_ratio_interval95": [
+        1.264952092788704,
+        1.868093297101449
+      ],
+      "new_ratio_interval95": [
+        1.1000738552437221,
+        1.428849011315579
+      ],
+      "speedup_interval95": [
+        1.0501403931006819,
+        1.4770980392156863
+      ],
+      "speedup_percent": 29.265019341596286,
+      "speedup_percent_interval95": [
+        5.014039310068186,
+        47.70980392156863
+      ],
+      "assessment": "speedup"
+    },
+    "3mm/whole/confirm": {
+      "previous_ratio": 1.697662792150981,
+      "new_ratio": 1.4633170853643296,
+      "speedup": 1.1601469080970277,
+      "previous_ratio_interval95": [
+        1.492430769230769,
+        1.9231576186729609
+      ],
+      "new_ratio_interval95": [
+        1.3007443617375847,
+        1.6794378894339121
+      ],
+      "speedup_interval95": [
+        0.9736343542784971,
+        1.3206482808022924
+      ],
+      "speedup_percent": 16.01469080970277,
+      "speedup_percent_interval95": [
+        -2.6365645721502906,
+        32.06482808022923
+      ],
+      "assessment": "inconclusive"
+    },
+    "3mm/kernel/screen": {
+      "new_ratio": 1.2300123004473134,
+      "new_ratio_interval95": [
+        1.1058607520234789,
+        1.402626485740458
+      ],
+      "assessment": "above C"
+    },
+    "3mm/kernel/confirm": {
+      "new_ratio": 1.3217939385768525,
+      "new_ratio_interval95": [
+        1.1869221085485222,
+        1.5553305072787582
+      ],
+      "assessment": "above C"
+    },
+    "doitgen/whole/screen": {
+      "previous_ratio": 1.188731722822632,
+      "new_ratio": 0.7715352828989193,
+      "speedup": 1.5407354001441962,
+      "previous_ratio_interval95": [
+        1.036037453772917,
+        1.2913223140495866
+      ],
+      "new_ratio_interval95": [
+        0.7179447734789632,
+        0.8409885568976478
+      ],
+      "speedup_interval95": [
+        1.3093038758213504,
+        1.696164559674309
+      ],
+      "speedup_percent": 54.07354001441962,
+      "speedup_percent_interval95": [
+        30.930387582135044,
+        69.6164559674309
+      ],
+      "assessment": "speedup"
+    },
+    "doitgen/whole/confirm": {
+      "previous_ratio": 1.2166967835200575,
+      "new_ratio": 0.7710155402963497,
+      "speedup": 1.5780444361113715,
+      "previous_ratio_interval95": [
+        1.024218181818182,
+        1.2393106457242582
+      ],
+      "new_ratio_interval95": [
+        0.7167329237441271,
+        0.8590487741488346
+      ],
+      "speedup_interval95": [
+        1.2948694372931226,
+        1.6807180314643002
+      ],
+      "speedup_percent": 57.804443611137145,
+      "speedup_percent_interval95": [
+        29.486943729312266,
+        68.07180314643003
+      ],
+      "assessment": "speedup"
+    },
+    "doitgen/kernel/screen": {
+      "new_ratio": 0.6719948830994179,
+      "new_ratio_interval95": [
+        0.6277004575684224,
+        0.741890830088921
+      ],
+      "assessment": "below C"
+    },
+    "doitgen/kernel/confirm": {
+      "new_ratio": 0.7017920418300653,
+      "new_ratio_interval95": [
+        0.647616362094709,
+        0.7693623226121801
+      ],
+      "assessment": "below C"
+    }
+  },
+  "all_30": {
+    "previous": {
+      "path": "evidence.tar.gz",
+      "files": 1231,
+      "distinct_payloads": 283,
+      "sha256": "93b4a6b6671abdc80fe8ea2b773ff0bbaa795cb8fb09a2153a0006c82b2de7dd",
+      "bytes": 7376907
+    },
+    "candidate": {
+      "path": "evidence.tar.gz",
+      "files": 1231,
+      "distinct_payloads": 283,
+      "sha256": "df2411c5f578be026604bbc967cd7aa4b38c6d343a4535c3a60682f61ccd4553",
+      "bytes": 7391487
+    }
+  },
+  "linked_work": {
+    "previous": {
+      "path": "previous.tar.gz",
+      "files": 169,
+      "distinct_payloads": 44,
+      "sha256": "fc29f31e40a1c33be822cd56dd8603ac00c14c60bb1e26b1cc94b5f60a8609d4",
+      "bytes": 845637
+    },
+    "candidate": {
+      "path": "candidate.tar.gz",
+      "files": 169,
+      "distinct_payloads": 44,
+      "sha256": "fe40af25da41c8f72f95ac26f04c2b3cebadad449030de40e0742953a662e77a",
+      "bytes": 865095
+    }
+  },
+  "disassembly": {
+    "3mm/previous/original": {
+      "object_sha256": "634a14c09d80c8523984625439d31c77bc15f0592360749457d45f0440714d02",
+      "assembly_sha256": "7749336031653df9ab05410e37babbbcc648cd287751dfc6f023cd8f0ffccbb7",
+      "file": "machine-code/3mm/previous-original.asm.gz"
+    },
+    "3mm/previous/decoded": {
+      "object_sha256": "634a14c09d80c8523984625439d31c77bc15f0592360749457d45f0440714d02",
+      "assembly_sha256": "3a707ba23e44eac7202ccb0431a7e79cebf050f762317070dba5719f8d2805b4",
+      "file": "machine-code/3mm/previous-decoded.asm.gz"
+    },
+    "3mm/candidate/original": {
+      "object_sha256": "4ad0235792926cc11e70d3020b40e3b0d15a8a06035ef72ce9cfd964b92c1808",
+      "assembly_sha256": "8bbd72f8e791dfd78838735b71bbfdc76d338d7c49c3d893482f4ff31d874c15",
+      "file": "machine-code/3mm/candidate-original.asm.gz"
+    },
+    "3mm/candidate/decoded": {
+      "object_sha256": "4ad0235792926cc11e70d3020b40e3b0d15a8a06035ef72ce9cfd964b92c1808",
+      "assembly_sha256": "3e75dc1853df4bd7ef43559d574055d9d9dce7b47213a955d5b1454df0bfbd65",
+      "file": "machine-code/3mm/candidate-decoded.asm.gz"
+    },
+    "doitgen/previous/original": {
+      "object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+      "assembly_sha256": "35abb4c1ff6833b4cc66de9e0077230f4c2a5733c0921797721a7802160269bc",
+      "file": "machine-code/doitgen/previous-original.asm.gz"
+    },
+    "doitgen/previous/decoded": {
+      "object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+      "assembly_sha256": "16ff23680f15c3fd5e44299f186de02812f695e3c0e2c7151142431c281e335d",
+      "file": "machine-code/doitgen/previous-decoded.asm.gz"
+    },
+    "doitgen/candidate/original": {
+      "object_sha256": "77585ed756ea872301e09ed46bbf45a4f10d4fdf24dbc58c040230dda08d9f83",
+      "assembly_sha256": "f0c36a9b3c4a856abc7935af4facd838a6accb356f98b8e18f479864fb4c8fef",
+      "file": "machine-code/doitgen/candidate-original.asm.gz"
+    },
+    "doitgen/candidate/decoded": {
+      "object_sha256": "77585ed756ea872301e09ed46bbf45a4f10d4fdf24dbc58c040230dda08d9f83",
+      "assembly_sha256": "6476436c29c09ed49777343993d272b90bb1dc7bc000512a1c084d397b251c15",
+      "file": "machine-code/doitgen/candidate-decoded.asm.gz"
+    }
+  },
+  "focused": {
+    "test_groups_passed": [
+      1,
+      1,
+      4,
+      4,
+      29
+    ],
+    "previous_witness": {
+      "path": "previous.tar.gz",
+      "files": 74,
+      "distinct_payloads": 30,
+      "sha256": "0fb8324732235baac89c8566490f95c8794d30b518cedfa54e6305e008adccb1",
+      "bytes": 614889
+    },
+    "candidate_witness": {
+      "path": "candidate.tar.gz",
+      "files": 74,
+      "distinct_payloads": 30,
+      "sha256": "f2aa7a455972930a8f5b8f94b4c723dde307f6bffce9f4d015f433eb4fa3d96e",
+      "bytes": 641912
+    }
+  },
+  "prepared_system": {
+    "screen": {
+      "aggregate": {
+        "previous_ratio": 1.6924703659415445,
+        "new_ratio": 1.496758814749208,
+        "speedup_percent": 13.075690569768227,
+        "speedup_interval95": [
+          0.9675799346873558,
+          1.2010729782941418
+        ]
+      },
+      "programs": {
+        "3mm": {
+          "previous_ratio": 2.7864569561975356,
+          "new_ratio": 1.991381340604069,
+          "speedup_percent": 39.92583436341164,
+          "speedup_interval95": [
+            1.3207999999999998,
+            1.482722946410097
+          ]
+        },
+        "doitgen": {
+          "previous_ratio": 1.027992172360419,
+          "new_ratio": 1.1249914337601863,
+          "speedup_percent": -8.62222222222222,
+          "speedup_interval95": [
+            0.6845714285714286,
+            1.024888888888889
+          ]
+        }
+      }
+    },
+    "confirm": {
+      "aggregate": {
+        "previous_ratio": 1.7179797009220468,
+        "new_ratio": 1.4538387394505534,
+        "speedup_percent": 18.16851857801778,
+        "speedup_interval95": [
+          0.9775704127212151,
+          1.5568955565095373
+        ]
+      },
+      "programs": {
+        "3mm": {
+          "previous_ratio": 2.7082532651532873,
+          "new_ratio": 1.8914975174878004,
+          "speedup_percent": 43.18037640093044,
+          "speedup_interval95": [
+            1.3002504696305572,
+            1.5220204550198286
+          ]
+        },
+        "doitgen": {
+          "previous_ratio": 1.089799942551958,
+          "new_ratio": 1.1174463940795558,
+          "speedup_percent": -2.474074074074073,
+          "speedup_interval95": [
+            0.6685738208205415,
+            1.6624662466246625
+          ]
+        }
+      }
+    }
+  },
+  "compiler_sha256": {
+    "previous": "5b9cb21e14cba6e579c5078dae42c0a0d140fda220b3d9062dc9fa93e3965ef2",
+    "candidate": "80de1befe4446af6f1e4fd00601015863c6873663ad317bc7f34546ef61ec35c"
+  },
+  "commit_when_packaged": "0863d1177777bb20ad4c00a52118aa1615a7a228"
+}

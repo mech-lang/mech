@@ -1,0 +1,42 @@
+{
+  "schema": "mech.polybench.automatic-storage-timing.v1",
+  "complete": true,
+  "case": "3mm",
+  "phase": "screen",
+  "lane": "whole",
+  "boundary": "Complete ordinary calls: charge output/temporary storage preparation, compute and final cleanup. Inputs are already available; restore any mutable input before matched cache preparation. Validate live-outs between computation and cleanup outside both timers.",
+  "plan_sha256": "e717e412190fa7857540686f09a8f31010ca4eb78746b7d1fa41703539b06971",
+  "observations_sha256": "af766cac2a2da7c82ce9ff3cbc17c067beafb273e562fff11a93fb0a556d4d82",
+  "counts": {
+    "previous": 24,
+    "candidate": 24,
+    "complete-c": 24
+  },
+  "holdout_observations": 0,
+  "previous_ratio": 1.604193200744587,
+  "new_ratio": 1.2410110708337414,
+  "speedup": 1.2926501934159629,
+  "previous_ratio_interval95": [
+    1.264952092788704,
+    1.868093297101449
+  ],
+  "new_ratio_interval95": [
+    1.1000738552437221,
+    1.428849011315579
+  ],
+  "speedup_interval95": [
+    1.0501403931006819,
+    1.4770980392156863
+  ],
+  "speedup_percent": 29.265019341596286,
+  "speedup_percent_interval95": [
+    5.014039310068186,
+    47.70980392156863
+  ],
+  "assessment": "speedup",
+  "evidence": {
+    "path": "evidence.tar.gz",
+    "sha256": "47aced0dc99faee696950f57145c0a399a906d94266f1afd5e19c44dfce15beb",
+    "bytes": 519502
+  }
+}

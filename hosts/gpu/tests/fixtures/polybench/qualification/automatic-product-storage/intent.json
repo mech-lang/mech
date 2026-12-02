@@ -1,0 +1,6 @@
+{
+  "study":"automatic-product-storage",
+  "selection_input":"optimization15 only",
+  "expected_changed_optimization":["3mm","doitgen"],
+  "physical_work_hypothesis":"The normal compact entry assigns bounded nonescaping product temporaries to compiler-planned stack slots after checking runtime geometry. The caller provides no temporary storage. The direct entry uses only observable output storage. Intermediate payload requests, owner registration and retirement should disappear for 3mm; a single complete product targets its final buffer directly for Doitgen. Mixed graphs keep their existing arithmetic path."
+}
