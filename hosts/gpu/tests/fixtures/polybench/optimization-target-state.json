@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1050,
+  "new_performance_observations": 0,
   "latest_experiment": "training-experiments/constant-installation-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
@@ -130,15 +130,15 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/constant-installation-qualification.json",
-  "latest_diagnostic_compiler_fingerprint": "3c9a621095070d5178f538318e0a82e2ee15f9fd48ffe8f4cd47747bfa2687e5",
+  "latest_diagnostic": "training-experiments/shared-phase-owners-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/constant-installation-qualification.json",
-  "latest_source_candidate_status": "Compact constant installation confirmation classified inconclusive.",
-  "working_compiler_fingerprint": "3c9a621095070d5178f538318e0a82e2ee15f9fd48ffe8f4cd47747bfa2687e5",
+  "latest_source_candidate": "training-experiments/shared-phase-owners-qualification.json",
+  "latest_source_candidate_status": "Shared phase-owner admission passed bit-exact output, limit, and retry checks.",
+  "working_compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,7 +147,7 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Compact constant installation confirmation classified inconclusive.",
+    "status": "Shared phase-owner admission passed bit-exact output, limit, and retry checks.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
       "durbin",
@@ -155,7 +155,7 @@
       "cholesky"
     ],
     "holdout_used": false,
-    "performance_observations": 1920,
+    "performance_observations": 0,
     "raw_O15_speedup": 1.0141550510580857,
     "total_runtime_ratios": {
       "previous_mech_over_c": 3.3000316182734664,
@@ -174,7 +174,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/constant-installation-qualification.json",
+    "phase_diagnostic": "training-experiments/shared-phase-owners-qualification.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -277,7 +277,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "525 optimization and 525 reporting-only holdout observations.",
+  "new_performance_observations_scope": "Untimed source and resource checks.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -366,11 +366,13 @@
     }
   },
   "latest_diagnostic_findings": [
-    "The live startup trace retained the same scalar and Index claims and reduced successful installation debits.",
-    "Durbin reached the same generated Object after 2,410 fewer local executable instructions.",
-    "Tight setup limits still replay the original ordered debit and typed failure."
+    "Closed phase entry counts owner bytes and nodes once and reuses its current memory account.",
+    "Typed views borrow the retained owner after the same debit and validation.",
+    "durbin executed 10203 to 9190 host instructions in live ClosedTailBegin.",
+    "gramschmidt executed 24744 to 22860 host instructions in live ClosedTailBegin.",
+    "cholesky executed 8067 to 7408 host instructions in live ClosedTailBegin."
   ],
-  "next_source_question": "Attribute the remaining Durbin checked-call costs with smaller matched phase boundaries.",
+  "next_source_question": "Measure freshly interleaved optimization timings against the accepted and working builds and strict C.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-98-holdout.json",

@@ -17,6 +17,7 @@ impl Invocation<'_, '_, '_> {
         &self,
         proof: &Proof,
         array: usize,
+        memory: &ManagedMemoryBudget,
     ) -> Result<Option<(u64, u64)>, Error> {
         if matches!(proof.arrays[array].storage, ArrayStorage::PhaseLocal { .. }) {
             let bank = proof
@@ -29,10 +30,9 @@ impl Invocation<'_, '_, '_> {
         let Some(owner) = self.numeric_array_owner(&proof.arrays[array])? else {
             return Ok(None);
         };
-        let memory = self.state.library.memory_budget();
         Ok(owner
-            .memory_budget_retained_bytes(&memory)
-            .zip(owner.memory_budget_retained_nodes(&memory)))
+            .memory_budget_retained_bytes(memory)
+            .zip(owner.memory_budget_retained_nodes(memory)))
     }
     pub(super) fn numeric_map_banks_envelope(&self, proof: &Proof) -> Result<(u64, u64), Error> {
         proof
@@ -56,9 +56,10 @@ impl Invocation<'_, '_, '_> {
         &self,
         proof: &Proof,
         array: usize,
+        memory: &ManagedMemoryBudget,
     ) -> Result<Option<u64>, Error> {
         let current = self
-            .numeric_entry_envelope(proof, array)?
+            .numeric_entry_envelope(proof, array, memory)?
             .map(|(bytes, _)| bytes);
         let fresh = proof
             .map_banks

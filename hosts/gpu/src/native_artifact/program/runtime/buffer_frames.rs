@@ -646,16 +646,14 @@ impl BufferFrames {
             .and_then(|i| i.owners.values().get(at))
             .is_some_and(Option::is_none)
     }
-    pub(super) fn project_numeric_owner(
+    pub(super) fn borrow_numeric_owner(
         &self,
         at: usize,
         schema: mech_core::SchemaId,
         work: &mut NativeWorkMeter,
-    ) -> Result<Field, NativeProgramExecutionError> {
+    ) -> Result<&Value, NativeProgramExecutionError> {
         work.charge(NativeExecutionPhase::Setup, 64)?;
         self.numeric_owner(at, schema)
-            .cloned()
-            .map(Field::Managed)
             .ok_or_else(|| invalid("numeric view has no current owner"))
     }
     pub(super) fn take_numeric_owner(

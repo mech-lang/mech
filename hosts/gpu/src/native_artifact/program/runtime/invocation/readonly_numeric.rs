@@ -4,7 +4,6 @@ use super::{Error, Invocation, invalid};
 use crate::native_artifact::program::prepare::readonly_numeric::{Array, ArrayStorage, Operation};
 use crate::native_artifact::program::runtime::amount;
 use crate::native_artifact::program::runtime::buffer_frames::BufferFrames;
-use crate::native_artifact::program::runtime::buffer_frames::Field;
 use mech_engine::native_artifact::NativeIterationAction as Action;
 
 // A movable read of an empty immutable capture must still have a valid physical
@@ -47,43 +46,34 @@ impl Invocation<'_, '_, '_> {
         &mut self,
         array: &Array,
     ) -> Result<mech_core::Value, Error> {
+        self.borrow_numeric_array_owner(array).cloned()
+    }
+
+    #[inline(always)]
+    fn borrow_numeric_array_owner(&mut self, array: &Array) -> Result<&mech_core::Value, Error> {
         match array.storage {
             ArrayStorage::PhaseLocal { value, .. } => self
                 .state
                 .buffer_frames
                 .map_local_owner(value, array.schema)
-                .cloned()
                 .ok_or_else(|| invalid("local map has no current frozen result")),
             ArrayStorage::TaggedCarrier { .. } => {
                 let physical = self
                     .numeric_array_physical(array)?
                     .ok_or_else(|| invalid("tagged projection lost current home"))?;
-                let Field::Managed(owner) = self.state.buffer_frames.project_numeric_owner(
+                self.state.buffer_frames.borrow_numeric_owner(
                     physical,
                     array.schema,
                     &mut self.state.control.work,
-                )?
-                else {
-                    return Err(invalid("numeric tagged view has scalar owner"));
-                };
-                Ok(owner)
+                )
             }
             ArrayStorage::Carrier { physical, .. }
-            | ArrayStorage::FrameCapture { physical, .. } => {
-                let Field::Managed(owner) = self.state.buffer_frames.project_numeric_owner(
-                    physical,
-                    array.schema,
-                    &mut self.state.control.work,
-                )?
-                else {
-                    return Err(invalid("numeric view has scalar owner"));
-                };
-                Ok(owner)
-            }
+            | ArrayStorage::FrameCapture { physical, .. } => self.state.buffer_frames
+                .borrow_numeric_owner(physical, array.schema, &mut self.state.control.work),
             ArrayStorage::Capture { value } => Ok(self
                 .state
                 .arena
-                .copy_current(value, &mut self.state.control.work)?),
+                .borrow_current(value, &mut self.state.control.work)?),
         }
     }
 
@@ -128,12 +118,19 @@ impl Invocation<'_, '_, '_> {
             .observation_schema_bytes
             .checked_mul(proof.arrays.len() as u64 * 8)
             .and_then(|n| n.checked_add(proof.words as u64 * 128 + 2048));
+        let mut owner_bytes = Some(0u64);
+        let mut owner_nodes = Some(0u64);
         for at in 0..proof.arrays.len() {
-            let Some((retained, _)) = self.numeric_entry_envelope(proof, at)? else {
+            let Some((bytes, nodes)) = self.numeric_entry_envelope(proof, at, &memory)? else {
                 return Ok(false);
             };
-            entry_work = entry_work.and_then(|n| n.checked_add(retained.checked_mul(8)?));
+            owner_bytes = owner_bytes.and_then(|n| n.checked_add(bytes));
+            owner_nodes = owner_nodes.and_then(|n| n.checked_add(nodes));
         }
+        let Some(owner_bytes) = owner_bytes else {
+            return Ok(false);
+        };
+        entry_work = entry_work.and_then(|n| n.checked_add(owner_bytes.checked_mul(8)?));
         for (_, action) in &proof.actions {
             if let Some(budget) = action.summary_budget() {
                 entry_work = entry_work.and_then(|n| n.checked_add(budget.setup));
@@ -187,7 +184,7 @@ impl Invocation<'_, '_, '_> {
             return Ok(false);
         };
         let mut publication_work = if let Some(array) = proof.result.direct_array() {
-            self.numeric_publication_bound(proof, array)?
+            self.numeric_publication_bound(proof, array, &memory)?
                 .and_then(|n| n.checked_mul(4))
                 .and_then(|n| n.checked_add(64))
         } else {
@@ -210,7 +207,7 @@ impl Invocation<'_, '_, '_> {
                     {
                         return Ok(false);
                     }
-                    self.numeric_publication_bound(proof, alias.array)?
+                    self.numeric_publication_bound(proof, alias.array, &memory)?
                         .and_then(|n| n.checked_mul(4))
                         .and_then(|n| n.checked_add(64))
                 } else {
@@ -241,7 +238,7 @@ impl Invocation<'_, '_, '_> {
             crate::native_artifact::NativeExecutionPhase::Setup,
             entry_work,
         )?;
-        if !self.admit_numeric_reductions(id)? {
+        if !self.admit_numeric_reductions(id, owner_bytes, owner_nodes, &memory)? {
             return Ok(false);
         }
         // Temporary validation metadata is separately admitted once. A capacity
@@ -258,7 +255,7 @@ impl Invocation<'_, '_, '_> {
         };
         for (at, array) in proof.arrays.iter().enumerate() {
             let bytes = if matches!(array.storage, ArrayStorage::PhaseLocal { .. }) {
-                let Some((bytes, _)) = self.numeric_entry_envelope(proof, at)? else {
+                let Some((bytes, _)) = self.numeric_entry_envelope(proof, at, &memory)? else {
                     return Ok(false);
                 };
                 bytes
@@ -301,8 +298,10 @@ impl Invocation<'_, '_, '_> {
                 return Ok(false);
             }
         }
-        // Fill only fixed, already admitted transport. The carrier retains each
-        // owner throughout native execution; this temporary clone is setup only.
+        // The same carrier retains each immutable owner through the loan.
+        // Pay the ordinary projection fee and borrow just long enough to
+        // build the synchronous view in the existing transport.
+        let output_elements = self.limits.max_output_elements;
         for (at, array) in proof.arrays.iter().enumerate() {
             if let ArrayStorage::PhaseLocal { extents, .. } = array.storage {
                 let Some(count) = extents[0].checked_mul(extents[1]) else {
@@ -322,13 +321,11 @@ impl Invocation<'_, '_, '_> {
                 }
                 continue;
             }
-            let owner = self.project_numeric_array_owner(array)?;
+            let owner = self.borrow_numeric_array_owner(array)?;
             let call = metadata.calls[array.witness]
                 .as_ref()
                 .ok_or_else(|| invalid("numeric view lost factory"))?;
-            let Some(mut view) =
-                call.scalar_matrix_native_view(&owner, &self.state.library.memory_budget())
-            else {
+            let Some(mut view) = call.scalar_matrix_native_view(owner, &memory) else {
                 return Ok(false);
             };
             if array.immutable_capture() && view[1] == 0 {
@@ -337,11 +334,7 @@ impl Invocation<'_, '_, '_> {
             // A no-op store still has the selected array output contract.
             // Decline, rather than reject at entry: an earlier assertion or
             // unselected store must keep its original source/error ordering.
-            if self
-                .limits
-                .max_output_elements
-                .is_some_and(|limit| view[1] > limit)
-            {
+            if output_elements.is_some_and(|limit| view[1] > limit) {
                 return Ok(false);
             }
             if let Some(slot) = proof.capacity(at) {
@@ -352,10 +345,7 @@ impl Invocation<'_, '_, '_> {
                     return Ok(false);
                 };
                 if view[2] != 1
-                    || self
-                        .limits
-                        .max_output_elements
-                        .is_some_and(|limit| capacity as u64 > limit)
+                    || output_elements.is_some_and(|limit| capacity as u64 > limit)
                 {
                     return Ok(false);
                 }

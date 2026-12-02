@@ -1,0 +1,727 @@
+{
+  "schema": "mech.polybench.shared-phase-owners-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
+  "driver_sha256": "ab3b2fd069ac4993a78bcbf45899058db645c1d38444ebea1d2ca1df733e53f3",
+  "tests": {
+    "compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
+    "passed": 23,
+    "failed": 0,
+    "commands": [
+      [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "numeric_phase_reductions",
+        "transactional_numeric_phases",
+        "transactional_map_first_use_facts",
+        "transactional_bank_views",
+        "numeric_fuel_exit",
+        "numeric_write_fuel_exit",
+        "numeric_first_change_tests",
+        "numeric_shadow_tests",
+        "numeric_append_capacity",
+        "numeric_mixed_result_fuel_exit",
+        "--test-threads=1"
+      ],
+      [
+        "cargo",
+        "check",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program-runtime"
+      ]
+    ],
+    "logs": {
+      "focused-tests.log": "6afcb7b41237342d1c53bda60ef06650983e90cc4bfb50fc0e8cc5c7419e26e2",
+      "runtime-only.log": "020c08082a5f9003ce5ddb797d1d7a7a98cf0c0c6ebb903cfd2e8ed73637ad8f"
+    }
+  },
+  "programs_bit_and_resource_verified": 30,
+  "optimization_objects_unchanged": 15,
+  "live_checked_phase_entry": {
+    "complete": true,
+    "holdout_observations": 0,
+    "elapsed_observations": 0,
+    "scope": "Actual host executable text inside ClosedTailBegin; excludes system libraries and generated code. Code from each sampled process matched the executable sections of its emitted Object.",
+    "observations": {
+      "durbin": {
+        "working": {
+          "pid": 14089,
+          "generated_object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+          "instructions": 10203,
+          "sites": [
+            3
+          ],
+          "largest_self_counts": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+              1715
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admit_numeric_reductions",
+              873
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              759
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_physical",
+              648
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_owner",
+              363
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+              320
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget",
+              312
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_nodes",
+              280
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              266
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_entry_envelope",
+              255
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              253
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_native_view",
+              217
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::retained_footprint",
+              208
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining::{closure#0}, core::option::Option<(u64, u64)>>",
+              204
+            ],
+            [
+              "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge",
+              196
+            ],
+            [
+              "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once",
+              195
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+              190
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views::{closure#26}",
+              148
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_fixed_inventory",
+              139
+            ],
+            [
+              "<mech_engine::native_artifact::buffer_frames::NativeBufferFrames>::tagged_variant",
+              132
+            ],
+            [
+              "mech_engine::resident::numeric::snapshot_matrix_dimensions",
+              124
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::prepare_private",
+              124
+            ],
+            [
+              "mech_core::snapshot::encoding::retained_data_footprint",
+              118
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_element_kind",
+              116
+            ]
+          ]
+        },
+        "shared": {
+          "pid": 14235,
+          "generated_object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+          "instructions": 9190,
+          "sites": [
+            3
+          ],
+          "largest_self_counts": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+              1746
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              759
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admit_numeric_reductions",
+              697
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_physical",
+              540
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_owner",
+              272
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              266
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              253
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+              240
+            ],
+            [
+              "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge",
+              224
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_native_view",
+              217
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::retained_footprint",
+              208
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining::{closure#0}, core::option::Option<(u64, u64)>>",
+              204
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_nodes",
+              200
+            ],
+            [
+              "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once",
+              195
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+              190
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views::{closure#28}",
+              148
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_entry_envelope",
+              141
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_fixed_inventory",
+              139
+            ],
+            [
+              "mech_engine::resident::numeric::snapshot_matrix_dimensions",
+              124
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::prepare_private",
+              124
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget",
+              120
+            ],
+            [
+              "mech_core::snapshot::encoding::retained_data_footprint",
+              118
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_element_kind",
+              116
+            ],
+            [
+              "<mech_engine::native_artifact::buffer_frames::NativeBufferFrames>::tagged_variant",
+              110
+            ]
+          ]
+        },
+        "shared_less_instructions": 1013
+      },
+      "gramschmidt": {
+        "working": {
+          "pid": 14162,
+          "generated_object_sha256": "1ea34372d8c29f1cb4290c443f020cfea2581901cef9de64f1ddfd425086c513",
+          "instructions": 24744,
+          "sites": [
+            4
+          ],
+          "largest_self_counts": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+              2240
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admit_numeric_reductions",
+              1564
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_physical",
+              1344
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+              1235
+            ],
+            [
+              "mech_core::schema::shape::evaluate_body_extents",
+              1110
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_entry_envelope",
+              843
+            ],
+            [
+              "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+              815
+            ],
+            [
+              "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+              660
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              621
+            ],
+            [
+              "<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix>::from_buffer",
+              615
+            ],
+            [
+              "mech_core::snapshot::validation::new_frozen_value",
+              490
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              480
+            ],
+            [
+              "mech_core::snapshot::validation::numeric_matrix::numeric_matrix_data",
+              455
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_owner",
+              405
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget",
+              384
+            ],
+            [
+              "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_capacity",
+              375
+            ],
+            [
+              "mech_core::snapshot::validation::numeric_matrix::checked_numeric_buffer",
+              370
+            ],
+            [
+              "<mech_gpu::native_artifact::program::prepare::readonly_numeric::Proof>::map_bank",
+              370
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+              360
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_nodes",
+              360
+            ],
+            [
+              "<mech_core::schema::Schema>::validate_parameter_bounds",
+              360
+            ],
+            [
+              "mech_core::snapshot::encoding::retained_flat_numeric_footprint",
+              335
+            ],
+            [
+              "mech_core::type_system::resolved_value::assign_dimension_witness_preserving",
+              330
+            ],
+            [
+              "<mech_core::snapshot::validation::SnapshotBudgetRegistration>::allocate",
+              325
+            ]
+          ]
+        },
+        "shared": {
+          "pid": 14283,
+          "generated_object_sha256": "1ea34372d8c29f1cb4290c443f020cfea2581901cef9de64f1ddfd425086c513",
+          "instructions": 22860,
+          "sites": [
+            4
+          ],
+          "largest_self_counts": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+              2259
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admit_numeric_reductions",
+              1307
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+              1235
+            ],
+            [
+              "mech_core::schema::shape::evaluate_body_extents",
+              1110
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_physical",
+              1008
+            ],
+            [
+              "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+              815
+            ],
+            [
+              "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+              660
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              621
+            ],
+            [
+              "<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix>::from_buffer",
+              615
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_entry_envelope",
+              503
+            ],
+            [
+              "mech_core::snapshot::validation::new_frozen_value",
+              490
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              480
+            ],
+            [
+              "mech_core::snapshot::validation::numeric_matrix::numeric_matrix_data",
+              455
+            ],
+            [
+              "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_capacity",
+              375
+            ],
+            [
+              "mech_core::snapshot::validation::numeric_matrix::checked_numeric_buffer",
+              370
+            ],
+            [
+              "<mech_gpu::native_artifact::program::prepare::readonly_numeric::Proof>::map_bank",
+              370
+            ],
+            [
+              "<mech_core::schema::Schema>::validate_parameter_bounds",
+              360
+            ],
+            [
+              "mech_core::snapshot::encoding::retained_flat_numeric_footprint",
+              335
+            ],
+            [
+              "mech_core::type_system::resolved_value::assign_dimension_witness_preserving",
+              330
+            ],
+            [
+              "<mech_core::snapshot::validation::SnapshotBudgetRegistration>::allocate",
+              325
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_native_view",
+              318
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::retained_footprint",
+              312
+            ],
+            [
+              "<mech_core::snapshot::validation::SnapshotBudgetOwnership>::prepare_fresh",
+              310
+            ],
+            [
+              "<alloc::raw_vec::RawVecInner>::finish_grow",
+              306
+            ]
+          ]
+        },
+        "shared_less_instructions": 1884
+      },
+      "cholesky": {
+        "working": {
+          "pid": 14218,
+          "generated_object_sha256": "e23b5f36055944ab394d153fc7058a696fa0f7096563028940e5b6b1aba3827a",
+          "instructions": 8067,
+          "sites": [
+            4
+          ],
+          "largest_self_counts": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+              1420
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admit_numeric_reductions",
+              839
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_physical",
+              672
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              621
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget",
+              240
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_owner",
+              225
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              207
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining::{closure#0}, core::option::Option<(u64, u64)>>",
+              204
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+              200
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+              190
+            ],
+            [
+              "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once",
+              169
+            ],
+            [
+              "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge",
+              168
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_nodes",
+              160
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_entry_envelope",
+              153
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_fixed_inventory",
+              139
+            ],
+            [
+              "<mech_engine::native_artifact::buffer_frames::NativeBufferFrames>::tagged_variant",
+              132
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::validate_numeric_prefix",
+              124
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::prepare_private",
+              124
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views::{closure#26}",
+              111
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              110
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_native_view",
+              106
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::retained_footprint",
+              104
+            ],
+            [
+              "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_capacity",
+              100
+            ],
+            [
+              "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_nodes",
+              99
+            ]
+          ]
+        },
+        "shared": {
+          "pid": 14394,
+          "generated_object_sha256": "e23b5f36055944ab394d153fc7058a696fa0f7096563028940e5b6b1aba3827a",
+          "instructions": 7408,
+          "sites": [
+            4
+          ],
+          "largest_self_counts": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+              1452
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admit_numeric_reductions",
+              681
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              621
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_physical",
+              560
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              207
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining::{closure#0}, core::option::Option<(u64, u64)>>",
+              204
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+              190
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_owner",
+              180
+            ],
+            [
+              "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once",
+              169
+            ],
+            [
+              "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge",
+              168
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+              160
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_fixed_inventory",
+              139
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::validate_numeric_prefix",
+              124
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::prepare_private",
+              124
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget",
+              120
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_nodes",
+              120
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views::{closure#28}",
+              111
+            ],
+            [
+              "<mech_engine::native_artifact::buffer_frames::NativeBufferFrames>::tagged_variant",
+              110
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              110
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_native_view",
+              106
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::retained_footprint",
+              104
+            ],
+            [
+              "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_capacity",
+              100
+            ],
+            [
+              "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_nodes",
+              99
+            ],
+            [
+              "<mech_gpu::native_artifact::values::NativeValueArena>::prepare_put",
+              97
+            ]
+          ]
+        },
+        "shared_less_instructions": 659
+      }
+    },
+    "plan_sha256": "3b081cdcd10d9b4bdb7d44b1d4485af0991808acd97d4a8829a198c5ec61df5e",
+    "trace_sha256": "6a184a5b24b6a97da6b3a040e0b18ee33a31cc047b285de1e135436a7184dd8d"
+  },
+  "live_durbin_packed_loop": {
+    "complete": true,
+    "pid": 14500,
+    "packed_iterations": 380,
+    "expected": 380,
+    "verified_machine_bytes": 44,
+    "complete_live_function_sha256": "249fd4f2023ead62df9097f0e642d5880e727eb31086f4f7c394e0818ac983c2",
+    "binary_sha256": "ab3b2fd069ac4993a78bcbf45899058db645c1d38444ebea1d2ca1df733e53f3",
+    "elapsed_observations": 0
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-209-shared-phase-owners/qualification.tar.gz",
+    "sha256": "bbe61715d25da04b317362fbd1cd6e8beb0a164170933f6d6e669dbd55ddbecf"
+  }
+}

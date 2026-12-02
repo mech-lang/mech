@@ -2,7 +2,13 @@
 use super::{Error, Invocation, invalid};
 
 impl Invocation<'_, '_, '_> {
-    pub(super) fn admit_numeric_reductions(&mut self, id: usize) -> Result<bool, Error> {
+    pub(super) fn admit_numeric_reductions(
+        &mut self,
+        id: usize,
+        owner_bytes: u64,
+        owner_nodes: Option<u64>,
+        memory: &mech_core::ManagedMemoryBudget,
+    ) -> Result<bool, Error> {
         let metadata = self.descriptor.metadata();
         let region = &metadata.closed_tails.regions[id];
         let proof = region
@@ -19,20 +25,7 @@ impl Invocation<'_, '_, '_> {
         let Some(prior) = self.retained_caller_inventory(region.tail.initialize() as usize)? else {
             return Ok(false);
         };
-        let memory = self.state.library.memory_budget();
-        let mut owner_bytes = 0u64;
-        let mut owner_nodes = 0u64;
-        for at in 0..proof.arrays.len() {
-            let Some((bytes, nodes)) = self.numeric_entry_envelope(proof, at)? else {
-                return Ok(false);
-            };
-            owner_bytes = owner_bytes
-                .checked_add(bytes)
-                .ok_or_else(|| invalid("phase owner byte sum overflows"))?;
-            owner_nodes = owner_nodes
-                .checked_add(nodes)
-                .ok_or_else(|| invalid("phase owner node sum overflows"))?;
-        }
+        let owner_nodes = owner_nodes.ok_or_else(|| invalid("phase owner node sum overflows"))?;
         let (bank_bytes, bank_nodes) = self.numeric_map_banks_envelope(proof)?;
         let fits = |need: u64, cap: Option<u64>| cap.is_some_and(|cap| need <= cap);
         for (_, action) in &proof.actions {
