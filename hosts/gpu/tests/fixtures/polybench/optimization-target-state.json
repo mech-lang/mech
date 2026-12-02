@@ -12,8 +12,8 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 1470,
-  "latest_experiment": "training-experiments/single-pass-product-geometry-screen.json",
-  "latest_experiment_selected": false,
+  "latest_experiment": "training-experiments/numeric-output-handoff-screen.json",
+  "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
   "remaining_cases_by_margin": [
@@ -136,9 +136,9 @@
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/single-pass-product-geometry-qualification.json",
-  "latest_source_candidate_status": "Single-pass product geometry did not beat the fresh accepted optimization aggregate. The accepted baseline remains in place.",
-  "working_compiler_fingerprint": "64017b251008d45cd9b3794c7f1ad909835ae01d7d002a254e46de5d17cc7bef",
+  "latest_source_candidate": "training-experiments/numeric-output-handoff-qualification.json",
+  "latest_source_candidate_status": "Direct numeric output handoff beat the fresh accepted optimization aggregate. The independent confirmation remains pending.",
+  "working_compiler_fingerprint": "289b145f178686c2b0a95b3d2c0a82602e6aedac93564fe55013c5ed669a6e28",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,26 +147,25 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Single-pass product geometry did not beat the fresh accepted optimization aggregate. The accepted baseline remains in place.",
+    "status": "Direct numeric output handoff beat the fresh accepted optimization aggregate. The independent confirmation remains pending.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
       "mvt",
-      "bicg",
-      "gemm"
+      "bicg"
     ],
     "holdout_used": false,
     "performance_observations": 1470,
-    "raw_O15_speedup": 0.9966363888369637,
+    "raw_O15_speedup": 1.0467314102623393,
     "total_runtime_ratios": {
       "previous_mech_over_c": 3.3000316182734664,
       "new_mech_over_c": 3.3070938759576713,
       "speedup_percent": -0.21354875153520858
     },
-    "training_comparison": "training-experiments/single-pass-product-geometry-screen.json",
+    "training_comparison": "training-experiments/numeric-output-handoff-screen.json",
     "equal_weight_ratios": {
-      "previous_mech_over_c": 5.721090165667105,
-      "new_mech_over_c": 5.7403986345947065,
-      "speedup_percent": -0.3363611163036295
+      "previous_mech_over_c": 5.794146223001052,
+      "new_mech_over_c": 5.53546608632761,
+      "speedup_percent": 4.673141026233929
     },
     "working_at_or_below_C": [],
     "physical_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
@@ -367,7 +366,7 @@
     "All 13 optimization product recipes have parameterized source axes and retain dynamic geometry.",
     "Published paired elapsed ratios still refer to the independently measured round 76 compiler."
   ],
-  "next_source_question": "Use the measured prepare and finish visits to reduce the complete checked numeric aggregate preparation and publication path. Keep resource funding and replay on the same boundaries.",
+  "next_source_question": "Run the independent matched optimization and reporting-only holdout confirmation.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-94-holdout.json",
@@ -2402,102 +2401,102 @@
     "previous_fresh_winner_receipt": "training-experiments/transaction-funding-screen.json"
   },
   "immediate_working_comparison": {
-    "receipt": "training-experiments/single-pass-product-geometry-screen.json",
-    "baseline": "Fresh Round 94 working executable",
+    "receipt": "training-experiments/numeric-output-handoff-screen.json",
+    "baseline": "Fresh single-pass product geometry executable",
     "comparison": {
-      "previous_mech_over_c": 5.732522266550949,
-      "new_mech_over_c": 5.7403986345947065,
-      "speedup_percent": -0.13720942647241774,
+      "previous_mech_over_c": 5.751540252273663,
+      "new_mech_over_c": 5.53546608632761,
+      "speedup_percent": 3.9034502709671903,
       "programs": [
         {
           "program": "durbin",
-          "previous_mech_over_c": 15.885347947843531,
-          "new_mech_over_c": 16.552147928530736,
-          "speedup_percent": -4.028480071386086
-        },
-        {
-          "program": "mvt",
-          "previous_mech_over_c": 11.787161770608872,
-          "new_mech_over_c": 11.347556668944124,
-          "speedup_percent": 3.8740066649576965
+          "previous_mech_over_c": 16.490209027557704,
+          "new_mech_over_c": 17.855256035229004,
+          "speedup_percent": -7.64507103666292
         },
         {
           "program": "gramschmidt",
-          "previous_mech_over_c": 10.578388161709881,
-          "new_mech_over_c": 10.573125665172434,
-          "speedup_percent": 0.04977238239758375
-        },
-        {
-          "program": "bicg",
-          "previous_mech_over_c": 8.547933514797233,
-          "new_mech_over_c": 9.643104459819053,
-          "speedup_percent": -11.357037037037044
+          "previous_mech_over_c": 10.942142190664036,
+          "new_mech_over_c": 10.428727894327894,
+          "speedup_percent": 4.923076923076919
         },
         {
           "program": "atax",
-          "previous_mech_over_c": 9.141889999611749,
-          "new_mech_over_c": 9.456607430784164,
-          "speedup_percent": -3.328016241299314
+          "previous_mech_over_c": 9.726141494554808,
+          "new_mech_over_c": 9.575567778880588,
+          "speedup_percent": 1.5724781981734548
         },
         {
-          "program": "2mm",
-          "previous_mech_over_c": 7.450394269881861,
-          "new_mech_over_c": 7.4941720281488395,
-          "speedup_percent": -0.5841573705880343
+          "program": "mvt",
+          "previous_mech_over_c": 10.798174850369541,
+          "new_mech_over_c": 9.110491228993363,
+          "speedup_percent": 18.524617157912072
+        },
+        {
+          "program": "bicg",
+          "previous_mech_over_c": 8.8850636296581,
+          "new_mech_over_c": 8.035667862739665,
+          "speedup_percent": 10.570319498357716
         },
         {
           "program": "correlation",
-          "previous_mech_over_c": 7.691822567079173,
-          "new_mech_over_c": 7.116932177500732,
-          "speedup_percent": 8.077783730971655
+          "previous_mech_over_c": 7.171300643659042,
+          "new_mech_over_c": 6.975973388773389,
+          "speedup_percent": 2.7999999999999803
         },
         {
-          "program": "3mm",
-          "previous_mech_over_c": 5.233210416865323,
-          "new_mech_over_c": 5.5839129426256635,
-          "speedup_percent": -6.280587275693328
-        },
-        {
-          "program": "cholesky",
-          "previous_mech_over_c": 5.439167014163516,
-          "new_mech_over_c": 5.546107960321088,
-          "speedup_percent": -1.9282160917650115
+          "program": "2mm",
+          "previous_mech_over_c": 7.435704527760905,
+          "new_mech_over_c": 6.761533983910582,
+          "speedup_percent": 9.970674486803532
         },
         {
           "program": "nussinov",
-          "previous_mech_over_c": 5.48507643697029,
-          "new_mech_over_c": 5.4501448842722535,
-          "speedup_percent": 0.6409288824383408
+          "previous_mech_over_c": 5.9174852640420434,
+          "new_mech_over_c": 5.929682965657373,
+          "speedup_percent": -0.20570579718973692
+        },
+        {
+          "program": "cholesky",
+          "previous_mech_over_c": 5.627921038742061,
+          "new_mech_over_c": 5.347477862324746,
+          "speedup_percent": 5.2444008865030645
+        },
+        {
+          "program": "3mm",
+          "previous_mech_over_c": 5.683113985975881,
+          "new_mech_over_c": 5.086072785237498,
+          "speedup_percent": 11.738746690203028
         },
         {
           "program": "doitgen",
-          "previous_mech_over_c": 3.752061690434408,
-          "new_mech_over_c": 3.5953764730667026,
-          "speedup_percent": 4.357964139261883
+          "previous_mech_over_c": 3.7726840958372376,
+          "new_mech_over_c": 3.928334262534065,
+          "speedup_percent": -3.962243441993185
         },
         {
           "program": "covariance",
-          "previous_mech_over_c": 3.5315458209081907,
-          "new_mech_over_c": 3.4554973359905694,
-          "speedup_percent": 2.200797092955087
+          "previous_mech_over_c": 3.269983588495119,
+          "new_mech_over_c": 3.0674576632817465,
+          "speedup_percent": 6.602403274792024
         },
         {
           "program": "gemm",
-          "previous_mech_over_c": 3.19032260672614,
-          "new_mech_over_c": 3.0840209980005935,
-          "speedup_percent": 3.446851003753326
+          "previous_mech_over_c": 3.0086529622918445,
+          "new_mech_over_c": 2.919805546041522,
+          "speedup_percent": 3.0429223744292244
         },
         {
           "program": "deriche",
-          "previous_mech_over_c": 2.736600129165664,
-          "new_mech_over_c": 2.644743605744787,
-          "speedup_percent": 3.473173097813742
+          "previous_mech_over_c": 2.660059903636517,
+          "new_mech_over_c": 2.6843443962893474,
+          "speedup_percent": -0.9046712741628604
         },
         {
           "program": "seidel-2d",
-          "previous_mech_over_c": 1.4807819219369043,
-          "new_mech_over_c": 1.4659228491671898,
-          "speedup_percent": 1.013632660010444
+          "previous_mech_over_c": 1.486042837321629,
+          "new_mech_over_c": 1.4969073605906853,
+          "speedup_percent": -0.7257979722117947
         }
       ]
     }
