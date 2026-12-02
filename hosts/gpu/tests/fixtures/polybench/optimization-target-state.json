@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1920,
+  "new_performance_observations": 768,
   "latest_experiment": "training-experiments/borrowed-product-operands-screen.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
@@ -130,15 +130,15 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/borrowed-product-operands-qualification.json",
+  "latest_diagnostic": "training-experiments/borrowed-product-operands-regression-diagnostic.json",
   "latest_diagnostic_compiler_fingerprint": "ea65c1a5d1777e7e2b9e0867334996d39b7efd03f95b8fc9dfdb79b6ad3da7c2",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
   "latest_source_candidate": "training-experiments/borrowed-product-operands-qualification.json",
-  "latest_source_candidate_status": "The borrowed product-operand candidate missed the accepted optimization aggregate in the fresh screen.",
-  "working_compiler_fingerprint": "ea65c1a5d1777e7e2b9e0867334996d39b7efd03f95b8fc9dfdb79b6ad3da7c2",
+  "latest_source_candidate_status": "Borrowed-product candidate archived after the fresh screen and rerun. The verified shared phase-owner working source has been restored. The full optimization aggregate slowed and the repeated 3mm interval included zero.",
+  "working_compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -277,7 +277,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Optimization-only matched timing with both accepted and working comparators.",
+  "new_performance_observations_scope": "Four-case diagnostic with fresh controls, measured only on the optimization set.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -366,13 +366,13 @@
     }
   },
   "latest_diagnostic_findings": [
-    "The existing synchronous arena owner supplies each checked single-product leaf.",
-    "Finish moves the final shape and bank out of the sealed loan without copying its frames.",
-    "atax executed 7635 to 7417 host instructions in product prepare and finish.",
-    "2mm executed 16092 to 15522 host instructions in product prepare and finish.",
-    "3mm executed 9747 to 9336 host instructions in product prepare and finish."
+    "3mm reached the modified single-product routine 2 times in both builds.",
+    "correlation reached the modified single-product routine 8 times in both builds.",
+    "doitgen reached the modified single-product routine 0 times in both builds.",
+    "3mm retains the same source route and emitted Object, with less measured host work in both product callbacks.",
+    "Doitgen bypassed the modified helper. Correlation reached it eight times. The repeat 3mm result was +0.65% with a 95% interval of -2.85% to +5.59%."
   ],
-  "next_source_question": "Attribute the remaining product and source-admission work after removing the owner vector.",
+  "next_source_question": "Group streamed transposed-product output updates using contiguous independent columns.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-98-holdout.json",

@@ -24,6 +24,12 @@ use mech_engine::native_artifact::NativeScalarKind;
 const ALIAS_BYTE_WORK: u64 = 4;
 const COMPUTE_CREDIT: u64 = 3;
 
+// Old epilogues retain only their immutable leaves. A product tree also
+// owns disjoint initialized storage for the right product and the left tile.
+enum InputOwners {
+    Leaves { _inputs: Vec<Option<Value>> },
+    Tiles(Box<TileStorage>),
+}
 /// Admit a whole left product if the extra bank fits within the space of the
 /// already required right product and both live memory budgets. A rejected
 /// growth leaves the original tile and its reservation available.
@@ -82,6 +88,7 @@ fn numeric_product_tiles_whole_schedule_preserves_a_tight_memory_reservation() {
 }
 
 struct TileStorage {
+    _inputs: Vec<Option<Value>>,
     cells: Box<[F64Bits]>,
     right_cells: usize,
 }
@@ -97,9 +104,9 @@ pub(in crate::native_artifact::program::runtime) struct SingleLoan {
     site: usize,
     output: u32,
     epoch: u64,
-    scratch: Option<TileStorage>,
+    inputs: InputOwners,
     cells: Vec<F64Bits>,
-    shape: Option<ShapeInstance>,
+    shape: ShapeInstance,
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
 }
@@ -444,9 +451,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             core::alloc::Layout::array::<F64Bits>(length).ok()?;
             temporary = temporary
                 .checked_add(cells.checked_mul(core::mem::size_of::<F64Bits>() as u64)?)?
-                // Keep the original tree's separate bank and owner-list
-                // metadata budget after moving the tile header into the loan.
-                .checked_add((size_of::<TileStorage>() + size_of::<Vec<Option<Value>>>()) as u64)?;
+                .checked_add(core::mem::size_of::<TileStorage>() as u64)?;
             scratch = Some((usize::try_from(right_cells).ok()?, length));
         }
         for step in &recipe.steps {
@@ -717,6 +722,7 @@ impl Invocation<'_, '_, '_> {
             // The inner product must also consume all its operands. In a
             // streamed chain its left matrix's row stride is its inner extent.
             && chain.is_none_or(|[_, left, _]| modes[left] != 0);
+        let mut inputs = Vec::with_capacity(recipe.external.len());
         let mut frame = NumericProductFrame::default();
         for (at, &id) in recipe.external.iter().enumerate() {
             if m.plan.values()[id.get() as usize].scalar_kind() == Some(NativeScalarKind::F64) {
@@ -725,18 +731,16 @@ impl Invocation<'_, '_, '_> {
                 }
                 frame.leaves[at].scalar = words[at];
                 frame.leaves[at].mode = 0;
+                inputs.push(None);
             } else {
-                // The current arena slot retains this input throughout the
-                // synchronous loan. Visit and helper reject interleaving
-                // before a slot can change, including when inputs alias.
                 let value = self
                     .state
                     .arena
-                    .borrow_current(id.get(), &mut self.state.control.work)?;
+                    .copy_current(id.get(), &mut self.state.control.work)?;
                 if value.validate_against(&m.schemas).is_err() {
                     return Ok(Some(0));
                 }
-                let Some(bank) = cells(value) else {
+                let Some(bank) = cells(&value) else {
                     return Ok(Some(0));
                 };
                 #[cfg(all(test, feature = "canonical-native-program"))]
@@ -751,16 +755,27 @@ impl Invocation<'_, '_, '_> {
                 frame.leaves[at].pointer = bank.as_ptr() as u64;
                 frame.leaves[at].mode = modes[at];
                 frame.leaves[at].scalar = bank.first().map_or(0, |x| x.to_f64().to_bits());
+                inputs.push(Some(value));
             }
         }
-        let (scratch, [left, right]) = if let Some((right_cells, length)) = scratch {
+        let (inputs, [left, right]) = if let Some((right_cells, length)) = scratch {
             let cells = vec![F64Bits::from_bits(0); length].into_boxed_slice();
-            (Some(TileStorage { cells, right_cells }), [0, 0])
+            (
+                InputOwners::Tiles(Box::new(TileStorage {
+                    _inputs: inputs,
+                    cells,
+                    right_cells,
+                })),
+                [0, 0],
+            )
         } else {
             let Some([left, right]) = recipe.physical_roots() else {
                 return Err(invalid("product epilogue lost original product sources"));
             };
-            (None, [frame.leaves[left].pointer, frame.leaves[right].pointer])
+            (
+                InputOwners::Leaves { _inputs: inputs },
+                [frame.leaves[left].pointer, frame.leaves[right].pointer],
+            )
         };
         frame.product = NumericBinaryFrame {
             left,
@@ -780,9 +795,9 @@ impl Invocation<'_, '_, '_> {
             site,
             output: recipe.output.get(),
             epoch: self.state.control.visits,
-            scratch,
+            inputs,
             cells: vec![F64Bits::from_bits(0); length],
-            shape: Some(shape),
+            shape,
             reservation,
             _nodes: nodes,
         }));
@@ -790,7 +805,7 @@ impl Invocation<'_, '_, '_> {
             unreachable!("single product initialized");
         };
         // Publish mutable bank addresses only after their owning loan is in place.
-        if let Some(storage) = &mut loan.scratch {
+        if let InputOwners::Tiles(storage) = &mut loan.inputs {
             let (right, left) = storage.cells.split_at_mut(storage.right_cells);
             // Both checked extents are positive. Only a tree uses this mode
             // as its working height; the issued frame seals it with its owner.
@@ -824,6 +839,7 @@ impl Invocation<'_, '_, '_> {
                 present,
             );
         }
+        let _ = rows;
         self.numeric_product = Some(pending);
         Ok(Some(pointer))
     }
@@ -855,9 +871,8 @@ impl Invocation<'_, '_, '_> {
             || args[1] != loan.cells.len() as u64
             || args[2] > 1
             || loan.frame != loan.issued
-            || loan.scratch.as_ref().is_some_and(|storage| {
-                storage.operands() != [loan.frame.product.left, loan.frame.product.right]
-            })
+            || matches!(&loan.inputs, InputOwners::Tiles(storage)
+                if storage.operands() != [loan.frame.product.left, loan.frame.product.right])
             || loan.frame.product.output != loan.cells.as_mut_ptr() as u64
             || loan.reservation.budget() != self.state.library.memory_budget()
         {
@@ -872,19 +887,17 @@ impl Invocation<'_, '_, '_> {
             super::super::composition_tests::observe::product_cancelled(site);
             return Ok(Some(0));
         }
-        // Native reads have ended with the validated loan. Move only the
-        // final shape and bank; the issued frames stay in their pinned box.
-        let shape = loan
-            .shape
-            .take()
-            .ok_or_else(|| invalid("product epilogue lost result shape"))?;
-        let cells = std::mem::take(&mut loan.cells);
+        // Validate the issued frame pointer above while its original Box is
+        // still in place, then transfer the accepted owned fields exactly once.
+        let Loan::Single(mut loan) = *pending else {
+            unreachable!("single product validated");
+        };
         let m = self.descriptor.metadata();
         let ty = &m.types[loan.output as usize];
         let value = Value::from_f64_matrix_in_memory_budget(
             ty.schema,
-            shape,
-            cells.into_boxed_slice(),
+            loan.shape,
+            loan.cells.into_boxed_slice(),
             std::sync::Arc::clone(&m.schemas),
             &mut loan.reservation,
         )
