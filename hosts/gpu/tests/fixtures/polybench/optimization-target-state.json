@@ -133,9 +133,9 @@
   "latest_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
   "latest_diagnostic_compiler_fingerprint": "1590cc5df210078aa3f8bb772175e38e06af06775197488625feebc69a73906d",
   "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/empty-source-activation-executed.json",
+  "latest_training_diagnostic": "training-experiments/empty-source-activation-next-training-cost.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
-  "latest_training_diagnostic_scope": "Paired complete-call traces count physical root entries and read each generated phase in the optimization cases.",
+  "latest_training_diagnostic_scope": "Fresh process instruction and cycle brackets for the highest optimization Mech/C ratio, the accepted compiler and the original C kernel.",
   "latest_source_candidate": "training-experiments/immutable-reduction-views-qualification.json",
   "latest_source_candidate_status": "Retained working compiler, screen complete.",
   "working_compiler_fingerprint": "df80703b4e91c50d564c2fcfb41d5b9c8b09a25c62acb29ea82bd9104ed41933",
@@ -150,20 +150,7 @@
     "status": "Retained working compiler, screen complete.",
     "source_plan": "training-experiments/empty-source-activation-plan.json",
     "cases": [
-      "2mm",
-      "3mm",
-      "atax",
-      "bicg",
-      "cholesky",
-      "correlation",
-      "covariance",
-      "doitgen",
-      "durbin",
-      "gemm",
-      "gramschmidt",
-      "mvt",
-      "nussinov",
-      "seidel-2d"
+      "durbin"
     ],
     "holdout_used": false,
     "performance_observations": 9214,
@@ -272,7 +259,10 @@
       "cholesky",
       "covariance",
       "deriche"
-    ]
+    ],
+    "reason": "Largest new Mech/C ratio in the completed optimization screen.",
+    "current_cost_receipt": "training-experiments/empty-source-activation-next-training-cost.json",
+    "current_cost_receipt_sha256": "5c9986786aa149cffaa46a1c8f4652ec0bfafe1bf74d9290e4b917cd517c0cc4"
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
@@ -369,7 +359,7 @@
     "All 13 optimization product recipes have parameterized source axes and retain dynamic geometry.",
     "Published paired elapsed ratios still refer to the independently measured round 76 compiler."
   ],
-  "next_source_question": "Which measured cost remains in the largest optimization-set margins after eliding empty source activations, and which earlier per-program gains can be combined under a source-derived rule?",
+  "next_source_question": "Which reached instructions in the generated recurrence and its entry setup explain the remaining excess over C on the highest-ratio optimization case?",
   "latest_formal_audit": "round-90-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-90-holdout.json",
@@ -2827,6 +2817,6 @@
       ]
     }
   },
-  "latest_training_diagnostic_sha256": "b19f77ccdbe0d82c9f9b8bda25fdfaa8f467d3989e265936059fe9bd4368d066",
+  "latest_training_diagnostic_sha256": "5c9986786aa149cffaa46a1c8f4652ec0bfafe1bf74d9290e4b917cd517c0cc4",
   "latest_geometry_trace": "training-experiments/source-axis-witnesses-executed.json"
 }
