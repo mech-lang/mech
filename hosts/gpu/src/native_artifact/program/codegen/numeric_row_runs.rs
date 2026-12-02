@@ -1,6 +1,8 @@
 //! Prove that a private point update re-enters the same source arm up to an
 //! exclusive column limit. Only the source matrix and column may change.
-use super::{Prefix, successor, windows::Window};
+use super::{successor, windows::Window};
+#[path = "numeric_conditional_folds.rs"]
+pub(in crate::native_artifact::program) mod conditional_folds;
 use crate::native_artifact::program::prepare::readonly_numeric::{Operation, Proof};
 use mech_engine::native_artifact::{
     NativeBufferFrameOperation as Frame, NativeBufferFrames, NativeIterationAction as Action,
@@ -54,10 +56,7 @@ struct Carry<'a, 'p> {
     // The same logical 'next' has other definitions on the row-end and exit
     // arms. Only the straight-line suffix of this store may supply its recipe.
     defs: BTreeMap<u32, usize>,
-    old_matrix: u32,
-    new_matrix: u32,
-    column: u32,
-    increment: u32,
+    replacements: [(u32, u32); 2],
 }
 
 impl Carry<'_, '_> {
@@ -71,22 +70,20 @@ impl Carry<'_, '_> {
         if path.len() > 32 {
             return None;
         }
-        if id == self.new_matrix || id == self.increment {
-            let source = if id == self.new_matrix {
-                self.old_matrix
-            } else {
-                self.column
-            };
-            return (field(self.facts, self.carrier, source)? == path.as_slice()).then_some(());
+        if let Some(&(old, _)) = self.replacements.iter().find(|&&(_, new)| id == new) {
+            return (field(self.facts, self.carrier, old)? == path.as_slice()).then_some(());
         }
         let Some(&site) = self.defs.get(&id) else {
-            // A straight copy of the OLD matrix/column would otherwise look
-            // invariant. Both changing fields have exactly one legal producer.
             let p = field(self.facts, self.carrier, id)?;
-            return (p == path.as_slice()
-                && p != field(self.facts, self.carrier, self.old_matrix)?
-                && p != field(self.facts, self.carrier, self.column)?)
-            .then_some(());
+            if p != path.as_slice() {
+                return None;
+            }
+            for &(old, _) in &self.replacements {
+                if p == field(self.facts, self.carrier, old)? {
+                    return None;
+                }
+            }
+            return Some(());
         };
         let action = self.facts.plan().blocks()[site].action();
         if let Action::Scalar(Scalar::Copy { source, .. }) = action {
@@ -131,11 +128,12 @@ fn row_stop(
     facts: &Facts<'_>,
     proof: &Proof,
     tail: &NativeTailLoop,
-    prefix: &Prefix,
+    first: u32,
+    float_captures: impl Iterator<Item = u32>,
     ordinal: u32,
     column_path: &[Path],
     matrix_path: &[Path],
-    column: u32,
+    restored_column: Option<u32>,
     write: u32,
 ) -> Option<u32> {
     let carrier = tail.carrier().get();
@@ -147,21 +145,16 @@ fn row_stop(
                     && p.first() == Some(&Path::EnumPayload { ordinal })
             })
     };
-    if prefix
-        .inputs
-        .iter()
-        .any(|(&v, &kind)| kind == Kind::F64 && !stable(v))
-    {
+    if !float_captures.into_iter().all(stable) {
         return None;
     }
     // Reverse slice stops at the header: other arms can reach the window on a
     // later iteration but those paths must cross the latch before doing so.
-    let first = u32::try_from(prefix.first).ok()?;
     if !facts.strictly_dominates(tail.header(), first).ok()? {
         return None;
     }
     let mut reaches = BTreeSet::new();
-    let mut todo = vec![u32::try_from(prefix.first).ok()?];
+    let mut todo = vec![first];
     while let Some(i) = todo.pop() {
         if i == tail.latch()
             || !proof.sites.contains(&(i as usize))
@@ -180,7 +173,7 @@ fn row_stop(
     let mut predicates = BTreeMap::new();
     let mut required_tag = false;
     let mut limit = None;
-    while at as usize != prefix.first {
+    while at != first {
         if !seen.insert(at) || !proof.sites.contains(&(at as usize)) {
             return None;
         }
@@ -206,7 +199,7 @@ fn row_stop(
                 // Earlier guard arms can bind the changing column to additional
                 // SSA names. Only the actual writer column is republished.
                 if (p == column_path || p == matrix_path)
-                    && output.get() != column
+                    && Some(output.get()) != restored_column
                     && facts.old_value_has_future_reads(*output, write).ok()?
                 {
                     return None;
@@ -423,21 +416,22 @@ impl RowRun {
             frames,
             carrier: c,
             defs,
-            old_matrix: matrix.get(),
-            new_matrix: written.get(),
-            column: *column,
-            increment: increment?,
+            replacements: [(matrix.get(), written.get()), (*column, increment?)],
         };
         carry.unchanged_except_update(tail.next().get(), &mut Vec::new(), &mut 256)?;
         let stop = row_stop(
             facts,
             proof,
             tail,
-            prefix,
+            u32::try_from(prefix.first).ok()?,
+            prefix
+                .inputs
+                .iter()
+                .filter_map(|(&id, &kind)| (kind == Kind::F64).then_some(id)),
             *ordinal,
             column_path,
             matrix_path,
-            *column,
+            Some(*column),
             prefix.next,
         )?;
         Some(Self {

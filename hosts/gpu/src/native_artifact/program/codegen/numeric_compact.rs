@@ -62,6 +62,8 @@ pub(in crate::native_artifact) struct Report {
     pub cell_windows: Vec<(usize, usize)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub row_runs: Vec<(usize, usize, usize, usize)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub conditional_folds: Vec<(usize,u32)>,
     /// Exact callback instructions for source-work Objects only. These are
     /// counted separately from arithmetic and storage-service calls.
     #[serde(skip)]
@@ -225,6 +227,9 @@ pub(in crate::native_artifact) fn emit(
         )
     };
     let facts = program.metadata().plan.facts();
+    let conditional_folds = super::numeric_cell_prefix::row_runs::conditional_folds::Fold::derive(
+        &facts,&program.metadata().buffer_frames,proof,&region.tail,
+    );
     let row_runs = cell_windows.iter().filter_map(|window| {
         let run = super::numeric_cell_prefix::row_runs::RowRun::derive(
             &facts, &program.metadata().buffer_frames, proof, &region.tail, window,
@@ -242,12 +247,13 @@ pub(in crate::native_artifact) fn emit(
     let row_run_words: BTreeSet<_> = cell_windows.iter().filter_map(|window| {
         let run = row_runs.get(&window.prefix.first)?;
         Some([run.column as usize, window.prefix.exports[0] as usize])
-    }).flatten().collect();
+    }).flatten().chain(conditional_folds.iter().flat_map(|f| [f.next_k as usize,f.selected as usize])).collect();
     let pack_snapshot_sites = read_packs
         .iter()
         .flat_map(|pack| pack.sites())
         .chain(cell_windows.iter().flat_map(|window| window.prefix.sites.iter().copied()))
         .chain(row_runs.values().map(|run| run.write))
+        .chain(conditional_folds.iter().flat_map(|f| f.portable_steps.iter().copied()))
         .collect::<BTreeSet<_>>();
     let versions = super::numeric_loop_windows::derive(
         code,
@@ -345,6 +351,7 @@ pub(in crate::native_artifact) fn emit(
         contiguous_row_folds: Vec::new(),
         cell_windows: Vec::new(),
         row_runs: Vec::new(),
+        conditional_folds: Vec::new(),
         store_observers: BTreeSet::new(),
         reflected_maps: Vec::new(),
         typed_stores: Vec::new(),
@@ -464,6 +471,13 @@ pub(in crate::native_artifact) fn emit(
             }
         }
 
+        if let Some(fold) = conditional_folds.iter().find(|f| f.first == site && version.is_none()) {
+            let original = b.create_block();
+            b.set_cold_block(original);
+            fold.emit(b,&words,proof,shadow,original,target(fold.pack));
+            report.conditional_folds.push((fold.first,fold.pack));
+            b.switch_to_block(original);
+        }
         if let Some(window) = cell_windows.iter().find(|w| w.prefix.first == site && version.is_none()) {
             if let Some(run) = row_runs.get(&site) {
                 let ordinary_window = b.create_block();

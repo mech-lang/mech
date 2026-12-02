@@ -435,3 +435,31 @@ fn compact_row_runs_require_a_stable_full_carrier_and_exclusive_column_guard() {
         }
     }
 }
+
+#[test]
+fn compact_ordered_conditional_fold_requires_an_exact_update_and_one_stable_limit() {
+    use crate::native_artifact::{
+        NativeCompilerConfiguration, emit_compact_closed_object_with_configuration_for_diagnostic,
+    };
+    let base = include_str!("../../../../../tests/fixtures/polybench/nussinov.mec");
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    for (label, text, expected) in [
+        ("mixed horizontal and vertical reads", base.to_owned(), 1),
+        ("both inputs run along columns", base.replace("table[k + 1u64,j]", "table[j,k + 1u64]"), 1),
+        ("strict tie changes source select", base.replace("a >= b?", "a > b?"), 0),
+        ("inclusive final coordinate", base.replace("| k < j ->", "| k <= j ->"), 0),
+        ("induction skips a source point", base.replace("j, k + 1u64, most", "j, k + 2u64, most"), 0),
+        ("other fields change", base.replace(":Split(table, i, j, k + 1u64", ":Split(table, j, i, k + 1u64"), 0),
+    ] {
+        for artifact in artifacts(&text) {
+            let (_, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            ).unwrap();
+            let runs: usize = metadata["numeric_phases"].as_array().unwrap().iter()
+                .filter_map(|phase| phase["ordered_conditional_folds"].as_array())
+                .map(Vec::len).sum();
+            assert_eq!(runs, expected, "{label}");
+        }
+    }
+}
