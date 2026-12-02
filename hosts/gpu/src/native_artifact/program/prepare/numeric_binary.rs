@@ -1,4 +1,5 @@
 //! Same-plan selected typed matrix operations; no values, pointers or permits.
+use super::numeric_product_packs::{Candidate as ProductPack, ObservedGeometry};
 use super::numeric_product_shape::OutputShape;
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeProgramArtifactPlan as Plan, NativeScalarOp,
@@ -27,12 +28,20 @@ pub(in crate::native_artifact) struct Operation {
 #[derive(Debug)]
 pub(in crate::native_artifact) struct Layout {
     sites: Box<[Option<Operation>]>,
-    packs: std::collections::BTreeMap<usize, super::numeric_product_packs::Candidate>,
+    packs: std::collections::BTreeMap<usize, PreparedPack>,
     epilogues: Box<[Option<super::numeric_product_epilogues::Candidate>]>,
     // Prefix views are rare; do not reserve a full candidate at every block.
     transpose_epilogues:
         std::collections::BTreeMap<usize, super::numeric_product_epilogues::Candidate>,
 }
+#[derive(Debug)]
+struct PreparedPack {
+    source: ProductPack,
+    // Allocate only for source-proved packs. Keep the large inline geometry
+    // out of both the sparse tree's spare entries and ordinary metadata.
+    observed: Box<ObservedGeometry>,
+}
+
 fn constant_axes(
     template: &mech_engine::native_artifact::NativeProgramLibraryTemplate,
 ) -> Option<[Option<u64>; 2]> {
@@ -115,12 +124,19 @@ impl Layout {
             result.transpose_epilogues.insert(entry, recipe);
         }
         for recipe in super::numeric_product_packs::derive(plan, &result) {
-            result.packs.insert(recipe.entry as usize, recipe);
+            result.packs.insert(
+                recipe.entry as usize,
+                PreparedPack { source: recipe, observed: Box::default() },
+            );
         }
         Ok(result)
     }
-    pub fn pack(&self, site: usize) -> Option<&super::numeric_product_packs::Candidate> {
-        self.packs.get(&site)
+    pub fn pack(&self, site: usize) -> Option<&ProductPack> {
+        Some(&self.packs.get(&site)?.source)
+    }
+    pub(in crate::native_artifact::program) fn prepared_pack(&self, site: usize) -> Option<(&ProductPack, &ObservedGeometry)> {
+        let pack = self.packs.get(&site)?;
+        Some((&pack.source, &pack.observed))
     }
     pub fn transpose_epilogue(
         &self,
@@ -150,7 +166,7 @@ impl Layout {
             .max(
                 self.packs
                     .values()
-                    .map(|r| r.scalars.len())
+                    .map(|pack| pack.source.scalars.len())
                     .max()
                     .unwrap_or(0),
             )

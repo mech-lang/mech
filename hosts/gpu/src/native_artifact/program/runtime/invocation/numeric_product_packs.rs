@@ -6,8 +6,9 @@ use super::{Error, Invocation, invalid};
 use crate::native_artifact::iteration_abi::Progress;
 use crate::native_artifact::program::{
     prepare::{
+        ProgramMetadata,
         numeric_product_epilogues::{InputValidation, MAX_INPUTS},
-        numeric_product_packs::MAX_OUTPUTS,
+        numeric_product_packs::{Candidate, FieldGeometry, Geometry, GeometryInputs, MAX_OUTPUTS},
     },
     protocol::{
         GlobalHelper,
@@ -32,13 +33,191 @@ pub(in crate::native_artifact::program::runtime) struct Loan {
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
 }
-#[derive(Clone, Copy, Default)]
-struct Field {
-    axes: [u64; 3],
-    count: u64,
-    modes: [u64; MAX_INPUTS],
-    retained_bound: u64,
+impl ProgramMetadata {
+    #[inline(never)]
+    fn derive_pack_geometry(
+        &self,
+        recipe: &Candidate,
+        call: &mech_engine::native_artifact::NativePreparedLibraryCall,
+        current: &GeometryInputs,
+    ) -> Option<Geometry> {
+        let m = self;
+        let site = recipe.entry as usize;
+        let mut field_storage = [FieldGeometry::default(); MAX_OUTPUTS];
+        let fields = field_storage.get_mut(..recipe.fields.len())?;
+        let mut compute = 0u64;
+        let mut comparison = 0u64;
+        let mut temporary = 0u64;
+        let mut nodes = 0u64;
+        let mut cloned = 0u64;
+        let mut max_output = 0u64;
+        let mut max_elements = 0u64;
+        let mut credit = 0u64;
+        let mut raw_bytes = 0u64;
+        let mut old_copies = recipe.fields.len() as u64;
+        for (field_index, (field, indexes)) in recipe.fields.iter().zip(&recipe.field_inputs).enumerate() {
+            let mut ds = [[1usize; 2]; MAX_INPUTS];
+            let mut bs = [0u64; MAX_INPUTS];
+            for (local, &global) in indexes.iter().enumerate() {
+                ds[local] = current.dimensions[global];
+                bs[local] = current.retained_bytes[global];
+            }
+            // The very same complete source/geometry envelope also funds
+            // standalone product regions. No logical factory is dropped.
+            let super::numeric_product_epilogues::ProductGeometry {
+                axes, count, shape: None, modes, scratch: None, compute: w, comparison: c,
+                temporary: t, nodes: n, cloned: cl, max_output: out, max_elements: e, credit: cr,
+            } = m.product_geometry(site, Some(field_index), field, ds, bs)?
+            else {
+                return None;
+            };
+            let length = usize::try_from(count).ok()?;
+            core::alloc::Layout::array::<F64Bits>(length).ok()?;
+            compute = compute.checked_add(w)?;
+            comparison = comparison.checked_add(c)?;
+            temporary = temporary.checked_add(t)?;
+            nodes = nodes.checked_add(n)?;
+            cloned = cloned.checked_add(cl)?;
+            max_output = max_output.max(out);
+            max_elements = max_elements.max(e);
+            credit = credit.checked_add(cr)?;
+            raw_bytes = raw_bytes.checked_add(count.checked_mul(8)?)?;
+            old_copies = old_copies.checked_add(
+                field
+                    .external
+                    .iter()
+                    .filter(|v| m.plan.values()[v.get() as usize].scalar_kind().is_none())
+                    .count() as u64,
+            )?;
+            fields[field_index] = FieldGeometry {
+                axes,
+                count,
+                modes,
+                retained_bound: out,
+            };
+        }
+        let normalization = call.canonical_numeric_pack_normalization()?;
+        let inputs = fields.iter().try_fold(0u64, |sum, field| {
+            sum.checked_add(field.count)?.checked_add(1)
+        })?;
+        let (demand, replay) = call.canonical_numeric_pack_source_bound(inputs, inputs)?;
+        let metadata_nodes = normalization
+            .metadata_nodes
+            .checked_add((fields.len() as u64).checked_mul(2)?)?
+            .checked_add(8)?;
+        let pack_peak = demand
+            .turn_peak_bytes
+            .checked_add(normalization.temporary_bytes)?;
+        let extra_normal = normalization
+            .temporary_bytes
+            .checked_mul(8)?
+            .checked_add(normalization.compute_work)?;
+        let pack_compute = demand.work.compute.checked_add(extra_normal)?;
+        let pack_credit = pack_compute
+            .checked_add(replay)?
+            .checked_add(extra_normal.checked_mul(128)?)?;
+        compute = compute.checked_add(pack_compute)?;
+        comparison = comparison.checked_add(demand.work.comparison)?;
+        temporary = temporary.checked_add(pack_peak)?;
+        nodes = nodes
+            .checked_add(demand.retained_nodes)?
+            .checked_add(metadata_nodes)?;
+        cloned = cloned.checked_add(demand.cloned_bytes)?;
+        max_output = max_output.max(demand.persistent_bytes);
+        max_elements = max_elements.max(demand.output_elements);
+        credit = credit.checked_add(pack_credit)?;
+        // Preserve the original canonical field puts/retirements. The
+        // source-derived persistent envelope dominates each cached owner.
+        let mut omitted = 0u64;
+        for (field, plan) in recipe.fields.iter().zip(fields.iter()) {
+            omitted =
+                omitted.checked_add(plan.retained_bound.checked_mul(4)?.checked_add(128)?)?;
+            if field.entry != recipe.entry {
+                omitted = omitted.checked_add(m.visits[field.entry as usize].work)?;
+            }
+        }
+        // Unique input reads below still debit 32 each. Keep every
+        // source field retain and old constructor-child retain logically.
+        let paid_inputs = recipe
+            .external
+            .iter()
+            .filter(|v| m.plan.values()[v.get() as usize].scalar_kind().is_none())
+            .count() as u64;
+        omitted =
+            omitted.checked_add(old_copies.checked_sub(paid_inputs)?.checked_mul(32)?)?;
+        for &at in &recipe.sites {
+            if !recipe
+                .fields
+                .iter()
+                .any(|field| field.steps.iter().any(|step| step.site() == at))
+            {
+                omitted = omitted.checked_add(m.visits[at as usize].work)?;
+            }
+        }
+        for alias in &recipe.aliases {
+            let retained = if let Some(i) = recipe
+                .fields
+                .iter()
+                .position(|field| field.output == alias.source)
+            {
+                fields[i].retained_bound
+            } else {
+                current.retained_bytes[recipe.external.iter().position(|&v| v == alias.source)?]
+            };
+            omitted = omitted.checked_add(retained.checked_mul(4)?.checked_add(128)?)?;
+        }
+        compute = compute.checked_add(omitted)?;
+        credit = credit.checked_add(omitted.checked_mul(3)?)?;
+        // Include the actual alternative loan, both sealed frame arrays,
+        // all final private banks and aggregate coexistence. Retain the
+        // larger full source peak even though publication owners vanish.
+        // Retain the original owner-list and separate frame-bank
+        // metadata claim even though the physical loan shares both lanes.
+        let frame_and_owner_headers = 2 * size_of::<Box<[NumericProductFrame]>>()
+            + size_of::<Vec<Option<Value>>>()
+            - size_of::<Vec<NumericProductFrame>>();
+        let metadata = (core::mem::size_of::<Pending>() as u64)
+            .checked_add((size_of::<Loan>() + frame_and_owner_headers) as u64)?
+            .checked_add((fields.len() as u64).checked_mul(
+                (2 * core::mem::size_of::<NumericProductFrame>()
+                    + core::mem::size_of::<Vec<F64Bits>>()
+                    + core::mem::size_of::<FieldGeometry>()) as u64,
+            )?)?
+            .checked_add(
+                (recipe.external.len() as u64)
+                    .checked_mul(core::mem::size_of::<Option<Value>>() as u64)?,
+            )?
+            .checked_add(1024)?;
+        let physical = metadata
+            .checked_add(raw_bytes)?
+            .checked_add(demand.persistent_bytes)?
+            .checked_add(normalization.temporary_bytes)?;
+        temporary = temporary.max(physical);
+        let native_nodes = (fields.len() as u64)
+            .checked_mul(5)?
+            .checked_add(metadata_nodes)?;
+        if native_nodes > nodes {
+            return None;
+        }
+        let guarded = recipe.fields.iter().zip(fields.iter()).all(|(field, plan)| {
+            field.input_validation != InputValidation::Scan && plan.axes.iter().all(|&n| n != 0)
+        });
+        Some(Geometry {
+            fields: field_storage,
+            compute,
+            comparison,
+            temporary,
+            nodes,
+            native_nodes,
+            cloned,
+            max_output,
+            max_elements,
+            credit,
+            guarded,
+        })
+    }
 }
+
 impl Invocation<'_, '_, '_> {
     pub(super) fn numeric_product_pack_helper(
         &mut self,
@@ -51,9 +230,9 @@ impl Invocation<'_, '_, '_> {
         }
         let descriptor = self.descriptor;
         let m = descriptor.metadata();
-        let recipe = m
+        let (recipe, observed) = m
             .numeric_binary
-            .pack(site)
+            .prepared_pack(site)
             .ok_or_else(|| invalid("numeric output region outside source proof"))?;
         if tag != GlobalHelper::NumericProductPackPrepare
             || args != [self.arguments as u64, recipe.scalars.len() as u64, 0]
@@ -94,8 +273,10 @@ impl Invocation<'_, '_, '_> {
             words[*at] = *word;
         }
         let memory = self.state.library.memory_budget();
-        let mut external_dims = [[1usize; 2]; MAX_INPUTS];
-        let mut external_bytes = [0u64; MAX_INPUTS];
+        let mut current = GeometryInputs {
+            dimensions: [[1; 2]; MAX_INPUTS],
+            retained_bytes: [0; MAX_INPUTS],
+        };
         for (at, &id) in recipe.external.iter().enumerate() {
             let ty = &m.plan.values()[id.get() as usize];
             if ty.scalar_kind() == Some(NativeScalarKind::F64) {
@@ -120,201 +301,39 @@ impl Invocation<'_, '_, '_> {
             let Some(axes) = dims(value, ty.definition()) else {
                 return Ok(Some(0));
             };
-            external_dims[at] = axes;
-            external_bytes[at] = bytes;
+            current.dimensions[at] = axes;
+            current.retained_bytes[at] = bytes;
         }
-        let mut field_storage = [Field::default(); MAX_OUTPUTS];
-        let fields = field_storage
-            .get_mut(..recipe.fields.len())
-            .ok_or_else(|| invalid("numeric output exceeds admitted field count"))?;
-        let admitted = (|| {
-            let mut compute = 0u64;
-            let mut comparison = 0u64;
-            let mut temporary = 0u64;
-            let mut nodes = 0u64;
-            let mut cloned = 0u64;
-            let mut max_output = 0u64;
-            let mut max_elements = 0u64;
-            let mut credit = 0u64;
-            let mut raw_bytes = 0u64;
-            let mut old_copies = recipe.fields.len() as u64;
-            for (field_index, (field, indexes)) in recipe.fields.iter().zip(&recipe.field_inputs).enumerate() {
-                let mut ds = [[1usize; 2]; MAX_INPUTS];
-                let mut bs = [0u64; MAX_INPUTS];
-                for (local, &global) in indexes.iter().enumerate() {
-                    ds[local] = external_dims[global];
-                    bs[local] = external_bytes[global];
-                }
-                // The very same complete source/geometry envelope also funds
-                // standalone product regions. No logical factory is dropped.
-                let super::numeric_product_epilogues::ProductGeometry {
-                    axes, count, shape: None, modes, scratch: None, compute: w, comparison: c,
-                    temporary: t, nodes: n, cloned: cl, max_output: out, max_elements: e, credit: cr,
-                } = m.product_geometry(site, Some(field_index), field, ds, bs)?
-                else {
-                    return None;
-                };
-                let length = usize::try_from(count).ok()?;
-                core::alloc::Layout::array::<F64Bits>(length).ok()?;
-                compute = compute.checked_add(w)?;
-                comparison = comparison.checked_add(c)?;
-                temporary = temporary.checked_add(t)?;
-                nodes = nodes.checked_add(n)?;
-                cloned = cloned.checked_add(cl)?;
-                max_output = max_output.max(out);
-                max_elements = max_elements.max(e);
-                credit = credit.checked_add(cr)?;
-                raw_bytes = raw_bytes.checked_add(count.checked_mul(8)?)?;
-                old_copies = old_copies.checked_add(
-                    field
-                        .external
-                        .iter()
-                        .filter(|v| m.plan.values()[v.get() as usize].scalar_kind().is_none())
-                        .count() as u64,
-                )?;
-                fields[field_index] = Field {
-                    axes,
-                    count,
-                    modes,
-                    retained_bound: out,
-                };
+        if recipe.fields.len() > MAX_OUTPUTS {
+            return Err(invalid("numeric output exceeds admitted field count"));
+        }
+        let cached = observed.get();
+        let local;
+        let geometry = if let Some((_, geometry)) = cached.filter(|(key, _)| *key == current) {
+            geometry
+        } else {
+            let Some(geometry) = m.derive_pack_geometry(recipe, call, &current) else {
+                return Ok(Some(0));
+            };
+            if cached.is_none() {
+                let _ = observed.get_or_init(|| (current, geometry.clone()));
             }
-            let normalization = call.canonical_numeric_pack_normalization()?;
-            let inputs = fields.iter().try_fold(0u64, |sum, field| {
-                sum.checked_add(field.count)?.checked_add(1)
-            })?;
-            let (demand, replay) = call.canonical_numeric_pack_source_bound(inputs, inputs)?;
-            let metadata_nodes = normalization
-                .metadata_nodes
-                .checked_add((fields.len() as u64).checked_mul(2)?)?
-                .checked_add(8)?;
-            let pack_peak = demand
-                .turn_peak_bytes
-                .checked_add(normalization.temporary_bytes)?;
-            let extra_normal = normalization
-                .temporary_bytes
-                .checked_mul(8)?
-                .checked_add(normalization.compute_work)?;
-            let pack_compute = demand.work.compute.checked_add(extra_normal)?;
-            let pack_credit = pack_compute
-                .checked_add(replay)?
-                .checked_add(extra_normal.checked_mul(128)?)?;
-            compute = compute.checked_add(pack_compute)?;
-            comparison = comparison.checked_add(demand.work.comparison)?;
-            temporary = temporary.checked_add(pack_peak)?;
-            nodes = nodes
-                .checked_add(demand.retained_nodes)?
-                .checked_add(metadata_nodes)?;
-            cloned = cloned.checked_add(demand.cloned_bytes)?;
-            max_output = max_output.max(demand.persistent_bytes);
-            max_elements = max_elements.max(demand.output_elements);
-            credit = credit.checked_add(pack_credit)?;
-            // Preserve the original canonical field puts/retirements. The
-            // source-derived persistent envelope dominates each cached owner.
-            let mut omitted = 0u64;
-            for (field, plan) in recipe.fields.iter().zip(fields.iter()) {
-                omitted =
-                    omitted.checked_add(plan.retained_bound.checked_mul(4)?.checked_add(128)?)?;
-                if field.entry != recipe.entry {
-                    omitted = omitted.checked_add(m.visits[field.entry as usize].work)?;
-                }
-            }
-            // Unique input reads below still debit 32 each. Keep every
-            // source field retain and old constructor-child retain logically.
-            let paid_inputs = recipe
-                .external
-                .iter()
-                .filter(|v| m.plan.values()[v.get() as usize].scalar_kind().is_none())
-                .count() as u64;
-            omitted =
-                omitted.checked_add(old_copies.checked_sub(paid_inputs)?.checked_mul(32)?)?;
-            for &at in &recipe.sites {
-                if !recipe
-                    .fields
-                    .iter()
-                    .any(|field| field.steps.iter().any(|step| step.site() == at))
-                {
-                    omitted = omitted.checked_add(m.visits[at as usize].work)?;
-                }
-            }
-            for alias in &recipe.aliases {
-                let retained = if let Some(i) = recipe
-                    .fields
-                    .iter()
-                    .position(|field| field.output == alias.source)
-                {
-                    fields[i].retained_bound
-                } else {
-                    external_bytes[recipe.external.iter().position(|&v| v == alias.source)?]
-                };
-                omitted = omitted.checked_add(retained.checked_mul(4)?.checked_add(128)?)?;
-            }
-            compute = compute.checked_add(omitted)?;
-            credit = credit.checked_add(omitted.checked_mul(3)?)?;
-            // Include the actual alternative loan, both sealed frame arrays,
-            // all final private banks and aggregate coexistence. Retain the
-            // larger full source peak even though publication owners vanish.
-            // Retain the original owner-list and separate frame-bank
-            // metadata claim even though the physical loan shares both lanes.
-            let frame_and_owner_headers = 2 * size_of::<Box<[NumericProductFrame]>>()
-                + size_of::<Vec<Option<Value>>>()
-                - size_of::<Vec<NumericProductFrame>>();
-            let metadata = (core::mem::size_of::<Pending>() as u64)
-                .checked_add((size_of::<Loan>() + frame_and_owner_headers) as u64)?
-                .checked_add((fields.len() as u64).checked_mul(
-                    (2 * core::mem::size_of::<NumericProductFrame>()
-                        + core::mem::size_of::<Vec<F64Bits>>()
-                        + core::mem::size_of::<Field>()) as u64,
-                )?)?
-                .checked_add(
-                    (recipe.external.len() as u64)
-                        .checked_mul(core::mem::size_of::<Option<Value>>() as u64)?,
-                )?
-                .checked_add(1024)?;
-            let physical = metadata
-                .checked_add(raw_bytes)?
-                .checked_add(demand.persistent_bytes)?
-                .checked_add(normalization.temporary_bytes)?;
-            temporary = temporary.max(physical);
-            let native_nodes = (fields.len() as u64)
-                .checked_mul(5)?
-                .checked_add(metadata_nodes)?;
-            if native_nodes > nodes {
-                return None;
-            }
-            let constructor = call
-                .bind_f64_matrix_pack(recipe.field_order.len(), |i| {
-                    let at = *recipe.field_order.get(i)?;
-                    let field = recipe.fields.get(at)?;
-                    let [rows, columns, _] = fields.get(at)?.axes;
-                    Some((m.types[field.output.get() as usize].schema, [rows, columns]))
-                })?;
-            Some((
-                constructor,
-                compute,
-                comparison,
-                temporary,
-                nodes,
-                native_nodes,
-                cloned,
-                max_output,
-                max_elements,
-                credit,
-            ))
-        })();
-        let Some((
-            constructor,
-            compute,
-            comparison,
-            temporary,
-            nodes,
-            native_nodes,
-            cloned,
-            max_output,
-            max_elements,
-            credit,
-        )) = admitted
-        else {
+            local = geometry;
+            &local
+        };
+        let Geometry {
+            compute, comparison, temporary, nodes, native_nodes, cloned, max_output,
+            max_elements, credit, guarded, ..
+        } = *geometry;
+        let fields = &geometry.fields[..recipe.fields.len()];
+        // The selected factory still binds this invocation's constructor.
+        // No stored geometry can by itself publish a value or spend a claim.
+        let Some(constructor) = call.bind_f64_matrix_pack(recipe.field_order.len(), |i| {
+            let at = *recipe.field_order.get(i)?;
+            let field = recipe.fields.get(at)?;
+            let [rows, columns, _] = fields.get(at)?.axes;
+            Some((m.types[field.output.get() as usize].schema, [rows, columns]))
+        }) else {
             return Ok(Some(0));
         };
         let caps = self.limits;
@@ -384,9 +403,6 @@ impl Invocation<'_, '_, '_> {
                 error,
             })?;
         let mut inputs = [NumericProductLeaf::default(); MAX_INPUTS];
-        let guarded = recipe.fields.iter().zip(fields.iter()).all(|(field, plan)| {
-            field.input_validation != InputValidation::Scan && plan.axes.iter().all(|&n| n != 0)
-        });
         for (at, &id) in recipe.external.iter().enumerate() {
             if m.plan.values()[id.get() as usize].scalar_kind() == Some(NativeScalarKind::F64) {
                 inputs[at].scalar = words[at];

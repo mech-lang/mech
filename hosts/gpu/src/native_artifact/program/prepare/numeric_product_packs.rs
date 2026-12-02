@@ -39,6 +39,42 @@ pub(in crate::native_artifact) struct Candidate {
     pub output: Value,
     pub elided_values: Vec<u32>,
 }
+/// Store no runtime owner, managed account or pointer. Current retained bytes
+/// are part of the key because source aliases retain their original work fees.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact::program) struct GeometryInputs {
+    pub dimensions: [[usize; 2]; MAX_INPUTS],
+    pub retained_bytes: [u64; MAX_INPUTS],
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(in crate::native_artifact::program) struct FieldGeometry {
+    pub axes: [u64; 3],
+    pub count: u64,
+    pub modes: [u64; MAX_INPUTS],
+    pub retained_bound: u64,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::native_artifact::program) struct Geometry {
+    pub fields: [FieldGeometry; MAX_OUTPUTS],
+    pub compute: u64,
+    pub comparison: u64,
+    pub temporary: u64,
+    pub nodes: u64,
+    pub native_nodes: u64,
+    pub cloned: u64,
+    pub max_output: u64,
+    pub max_elements: u64,
+    pub credit: u64,
+    pub guarded: bool,
+}
+
+/// One shape-and-size observation attached to the exact prepared pack site.
+/// Independent image loading starts with an empty observation.
+pub(in crate::native_artifact::program) type ObservedGeometry =
+    std::sync::OnceLock<(GeometryInputs, Geometry)>;
+
 #[cfg(feature = "canonical-native-program")]
 impl Candidate {
     /// Indices in source computation order. An alias may identify the same
