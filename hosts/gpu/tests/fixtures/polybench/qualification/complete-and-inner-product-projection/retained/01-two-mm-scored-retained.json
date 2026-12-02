@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain segmented products at 008740c284. Both independent boundaries improved; requests fell 5 to 1 and materialized cells 1728 to 672.",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/gram-next/reserve-compiler",
+      "sha256": "dd61796ce1b2dcde0dbcdb26a73203208d01927a47865e3f905a011d210c244e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/segmented-products/compiler",
+      "sha256": "9f34122f2be6ddb57b4684f078977b9d19add0184c5bc57a099bb5418aed9f5e"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/intent.json",
+    "sha256": "b2b7d8c17ae0e108fa0003050302da6c2207aee42e309023aee8770f639af254"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/plan.json",
+    "sha256": "5a0040ca908bb41c0783a15e774d07ba4bff72a576bc5eabe9d5f9e8f83899f9"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/screen-whole/result.json",
+        "sha256": "f4fb011950f824c55bd2b39db5742d2c3f01937159de5f1f165639bd81e5ae63"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/screen-whole/observations.jsonl",
+        "sha256": "24debb61abd27e30a409f02890542a7a5df7bf000ce29401acabda3baa4102e8"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/screen-entry/result.json",
+        "sha256": "cf7f5a2c2922a270227764b2567b09f6e2e48428f779168e090e352b190b20ea"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/screen-entry/observations.jsonl",
+        "sha256": "6a42ead4853ddfcec6dfddf212b11c4db85dfdb21cda0562e5f300732543e8ac"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/confirm-whole/result.json",
+        "sha256": "2466691b77880de9f23bc16628b5a0977c0e9bfe1df2af7c0f06eb701973624b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/confirm-whole/observations.jsonl",
+        "sha256": "52b572ec4a66db27031160b5ebe81fec5465a13b31cf6d58834105a6eed2b192"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/confirm-entry/result.json",
+        "sha256": "af3b34c19a628cc298a05151bdb93c9ddd276f9992f2c58fe1e1f12ecd3af24c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/two-mm-scored/confirm-entry/observations.jsonl",
+        "sha256": "609433835c06883366e58781994e35da0a7fda4b684da0a3e79e124131f38427"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/2mm-source.json",
+      "sha256": "4503b670110072950c67d8eefc08105059efa3bca11e66372fab3e0c387c03fa"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/segmented-products/physical/observations.tar.gz",
+      "sha256": "3a04cc01d138c6060f69afd1e7b10227b30e6777ffa643d517ad922c5a5ee256"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/segmented-products/physical/verify.py",
+      "sha256": "f6086ec185e7ccefaa32bdfe9da7ea170b7efa9731ef5f06644ba29ef63cd2ca"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
