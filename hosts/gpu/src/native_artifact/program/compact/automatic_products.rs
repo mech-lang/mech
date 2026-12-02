@@ -1,0 +1,491 @@
+//! Caller-independent storage for proved, fully overwritten product graphs.
+//! The two ABI adapters enter the same numerical function after checking the
+//! source geometry. The function receives only pointers, extents and offsets.
+use super::{
+    View, cell_count,
+    storage::{Op, Placement, Plan},
+};
+use crate::native_artifact::{
+    NativeCompileError,
+    codegen::compilation_inputs::CompilationInputs,
+    compact_runtime::INVALID,
+    compiler::{backend, compiled_stack_bytes, guard, offset},
+    program::{
+        codegen::{numeric_minimal::UNSUPPORTED, numeric_product},
+        compact::{
+            arrays::{self, Arrays},
+            layout::Layout,
+        },
+    },
+};
+use cranelift_codegen::ir::{
+    AbiParam, Block, InstBuilder, MemFlags, Signature, StackSlotData, StackSlotKind, Value,
+    condcodes::IntCC, types,
+};
+use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+use cranelift_module::{FuncId, Linkage, Module};
+use serde_json::{Value as Json, json};
+use std::collections::BTreeMap;
+
+const STACK_LIMIT: usize = 8 * 1024;
+const DIRECT: &str = "mech_compact_f64_into_v1";
+const BODY: &str = "mech_compact_f64_products";
+pub(in crate::native_artifact::program::compact) const DYNAMIC: &str =
+    "mech_compact_closed_dynamic";
+
+pub(in crate::native_artifact::program::compact) fn refusal(plan: &Plan) -> Option<&'static str> {
+    if !plan.steps.iter().all(|s| matches!(s.op, Op::Product))
+        || !plan.inputs.iter().all(|p| p.matrix)
+    {
+        return Some("automatic lowering currently admits only matrix products");
+    }
+    if plan
+        .fixed_scratch_bytes
+        .is_some_and(|bytes| bytes > STACK_LIMIT)
+    {
+        return Some("fixed intermediate storage exceeds the automatic stack tier");
+    }
+    // The shape packet is also automatic storage. Bound it independently of
+    // the source graph size before creating a stack slot in either adapter.
+    if plan.inputs.len() + 3 * plan.steps.len() + plan.scratch_slots.saturating_sub(1) > 256 {
+        return Some("product shape packet exceeds the automatic stack tier");
+    }
+    None
+}
+
+fn signature<M: Module>(module: &M, inputs: usize, results: usize) -> Signature {
+    let mut signature = module.make_signature();
+    signature.params = vec![AbiParam::new(types::I64); inputs];
+    signature.returns = vec![AbiParam::new(types::I64); results];
+    signature
+}
+
+fn frame(b: &mut FunctionBuilder<'_>, bytes: usize) -> Result<Value, NativeCompileError> {
+    let size = u32::try_from(bytes).map_err(backend)?;
+    let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, size, 3));
+    Ok(b.ins().stack_addr(types::I64, slot, 0))
+}
+
+fn load(
+    b: &mut FunctionBuilder<'_>,
+    pointer: Value,
+    cell: usize,
+) -> Result<Value, NativeCompileError> {
+    Ok(b.ins()
+        .load(types::I64, MemFlags::new(), pointer, offset(cell)?))
+}
+
+fn checked_site(
+    b: &mut FunctionBuilder<'_>,
+    errors: &mut Vec<(Block, usize)>,
+    site: usize,
+) -> Block {
+    let block = b.create_block();
+    b.append_block_param(block, types::I64);
+    b.set_cold_block(block);
+    errors.push((block, site));
+    block
+}
+
+#[derive(Clone, Copy)]
+struct Shape {
+    rows: Value,
+    columns: Value,
+    count: Value,
+}
+
+struct Ready {
+    arguments: Vec<Value>,
+    ranges: Vec<(Value, Value)>,
+    counts: Vec<Value>,
+    result: Shape,
+}
+
+fn prepare(
+    b: &mut FunctionBuilder<'_>,
+    plan: &Plan,
+    input: Value,
+    stack_bytes: usize,
+    errors: &mut Vec<(Block, usize)>,
+) -> Result<Ready, NativeCompileError> {
+    let zero = b.ins().iconst(types::I64, 0);
+    let mut shapes = BTreeMap::new();
+    let mut pointers = BTreeMap::new();
+    let mut ranges = Vec::new();
+    let mut terms = Vec::new();
+    let mut counts = Vec::new();
+    let mut slot_bytes = vec![zero; plan.scratch_slots];
+    let mut slot_sites = vec![0usize; plan.scratch_slots];
+    for step in &plan.steps {
+        let error = checked_site(b, errors, step.site);
+        for source in step.operands {
+            if shapes.contains_key(&source) {
+                continue;
+            }
+            let port = plan
+                .inputs
+                .iter()
+                .find(|p| p.value == source)
+                .ok_or_else(|| backend("automatic product lacks a current input"))?;
+            let at = port.packet_offset;
+            let data = load(b, input, at)?;
+            let count = load(b, input, at + 1)?;
+            let capacity = load(b, input, at + 2)?;
+            let rows = load(b, input, at + 3)?;
+            let columns = load(b, input, at + 4)?;
+            View::validate(b, data, count, capacity, rows, columns, error);
+            if let Some(fixed) = port.fixed_shape {
+                for (actual, exact) in [rows, columns].into_iter().zip(fixed) {
+                    let ok = b.ins().icmp_imm(IntCC::Equal, actual, exact as i64);
+                    guard(b, ok, error, INVALID);
+                }
+            }
+            let bytes = b.ins().imul_imm(count, 8);
+            let end = b.ins().iadd(data, bytes);
+            ranges.push((data, end));
+            pointers.insert(source, data);
+            shapes.insert(
+                source,
+                Shape {
+                    rows,
+                    columns,
+                    count,
+                },
+            );
+        }
+        let lhs = shapes[&step.operands[0]];
+        let rhs = shapes[&step.operands[1]];
+        let conforms = b.ins().icmp(IntCC::Equal, lhs.columns, rhs.rows);
+        guard(b, conforms, error, INVALID);
+        let rows = lhs.rows;
+        let columns = rhs.columns;
+        step.operation.check_shape(b, [rows, columns], error);
+        let count = cell_count(b, rows, columns, error);
+        let fits = b.ins().icmp_imm(
+            IntCC::UnsignedLessThanOrEqual,
+            count,
+            (isize::MAX / 8) as i64,
+        );
+        guard(b, fits, error, INVALID);
+        shapes.insert(
+            step.output,
+            Shape {
+                rows,
+                columns,
+                count,
+            },
+        );
+        terms.extend([count, columns, lhs.columns]);
+        counts.push(count);
+        if let Placement::Scratch(slot) = step.placement {
+            let bytes = b.ins().imul_imm(count, 8);
+            let grows = b
+                .ins()
+                .icmp(IntCC::UnsignedGreaterThan, bytes, slot_bytes[slot]);
+            slot_bytes[slot] = b.ins().select(grows, bytes, slot_bytes[slot]);
+            slot_sites[slot] = step.site;
+        }
+    }
+    // Unused source ports do not participate in any arithmetic. A null
+    // pointer remains unobserved in the arithmetic packet for such a port.
+    let mut arguments: Vec<_> = plan
+        .inputs
+        .iter()
+        .map(|p| pointers.get(&p.value).copied().unwrap_or(zero))
+        .collect();
+    arguments.extend(terms);
+    let mut cursor = zero;
+    for (index, bytes) in slot_bytes.into_iter().enumerate() {
+        if index != 0 {
+            arguments.push(cursor);
+        }
+        let (end, overflow) = b.ins().uadd_overflow(cursor, bytes);
+        let no_overflow = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+        let fits = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThanOrEqual, end, stack_bytes as i64);
+        let ok = b.ins().band(no_overflow, fits);
+        let error = checked_site(b, errors, slot_sites[index]);
+        guard(b, ok, error, UNSUPPORTED);
+        cursor = end;
+    }
+    Ok(Ready {
+        arguments,
+        ranges,
+        counts,
+        result: shapes[&plan.result],
+    })
+}
+
+fn body<M: Module>(
+    module: &mut M,
+    plan: &Plan,
+    bytes: usize,
+) -> Result<(FuncId, Json), NativeCompileError> {
+    let signature = signature(module, 2, 0);
+    let id = module
+        .declare_function(BODY, Linkage::Local, &signature)
+        .map_err(backend)?;
+    let mut context = module.make_context();
+    context.func.signature = signature;
+    let mut fc = FunctionBuilderContext::new();
+    {
+        let mut b = FunctionBuilder::new(&mut context.func, &mut fc);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let packet = b.block_params(entry)[0];
+        let out = b.block_params(entry)[1];
+        let mut pointers = BTreeMap::new();
+        for (i, p) in plan.inputs.iter().enumerate() {
+            pointers.insert(p.value, load(&mut b, packet, i)?);
+        }
+        let mut slots = Vec::new();
+        if plan.scratch_slots > 0 {
+            // Even a statically empty matrix has an aligned address. It is
+            // never dereferenced when its logical count is zero.
+            let base = frame(&mut b, bytes.max(8))?;
+            slots.push(base);
+            for i in 1..plan.scratch_slots {
+                let at = plan.inputs.len() + 3 * plan.steps.len() + i - 1;
+                let offset = load(&mut b, packet, at)?;
+                slots.push(b.ins().iadd(base, offset));
+            }
+        }
+        for (i, step) in plan.steps.iter().enumerate() {
+            let at = plan.inputs.len() + 3 * i;
+            let count = load(&mut b, packet, at)?;
+            let columns = load(&mut b, packet, at + 1)?;
+            let inner = load(&mut b, packet, at + 2)?;
+            let destination = match step.placement {
+                Placement::Scratch(s) => slots[s],
+                Placement::Result => out,
+            };
+            let done = b.create_block();
+            numeric_product::emit(
+                &mut b,
+                pointers[&step.operands[0]],
+                pointers[&step.operands[1]],
+                destination,
+                count,
+                columns,
+                inner,
+                true,
+                true,
+                false,
+                done,
+            );
+            b.switch_to_block(done);
+            pointers.insert(step.output, destination);
+        }
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+    }
+    module.define_function(id, &mut context).map_err(backend)?;
+    let compiled = context
+        .compiled_code()
+        .ok_or_else(|| backend("automatic product body missing native code"))?;
+    Ok((
+        id,
+        json!({"symbol":BODY,"code_bytes":compiled.code_info().total_size,
+        "stack_bytes":compiled_stack_bytes(&compiled.buffer)?}),
+    ))
+}
+
+fn disjoint(b: &mut FunctionBuilder<'_>, begin: Value, end: Value, a: Value, z: Value) -> Value {
+    let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, a);
+    let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, z, begin);
+    let separate = b.ins().bor(before, after);
+    let empty = b.ins().icmp(IntCC::Equal, a, z);
+    let no_write = b.ins().icmp(IntCC::Equal, begin, end);
+    let empty = b.ins().bor(empty, no_write);
+    b.ins().bor(separate, empty)
+}
+
+fn wrapper<M: Module>(
+    module: &mut M,
+    compiler_inputs: &CompilationInputs,
+    plan: &Plan,
+    layout: &Layout,
+    bytes: usize,
+    observe: bool,
+    name: &str,
+    body: FuncId,
+    fallback: Option<FuncId>,
+) -> Result<Json, NativeCompileError> {
+    let signature = signature(module, 3, 2);
+    let id = module
+        .declare_function(name, Linkage::Export, &signature)
+        .map_err(backend)?;
+    let mut context = module.make_context();
+    context.func.signature = signature;
+    let mut fc = FunctionBuilderContext::new();
+    {
+        let mut b = FunctionBuilder::new(&mut context.func, &mut fc);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let args = b.block_params(entry).to_vec();
+        let normal = fallback.is_some();
+        let input = args[usize::from(normal)];
+        let mut errors = Vec::new();
+        let ready = prepare(&mut b, plan, input, bytes, &mut errors)?;
+        let origin = plan.steps.last().unwrap().site;
+        let error = checked_site(&mut b, &mut errors, origin);
+        let allocation_error = b.create_block();
+        b.append_block_param(allocation_error, types::I64);
+        b.set_cold_block(allocation_error);
+        let mut output = None;
+        let storage = if normal {
+            Some(Arrays::new(
+                compiler_inputs,
+                module,
+                &mut b,
+                args[0],
+                observe,
+            )?)
+        } else {
+            None
+        };
+        let pointer = if let Some(storage) = &storage {
+            storage.source(origin);
+            let mut view = storage.allocate(
+                &mut b,
+                ready.result.count,
+                layout.ty(plan.output_value).element()?,
+                false,
+                allocation_error,
+            )?;
+            view[1] = ready.result.count;
+            view[3] = ready.result.rows;
+            view[4] = ready.result.columns;
+            let pointer = view[0];
+            output = Some(view);
+            pointer
+        } else {
+            let dst = args[1];
+            let capacity = args[2];
+            let ok = b.ins().icmp(
+                IntCC::UnsignedGreaterThanOrEqual,
+                capacity,
+                ready.result.count,
+            );
+            guard(&mut b, ok, error, INVALID);
+            let len = b.ins().imul_imm(ready.result.count, 8);
+            let (end, overflow) = b.ins().uadd_overflow(dst, len);
+            let ok = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            guard(&mut b, ok, error, INVALID);
+            let low = b.ins().band_imm(dst, 7);
+            let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
+            let nonnull = b.ins().icmp_imm(IntCC::NotEqual, dst, 0);
+            let empty = b.ins().icmp_imm(IntCC::Equal, len, 0);
+            let valid = b.ins().band(aligned, nonnull);
+            let valid = b.ins().bor(valid, empty);
+            guard(&mut b, valid, error, INVALID);
+            let packet_words = plan.inputs.last().map(|p| p.packet_offset + 6).unwrap_or(0);
+            let packet_end = b.ins().iadd_imm(input, (8 * packet_words) as i64);
+            for (a, z) in ready
+                .ranges
+                .iter()
+                .copied()
+                .chain(std::iter::once((input, packet_end)))
+            {
+                let ok = disjoint(&mut b, dst, end, a, z);
+                guard(&mut b, ok, error, INVALID);
+            }
+            dst
+        };
+        let packet = frame(&mut b, ready.arguments.len() * 8)?;
+        for (i, arg) in ready.arguments.into_iter().enumerate() {
+            b.ins().store(MemFlags::new(), arg, packet, offset(i)?);
+        }
+        let kernel = module.declare_func_in_func(body, b.func);
+        b.ins().call(kernel, &[packet, pointer]);
+        if let (Some(view), Some(storage)) = (output, &storage) {
+            for (step, count) in plan.steps.iter().zip(ready.counts) {
+                storage.source(step.site);
+                storage.work(&mut b, arrays::work_events::CELLS, |_| count);
+            }
+            storage.retain(&mut b, view[5]);
+            for (i, value) in view.into_iter().enumerate() {
+                b.ins().store(MemFlags::new(), value, args[2], offset(i)?);
+            }
+        }
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().return_(&[zero, zero]);
+        b.switch_to_block(allocation_error);
+        let status = b.block_params(allocation_error)[0];
+        let at = b.ins().iconst(types::I64, origin as i64);
+        b.ins().return_(&[status, at]);
+        let ordinary =
+            fallback.map(|id| (b.create_block(), module.declare_func_in_func(id, b.func)));
+        for (block, site) in errors {
+            b.switch_to_block(block);
+            if let Some((target, _)) = ordinary {
+                b.ins().jump(target, &[]);
+            } else {
+                let status = b.block_params(block)[0];
+                let at = b.ins().iconst(types::I64, site as i64);
+                b.ins().return_(&[status, at]);
+            }
+        }
+        if let Some((target, ordinary)) = ordinary {
+            b.switch_to_block(target);
+            let call = b.ins().call(ordinary, &args);
+            let values = b.inst_results(call).to_vec();
+            b.ins().return_(&values);
+        }
+        b.seal_all_blocks();
+        b.finalize();
+    }
+    module.define_function(id, &mut context).map_err(backend)?;
+    let compiled = context
+        .compiled_code()
+        .ok_or_else(|| backend("automatic product adapter missing native code"))?;
+    Ok(
+        json!({"symbol":name,"code_bytes":compiled.code_info().total_size,
+        "stack_bytes":compiled_stack_bytes(&compiled.buffer)?}),
+    )
+}
+
+pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+    module: &mut M,
+    compiler_inputs: &CompilationInputs,
+    plan: &Plan,
+    layout: &Layout,
+    observe: bool,
+    symbol: &str,
+    fallback: FuncId,
+) -> Result<Json, NativeCompileError> {
+    let bytes = plan.fixed_scratch_bytes.unwrap_or(STACK_LIMIT);
+    let (math, math_info) = body(module, plan, bytes)?;
+    let call = wrapper(
+        module,
+        compiler_inputs,
+        plan,
+        layout,
+        bytes,
+        observe,
+        symbol,
+        math,
+        Some(fallback),
+    )?;
+    let direct = wrapper(
+        module,
+        compiler_inputs,
+        plan,
+        layout,
+        bytes,
+        false,
+        DIRECT,
+        math,
+        None,
+    )?;
+    Ok(
+        json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
+        "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
+        "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); an aligned, valid synchronous destination; disjoint input/output spans; no writes on refusal",
+        "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}}),
+    )
+}

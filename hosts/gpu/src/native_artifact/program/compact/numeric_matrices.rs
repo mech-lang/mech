@@ -117,10 +117,11 @@ enum Kernel {
     Elementwise(NativeScalarOp),
 }
 
-/// Cumulative storage schedule for the straight-line F64 graph. Every numeric
-/// step admitted here reaches exactly one exact-size materialization in `emit`.
-/// Copies alias existing owners. Unknown control flow or storage disables the
-/// certificate while leaving the ordinary compact Object available.
+#[path = "matrix_storage.rs"]
+pub(super) mod storage;
+
+/// The optional bounded-allocator adapter uses the same source graph as the
+/// automatic planner and preserves its existing metadata shape.
 pub(super) fn workspace_allocation_graph(
     plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
     layout: &Layout,
@@ -128,68 +129,7 @@ pub(super) fn workspace_allocation_graph(
     inputs: &[u32],
     outputs: &[u32],
 ) -> Option<serde_json::Value> {
-    use mech_engine::native_artifact::{
-        NativeIterationAction as Action, NativeIterationTerminator as Term,
-        NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
-        NativeScalarAggregateAction as Aggregate,
-    };
-    use serde_json::json;
-    use std::collections::BTreeSet;
-
-    if !plan.iterations().is_empty() || !plan.collections().is_empty() {
-        return None;
-    }
-    let is_f64 = |kind: &LayoutKind| matches!(kind, LayoutKind::Scalar { bytes: 8, float: true, .. });
-    let mut ports = Vec::new();
-    let mut defined = BTreeSet::new();
-    for &id in inputs {
-        let matrix = match &layout.ty(id).kind {
-            LayoutKind::Array { element } if is_f64(&element.kind) => true,
-            kind if is_f64(kind) => false,
-            _ => return None,
-        };
-        ports.push(json!({"value": id, "matrix": matrix}));
-        defined.insert(id);
-    }
-
-    let mut site = plan.entry() as usize;
-    let mut steps = Vec::new();
-    let mut visited = BTreeSet::new();
-    while visited.insert(site) {
-        let block = plan.blocks().get(site)?;
-        let step = match actions.get(site)? {
-            Recipe::Aggregate(Aggregate::Copy { source, output }) => {
-                Some(("copy", vec![source.get()], output.get()))
-            }
-            Recipe::Numeric { operation, operands, output } => {
-                let op = match operation.kernel {
-                    Kernel::Product => "product",
-                    Kernel::Elementwise(_) => "broadcast",
-                    _ => return None,
-                };
-                if operands.len() != 2 { return None; }
-                Some((op, operands.iter().map(|v| v.get()).collect(), output.get()))
-            }
-            Recipe::None if matches!(block.action(), Action::Scalar(Scalar::None)) => {
-                None
-            }
-            _ => return None,
-        };
-        if let Some((op, operands, result)) = step {
-            if !operands.iter().all(|id| defined.contains(id)) || !defined.insert(result) {
-                return None;
-            }
-            steps.push(json!({"site": site, "op": op, "operands": operands, "output": result}));
-        }
-        match block.terminator() {
-            Term::Scalar(Branch::Jump(next)) => site = next as usize,
-            Term::Scalar(Branch::Complete) if outputs.iter().all(|id| defined.contains(id)) => {
-                return Some(json!({"inputs": ports, "steps": steps, "outputs": outputs}));
-            }
-            _ => return None,
-        }
-    }
-    None
+    storage::workspace_graph(plan, layout, actions, inputs, outputs)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -310,6 +250,9 @@ fn cell_count(b: &mut FunctionBuilder<'_>, rows: Value, columns: Value, error: B
     count
 }
 
+#[path = "automatic_products.rs"]
+pub(super) mod automatic;
+
 struct View {
     data: Value,
     len: Value,
@@ -329,6 +272,20 @@ impl View {
         let [data, len, capacity, rows, columns, owner] = arrays::read(words, b, layout, source)
             .try_into()
             .map_err(|_| backend("compact F64 operation requires a typed array view"))?;
+        Self::validate(b, data, len, capacity, rows, columns, error);
+        Ok(Self {
+            data,
+            len,
+            capacity,
+            rows,
+            columns,
+            owner,
+        })
+    }
+    fn validate(
+        b: &mut FunctionBuilder<'_>, data: Value, len: Value, capacity: Value,
+        rows: Value, columns: Value, error: Block,
+    ) {
         let count = cell_count(b, rows, columns, error);
         let size = b.ins().icmp(IntCC::Equal, count, len);
         let initialized = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, len, capacity);
@@ -352,14 +309,6 @@ impl View {
         let in_range = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
         let address = b.ins().band(address, in_range);
         guard(b, address, error, INVALID);
-        Ok(Self {
-            data,
-            len,
-            capacity,
-            rows,
-            columns,
-            owner,
-        })
     }
 }
 

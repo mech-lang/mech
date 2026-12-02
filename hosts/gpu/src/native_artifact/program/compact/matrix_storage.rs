@@ -1,0 +1,426 @@
+//! Source-derived placement for complete straight-line, dense F64 graphs.
+//! A slot's capacity is the greatest checked byte count assigned to it.
+//! Callers may share all input spans. Every physical write goes to a distinct
+//! private scratch slot or the final, exclusively reserved result.
+use super::{Axis, Kernel, Layout, LayoutKind, Operation, Recipe};
+use mech_core::{DimensionExpr, SchemaBody};
+use mech_engine::native_artifact::{
+    NativeIterationAction as Action, NativeIterationTerminator as Term,
+    NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeProgramArtifactPlan,
+    NativeScalarAggregateAction as Aggregate, NativeScalarOp,
+};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Copy, Debug)]
+pub(in crate::native_artifact::program::compact) enum Op {
+    Product,
+    Broadcast(NativeScalarOp),
+}
+
+impl Op {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Product => "product",
+            Self::Broadcast(_) => "broadcast",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::native_artifact::program::compact) struct Port {
+    pub value: u32,
+    pub packet_offset: usize,
+    pub matrix: bool,
+    pub fixed_shape: Option<[u64; 2]>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact::program::compact) enum Placement {
+    Scratch(usize),
+    Result,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::native_artifact::program::compact) struct Step {
+    pub site: usize,
+    pub output: u32,
+    pub operands: [u32; 2],
+    pub operation: Operation,
+    pub op: Op,
+    pub placement: Placement,
+    /// Ordinal of the last consuming operation. The final result escapes at steps.len().
+    pub last_use: usize,
+    pub fixed_shape: Option<[u64; 2]>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::native_artifact::program::compact) struct Plan {
+    pub inputs: Vec<Port>,
+    pub steps: Vec<Step>,
+    /// Canonical source value and the (possibly aliased) published result.
+    pub result: u32,
+    pub output_value: u32,
+    pub scratch_slots: usize,
+    pub fixed_scratch_bytes: Option<usize>,
+}
+
+#[derive(Clone, Copy)]
+enum SourceOp {
+    Copy(u32),
+    Matrix {
+        op: Op,
+        operation: Operation,
+        operands: [u32; 2],
+    },
+}
+
+struct SourceStep {
+    site: usize,
+    output: u32,
+    op: SourceOp,
+}
+
+struct Graph {
+    inputs: Vec<Port>,
+    steps: Vec<SourceStep>,
+}
+
+fn fixed_input_shape(plan: &NativeProgramArtifactPlan, id: u32) -> Option<[u64; 2]> {
+    let schema = plan.values().get(id as usize)?.definition();
+    let SchemaBody::Matrix { dimensions, .. } = schema.body() else {
+        return None;
+    };
+    let [rows, columns] = dimensions.as_ref() else {
+        return None;
+    };
+    let exact = |axis: &DimensionExpr| match axis {
+        DimensionExpr::Constant(value) => Some(*value),
+        DimensionExpr::Parameter(id) => {
+            let parameter = schema.dimension_parameters().get(id.get() as usize)?;
+            let DimensionExpr::Constant(lo) = parameter.lower_bound() else {
+                return None;
+            };
+            let Some(DimensionExpr::Constant(hi)) = parameter.upper_bound() else {
+                return None;
+            };
+            (lo == hi).then_some(*lo)
+        }
+        _ => None,
+    };
+    Some([exact(rows)?, exact(columns)?])
+}
+
+impl Graph {
+    fn derive(
+        plan: &NativeProgramArtifactPlan,
+        layout: &Layout,
+        recipes: &[Recipe],
+        inputs: &[u32],
+        outputs: &[u32],
+    ) -> Option<Self> {
+        if !plan.iterations().is_empty() || !plan.collections().is_empty() {
+            return None;
+        }
+        let is_f64 = |kind: &LayoutKind| {
+            matches!(
+                kind,
+                LayoutKind::Scalar {
+                    bytes: 8,
+                    float: true,
+                    ..
+                }
+            )
+        };
+        let mut defined = BTreeSet::new();
+        let mut ports = Vec::new();
+        let mut offset = 0usize;
+        for &value in inputs {
+            let ty = layout.ty(value);
+            let matrix = match &ty.kind {
+                LayoutKind::Array { element } if is_f64(&element.kind) => true,
+                kind if is_f64(kind) => false,
+                _ => return None,
+            };
+            if !defined.insert(value) {
+                return None;
+            }
+            ports.push(Port {
+                value,
+                packet_offset: offset,
+                matrix,
+                fixed_shape: matrix.then(|| fixed_input_shape(plan, value)).flatten(),
+            });
+            offset = offset.checked_add(ty.words)?;
+        }
+        let mut site = plan.entry() as usize;
+        let mut visited = BTreeSet::new();
+        let mut steps = Vec::new();
+        while visited.insert(site) {
+            let block = plan.blocks().get(site)?;
+            let action = match recipes.get(site)? {
+                Recipe::Aggregate(Aggregate::Copy { source, output })
+                    if defined.contains(&source.get()) =>
+                {
+                    Some((SourceOp::Copy(source.get()), output.get()))
+                }
+                Recipe::Numeric {
+                    operation,
+                    operands,
+                    output,
+                } => {
+                    let op = match operation.kernel {
+                        Kernel::Product => Op::Product,
+                        Kernel::Elementwise(op) => Op::Broadcast(op),
+                        _ => return None,
+                    };
+                    let [a, b] = operands.as_ref() else {
+                        return None;
+                    };
+                    let operands = [a.get(), b.get()];
+                    if !operands.iter().all(|v| defined.contains(v)) {
+                        return None;
+                    }
+                    Some((
+                        SourceOp::Matrix {
+                            op,
+                            operation: *operation,
+                            operands,
+                        },
+                        output.get(),
+                    ))
+                }
+                Recipe::None if matches!(block.action(), Action::Scalar(Scalar::None)) => None,
+                _ => return None,
+            };
+            if let Some((op, output)) = action {
+                if !defined.insert(output) {
+                    return None;
+                }
+                steps.push(SourceStep { site, output, op });
+            }
+            match block.terminator() {
+                Term::Scalar(Branch::Jump(next)) => site = next as usize,
+                Term::Scalar(Branch::Complete) if outputs.iter().all(|v| defined.contains(v)) => {
+                    return Some(Self {
+                        inputs: ports,
+                        steps,
+                    });
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+}
+
+/// Keep the preexisting bounded-allocator certificate available to its adapter.
+/// Both interfaces use the same reachability, recipe and SSA checks.
+pub(super) fn workspace_graph(
+    plan: &NativeProgramArtifactPlan,
+    layout: &Layout,
+    actions: &[Recipe],
+    inputs: &[u32],
+    outputs: &[u32],
+) -> Option<Value> {
+    let graph = Graph::derive(plan, layout, actions, inputs, outputs)?;
+    let ports: Vec<_> = graph
+        .inputs
+        .iter()
+        .map(|p| json!({"value":p.value, "matrix":p.matrix}))
+        .collect();
+    let steps: Vec<_> = graph
+        .steps
+        .iter()
+        .map(|step| {
+            let (name, operands) = match &step.op {
+                SourceOp::Copy(id) => ("copy", vec![*id]),
+                SourceOp::Matrix { op, operands, .. } => (op.name(), operands.to_vec()),
+            };
+            json!({"site": step.site, "op":name, "operands":operands, "output":step.output})
+        })
+        .collect();
+    Some(json!({"inputs":ports, "steps":steps, "outputs":outputs}))
+}
+
+fn broadcast(a: u64, b: u64) -> Option<u64> {
+    if a == 1 {
+        Some(b)
+    } else if b == 1 || a == b {
+        Some(a)
+    } else {
+        None
+    }
+}
+
+fn bytes([rows, columns]: [u64; 2]) -> Option<usize> {
+    let size = rows.checked_mul(columns)?.checked_mul(8)?;
+    (size <= isize::MAX as u64).then_some(size as usize)
+}
+
+impl Plan {
+    pub(in crate::native_artifact::program::compact) fn derive(
+        plan: &NativeProgramArtifactPlan,
+        layout: &Layout,
+        actions: &[Recipe],
+        inputs: &[u32],
+        outputs: &[u32],
+    ) -> Option<Self> {
+        let [output_value] = outputs else { return None };
+        let graph = Graph::derive(plan, layout, actions, inputs, outputs)?;
+        let mut aliases: BTreeMap<_, _> = inputs.iter().map(|&id| (id, id)).collect();
+        let mut geometry: BTreeMap<_, _> = graph
+            .inputs
+            .iter()
+            .map(|p| {
+                (
+                    p.value,
+                    (
+                        p.matrix,
+                        if p.matrix {
+                            p.fixed_shape
+                        } else {
+                            Some([1, 1])
+                        },
+                    ),
+                )
+            })
+            .collect();
+        let mut producers = BTreeMap::<u32, usize>::new();
+        let mut steps = Vec::<Step>::new();
+        for source in graph.steps {
+            let (op, operation, inputs) = match source.op {
+                SourceOp::Matrix {
+                    op,
+                    operation,
+                    operands,
+                } => (op, operation, operands),
+                SourceOp::Copy(input) => {
+                    aliases.insert(source.output, *aliases.get(&input)?);
+                    continue;
+                }
+            };
+            let operands = [*aliases.get(&inputs[0])?, *aliases.get(&inputs[1])?];
+            let (lm, left) = *geometry.get(&operands[0])?;
+            let (rm, right) = *geometry.get(&operands[1])?;
+            if matches!(op, Op::Product) && !(lm && rm) {
+                return None;
+            }
+            let inferred = match (left, right, op) {
+                (Some([m, k]), Some([n, p]), Op::Product) => {
+                    if k != n {
+                        return None;
+                    }
+                    Some([m, p])
+                }
+                (Some(a), Some(b), Op::Broadcast(_)) => {
+                    Some([broadcast(a[0], b[0])?, broadcast(a[1], b[1])?])
+                }
+                _ => None,
+            };
+            let declared = match operation.shape {
+                [Axis::Fixed(rows), Axis::Fixed(columns)] => Some([rows, columns]),
+                _ => None,
+            };
+            if inferred.zip(declared).is_some_and(|(a, b)| a != b) {
+                return None;
+            }
+            let fixed_shape = declared.or(inferred);
+            if let Some(shape) = fixed_shape {
+                bytes(shape)?;
+            }
+            let index = steps.len();
+            for operand in operands {
+                if let Some(&producer) = producers.get(&operand) {
+                    steps[producer].last_use = index;
+                }
+            }
+            aliases.insert(source.output, source.output);
+            geometry.insert(source.output, (true, fixed_shape));
+            producers.insert(source.output, index);
+            steps.push(Step {
+                site: source.site,
+                output: source.output,
+                operands,
+                operation,
+                op,
+                placement: Placement::Result,
+                last_use: index,
+                fixed_shape,
+            });
+        }
+        let result = *aliases.get(output_value)?;
+        // The only escaping numerical value must be the terminal full overwrite.
+        // Return-aliases are permitted; all other uses were enumerated above.
+        if steps.last()?.output != result {
+            return None;
+        }
+        let mut slots = Vec::<(usize, Option<usize>)>::new();
+        let count = steps.len();
+        for (birth, step) in steps.iter_mut().enumerate() {
+            if step.output == result {
+                step.last_use = count;
+                continue;
+            }
+            // An input remains live until its consuming kernel has completed.
+            // Only previously retired allocations can share this destination.
+            let slot = slots
+                .iter()
+                .position(|&(death, _)| death < birth)
+                .unwrap_or(slots.len());
+            let size = step.fixed_shape.and_then(bytes);
+            if slot == slots.len() {
+                slots.push((step.last_use, size));
+            } else {
+                let maximum = slots[slot].1.zip(size).map(|(old, new)| old.max(new));
+                slots[slot] = (step.last_use, maximum);
+            }
+            step.placement = Placement::Scratch(slot);
+        }
+        let fixed_scratch_bytes = if slots.iter().all(|s| s.1.is_some()) {
+            let sum = slots
+                .iter()
+                .try_fold(0usize, |sum, s| sum.checked_add(s.1?))?;
+            if sum > isize::MAX as usize {
+                return None;
+            }
+            Some(sum)
+        } else {
+            None
+        };
+        Some(Self {
+            inputs: graph.inputs,
+            steps,
+            result,
+            output_value: *output_value,
+            scratch_slots: slots.len(),
+            fixed_scratch_bytes,
+        })
+    }
+
+    pub(in crate::native_artifact::program::compact) fn summary(&self) -> Value {
+        let inputs: Vec<_> = self.inputs.iter().map(|p| json!({
+            "value":p.value, "packet_offset":p.packet_offset, "matrix":p.matrix, "fixed_shape":p.fixed_shape,
+            "placement":"borrowed input"
+        })).collect();
+        let steps: Vec<_> = self.steps.iter().enumerate().map(|(birth,s)| {
+            let storage = match s.placement {
+                Placement::Scratch(slot) => json!({"scratch_slot":slot}),
+                Placement::Result => json!("result"),
+            };
+            let primitive = match s.op {
+                Op::Broadcast(op) => Some(format!("{op:?}")),
+                Op::Product => None,
+            };
+            let schema = s.operation.shape.map(|axis| match axis {
+                Axis::Fixed(extent) => json!({"fixed":extent}),
+                Axis::Parameter {ordinal,minimum,maximum} => json!({"parameter":ordinal,"minimum":minimum,"maximum":maximum}),
+            });
+            json!({"site":s.site,"op":s.op.name(),"primitive":primitive,"output_schema":schema,"operands":s.operands,"output":s.output,"fixed_shape":s.fixed_shape,
+                "birth":birth,"last_use":s.last_use,"storage":storage,"fully_overwritten":true})
+        }).collect();
+        json!({"alignment":8,"inputs":inputs,"steps":steps,"scratch_slots":self.scratch_slots,
+            "fixed_scratch_bytes":self.fixed_scratch_bytes, "capacity_rule":"max checked bytes per slot, sum across slots",
+            "result":self.result,"output_value":self.output_value})
+    }
+}

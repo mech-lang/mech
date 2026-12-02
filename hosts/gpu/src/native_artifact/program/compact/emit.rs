@@ -790,7 +790,17 @@ fn define_entry<M: Module>(
             )
         })
         .flatten();
-        let checked_symbol = if terminal_appends.is_some() {
+        let storage_plan = (worker.is_none() && workers.is_empty() && !partitioned
+            && !is_helper && terminal_appends.is_none() && phases.is_empty()
+            && product_views.is_empty() && route_sites.is_empty() && !route_locations
+            && (0..actions.len()).all(|site| !flow.reachable[site] || (owns_source(site) && cfg_reachable[site])))
+            .then(|| super::numeric_matrices::storage::Plan::derive(plan, layout, actions, &flow.inputs, &flow.outputs))
+            .flatten();
+        let storage_refusal = storage_plan.as_ref().and_then(super::numeric_matrices::automatic::refusal);
+        let automatic = storage_plan.as_ref().filter(|_| storage_refusal.is_none());
+        let checked_symbol = if automatic.is_some() {
+            super::numeric_matrices::automatic::DYNAMIC
+        } else if terminal_appends.is_some() {
             "mech_compact_closed_checked"
         } else {
             symbol
@@ -2704,7 +2714,7 @@ fn define_entry<M: Module>(
             module
                 .declare_function(
                     checked_symbol,
-                    if worker.is_some() || is_helper || terminal_appends.is_some() {
+                    if worker.is_some() || is_helper || terminal_appends.is_some() || automatic.is_some() {
                         Linkage::Local
                     } else {
                         Linkage::Export
@@ -2761,6 +2771,9 @@ fn define_entry<M: Module>(
                 .map(|appends| appends.define(module, symbol, &signature, function))
                 .transpose()?
         };
+        let automatic_report = automatic.map(|plan| super::numeric_matrices::automatic::define(
+            module, compiler_inputs, plan, layout, observe, symbol, function,
+        )).transpose()?;
         Ok({
             let mut report = serde_json::json!({"private_indexed_chains":chains.iter().map(|chain|chain.summary()).collect::<Vec<_>>(),"phase_call_storage":phase_geometry.map(|g|g.summary()),"symbol":symbol,"buffer_result_sites":buffer_results.iter().enumerate().filter_map(|(site, value)|value.map(|(source, destination, allowed)|serde_json::json!({"site":site,"source_owner_slot":source,"result_owner_slot":destination,"consume":consuming[site],"can_finish_source":allowed}))).collect::<Vec<_>>(),"omitted_copy_owner_lanes":omitted_copy_owners,"prechange_retirement_sites":retire_before_change.iter().enumerate().filter_map(|(site, slots)|(!slots.is_empty()).then_some(serde_json::json!({"site":site,"slots":slots}))).collect::<Vec<_>>(),"source_error_origins":"cold-return constants","owner_transfer_lanes":transfers.iter().map(Vec::len).sum::<usize>(),"owner_transfer_sites":transfers.iter().enumerate().filter_map(|(site, lanes)|(!lanes.is_empty()).then_some(serde_json::json!({"site":site,"lanes":lanes}))).collect::<Vec<_>>(),"phase_observer":observe,"word_pack_sites":packs.iter().map(|p|serde_json::json!({"first":p.first,"last":p.last,"width":p.width,"next":p.next})).collect::<Vec<_>>(),"word_collections":word_kernels.iter().map(|k|&k.summary).collect::<Vec<_>>(),"numeric_phases":phases.iter().map(|p|p.summary(&owner_flow)).collect::<Vec<_>>(),"concrete_heap_context":memory,"inputs":ports,"input_words":input_words,"output_words":output_words,"output_types":flow.outputs.iter().map(|&v|layout.ty(v).summary()).collect::<Vec<_>>(),"code_bytes":code_bytes,"stack_bytes":stack_bytes,"source_blocks":plan.blocks().len(),"reachable_blocks":cfg_reachable.iter().filter(|&&v|v).count(),"all_path_initialization_proved":true,"calls":calls,"guarded_consuming_sites":consuming.iter().enumerate().filter_map(|(site, &yes)| yes.then_some(site)).collect::<Vec<_>>(),"cleanup":cleanup,"origins":plan.blocks().iter().map(|b|b.origin()).collect::<Vec<_>>(),"typed_ir_version":crate::native_artifact::program::image::identity::NATIVE_PROGRAM_TYPED_IR_VERSION,"contract":"Diagnostic typed closed computation; ordinary exact resource/admission/recovery contract omitted. Not NoLimits or qualified ordinary entry."});
             if worker.is_none() && workers.is_empty() && !is_helper && phases.is_empty()
@@ -2771,6 +2784,17 @@ fn define_entry<M: Module>(
                 )
             {
                 report["workspace_allocation_graph"] = graph;
+                if let Some(storage) = &storage_plan {
+                    report["automatic_matrix_storage_plan"] = storage.summary();
+                }
+            }
+            if let Some(mut automatic) = automatic_report {
+                automatic["dynamic_fallback"] = serde_json::json!({"symbol":checked_symbol,"code_bytes":code_bytes,"stack_bytes":stack_bytes});
+                report["code_bytes"] = automatic["ordinary_entry"]["code_bytes"].clone();
+                report["stack_bytes"] = automatic["ordinary_entry"]["stack_bytes"].clone();
+                report["automatic_matrix_storage"] = automatic;
+            } else if let Some(reason) = storage_refusal {
+                report["automatic_matrix_storage"] = serde_json::json!({"selected":false,"reason":reason});
             }
             if let Some(checked_traversals) = checked_traversals {
                 report["checked_traversals"] = checked_traversals;

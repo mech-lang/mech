@@ -73,6 +73,7 @@ mod numeric_product_rows;
 mod numeric_product_views;
 mod compact_phase_product_views;
 mod compact_ordered_phases;
+mod compact_automatic_products;
 mod numeric_reduction_broadcasts;
 mod numeric_reduction_producers;
 mod numeric_summary_branches;

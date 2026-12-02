@@ -138,16 +138,21 @@ fn invoke(label: &str, heap: &mut Heap<'_>, bindings: &Bindings, timed: bool, ex
 
 #[cfg(workspace_graph)]
 mod workspace;
-#[cfg(all(workspace_graph, allocation_probe))]
+#[cfg(all(any(workspace_graph, automatic_storage), allocation_probe))]
 mod allocation_probe;
-#[cfg(all(workspace_graph, allocation_probe))]
+#[cfg(all(any(workspace_graph, automatic_storage), allocation_probe))]
 #[global_allocator]
 static PROBE: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllocator;
 
 #[cfg(workspace_graph)]
 fn main() { workspace::run(); }
 
-#[cfg(not(workspace_graph))]
+#[cfg(automatic_storage)]
+mod automatic;
+#[cfg(automatic_storage)]
+fn main() { automatic::run(); }
+
+#[cfg(not(any(workspace_graph, automatic_storage)))]
 fn main() {
     let measure = std::env::args().nth(1).as_deref() == Some("sample");
     let mut bindings = Bindings::new();
