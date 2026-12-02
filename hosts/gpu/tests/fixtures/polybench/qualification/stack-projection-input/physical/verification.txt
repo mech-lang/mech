@@ -1,0 +1,2 @@
+497 verified archive files. Both source forms, 2,100 strict-comparison words, 34→4 requests, 24,736→17,056 allocated bytes, 30 stack maps, 600 cells, 29 projection transitions.
+40 paired independent-reference/rollback scans, 80 bounded calls, 16 arithmetic boundary/retry calls. Replayed 0 native actor invocations.
