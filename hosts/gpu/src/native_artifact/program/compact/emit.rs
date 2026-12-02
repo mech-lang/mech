@@ -711,9 +711,11 @@ fn define_entry<M: Module>(
         let projections = if worker.is_none() && memory && !partitioned {
             super::projection_transition::Transition::derive_all(prepared, &flow, layout, &owner_flow)
                 .into_iter().filter(|p| cfg_reachable[p.exit]
-                    && p.sites.iter().all(|&site| owns_source(site) && cfg_reachable[site] && !product_views.contains_key(&site))
+                    && p.sites.iter().chain(p.preceding.iter().flat_map(|m| m.sites.iter())).all(|&site| owns_source(site) && cfg_reachable[site] && !product_views.contains_key(&site))
                     && phases.iter().all(|phase| !p.sites.contains(&phase.header)
-                        && phase.destinations().iter().all(|site| !p.sites.contains(site))))
+                        && phase.destinations().iter().all(|site| !p.sites.contains(site))
+                        && p.preceding.as_ref().is_none_or(|m| !m.sites.contains(&phase.header)
+                            && phase.destinations().iter().all(|site| !m.sites.contains(site)))))
                 .collect::<Vec<_>>()
         } else { Vec::new() };
         let packs = packs
@@ -1200,6 +1202,7 @@ fn define_entry<M: Module>(
                 }
                 for transition in &projections {
                     required.extend([transition.entry, transition.exit]);
+                    if let Some(map) = &transition.preceding { required.insert(map.source.source.entry as usize); }
                 }
                 for pack in &packs {
                     required.extend([pack.first, pack.next as usize]);
@@ -1269,6 +1272,7 @@ fn define_entry<M: Module>(
             }
             for transition in &projections {
                 remaining[transition.exit] += 1;
+                if transition.preceding.is_some() { remaining[transition.entry] += 1; }
             }
             for pack in &packs {
                 remaining[pack.next as usize] += 1;
@@ -1789,6 +1793,15 @@ fn define_entry<M: Module>(
                             b.seal_block(blocks[destination].unwrap());
                         }
                     }
+                }
+                if let Some(map) = projections.iter().filter_map(|p| p.preceding.as_ref())
+                    .find(|m| m.source.source.entry as usize == site)
+                {
+                    let next = map.source.source.after as usize;
+                    map.emit(module, &mut b, &words, layout, arrays.as_ref().expect("concrete storage"),
+                        &collections, plan, blocks[next].expect("checked map continuation"), error)?;
+                    remaining[next] -= 1;
+                    if remaining[next] == 0 { b.seal_block(blocks[next].unwrap()); }
                 }
                 if let Some(transition) = projections.iter().find(|p| p.entry == site) {
                     transition.emit(module, &mut b, input, &words, layout, arrays.as_ref().expect("concrete storage"),

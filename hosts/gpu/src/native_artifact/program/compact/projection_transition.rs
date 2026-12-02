@@ -33,7 +33,12 @@ use mech_engine::native_artifact::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "projection_stack_map.rs"]
+mod stack_map;
+pub(super) use stack_map::StackMap;
+
 pub(super) struct Transition<'a> {
+    pub preceding: Option<StackMap<'a>>,
     pub entry: usize,
     pub exit: usize,
     pub sites: BTreeSet<usize>,
@@ -134,10 +139,14 @@ impl<'a> Transition<'a> {
                 )
             })
             .filter(|t| {
-                if !claimed.is_disjoint(&t.sites) || t.scratch_bytes > STACK_LIMIT - stack_bytes {
+                let bytes = t.scratch_bytes + t.preceding.as_ref().map_or(0, |m| m.bytes);
+                if !claimed.is_disjoint(&t.sites)
+                    || t.preceding.as_ref().is_some_and(|m| !claimed.is_disjoint(&m.sites))
+                    || bytes > STACK_LIMIT - stack_bytes {
                     return false;
                 }
-                stack_bytes += t.scratch_bytes;
+                stack_bytes += bytes;
+                if let Some(m) = &t.preceding { claimed.extend(&m.sites); }
                 claimed.extend(&t.sites);
                 true
             })
@@ -325,6 +334,9 @@ impl<'a> Transition<'a> {
             .map(|&id| layout.slot(id) + ARRAY_OWNER)
             .collect::<Vec<_>>();
         let retire = owners.retire_bypass(entry, exit, &output_owners);
+        let preceding = StackMap::derive(plan, flow, owners, layout, proof, &group, normalized?, &sites)
+            .filter(|map| map.bytes <= STACK_LIMIT - scratch_bytes);
+
         Some(Self {
             entry,
             exit,
@@ -332,6 +344,7 @@ impl<'a> Transition<'a> {
             outer,
             group,
             normalized: normalized?,
+            preceding,
             outputs,
             borrowed_ports,
             scratch_bytes,
@@ -343,6 +356,10 @@ impl<'a> Transition<'a> {
     pub fn summary(&self) -> serde_json::Value {
         serde_json::json!({
             "source_header":self.outer, "entry":self.entry, "after":self.exit,
+            "preceding_stack_map": self.preceding.as_ref().map(|map| serde_json::json!({
+                "entry": map.source.source.entry, "after": map.source.source.after,
+                "bytes": map.bytes, "value": self.normalized,
+            })),
             "covered_source_sites":self.sites, "projection":self.group.producer,
             "private_output_maps": self.outputs.iter().map(|o| o.map.source.entry).collect::<Vec<_>>(),
             "register_projection_consumers":[self.group.row_store,self.group.column_update],

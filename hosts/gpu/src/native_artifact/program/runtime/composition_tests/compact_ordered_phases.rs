@@ -190,3 +190,39 @@ fn compact_row_generators_require_two_nonescaping_views_of_the_same_row() {
         }
     }
 }
+
+#[test]
+fn compact_projection_stack_map_requires_every_read_to_stay_inside_the_consumer() {
+    let config =
+        NativeCompilerConfiguration::capture([("MECH_COMPACT_SOURCE_WORK".into(), "1".into())]);
+    let catalog = mech_stdlib::source_catalog();
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/polybench/gramschmidt.mec"
+    ));
+    // The ordinary producer is still required when the new state independently
+    // reads its result after all three matrix updates have completed.
+    let later_use = source.replace(
+        ":Pivot(next-a, next-r, next-q, k + 1u64)",
+        ":Pivot(next-a, next-r, next-q, k + ((column[1u64] > 0.0)? | true => 1u64 | false => 2u64))",
+    );
+    assert_ne!(source, later_use);
+    for (text, private) in [(source, true), (later_use.as_str(), false)] {
+        for artifact in super::artifacts(text) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, true, None,
+            )
+            .unwrap();
+            let transitions = meta["projection_transitions"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            if private {
+                let [transition] = transitions else { panic!("expected source projection"); };
+                let map = &transition["preceding_stack_map"];
+                assert_eq!(map["bytes"], 160);
+                assert_eq!(map["after"], transition["projection"]);
+                assert_ne!(map["entry"], map["after"]);
+            } else {
+                assert!(transitions.iter().all(|t| t["preceding_stack_map"].is_null()));
+            }
+        }
+    }
+}
