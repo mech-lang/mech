@@ -1,0 +1,16 @@
+{
+  "published_report": "b66a7b9c8e5eaa120ea9404b4a121f20d4998c83",
+  "compiler_source": "3c5df14752f6459ec3b6758e1334b48aead16bae",
+  "compiler": {
+    "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/symmetric/compiler",
+    "sha256": "097540ab8e6e518f04c32a769fd4863dd05417ac48aa0beaca450d5b4f784bd2"
+  },
+  "qualified_arm": {
+    "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/arms/symmetric-candidate/arm/arm.json",
+    "sha256": "81b35f8c0d33e5ff76c551668342bd4270ffb2c1e5be76385551fddb459992ed"
+  },
+  "optimization_cases": [
+    "deriche"
+  ],
+  "measurements": 0
+}

@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "direct-generator-output",
+  "optimization_cases": [
+    "deriche"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/direct-generator-destination/intent.md",
+      "sha256": "79c9394e1d9d7a6331f671049da4b2fcfa46aa5349d0556501849c282eb28cb4"
+    }
+  ],
+  "hypothesis": "Construct a proved complete row generator's result in the private bank that will be published. Remove both image-sized staging copies.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
