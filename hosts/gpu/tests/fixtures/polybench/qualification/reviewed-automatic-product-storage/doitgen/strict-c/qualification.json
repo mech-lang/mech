@@ -1,0 +1,119 @@
+{
+  "schema": "mech.polybench.automatic-c-control.v1",
+  "complete": true,
+  "case": "doitgen",
+  "calls_timed": 0,
+  "compiler": "Apple clang version 15.0.0 (clang-1500.3.9.4)\nTarget: arm64-apple-darwin25.2.0\nThread model: posix\nInstalledDir: /Library/Developer/CommandLineTools/usr/bin",
+  "compile": [
+    "clang",
+    "-DDATA_TYPE_IS_DOUBLE",
+    "-O3",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-DMINI_DATASET",
+    "-DPOLYBENCH_TIME",
+    "-I",
+    "upstream/utilities",
+    "-I",
+    "upstream/linear-algebra/kernels/doitgen",
+    "control.c",
+    "-lm",
+    "-o",
+    "strict-complete"
+  ],
+  "compiler_flags": [
+    "-DDATA_TYPE_IS_DOUBLE",
+    "-O3",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-DMINI_DATASET",
+    "-DPOLYBENCH_TIME"
+  ],
+  "published_sources": {
+    "utilities/polybench.c": "5de1de319495831bdb589a1ae8c2bfaf336f55c5549ab428c83d9d5905177f58",
+    "utilities/polybench.h": "a709a71b20ae86e46215c2645c604ea0296771bc3e8efbce63bcd9676f58b521",
+    "linear-algebra/kernels/doitgen/doitgen.c": "fb1aed52d0707a37eb557474703b9503b2b103fd9128cce6f125fbbabfe13a5e",
+    "linear-algebra/kernels/doitgen/doitgen.h": "8de32c7d685c028f6c7f2e1992f4013bd5e64cd1548c653a4eed5e93dd318d35"
+  },
+  "strict_kernel_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+  "control_sha256": "e91ab80f9687f45687bc186c22ec15879a05597acb47e195a489b22450a3919f",
+  "source_sha256": "8b79e28dc33707cd6d485711fe783ca7ea8380c24b166cca41d6327ceba015a6",
+  "common_header_sha256": "62e31fd77a7832781229c6a4d23ddc4fd7af3fabb79cc4512ad48bf4aa08d5fc",
+  "expected_header_sha256": "6db1f03e372b8399e64855fe086bee247709b86caed3f647d16c1e30bd2fd427",
+  "checks_sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938",
+  "raw_check_sha256": "dd0a3a4ae37447d691a8235a798fd6eb8782f5be37de4045bdbf0212cba22308",
+  "calls": {
+    "warm": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          80,
+          12
+        ]
+      ],
+      "cells": 960,
+      "max_absolute_error": 0.0,
+      "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+    },
+    "actual": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          80,
+          12
+        ]
+      ],
+      "cells": 960,
+      "max_absolute_error": 0.0,
+      "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+    }
+  },
+  "visible_output": "A (caller-owned input/output)",
+  "upstream_scratch": [
+    "sum"
+  ],
+  "upstream_mutated_inputs": [
+    "A"
+  ],
+  "whole_timer": [
+    "allocate NP-cell sum; execute all ordered per-slice reductions and writes back to A",
+    "free sum"
+  ],
+  "excluded": [
+    "A and C4 bound and initialized; restore the mutable A to its snapshot before cache preparation",
+    "warm-up and cache preparation",
+    "inspect the measured live output after computation and before timing final cleanup"
+  ],
+  "strict_kernel_timer": {
+    "binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "retained_binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "retained_build_sha256": "3fb82a5c43dc2affc6fdf38caff3ab0eb9b804d5f133ad390e803f7849c00ab5",
+    "compile": [
+      "clang",
+      "-DDATA_TYPE_IS_DOUBLE",
+      "-O3",
+      "-ffp-contract=off",
+      "-fno-fast-math",
+      "-DMINI_DATASET",
+      "-DPOLYBENCH_TIME",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/doitgen",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/doitgen.c",
+      "-lm",
+      "-o",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/doitgen"
+    ],
+    "generated_source_sha256": "b8d31f42d411b5f4a650eb471c648cae93a4abb1fe0b66df993c3b42d236f314",
+    "generator_sha256": "030fc36d8878c6f2c46f7d49e0142a524ba78eb1ac4964db35d32e7aa4c41b24",
+    "inside": "unmodified published kernel writes and arithmetic",
+    "outside": "all published buffers, initialization, snapshot restoration, matched warm-up/cache and output inspection",
+    "command": [
+      "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+      "1"
+    ]
+  }
+}
