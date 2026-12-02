@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "current-rectangle-geometry",
+  "optimization_cases": [
+    "correlation"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/intent.md",
+      "sha256": "c0840a3fcfe45a14dd44b5481569d09fd656239896c301e684aa1711a3537e91"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/work-evidence.json",
+      "sha256": "e9f773ac9e3c60a16506cc592ce9123af2d235a502f086d4a98e53c39ae8d377"
+    }
+  ],
+  "hypothesis": "Reuse the shared rectangular map body with invariant current inner bounds and one private canonical result bank.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

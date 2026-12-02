@@ -1,0 +1,14 @@
+{
+  "source": "8e7ec03f39c1c8b0d1cea4f99e920dc59f22f0cf",
+  "compiler_sha256": "7b02dc5549ea7ca85a74e097095b67e1c2b689e6aad2134191d7a779e8a7ac37",
+  "source_patch_sha256": "80e222e81e83ac7f1bc6f0227afb167c64653b4c6e722daca3f90df0ba1089d5",
+  "release_tests": {
+    "passed": 106,
+    "failed": 0,
+    "sha256": "6c58266623254c4f1ce9842d621f0e201996b94967a0637796ef08d6e5e4d18c"
+  },
+  "source_witness_sha256": "e9f773ac9e3c60a16506cc592ce9123af2d235a502f086d4a98e53c39ae8d377",
+  "nominal_work_sha256": "53867de569589c417d1d896f225df3c851cd80c46f1680c5f87b0cbfa14155a8",
+  "scope_sha256": "fbfce60de34dcc27377ccf1f9693f45ce33653bbafc5346aecbfcc3d3167524c",
+  "holdout_timing_observations": 0
+}
