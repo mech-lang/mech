@@ -1,0 +1,275 @@
+{
+  "calls_timed": 0,
+  "schema": "mech.polybench.epilogue-changed-geometry.v1",
+  "witness_sha256": "112e0b03e119a6e5b31617dea70dd47fe00863c797c5b0c28cd7352afed1061c",
+  "results": {
+    "previous": {
+      "original": {
+        "object_sha256": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac",
+        "worker_sha256": "6c5098ac4a3773f18ce75e2cac7dd07ded1204f382346bb48f77e3c043917727",
+        "results": {
+          "exact": {
+            "bound_bytes": 192,
+            "bound_slots": 4,
+            "requested_bytes": 192,
+            "requests": 4,
+            "liveout_sha256": "7f1ff66de093c6833300916297130a5f2756bd298feb368a689f2ded0bf09341",
+            "bits": [
+              "403d800000000000",
+              "4040000000000000",
+              "4041400000000000",
+              "404f400000000000",
+              "4051c00000000000",
+              "4053e00000000000"
+            ]
+          },
+          "row": {
+            "bound_bytes": 168,
+            "bound_slots": 4,
+            "requested_bytes": 168,
+            "requests": 4,
+            "liveout_sha256": "027f8160174582129bed9d8281ded5d3937777c6cd0cb895a0727a818e571d41",
+            "bits": [
+              "403d800000000000",
+              "4040000000000000",
+              "4041400000000000",
+              "4051200000000000",
+              "4053400000000000",
+              "4055600000000000"
+            ]
+          },
+          "column": {
+            "bound_bytes": 160,
+            "bound_slots": 4,
+            "requested_bytes": 160,
+            "requests": 4,
+            "liveout_sha256": "a4983fbe23d5978b684ed366587df51a85febe9698b3b5a68aae74ef308a8a91",
+            "bits": [
+              "403d800000000000",
+              "4041000000000000",
+              "4043400000000000",
+              "4050a00000000000",
+              "4053400000000000",
+              "4055e00000000000"
+            ]
+          },
+          "singleton": {
+            "bound_bytes": 152,
+            "bound_slots": 4,
+            "requested_bytes": 152,
+            "requests": 4,
+            "liveout_sha256": "5582b00c99b76e2149617983214000da152ba7ba2219a3c80e469f36484bcc82",
+            "bits": [
+              "403d800000000000",
+              "4041000000000000",
+              "4043400000000000",
+              "4051200000000000",
+              "4053c00000000000",
+              "4056600000000000"
+            ]
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac",
+        "worker_sha256": "6c5098ac4a3773f18ce75e2cac7dd07ded1204f382346bb48f77e3c043917727",
+        "results": {
+          "exact": {
+            "bound_bytes": 192,
+            "bound_slots": 4,
+            "requested_bytes": 192,
+            "requests": 4,
+            "liveout_sha256": "7f1ff66de093c6833300916297130a5f2756bd298feb368a689f2ded0bf09341",
+            "bits": [
+              "403d800000000000",
+              "4040000000000000",
+              "4041400000000000",
+              "404f400000000000",
+              "4051c00000000000",
+              "4053e00000000000"
+            ]
+          },
+          "row": {
+            "bound_bytes": 168,
+            "bound_slots": 4,
+            "requested_bytes": 168,
+            "requests": 4,
+            "liveout_sha256": "027f8160174582129bed9d8281ded5d3937777c6cd0cb895a0727a818e571d41",
+            "bits": [
+              "403d800000000000",
+              "4040000000000000",
+              "4041400000000000",
+              "4051200000000000",
+              "4053400000000000",
+              "4055600000000000"
+            ]
+          },
+          "column": {
+            "bound_bytes": 160,
+            "bound_slots": 4,
+            "requested_bytes": 160,
+            "requests": 4,
+            "liveout_sha256": "a4983fbe23d5978b684ed366587df51a85febe9698b3b5a68aae74ef308a8a91",
+            "bits": [
+              "403d800000000000",
+              "4041000000000000",
+              "4043400000000000",
+              "4050a00000000000",
+              "4053400000000000",
+              "4055e00000000000"
+            ]
+          },
+          "singleton": {
+            "bound_bytes": 152,
+            "bound_slots": 4,
+            "requested_bytes": 152,
+            "requests": 4,
+            "liveout_sha256": "5582b00c99b76e2149617983214000da152ba7ba2219a3c80e469f36484bcc82",
+            "bits": [
+              "403d800000000000",
+              "4041000000000000",
+              "4043400000000000",
+              "4051200000000000",
+              "4053c00000000000",
+              "4056600000000000"
+            ]
+          }
+        }
+      }
+    },
+    "candidate": {
+      "original": {
+        "object_sha256": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+        "worker_sha256": "972280652dfc429d92fcf2d827b6cfa1a306611d7a6ebe5a7c4c684bff1fe875",
+        "results": {
+          "exact": {
+            "bound_bytes": 48,
+            "bound_slots": 1,
+            "requested_bytes": 48,
+            "requests": 1,
+            "liveout_sha256": "7f1ff66de093c6833300916297130a5f2756bd298feb368a689f2ded0bf09341",
+            "bits": [
+              "403d800000000000",
+              "4040000000000000",
+              "4041400000000000",
+              "404f400000000000",
+              "4051c00000000000",
+              "4053e00000000000"
+            ]
+          },
+          "row": {
+            "bound_bytes": 168,
+            "bound_slots": 4,
+            "requested_bytes": 168,
+            "requests": 4,
+            "liveout_sha256": "027f8160174582129bed9d8281ded5d3937777c6cd0cb895a0727a818e571d41",
+            "bits": [
+              "403d800000000000",
+              "4040000000000000",
+              "4041400000000000",
+              "4051200000000000",
+              "4053400000000000",
+              "4055600000000000"
+            ]
+          },
+          "column": {
+            "bound_bytes": 160,
+            "bound_slots": 4,
+            "requested_bytes": 160,
+            "requests": 4,
+            "liveout_sha256": "a4983fbe23d5978b684ed366587df51a85febe9698b3b5a68aae74ef308a8a91",
+            "bits": [
+              "403d800000000000",
+              "4041000000000000",
+              "4043400000000000",
+              "4050a00000000000",
+              "4053400000000000",
+              "4055e00000000000"
+            ]
+          },
+          "singleton": {
+            "bound_bytes": 152,
+            "bound_slots": 4,
+            "requested_bytes": 152,
+            "requests": 4,
+            "liveout_sha256": "5582b00c99b76e2149617983214000da152ba7ba2219a3c80e469f36484bcc82",
+            "bits": [
+              "403d800000000000",
+              "4041000000000000",
+              "4043400000000000",
+              "4051200000000000",
+              "4053c00000000000",
+              "4056600000000000"
+            ]
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+        "worker_sha256": "972280652dfc429d92fcf2d827b6cfa1a306611d7a6ebe5a7c4c684bff1fe875",
+        "results": {
+          "exact": {
+            "bound_bytes": 48,
+            "bound_slots": 1,
+            "requested_bytes": 48,
+            "requests": 1,
+            "liveout_sha256": "7f1ff66de093c6833300916297130a5f2756bd298feb368a689f2ded0bf09341",
+            "bits": [
+              "403d800000000000",
+              "4040000000000000",
+              "4041400000000000",
+              "404f400000000000",
+              "4051c00000000000",
+              "4053e00000000000"
+            ]
+          },
+          "row": {
+            "bound_bytes": 168,
+            "bound_slots": 4,
+            "requested_bytes": 168,
+            "requests": 4,
+            "liveout_sha256": "027f8160174582129bed9d8281ded5d3937777c6cd0cb895a0727a818e571d41",
+            "bits": [
+              "403d800000000000",
+              "4040000000000000",
+              "4041400000000000",
+              "4051200000000000",
+              "4053400000000000",
+              "4055600000000000"
+            ]
+          },
+          "column": {
+            "bound_bytes": 160,
+            "bound_slots": 4,
+            "requested_bytes": 160,
+            "requests": 4,
+            "liveout_sha256": "a4983fbe23d5978b684ed366587df51a85febe9698b3b5a68aae74ef308a8a91",
+            "bits": [
+              "403d800000000000",
+              "4041000000000000",
+              "4043400000000000",
+              "4050a00000000000",
+              "4053400000000000",
+              "4055e00000000000"
+            ]
+          },
+          "singleton": {
+            "bound_bytes": 152,
+            "bound_slots": 4,
+            "requested_bytes": 152,
+            "requests": 4,
+            "liveout_sha256": "5582b00c99b76e2149617983214000da152ba7ba2219a3c80e469f36484bcc82",
+            "bits": [
+              "403d800000000000",
+              "4041000000000000",
+              "4043400000000000",
+              "4051200000000000",
+              "4053c00000000000",
+              "4056600000000000"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

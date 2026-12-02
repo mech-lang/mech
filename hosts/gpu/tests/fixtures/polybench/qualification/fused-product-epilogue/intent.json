@@ -1,0 +1,10 @@
+{
+  "study": "single-product-epilogue-fusion",
+  "selection_input": "optimization15 only",
+  "expected_changed_optimization": [
+    "gemm"
+  ],
+  "physical_work_hypothesis": "Single sole-use ordered product epilogue with scalar or shape-exact pointwise inputs. Bind current input geometry inside the call and preserve the original F64 operator DAG. No intermediate product/scaling banks; one final ordinary allocation or direct visible output. Multiple products and shared intermediates retain existing lowering.",
+  "production_base": "c9ab4d2a3dd0fdbfea24055fea366763695b2dd3",
+  "predeclared_by_author_before_inventory": "954136e789477cca3a29b12b4606fccb9a97b63bd34bade37795d571dbe2e8cf"
+}

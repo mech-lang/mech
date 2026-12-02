@@ -1,0 +1,208 @@
+{
+  "stage": "screen",
+  "lane": "compact-system-entry",
+  "scope": [
+    "gemm"
+  ],
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-product-epilogue/intent.json",
+    "sha256": "af2bc1a166359c7c3e9627ed8a8c9cfdf281907ad2b1d52be93a189dd4a6be87"
+  },
+  "binding": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-product-epilogue/binding.json",
+    "sha256": "76aba26cb0c7496bd61aace03273233bd79cd549f25bc00e0a667dba59ae00da"
+  },
+  "actor_hashes": {
+    "gemm": {
+      "A": {
+        "worker": "acf30d184e84b1f09f88649939151d5c6bd49af81674065323bfc18efff89497",
+        "object": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac"
+      },
+      "B": {
+        "worker": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+        "object": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d"
+      },
+      "C": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019"
+    }
+  },
+  "seed": 3484496075059802298,
+  "schedule": [
+    {
+      "block": 0,
+      "order": "BCA",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 1,
+      "order": "ABC",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 2,
+      "order": "CBA",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 3,
+      "order": "BAC",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 4,
+      "order": "ACB",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 5,
+      "order": "CAB",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 6,
+      "order": "ACB",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 7,
+      "order": "BCA",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 8,
+      "order": "ABC",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 9,
+      "order": "CBA",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 10,
+      "order": "BAC",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 11,
+      "order": "CAB",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 12,
+      "order": "BCA",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 13,
+      "order": "CAB",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 14,
+      "order": "BAC",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 15,
+      "order": "CBA",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 16,
+      "order": "ACB",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 17,
+      "order": "ABC",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 18,
+      "order": "ABC",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 19,
+      "order": "BCA",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 20,
+      "order": "ACB",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 21,
+      "order": "CBA",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 22,
+      "order": "BAC",
+      "cases": [
+        "gemm"
+      ]
+    },
+    {
+      "block": 23,
+      "order": "CAB",
+      "cases": [
+        "gemm"
+      ]
+    }
+  ],
+  "blocks": 24,
+  "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+  "start_unix": 1796241107.68709,
+  "start_load": [
+    7.97705078125,
+    9.74755859375,
+    8.083984375
+  ],
+  "repo_head_before_execution": "3609154d4e1b9a39a54c26b69afa20d5e9b3b1a7"
+}

@@ -1,0 +1,205 @@
+{
+  "schema": "mech.polybench.fused-product-epilogue-evidence.v1",
+  "scope": "one predeclared changed optimization object, complete 30-program correctness",
+  "performance_selection": "optimization only",
+  "holdout_timing_observations": 0,
+  "primary": {
+    "gemm/whole/screen": {
+      "previous_ratio": 1.2167,
+      "new_ratio": 1.3791,
+      "speedup": 0.8822420419113914,
+      "previous_ratio_interval95": [
+        1.1064332087349988,
+        1.3097918436703482
+      ],
+      "new_ratio_interval95": [
+        1.0985454545454545,
+        1.8797898640296662
+      ],
+      "speedup_interval95": [
+        0.6278152227519315,
+        1.0646581491712708
+      ],
+      "speedup_percent": -11.775795808860856,
+      "speedup_percent_interval95": [
+        -37.21847772480685,
+        6.465814917127077
+      ],
+      "assessment": "inconclusive"
+    },
+    "gemm/whole/confirm": {
+      "previous_ratio": 1.2148626817447497,
+      "new_ratio": 1.362335564274175,
+      "speedup": 0.8917499576486532,
+      "previous_ratio_interval95": [
+        1.052235294117647,
+        1.3194433586115237
+      ],
+      "new_ratio_interval95": [
+        1.025520279507823,
+        1.6913333333333334
+      ],
+      "speedup_interval95": [
+        0.7028772470962455,
+        1.1845184518451846
+      ],
+      "speedup_percent": -10.825004235134683,
+      "speedup_percent_interval95": [
+        -29.712275290375445,
+        18.451845184518454
+      ],
+      "assessment": "inconclusive"
+    },
+    "gemm/kernel/screen": {
+      "new_ratio": 0.6693838715935515,
+      "new_ratio_interval95": [
+        0.586922345338597,
+        0.8167248090808027
+      ],
+      "assessment": "below C"
+    },
+    "gemm/kernel/confirm": {
+      "new_ratio": 0.6497812304837213,
+      "new_ratio_interval95": [
+        0.616995183007054,
+        0.7256183148551602
+      ],
+      "assessment": "below C"
+    }
+  },
+  "all_30": {
+    "previous": {
+      "path": "evidence.tar.gz",
+      "files": 1291,
+      "distinct_payloads": 284,
+      "sha256": "05c52d254ecb40e3fc7c33608a4b6c4979066c1981ab3e4cd5e840e380bc26ec",
+      "bytes": 7395463
+    },
+    "candidate": {
+      "path": "evidence.tar.gz",
+      "files": 1291,
+      "distinct_payloads": 284,
+      "sha256": "c714085843e48abcdaa7adeaf42e7623864f10ad8d9b45e5d96d5e27f67b8b13",
+      "bytes": 7396996
+    }
+  },
+  "linked_work": {
+    "previous": {
+      "path": "previous.tar.gz",
+      "files": 89,
+      "distinct_payloads": 30,
+      "sha256": "1fdb7c625b7c288942149ed109e9e034e1da974350fc1ff30893fe0d3ba64f52",
+      "bytes": 451981
+    },
+    "candidate": {
+      "path": "candidate.tar.gz",
+      "files": 89,
+      "distinct_payloads": 30,
+      "sha256": "12b0a2506515a00f6b4e4d73293074645ac9286aece334d5f626c7ee800a60b6",
+      "bytes": 461899
+    }
+  },
+  "disassembly": {
+    "gemm/previous/original": {
+      "object_sha256": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac",
+      "assembly_sha256": "7b793d06af5c733746158c2e3afdc394422600fa4543dcc3fec5d6ef5b697818",
+      "file": "machine-code/gemm/previous-original.asm.gz"
+    },
+    "gemm/previous/decoded": {
+      "object_sha256": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac",
+      "assembly_sha256": "2c3ad3769dc31ad42bfcd3e6e181295f41df26e8132fb19965a1eaa1cd963f5f",
+      "file": "machine-code/gemm/previous-decoded.asm.gz"
+    },
+    "gemm/candidate/original": {
+      "object_sha256": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+      "assembly_sha256": "f4619c757286e2b94d4811aabd75c6b8bdaa9e9882377d5011e0e9027ae92568",
+      "file": "machine-code/gemm/candidate-original.asm.gz"
+    },
+    "gemm/candidate/decoded": {
+      "object_sha256": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+      "assembly_sha256": "ab6f8dee7514a8df87185c6cabd9ec7c318df51ec8b606f1535181791eb8d628",
+      "file": "machine-code/gemm/candidate-decoded.asm.gz"
+    }
+  },
+  "focused": {
+    "focused_compiler_tests": 2,
+    "existing_native_product_tests": 66,
+    "workspace_tests": 3,
+    "ABI_forms": [
+      "original",
+      "decoded"
+    ]
+  },
+  "work_change": {
+    "previous": {
+      "materialized": 2000,
+      "payload_requests": 4,
+      "requested_bytes": 16000,
+      "heap_copy_bytes": 0,
+      "zeroed_bytes": 0,
+      "live_payload_bytes": 4000,
+      "peak_payload_bytes": 12000
+    },
+    "candidate": {
+      "materialized": 500,
+      "payload_requests": 1,
+      "requested_bytes": 4000,
+      "heap_copy_bytes": 0,
+      "zeroed_bytes": 0,
+      "live_payload_bytes": 4000,
+      "peak_payload_bytes": 4000
+    }
+  },
+  "prepared_system": {
+    "screen": {
+      "aggregate": {
+        "previous_ratio": 0.9621849669495546,
+        "new_ratio": 1.047083640503927,
+        "speedup_percent": -8.108108108108103,
+        "speedup_interval95": [
+          0.8580115212289313,
+          0.9905377336718209
+        ]
+      },
+      "programs": {
+        "gemm": {
+          "previous_ratio": 0.9621849669495546,
+          "new_ratio": 1.047083640503927,
+          "speedup_percent": -8.108108108108103,
+          "speedup_interval95": [
+            0.8580115212289313,
+            0.9905377336718209
+          ]
+        }
+      }
+    },
+    "confirm": {
+      "aggregate": {
+        "previous_ratio": 1.0045001172852164,
+        "new_ratio": 1.0550278492122207,
+        "speedup_percent": -4.789232053422376,
+        "speedup_interval95": [
+          0.8999999999999999,
+          1.0364390137464543
+        ]
+      },
+      "programs": {
+        "gemm": {
+          "previous_ratio": 1.0045001172852164,
+          "new_ratio": 1.0550278492122207,
+          "speedup_percent": -4.789232053422376,
+          "speedup_interval95": [
+            0.8999999999999999,
+            1.0364390137464543
+          ]
+        }
+      }
+    }
+  },
+  "build_source_commit": "3609154d4e1b9a39a54c26b69afa20d5e9b3b1a7",
+  "compiler_sha256": {
+    "previous": "cc9af67c47f88270189094c39b9ab9bd9cf9e23d80c111ccc3f9953bd80787db",
+    "candidate": "180b249e0c7f9f4d09a74881bfc6daaa2923c41249cb07138591a181cb6e8ef4"
+  },
+  "commit_when_packaged": "3609154d4e1b9a39a54c26b69afa20d5e9b3b1a7"
+}
