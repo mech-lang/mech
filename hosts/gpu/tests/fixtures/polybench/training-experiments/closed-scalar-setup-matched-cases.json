@@ -1,0 +1,308 @@
+{
+  "schema": "mech.polybench.closed-scalar-setup-matched-cases.v1",
+  "complete": true,
+  "source_commit": "d25889fcccf289f7a35a2d6bcc2258be31315bbc",
+  "formal": "training-experiments/closed-scalar-setup-formal.json",
+  "formal_sha256": "51886c3c091ca02a458a35af2ed1d7ece7a3465be3fc820b360db899342a213f",
+  "cases": [
+    "3mm",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "doitgen",
+    "durbin"
+  ],
+  "holdout_observations": 0,
+  "observations": 1152,
+  "case_selection": "Three largest grouped compiler losses in round 99 optimization plus the three source-verified setup reductions.",
+  "same_candidate_fresh_comparisons": {
+    "accepted": {
+      "previous_mech_over_c": 5.7576078818781555,
+      "new_mech_over_c": 5.90258183986088,
+      "speedup_percent": -2.456110934433764,
+      "programs": [
+        {
+          "program": "durbin",
+          "previous_mech_over_c": 15.61226609771924,
+          "new_mech_over_c": 16.138483243275026,
+          "speedup_percent": -3.2606356968215233
+        },
+        {
+          "program": "correlation",
+          "previous_mech_over_c": 7.051803775231212,
+          "new_mech_over_c": 7.206132782367994,
+          "speedup_percent": -2.141634241245105
+        },
+        {
+          "program": "cholesky",
+          "previous_mech_over_c": 5.2940410902252815,
+          "new_mech_over_c": 5.254762595395871,
+          "speedup_percent": 0.747483718176456
+        },
+        {
+          "program": "3mm",
+          "previous_mech_over_c": 5.299628986687101,
+          "new_mech_over_c": 5.235177050891444,
+          "speedup_percent": 1.2311319210241756
+        },
+        {
+          "program": "doitgen",
+          "previous_mech_over_c": 3.4882323199318788,
+          "new_mech_over_c": 3.7500961788185205,
+          "speedup_percent": -6.982857142857146
+        },
+        {
+          "program": "covariance",
+          "previous_mech_over_c": 3.3810233105734175,
+          "new_mech_over_c": 3.5250091453936263,
+          "speedup_percent": -4.084693936421835
+        }
+      ]
+    },
+    "working": {
+      "previous_mech_over_c": 6.102413273322954,
+      "new_mech_over_c": 5.90258183986088,
+      "speedup_percent": 3.385491957309039,
+      "programs": [
+        {
+          "program": "durbin",
+          "previous_mech_over_c": 16.125540889965016,
+          "new_mech_over_c": 16.138483243275026,
+          "speedup_percent": -0.0801955990220038
+        },
+        {
+          "program": "correlation",
+          "previous_mech_over_c": 7.547204374448635,
+          "new_mech_over_c": 7.206132782367994,
+          "speedup_percent": 4.733073929961118
+        },
+        {
+          "program": "cholesky",
+          "previous_mech_over_c": 5.407543162271227,
+          "new_mech_over_c": 5.254762595395871,
+          "speedup_percent": 2.9074684936141626
+        },
+        {
+          "program": "3mm",
+          "previous_mech_over_c": 5.742393215836526,
+          "new_mech_over_c": 5.235177050891444,
+          "speedup_percent": 9.688615304017523
+        },
+        {
+          "program": "doitgen",
+          "previous_mech_over_c": 3.8215265822245876,
+          "new_mech_over_c": 3.7500961788185205,
+          "speedup_percent": 1.904761904761898
+        },
+        {
+          "program": "covariance",
+          "previous_mech_over_c": 3.575851601191723,
+          "new_mech_over_c": 3.5250091453936263,
+          "speedup_percent": 1.442335429527497
+        }
+      ]
+    }
+  },
+  "formal_optimization_rows": [
+    {
+      "program": "durbin",
+      "previous_mech_over_c": 15.807106429814343,
+      "new_mech_over_c": 16.056457216635827,
+      "speedup_percent": -1.5529626707636135
+    },
+    {
+      "program": "correlation",
+      "previous_mech_over_c": 7.1171294393996005,
+      "new_mech_over_c": 7.313660627544911,
+      "speedup_percent": -2.687179487179503
+    },
+    {
+      "program": "3mm",
+      "previous_mech_over_c": 5.132923604407627,
+      "new_mech_over_c": 5.60343571860618,
+      "speedup_percent": -8.396850393700783
+    },
+    {
+      "program": "cholesky",
+      "previous_mech_over_c": 5.461067184805459,
+      "new_mech_over_c": 5.047676871004136,
+      "speedup_percent": 8.189714285714311
+    },
+    {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.4118054696860374,
+      "new_mech_over_c": 3.940912011409939,
+      "speedup_percent": -13.425992262501785
+    },
+    {
+      "program": "covariance",
+      "previous_mech_over_c": 3.2476029493904695,
+      "new_mech_over_c": 3.6857070663494644,
+      "speedup_percent": -11.886569091691769
+    }
+  ],
+  "unchanged_objects_against_working": [
+    "3mm",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "doitgen",
+    "durbin"
+  ],
+  "traced_largest_formal_losses": {
+    "3mm": {
+      "working": {
+        "host_entry_text_instructions": 5736,
+        "scalar_claims": 0,
+        "group_admission_calls": 0,
+        "pid": 43116,
+        "generated_sections_bound_to_objects": true
+      },
+      "candidate": {
+        "host_entry_text_instructions": 5896,
+        "scalar_claims": 0,
+        "group_admission_calls": 0,
+        "pid": 43157,
+        "generated_sections_bound_to_objects": true
+      }
+    },
+    "covariance": {
+      "working": {
+        "host_entry_text_instructions": 5449,
+        "scalar_claims": 1,
+        "group_admission_calls": 0,
+        "pid": 43126,
+        "generated_sections_bound_to_objects": true
+      },
+      "candidate": {
+        "host_entry_text_instructions": 5625,
+        "scalar_claims": 1,
+        "group_admission_calls": 0,
+        "pid": 43160,
+        "generated_sections_bound_to_objects": true
+      }
+    },
+    "doitgen": {
+      "working": {
+        "host_entry_text_instructions": 4731,
+        "scalar_claims": 0,
+        "group_admission_calls": 0,
+        "pid": 43135,
+        "generated_sections_bound_to_objects": true
+      },
+      "candidate": {
+        "host_entry_text_instructions": 4891,
+        "scalar_claims": 0,
+        "group_admission_calls": 0,
+        "pid": 43163,
+        "generated_sections_bound_to_objects": true
+      }
+    }
+  },
+  "bootstrap_95_percent_by_program": {
+    "durbin": {
+      "accepted": [
+        -9.474556030663738,
+        6.114257772706888
+      ],
+      "working": [
+        -9.921904761904754,
+        8.600453294479514
+      ]
+    },
+    "cholesky": {
+      "accepted": [
+        -4.049826075127772,
+        4.292602739726048
+      ],
+      "working": [
+        -3.2026835453147773,
+        5.463095392883455
+      ]
+    },
+    "correlation": {
+      "accepted": [
+        -6.482962962962969,
+        0.3278482799730309
+      ],
+      "working": [
+        -0.25120305075509997,
+        7.988998035363459
+      ]
+    },
+    "doitgen": {
+      "accepted": [
+        -11.99645534098881,
+        -0.5056585600770602
+      ],
+      "working": [
+        -7.562929926676243,
+        10.703535738652326
+      ]
+    },
+    "covariance": {
+      "accepted": [
+        -9.213073052037835,
+        2.319539803303017
+      ],
+      "working": [
+        -3.4829202947086357,
+        8.803018867924518
+      ]
+    },
+    "3mm": {
+      "accepted": [
+        -4.905426356589149,
+        6.010275177704272
+      ],
+      "working": [
+        1.5564202334630517,
+        14.167900902113907
+      ]
+    }
+  },
+  "bootstrap_method": "Whole same-case blocks, resampled with replacement. Both labels of each executable contribute.",
+  "duplicate_label_ratios": {
+    "durbin": {
+      "accepted": 0.989991592938068,
+      "working": 0.9935130712588148,
+      "grouped": 0.9433047941925722,
+      "C": 1.000441111601235
+    },
+    "cholesky": {
+      "accepted": 1.0168329044469493,
+      "working": 0.9703104325699744,
+      "grouped": 1.0008884940026654,
+      "C": 1.002359713722643
+    },
+    "correlation": {
+      "accepted": 1.0207413591048469,
+      "working": 1.0180337405468296,
+      "grouped": 0.977697555603145,
+      "C": 0.9952480417754569
+    },
+    "doitgen": {
+      "accepted": 0.9664004517586318,
+      "working": 1.0109637555572302,
+      "grouped": 1.0031619047619047,
+      "C": 0.9823177545520279
+    },
+    "covariance": {
+      "accepted": 0.9800400993506297,
+      "working": 0.9528281042863455,
+      "grouped": 0.9752356154303344,
+      "C": 0.9958973875318307
+    },
+    "3mm": {
+      "accepted": 1.0497925311203318,
+      "working": 0.9987462686567165,
+      "grouped": 1.0027541886619233,
+      "C": 1.0517426939316168
+    }
+  },
+  "adoption_decision": false,
+  "archive": {
+    "path": "qualification/round-215-closed-scalar-setup/matched-cases.tar.gz",
+    "sha256": "753771f08d2e9c6c3975667ec4a5248b8817161501dec1b2174ae1e25e53c450"
+  }
+}

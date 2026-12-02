@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1050,
+  "new_performance_observations": 1152,
   "latest_experiment": "training-experiments/closed-scalar-setup-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/closed-scalar-setup-qualification.json",
+  "latest_diagnostic": "training-experiments/closed-scalar-setup-matched-cases.json",
   "latest_diagnostic_compiler_fingerprint": "bfa8f29eeb85fc0da69629890d84f755aa3800e6954e9f3e460fa2c6a9049aa1",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -277,7 +277,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "525 optimization and 525 reporting-only holdout observations.",
+  "new_performance_observations_scope": "Six optimization cases only, diagnostic of round 99 with the immediate pre-patch compiler.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -366,11 +366,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "durbin removed 3081 instructions before the first generated entry.",
-    "cholesky removed 1087 instructions before the first generated entry.",
-    "correlation removed 2442 instructions before the first generated entry."
+    "3mm reached 0 grouped reservations with 5736 to 5896 host entry instructions.",
+    "covariance reached 0 grouped reservations with 5449 to 5625 host entry instructions.",
+    "doitgen reached 0 grouped reservations with 4731 to 4891 host entry instructions."
   ],
-  "next_source_question": "Attribute the remaining repeated allocation and ownership work at checked entry across the optimization set.",
+  "next_source_question": "Attribute remaining fixed entry allocations and source-proved helper overhead.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-99-holdout.json",
