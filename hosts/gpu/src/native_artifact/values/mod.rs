@@ -431,6 +431,39 @@ impl<'a> NativeValueArena<'a> {
         work: &mut NativeWorkMeter,
     ) -> Result<(), NativeValueError> {
         self.check_work(work)?;
+        let ready = (|| {
+            let ty = self.logical_type(slot).ok()?;
+            if source.schema() != ty.schema || source.schema_key() != ty.key {
+                return None;
+            }
+            let index = self.physical_index(slot)?;
+            if self.values.values()[index].is_some() || self.generations.values()[index] != 0 {
+                return None;
+            }
+            let retained = claim.memory_budget_retained_bytes(&self.budget)?;
+            Some((index, retained.checked_mul(4)?.checked_add(64)?))
+        })();
+        if let Some((index, fee)) = ready
+            && work.charge(NativeExecutionPhase::Setup, fee).is_ok()
+        {
+            self.generations.values_mut()[index] = 1;
+            return Ok(());
+        }
+        self.settle_scalar_constant_ordered(slot, source, claim, work)
+    }
+
+    /// Preserve the exact debit prefix and typed failure for refused placement.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    #[cold]
+    #[inline(never)]
+    pub(in crate::native_artifact) fn settle_scalar_constant_ordered(
+        &mut self,
+        slot: u32,
+        source: &Value,
+        claim: &mech_core::ScalarSnapshotClaim,
+        work: &mut NativeWorkMeter,
+    ) -> Result<(), NativeValueError> {
+        self.check_work(work)?;
         work.charge(NativeExecutionPhase::Setup, 32)?;
         let ty = self.logical_type(slot)?;
         if source.schema() != ty.schema || source.schema_key() != ty.key {

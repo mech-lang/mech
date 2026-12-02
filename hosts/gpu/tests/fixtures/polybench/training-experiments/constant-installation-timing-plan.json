@@ -1,0 +1,55 @@
+{
+  "schema": "mech.polybench.constant-installation.v1",
+  "accepted": "accepted",
+  "accepted_history_index": 96,
+  "registry": {
+    "accepted": {
+      "path": "/private/tmp/mech-polybench-optimization/round-204/standalone-output-cost/standalone-driver",
+      "sha256": "54256b933ab1c53e8e93c2b17a1cd031822aaacf6bed8aec8663eafbdb69bfe7",
+      "compiler_fingerprint": "cad5ea6aa143d5778603c8312db93c58292ab49f341a242772aaa9ce93b90c8f",
+      "source_head": "0d151c09d4f4dc443761996b36a523be2676bb55",
+      "build_log_sha256": "fcccf9fccceb32508ca449dda17b65c569ecdffb94859279dd7683a0eaeced02",
+      "source_delta_sha256": "9eed1ef8d9e793aaaee62c9d830ed7b27048c38a3bb86ccf2e7bcac44c785885"
+    },
+    "working": {
+      "path": "/private/tmp/mech-polybench-optimization/round-207/direct-arena-reads/inline-driver",
+      "sha256": "9dbdee5daaddd4678e8eb03ee520e62aa797fbe266c4410863a1600bb9ed7ff9",
+      "compiler_fingerprint": "4aa886d410721b3c6b6e044544ac66ed42ae34b9b98d8b02e183fd4a2a56a7c2",
+      "source_head": "cc1ac412e32a0768c089269cef84be5b39b35468",
+      "source_patch_sha256": "5350ea28cd0b33454abc511d2d944843ef51a8185b0ca59a9d0b1448c6b68c3c",
+      "build_log_sha256": "0f8d1df1d3795c4ae0ccbb0a08b9d372e1798b8e499c2625ebdc251bad562de6"
+    },
+    "constants": {
+      "path": "/private/tmp/mech-polybench-optimization/round-208/constant-installation/constants-driver",
+      "sha256": "2289f703a1e177ef15d436bea3e065a71173916041ba426335113d75df3b574e",
+      "compiler_fingerprint": "3c9a621095070d5178f538318e0a82e2ee15f9fd48ffe8f4cd47747bfa2687e5",
+      "source_head": "f3ddd26ae3fb4e1f2a789221f5742c72b59b7eca",
+      "source_patch_sha256": "d46f2270cc2e39fd47c0277f104dd9d72956f0f1d4b70355066bdda98d0a507e",
+      "build_log_sha256": "2efc95403292a365c31eda46257de726154b29767fc518401c118097403c273c"
+    }
+  },
+  "c_build": "/private/tmp/mech-polybench-optimization/rebuilt-c",
+  "c_sha256": {
+    "2mm": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+    "3mm": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "atax": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+    "bicg": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+    "cholesky": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f",
+    "correlation": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+    "covariance": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+    "deriche": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+    "doitgen": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "durbin": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+    "gemm": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+    "gramschmidt": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+    "mvt": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+    "nussinov": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+    "seidel-2d": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4"
+  },
+  "observations": 1920,
+  "blocks_per_case": 16,
+  "schedule_sha256": "08387a8ec1978fb304f614ad00282bf02ce1dcf41bd355114eef3c82d57f96ed",
+  "preflight_sha256": "0fb9c3e7cdc84a0db2aea9287529d4ce51e5aa32a19875e36a9ade0e9f0592c4",
+  "object_evidence_sha256": "9f63ff0f2c1f96a8644f60eb15aa17b2c6a584cd6ceaeee4ce5d8a91a9f524e9",
+  "selection_partition": "optimization"
+}

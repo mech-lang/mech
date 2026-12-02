@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1920,
+  "new_performance_observations": 0,
   "latest_experiment": "training-experiments/direct-arena-reads-screen.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
@@ -130,15 +130,15 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/direct-arena-reads-qualification.json",
-  "latest_diagnostic_compiler_fingerprint": "4aa886d410721b3c6b6e044544ac66ed42ae34b9b98d8b02e183fd4a2a56a7c2",
+  "latest_diagnostic": "training-experiments/constant-installation-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "3c9a621095070d5178f538318e0a82e2ee15f9fd48ffe8f4cd47747bfa2687e5",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/direct-arena-reads-qualification.json",
-  "latest_source_candidate_status": "The direct arena read candidate missed the accepted optimization aggregate in the fresh screen.",
-  "working_compiler_fingerprint": "4aa886d410721b3c6b6e044544ac66ed42ae34b9b98d8b02e183fd4a2a56a7c2",
+  "latest_source_candidate": "training-experiments/constant-installation-qualification.json",
+  "latest_source_candidate_status": "Checked scalar and Index constant initialization passed output, ownership, and exact failure-order checks.",
+  "working_compiler_fingerprint": "3c9a621095070d5178f538318e0a82e2ee15f9fd48ffe8f4cd47747bfa2687e5",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,14 +147,15 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "The direct arena read candidate missed the accepted optimization aggregate in the fresh screen.",
+    "status": "Checked scalar and Index constant initialization passed output, ownership, and exact failure-order checks.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
-      "bicg",
-      "mvt"
+      "durbin",
+      "gramschmidt",
+      "cholesky"
     ],
     "holdout_used": false,
-    "performance_observations": 1920,
+    "performance_observations": 0,
     "raw_O15_speedup": 0.9999078222072507,
     "total_runtime_ratios": {
       "previous_mech_over_c": 3.3000316182734664,
@@ -173,7 +174,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/direct-arena-reads-qualification.json",
+    "phase_diagnostic": "training-experiments/constant-installation-qualification.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -276,7 +277,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Optimization-only matched timing with both accepted and working comparators.",
+  "new_performance_observations_scope": "Untimed source and resource checks.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -365,11 +366,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "The reached product pack helpers used 581 fewer host instructions in BiCG and 833 fewer in MVT.",
-    "The previous working executable routed ordinary arena copies through a new out-of-line borrow call.",
-    "The candidate returned each reached arena copy to 172 executable instructions from 197 and retained the three fewer pack allocations."
+    "The live startup trace retained the same scalar and Index claims and reduced successful installation debits.",
+    "Durbin reached the same generated Object after 2,410 fewer local executable instructions.",
+    "Tight setup limits still replay the original ordered debit and typed failure."
   ],
-  "next_source_question": "Trace and account for the repeated Durbin scalar-constant installations while preserving exact source debits.",
+  "next_source_question": "Measure freshly interleaved optimization timings against the accepted and working builds and strict C.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-97-holdout.json",

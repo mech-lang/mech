@@ -10,6 +10,53 @@ const TRANSPORT_LIMIT: u64 = 1024 * 1024;
 
 #[cfg(feature = "canonical-native-program-runtime")]
 #[test]
+fn scalar_constant_installation_matches_ordered_debits_and_denial_precedence() {
+    let (ty, source) = value(SchemaBody::Bool, ValueDataDraft::Bool(true));
+    let memory = ManagedMemoryBudget::new(1_000_000);
+    let witness = source.scalar_snapshot_import_witness().unwrap().unwrap();
+    let mut reserved = memory
+        .reserve_capacity(source.memory_budget_required_bytes().unwrap() + 4096)
+        .unwrap();
+    let claim = source
+        .claim_scalar_snapshot_import(&witness, &mut reserved)
+        .unwrap()
+        .unwrap();
+    let fee = claim.memory_budget_retained_bytes(&memory).unwrap() * 4 + 64;
+    let types = [ty];
+    for generation in [0, 1, u64::MAX] {
+        for available in [31, 32, fee - 1, fee] {
+            let settle = |ordered| {
+                let mut work = NativeWorkMeter::new(344 + available).unwrap();
+                let _library = work
+                    .shared_library_budget(NativeExecutionPhase::Setup, u64::MAX, &memory)
+                    .unwrap();
+                let mut arena = NativeValueArena::new(&types, TRANSPORT_LIMIT, &memory, &mut work)
+                    .unwrap();
+                let before = work.used();
+                assert_eq!(before, 344);
+                arena.generations.values_mut()[0] = generation;
+                let result = if ordered {
+                    arena.settle_scalar_constant_ordered(0, &source, &claim, &mut work)
+                } else {
+                    arena.settle_scalar_constant(0, &source, &claim, &mut work)
+                };
+                (
+                    result,
+                    work.used() - before,
+                    arena.generations.values()[0],
+                    arena.values.values()[0].is_some(),
+                )
+            };
+            assert_eq!(settle(false), settle(true), "generation {generation}, cap {available}");
+        }
+    }
+    drop((claim, reserved));
+    assert_eq!(memory.used_bytes(), 0);
+    assert_eq!(memory.retained_snapshot_nodes(), 0);
+}
+
+#[cfg(feature = "canonical-native-program-runtime")]
+#[test]
 fn alias_preview_is_current_pure_and_keeps_ordinary_put_authoritative() {
     let budget = ManagedMemoryBudget::new(1_000_000);
     let (ty, raw) = text("alias");

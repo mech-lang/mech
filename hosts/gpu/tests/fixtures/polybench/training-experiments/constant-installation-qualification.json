@@ -1,0 +1,450 @@
+{
+  "schema": "mech.polybench.constant-installation-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "3c9a621095070d5178f538318e0a82e2ee15f9fd48ffe8f4cd47747bfa2687e5",
+  "driver_sha256": "2289f703a1e177ef15d436bea3e065a71173916041ba426335113d75df3b574e",
+  "tests": {
+    "compiler_fingerprint": "3c9a621095070d5178f538318e0a82e2ee15f9fd48ffe8f4cd47747bfa2687e5",
+    "passed": 37,
+    "failed": 0,
+    "commands": [
+      [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "scalar_constant_owners",
+        "scalar_constant_installation",
+        "native_artifact::values::",
+        "setup_geometry",
+        "transactional_projection",
+        "--test-threads=1"
+      ],
+      [
+        "cargo",
+        "check",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program-runtime"
+      ]
+    ],
+    "logs": {
+      "focused-tests.log": "7115e82d95f0fbe53d1e62f843152f00b877616a59226e4a29e456814aedfb6b",
+      "runtime-only.log": "ca411d799f893acdd3d4ba319a19f266d2ce90390673e279eb1b6555bccc03f3"
+    }
+  },
+  "programs_bit_and_resource_verified": 30,
+  "optimization_objects_unchanged": 15,
+  "live_checked_startup": {
+    "complete": true,
+    "cases": {
+      "durbin": {
+        "working": {
+          "instructions": 16911,
+          "word_claims": 7,
+          "index_claims": 3,
+          "settlement_calls": 10,
+          "ordered_replay_calls": 0,
+          "compute_debit_calls": 44,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 2
+          }
+        },
+        "constants": {
+          "instructions": 14501,
+          "word_claims": 7,
+          "index_claims": 3,
+          "settlement_calls": 3,
+          "ordered_replay_calls": 0,
+          "compute_debit_calls": 34,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 2
+          }
+        }
+      },
+      "gramschmidt": {
+        "working": {
+          "instructions": 15895,
+          "word_claims": 6,
+          "index_claims": 2,
+          "settlement_calls": 8,
+          "ordered_replay_calls": 0,
+          "compute_debit_calls": 40,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 1
+          }
+        },
+        "constants": {
+          "instructions": 13987,
+          "word_claims": 6,
+          "index_claims": 2,
+          "settlement_calls": 2,
+          "ordered_replay_calls": 0,
+          "compute_debit_calls": 32,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 1
+          }
+        }
+      },
+      "cholesky": {
+        "working": {
+          "instructions": 12598,
+          "word_claims": 4,
+          "index_claims": 2,
+          "settlement_calls": 6,
+          "ordered_replay_calls": 0,
+          "compute_debit_calls": 30,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 1
+          }
+        },
+        "constants": {
+          "instructions": 11266,
+          "word_claims": 4,
+          "index_claims": 2,
+          "settlement_calls": 2,
+          "ordered_replay_calls": 0,
+          "compute_debit_calls": 24,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 1
+          }
+        }
+      }
+    },
+    "same_generated_object_bytes": true,
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "trace_sha256": "5fc2c60f698a2966b946b662c14b984c7f9121627f5b1308223399a30008b378",
+    "scope": "Second checked invocation up to the first JIT instruction. System implementation bodies are excluded."
+  },
+  "durbin_checked_callbacks": {
+    "complete": true,
+    "driver_sha256": "9dbdee5daaddd4678e8eb03ee520e62aa797fbe266c4410863a1600bb9ed7ff9",
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "sequence": [
+      {
+        "kind": "Admit",
+        "site": 1,
+        "instructions": 685,
+        "top_executable_children": [
+          [
+            "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            675
+          ],
+          [
+            "<checked>",
+            10
+          ]
+        ]
+      },
+      {
+        "kind": "Admit",
+        "site": 2,
+        "instructions": 685,
+        "top_executable_children": [
+          [
+            "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            675
+          ],
+          [
+            "<checked>",
+            10
+          ]
+        ]
+      },
+      {
+        "kind": "Library",
+        "site": 2,
+        "instructions": 5467,
+        "top_executable_children": [
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+            5143
+          ],
+          [
+            "<checked>",
+            272
+          ],
+          [
+            "<mech_gpu::native_artifact::program::protocol::GlobalHelper>::decode",
+            20
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::frozen_native_action",
+            8
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::borrowed_action",
+            8
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_action",
+            4
+          ]
+        ]
+      },
+      {
+        "kind": "Admit",
+        "site": 3,
+        "instructions": 693,
+        "top_executable_children": [
+          [
+            "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            683
+          ],
+          [
+            "<checked>",
+            10
+          ]
+        ]
+      },
+      {
+        "kind": "Move",
+        "site": 3,
+        "instructions": 2233,
+        "top_executable_children": [
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+            1844
+          ],
+          [
+            "<checked>",
+            273
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+            64
+          ],
+          [
+            "<mech_gpu::native_artifact::program::protocol::GlobalHelper>::decode",
+            20
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::frozen_native_action",
+            8
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::borrowed_action",
+            8
+          ]
+        ]
+      },
+      {
+        "kind": "ClosedTailBegin",
+        "site": 3,
+        "instructions": 10205,
+        "top_executable_children": [
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_tail",
+            10095
+          ],
+          [
+            "<checked>",
+            88
+          ],
+          [
+            "<mech_gpu::native_artifact::program::protocol::GlobalHelper>::decode",
+            22
+          ]
+        ]
+      },
+      {
+        "kind": "NumericWritePrepare",
+        "site": 15,
+        "instructions": 7908,
+        "top_executable_children": [
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            7802
+          ],
+          [
+            "<checked>",
+            84
+          ],
+          [
+            "<mech_gpu::native_artifact::program::protocol::GlobalHelper>::decode",
+            22
+          ]
+        ]
+      },
+      {
+        "kind": "ClosedTailEnd",
+        "site": 111,
+        "instructions": 3134,
+        "top_executable_children": [
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::end_closed_tail",
+            3026
+          ],
+          [
+            "<checked>",
+            86
+          ],
+          [
+            "<mech_gpu::native_artifact::program::protocol::GlobalHelper>::decode",
+            22
+          ]
+        ]
+      },
+      {
+        "kind": "AdmitMove",
+        "site": 111,
+        "instructions": 4729,
+        "top_executable_children": [
+          [
+            "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            3684
+          ],
+          [
+            "<mech_gpu::native_artifact::values::NativeValueArena>::copy_current_to",
+            595
+          ],
+          [
+            "<checked>",
+            299
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+            51
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+            34
+          ],
+          [
+            "<mech_gpu::native_artifact::program::protocol::GlobalHelper>::decode",
+            21
+          ]
+        ]
+      },
+      {
+        "kind": "Admit",
+        "site": 112,
+        "instructions": 838,
+        "top_executable_children": [
+          [
+            "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            828
+          ],
+          [
+            "<checked>",
+            10
+          ]
+        ]
+      },
+      {
+        "kind": "Output",
+        "site": 112,
+        "instructions": 1154,
+        "top_executable_children": [
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::typed_output_helper",
+            867
+          ],
+          [
+            "<checked>",
+            243
+          ],
+          [
+            "<mech_gpu::native_artifact::program::protocol::GlobalHelper>::decode",
+            12
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::frozen_native_action",
+            8
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::borrowed_action",
+            8
+          ],
+          [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_action",
+            4
+          ]
+        ]
+      }
+    ],
+    "totals": [
+      {
+        "operation": "ClosedTailBegin",
+        "instructions": 10205,
+        "visits": 1
+      },
+      {
+        "operation": "NumericWritePrepare",
+        "instructions": 7908,
+        "visits": 1
+      },
+      {
+        "operation": "Library",
+        "instructions": 5467,
+        "visits": 1
+      },
+      {
+        "operation": "AdmitMove",
+        "instructions": 4729,
+        "visits": 1
+      },
+      {
+        "operation": "ClosedTailEnd",
+        "instructions": 3134,
+        "visits": 1
+      },
+      {
+        "operation": "Admit",
+        "instructions": 2901,
+        "visits": 4
+      },
+      {
+        "operation": "Move",
+        "instructions": 2233,
+        "visits": 1
+      },
+      {
+        "operation": "Output",
+        "instructions": 1154,
+        "visits": 1
+      }
+    ],
+    "scope": "Exact executable text from reached helper and admission calls, excluding system library bodies and generated code.",
+    "trace_sha256": "90537b67bd67a5c80c3229683739fb3c92a43f62d3e49c1d52f2180799b5d24d"
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-208-constant-installation/qualification.tar.gz",
+    "sha256": "b93a279c32c4d5d7eb1bbf6290a851694b2298c04dd659e6942914ea1b5f2f08"
+  }
+}

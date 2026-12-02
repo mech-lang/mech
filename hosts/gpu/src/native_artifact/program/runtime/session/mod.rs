@@ -872,12 +872,26 @@ impl<'a> Prepared<'a> {
                         .constant()
                         .claim_scalar_snapshot_import(witness, &mut reservation)?
                 {
-                    arena.settle_scalar_constant(
-                        constant.value().get(),
-                        constant.constant(),
-                        &claim,
-                        &mut work,
-                    )?;
+                    // The descriptor validates the complete word-only use
+                    // inventory, unique immutable slot and exact source type.
+                    // Its scoped owner still retains every byte and node, but
+                    // a word has no canonical arena reader or generation use.
+                    let installation = claim
+                        .memory_budget_retained_bytes(memory)
+                        .and_then(|bytes| bytes.checked_mul(4))
+                        .and_then(|retirement| retirement.checked_add(64));
+                    if installation
+                        .is_none_or(|fee| work.charge(NativeExecutionPhase::Setup, fee).is_err())
+                    {
+                        // A refused combined debit leaves the ledger intact.
+                        // Preserve the original ordered failure and paid prefix.
+                        arena.settle_scalar_constant_ordered(
+                            constant.value().get(),
+                            constant.constant(),
+                            &claim,
+                            &mut work,
+                        )?;
+                    }
                     constant_claims::ConstantClaims::push_scalar(&mut constant_claims, claim)?;
                     continue;
                 }
