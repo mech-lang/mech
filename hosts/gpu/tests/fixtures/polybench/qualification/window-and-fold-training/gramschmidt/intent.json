@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "source-declared-guarded-projection",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-throughput/intent.json",
+      "sha256": "60cffa90df3e8ac2ff0878057ea066e24822780e3bcfce17eed96e4f9cc31fba"
+    }
+  ],
+  "hypothesis": "A sufficient range proof over admitted projection inputs should remove repeated finite tests and the requirement to journal updates along the normal path.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

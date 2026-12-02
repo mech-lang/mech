@@ -1,0 +1,13 @@
+{
+  "study": "guarded-fixed-row-ordered-projection",
+  "selection_input": "optimization15 only",
+  "expected_changed_optimization": ["gramschmidt"],
+  "baseline_source": "e337173703",
+  "baseline_ordinary_object_sha256": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+  "physical_work_hypothesis": "Certify all fixed-row factors have magnitude below 2 and each active A value below 2^513 before any A writes. Both are representation-level integer predicates. The normal route then keeps the source dot and residual operations, removing 8,120 saved old words, per-result finite masks for 8,120 residuals and 406 coefficients, and the associated hot branches. The certificate reads 560 factor words and 8,400 A words across the 29 previously admitted pivots, including 280 conservative reads of the safe left neighbor when needed for a complete vector. Exceptional and out-of-range inputs use the accepted journaled schedule.",
+  "expected_previous_journal_bytes": 64960,
+  "expected_candidate_journal_bytes": 0,
+  "expected_candidate_range_reads": 8960,
+  "expected_candidate_range_admissions": 29,
+  "timed_observations_before_declaration": 0
+}

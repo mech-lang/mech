@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "source-declared-compact-cell-windows",
+  "optimization_cases": [
+    "seidel-2d"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-cell-windows/intent.json",
+      "sha256": "42b221b61e1538cc92c8f3904fcfd9b6671fb4ab76addc29417938af0fca54cc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/attribution.json",
+      "sha256": "b755dc0c410330f2b67ae7553d4c15f537d32074d5c7cc0dfcfadfe07b8dacc6"
+    }
+  ],
+  "hypothesis": "The source-derived checked rectangular footprint should consolidate guard and address work in the steady sweep at both ordinary and prepared boundaries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

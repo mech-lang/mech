@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "source-declared-ordered-row-dot",
+  "optimization_cases": [
+    "cholesky"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-pivot-next/declaration.json",
+      "sha256": "e67eab63507f6222c1b32a10d3cac76e18751285c26a930ab31ac15c38129cd2"
+    }
+  ],
+  "hypothesis": "Validating dense contiguous row spans once should remove per-term index construction in ordered matrix reductions.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

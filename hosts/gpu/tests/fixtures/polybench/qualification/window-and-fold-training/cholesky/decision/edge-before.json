@@ -1,0 +1,58 @@
+{
+  "original": {
+    "object": "b8ecccc6a028e35c98abe65fe0eadec8b1d311b8cc0fb256d125a72df0136ad9",
+    "complete_stdout": "ed0f76e99c901cc112782cf1c55f70253ca99035e3cf15f66f7dd8eb667c4015",
+    "relative_source": "case.mec",
+    "rows": [
+      "bounded 0 0 103426 98",
+      "bounded 384 1 103426 98",
+      "bounded 392 0 103426 98",
+      "bounded 392 1 0 0",
+      "bounded 32768 32 0 0",
+      "finite 0 0 0",
+      "finite 1 0 0",
+      "finite 2 0 0",
+      "finite 3 0 0",
+      "finite 4 0 0",
+      "finite 5 0 0",
+      "finite 6 0 0",
+      "finite 7 0 0",
+      "nan 7 0 0",
+      "overflow 7 0 0",
+      "zerodiag 7 0 0",
+      "beyond-last-row 8 103425 52",
+      "shape 5 0 0",
+      "retry 7 0 0"
+    ],
+    "cold_private_first_updates": true,
+    "direct_row_sites": []
+  },
+  "decoded": {
+    "object": "b8ecccc6a028e35c98abe65fe0eadec8b1d311b8cc0fb256d125a72df0136ad9",
+    "complete_stdout": "ed0f76e99c901cc112782cf1c55f70253ca99035e3cf15f66f7dd8eb667c4015",
+    "relative_source": "case.mec",
+    "rows": [
+      "bounded 0 0 103426 98",
+      "bounded 384 1 103426 98",
+      "bounded 392 0 103426 98",
+      "bounded 392 1 0 0",
+      "bounded 32768 32 0 0",
+      "finite 0 0 0",
+      "finite 1 0 0",
+      "finite 2 0 0",
+      "finite 3 0 0",
+      "finite 4 0 0",
+      "finite 5 0 0",
+      "finite 6 0 0",
+      "finite 7 0 0",
+      "nan 7 0 0",
+      "overflow 7 0 0",
+      "zerodiag 7 0 0",
+      "beyond-last-row 8 103425 52",
+      "shape 5 0 0",
+      "retry 7 0 0"
+    ],
+    "cold_private_first_updates": true,
+    "direct_row_sites": []
+  }
+}

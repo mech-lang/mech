@@ -1,0 +1,34 @@
+{
+  "original": {
+    "object": "9b880f3229a86c96c5460658eb14fd1d0f43f91b809a595844399372a9f9c14c",
+    "trial_hashes": {
+      "ordinary": "7fd425cd9ecd016b20acf436decf9d6b77567697ab4f97c7b024fe3a70cab325",
+      "bounded": "472d9406d6c4b6b7cc43ad23fbe44064370b66963fc998c24b8b95764396d7d7",
+      "sufficient": "7fd425cd9ecd016b20acf436decf9d6b77567697ab4f97c7b024fe3a70cab325"
+    },
+    "cell_windows": [
+      [
+        [
+          26,
+          3
+        ]
+      ]
+    ]
+  },
+  "decoded": {
+    "object": "9b880f3229a86c96c5460658eb14fd1d0f43f91b809a595844399372a9f9c14c",
+    "trial_hashes": {
+      "ordinary": "7fd425cd9ecd016b20acf436decf9d6b77567697ab4f97c7b024fe3a70cab325",
+      "bounded": "472d9406d6c4b6b7cc43ad23fbe44064370b66963fc998c24b8b95764396d7d7",
+      "sufficient": "7fd425cd9ecd016b20acf436decf9d6b77567697ab4f97c7b024fe3a70cab325"
+    },
+    "cell_windows": [
+      [
+        [
+          26,
+          3
+        ]
+      ]
+    ]
+  }
+}
