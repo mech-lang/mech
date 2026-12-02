@@ -1,0 +1,41 @@
+{
+  "pinned_binary_sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+  "control_binary_sha256": "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561",
+  "pinned_kernel": {
+    "raw_sha256": "33d2552c65a3beff8cf3a32ee9e50f45405db58624e4975a7439b21ab3807160",
+    "bytes": 1892
+  },
+  "whole_kernel": {
+    "raw_sha256": "1e3001b940747cd791bf2896e07ee18e7e25cdcb4fef03ffb1addea5a2dcfa61",
+    "bytes": 1892
+  },
+  "instruction_count": 473,
+  "identical_instruction_words": 469,
+  "relocated_calls": [
+    {
+      "instruction": 14,
+      "external_function": "_exp"
+    },
+    {
+      "instruction": 22,
+      "external_function": "_exp"
+    },
+    {
+      "instruction": 33,
+      "external_function": "_exp"
+    },
+    {
+      "instruction": 36,
+      "external_function": "_exp2"
+    }
+  ],
+  "compute_segment": [
+    "_posix_memalign",
+    "_posix_memalign",
+    "_posix_memalign",
+    "_kernel_deriche"
+  ],
+  "cleanup_free_count": 3,
+  "inspection_outside_timer": true,
+  "publisher_kernel_arithmetic_and_order_identical": true
+}

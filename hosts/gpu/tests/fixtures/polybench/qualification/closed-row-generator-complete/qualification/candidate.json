@@ -1,0 +1,1016 @@
+{
+  "schema": "mech.polybench.automatic-storage-qualification.v2",
+  "complete": true,
+  "case": "deriche",
+  "compiler_sha256": "c38af337c7df7389ac40cfe3f3d68be3b4516612d581da9071336a086850e599",
+  "source_sha256": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c",
+  "calls_timed": 0,
+  "forms": {
+    "original": {
+      "object_sha256": "fb39119dba7e3ebd0cc556bb7c13f06aae8815b09f7ff2797380a3463ca5a3e2",
+      "metadata_sha256": "abe635473158f83954ac40e175ae5f3995c9588472f27f5cd1b7bf708bbddd5d",
+      "actors": {
+        "whole": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "prepared": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        }
+      },
+      "probe": {
+        "whole": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "prepared": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        }
+      },
+      "changes": {
+        "score-whole-changed": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "changed": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "2657e6da08061727c94cf7af2b7910bb84c32a6aa1a1d1ae9a71bbedc847dc2b"
+          },
+          "retry": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "score-prepared-changed": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "changed": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "2657e6da08061727c94cf7af2b7910bb84c32a6aa1a1d1ae9a71bbedc847dc2b"
+          },
+          "retry": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "probe-whole-changed": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "changed": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "2657e6da08061727c94cf7af2b7910bb84c32a6aa1a1d1ae9a71bbedc847dc2b"
+          },
+          "retry": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "probe-prepared-changed": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "changed": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "2657e6da08061727c94cf7af2b7910bb84c32a6aa1a1d1ae9a71bbedc847dc2b"
+          },
+          "retry": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        }
+      },
+      "packet_source_sha256": "5838dc79d8066d1a6219af523ab4845ca19e2a61bef99650129f0010733f88ed",
+      "changed_oracle_source_sha256": "b067355a2ac64afe871538e504a00f861a699c671b54bc87e453ae3943a73463",
+      "edge_witness": {
+        "empty_errors": [
+          {
+            "shape": [
+              0,
+              64
+            ],
+            "status": 103425,
+            "origin": 48
+          },
+          {
+            "shape": [
+              64,
+              0
+            ],
+            "status": 103425,
+            "origin": 48
+          }
+        ],
+        "alias_feedback_cells": 4096,
+        "stdout_sha256": "138c1d0237e37c0f3222ea458fc9fc4af6f9adcc37cfd88a0a3690d40f80ae3e",
+        "worker_sha256": "c2b352ba3f3bea0cb69271dc444a2cab5ffc7d893f02f7a90039c9c87bdf01dd",
+        "link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "--cfg",
+          "deriche_edges",
+          "main.rs",
+          "-o",
+          "edges"
+        ],
+        "feedback_oracle_sha256": "2ae707fac5bc0912450bc4d985ff7ea71cfcddce201e45de71254916aae7e227"
+      },
+      "score_sha256": "7508123c0299563708147eff93fde77007827511611f6d94f4100aa455314c5e",
+      "score_link": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "main.rs",
+        "-o",
+        "score"
+      ],
+      "score-prepared_sha256": "167170e30d7f9a9733e5409d84a98862458968dd1019f05c7d8f459e2c56e9e2",
+      "score-prepared_link": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "main.rs",
+        "-o",
+        "score-prepared"
+      ],
+      "probe_sha256": "576ac1ab22299a25415e956b490a7736c4172cb3b59b74b4fc08c309168f82b0",
+      "probe_link": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "--cfg",
+        "allocation_probe",
+        "main.rs",
+        "-o",
+        "probe"
+      ],
+      "probe-prepared_sha256": "d0ed95c88c2a2f6d8431995a42c7f38ec9413c940d5d2ddc8a687874898235a1",
+      "probe-prepared_link": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "--cfg",
+        "allocation_probe",
+        "main.rs",
+        "-o",
+        "probe-prepared"
+      ]
+    },
+    "decoded": {
+      "object_sha256": "fb39119dba7e3ebd0cc556bb7c13f06aae8815b09f7ff2797380a3463ca5a3e2",
+      "metadata_sha256": "abe635473158f83954ac40e175ae5f3995c9588472f27f5cd1b7bf708bbddd5d",
+      "actors": {
+        "whole": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "prepared": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        }
+      },
+      "probe": {
+        "whole": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "prepared": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        }
+      },
+      "changes": {
+        "score-whole-changed": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "changed": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "2657e6da08061727c94cf7af2b7910bb84c32a6aa1a1d1ae9a71bbedc847dc2b"
+          },
+          "retry": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "score-prepared-changed": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "changed": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "2657e6da08061727c94cf7af2b7910bb84c32a6aa1a1d1ae9a71bbedc847dc2b"
+          },
+          "retry": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "probe-whole-changed": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "changed": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "2657e6da08061727c94cf7af2b7910bb84c32a6aa1a1d1ae9a71bbedc847dc2b"
+          },
+          "retry": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        },
+        "probe-prepared-changed": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          },
+          "changed": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "2657e6da08061727c94cf7af2b7910bb84c32a6aa1a1d1ae9a71bbedc847dc2b"
+          },
+          "retry": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "max_absolute_error": 0.0,
+            "logical": {
+              "requests": 6,
+              "requested_bytes": 196608,
+              "copied_bytes": 0,
+              "zeroed_bytes": 0,
+              "peak_bytes": 65536
+            },
+            "system_allocations": 10,
+            "system_bytes": 197024,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+          }
+        }
+      },
+      "packet_source_sha256": "5838dc79d8066d1a6219af523ab4845ca19e2a61bef99650129f0010733f88ed",
+      "changed_oracle_source_sha256": "b067355a2ac64afe871538e504a00f861a699c671b54bc87e453ae3943a73463",
+      "edge_witness": {
+        "empty_errors": [
+          {
+            "shape": [
+              0,
+              64
+            ],
+            "status": 103425,
+            "origin": 48
+          },
+          {
+            "shape": [
+              64,
+              0
+            ],
+            "status": 103425,
+            "origin": 48
+          }
+        ],
+        "alias_feedback_cells": 4096,
+        "stdout_sha256": "138c1d0237e37c0f3222ea458fc9fc4af6f9adcc37cfd88a0a3690d40f80ae3e",
+        "worker_sha256": "c2b352ba3f3bea0cb69271dc444a2cab5ffc7d893f02f7a90039c9c87bdf01dd",
+        "link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "--cfg",
+          "deriche_edges",
+          "main.rs",
+          "-o",
+          "edges"
+        ],
+        "feedback_oracle_sha256": "2ae707fac5bc0912450bc4d985ff7ea71cfcddce201e45de71254916aae7e227"
+      },
+      "score_sha256": "7508123c0299563708147eff93fde77007827511611f6d94f4100aa455314c5e",
+      "score_link": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "main.rs",
+        "-o",
+        "score"
+      ],
+      "score-prepared_sha256": "167170e30d7f9a9733e5409d84a98862458968dd1019f05c7d8f459e2c56e9e2",
+      "score-prepared_link": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "main.rs",
+        "-o",
+        "score-prepared"
+      ],
+      "probe_sha256": "576ac1ab22299a25415e956b490a7736c4172cb3b59b74b4fc08c309168f82b0",
+      "probe_link": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "--cfg",
+        "allocation_probe",
+        "main.rs",
+        "-o",
+        "probe"
+      ],
+      "probe-prepared_sha256": "d0ed95c88c2a2f6d8431995a42c7f38ec9413c940d5d2ddc8a687874898235a1",
+      "probe-prepared_link": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "--cfg",
+        "allocation_probe",
+        "main.rs",
+        "-o",
+        "probe-prepared"
+      ]
+    }
+  },
+  "host_inputs": "typed inputs plus caller-visible final output in direct mode; generated temporary storage has no harness bindings",
+  "worker_source_sha256": {
+    "worker.rs": "d8a3a7a108b6b490793e8313366c9a3cbad064a72feba35d5b84ba4db13758a9",
+    "automatic.rs": "1313979e87284a82ac73830254c950605135620b8193e01d2b5eafcd43a29a9a",
+    "deriche.rs": "22a458e5c0c5eb456b8e3cb904cfec91cb5af6a0cc808125be162fbe9f7394f2",
+    "durbin.rs": "0e8cebd7720c7fde612246e1d7f7c9f000ee1990197cee3ccf9d9a6500889c99",
+    "deriche_edges.rs": "30ca282190a200bea2f91b38f1e859d9f4330187d1dda3c4dd6b01c4016c62df"
+  },
+  "changed_control": {
+    "receipt_sha256": "683ae8001d7ff24100898cb13227fe5c290bbc36d01200e6aa8704feb6eeb6e8",
+    "raw_sha256": "9846a6164f4f29cf0e29e954f5a28563abd11caaf93b4cfb75254322949875e5"
+  }
+}

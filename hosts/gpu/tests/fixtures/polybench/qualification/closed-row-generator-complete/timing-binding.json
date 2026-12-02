@@ -1,0 +1,317 @@
+{
+  "changed_optimization_scope": [
+    "deriche"
+  ],
+  "timed_calls": 0,
+  "whole": "owned result and all temporaries from call entry through final release; strict C allocates imgOut, y1, y2 and frees all three",
+  "prepared": "ordinary complete owned entry with input and heap prepared vs strict original C with all buffers prepared",
+  "repository_head_at_plan": "92b2df1753f55f675733890c0e8fc40c955953ec",
+  "driver": {
+    "previous": {
+      "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/qualified-driver",
+      "sha256": "0ff93e37a053e54b1d47f8227cae1486510193b1e72c4652d7728a9f8371e636"
+    },
+    "candidate": {
+      "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/deriche-qualified-driver",
+      "sha256": "c38af337c7df7389ac40cfe3f3d68be3b4516612d581da9071336a086850e599"
+    }
+  },
+  "benchmark_source_sha256": {
+    "previous": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c",
+    "candidate": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c"
+  },
+  "source_work": {
+    "previous": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          64,
+          64
+        ]
+      ],
+      "cells": 4096,
+      "max_absolute_error": 0.0,
+      "logical": {
+        "requests": 666,
+        "requested_bytes": 795008,
+        "copied_bytes": 176128,
+        "zeroed_bytes": 131072,
+        "peak_bytes": 111040
+      },
+      "system_allocations": 230,
+      "system_bytes": 581008,
+      "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+    },
+    "candidate": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          64,
+          64
+        ]
+      ],
+      "cells": 4096,
+      "max_absolute_error": 0.0,
+      "logical": {
+        "requests": 6,
+        "requested_bytes": 196608,
+        "copied_bytes": 0,
+        "zeroed_bytes": 0,
+        "peak_bytes": 65536
+      },
+      "system_allocations": 10,
+      "system_bytes": 197024,
+      "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+    }
+  },
+  "qualifications": {
+    "previous": "75583ebe95a982b5c1926ef6a7231b20d14196df015a47f309b018a6b92d56f6",
+    "candidate": "2f66f8ece60d7b145384ce597f03d569749d23b7e7d206addcaa54c2254cd2d1"
+  },
+  "host": {
+    "original": {
+      "matching_host_files": {
+        "main.rs": "d8a3a7a108b6b490793e8313366c9a3cbad064a72feba35d5b84ba4db13758a9",
+        "automatic.rs": "1313979e87284a82ac73830254c950605135620b8193e01d2b5eafcd43a29a9a",
+        "packets.rs": "5838dc79d8066d1a6219af523ab4845ca19e2a61bef99650129f0010733f88ed",
+        "inputs.json": "e166024a39cdb61723e2b2b68fe1b8d848835b9fa3664eb7fd5269ddb02fd1d9",
+        "deriche.rs": "22a458e5c0c5eb456b8e3cb904cfec91cb5af6a0cc808125be162fbe9f7394f2",
+        "durbin.rs": "0e8cebd7720c7fde612246e1d7f7c9f000ee1990197cee3ccf9d9a6500889c99",
+        "deriche_edges.rs": "30ca282190a200bea2f91b38f1e859d9f4330187d1dda3c4dd6b01c4016c62df",
+        "deriche_oracle.rs": "b067355a2ac64afe871538e504a00f861a699c671b54bc87e453ae3943a73463",
+        "deriche_feedback.rs": "2ae707fac5bc0912450bc4d985ff7ea71cfcddce201e45de71254916aae7e227",
+        "allocation_probe.rs": "64b2897e42f5324ca5d3857a7c1f142797441b687fdde7bb9dc68e673c975730",
+        "compact_runtime/fixed_transform.rs": "19fa1ce5c37a4d69e703a06f7e964d79322941c3084dffd7740016b210ee2bc1",
+        "compact_runtime/gap_kernel.rs": "aaa55e6b8bbb730c11a0ea79aa86416885ca0f15dc4fd14b04eeaad03a586633",
+        "compact_runtime/mod.rs": "ed892e9899f9861f9bf06750e359ceadf2b94638aff491ad4a2e4b5829de7934",
+        "compact_runtime/owner_registry.rs": "f878792b14a8fb999cca05a51b3e038b76e1027fc7f05df2249cf177dc12d624",
+        "compact_runtime/owner_storage.rs": "7a6e5838437ff5699323db2593f3d9e99d79d02bc0a9f180e838ed22874b066f",
+        "compact_runtime/small_scratch.rs": "022860f7e5c17fe60ae80bd49ca3e3dedf85800567a193e875f8ef5e30148041",
+        "compact_runtime/terminal_appends.rs": "7afaea87940d7daddf885e755f5fefeb7a0d7b1010a484aa94630b58c77898ca",
+        "compact_runtime/work_diagnostic.rs": "8e2000b80b6415d596bd60b1e94b1b746caaf7ab2e1ba7fb61ade94554142319",
+        "compact_runtime/work_events.rs": "3f6bf65c6fd24e8f44e110e4a676ca99e9fc91d656c0f0ae7dbd98bde5a29bc6",
+        "compact_runtime/workspace.rs": "3826472fbeee17f1215ddfeecf90577d94780a27fee6e74d764076bd00470c7a",
+        "compact_runtime/workspace_plan.rs": "3a7ec1ad4c9e08f2be3b657ea25fb0dbde2cea71f11e65df8b231f3f4539182d",
+        "compact_runtime/zero_pages.rs": "84bda32633b7c048eb7d17dd6b1668c95b9fa9730da3d0b7458e4e64418c7848"
+      },
+      "matching_link_flags": {
+        "score_link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "main.rs",
+          "-o",
+          "score"
+        ],
+        "score-prepared_link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "main.rs",
+          "-o",
+          "score-prepared"
+        ],
+        "probe_link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "--cfg",
+          "allocation_probe",
+          "main.rs",
+          "-o",
+          "probe"
+        ],
+        "probe-prepared_link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "--cfg",
+          "allocation_probe",
+          "main.rs",
+          "-o",
+          "probe-prepared"
+        ]
+      },
+      "matching_edge_link_flags": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "--cfg",
+        "deriche_edges",
+        "main.rs",
+        "-o",
+        "edges"
+      ]
+    },
+    "decoded": {
+      "matching_host_files": {
+        "main.rs": "d8a3a7a108b6b490793e8313366c9a3cbad064a72feba35d5b84ba4db13758a9",
+        "automatic.rs": "1313979e87284a82ac73830254c950605135620b8193e01d2b5eafcd43a29a9a",
+        "packets.rs": "5838dc79d8066d1a6219af523ab4845ca19e2a61bef99650129f0010733f88ed",
+        "inputs.json": "e166024a39cdb61723e2b2b68fe1b8d848835b9fa3664eb7fd5269ddb02fd1d9",
+        "deriche.rs": "22a458e5c0c5eb456b8e3cb904cfec91cb5af6a0cc808125be162fbe9f7394f2",
+        "durbin.rs": "0e8cebd7720c7fde612246e1d7f7c9f000ee1990197cee3ccf9d9a6500889c99",
+        "deriche_edges.rs": "30ca282190a200bea2f91b38f1e859d9f4330187d1dda3c4dd6b01c4016c62df",
+        "deriche_oracle.rs": "b067355a2ac64afe871538e504a00f861a699c671b54bc87e453ae3943a73463",
+        "deriche_feedback.rs": "2ae707fac5bc0912450bc4d985ff7ea71cfcddce201e45de71254916aae7e227",
+        "allocation_probe.rs": "64b2897e42f5324ca5d3857a7c1f142797441b687fdde7bb9dc68e673c975730",
+        "compact_runtime/fixed_transform.rs": "19fa1ce5c37a4d69e703a06f7e964d79322941c3084dffd7740016b210ee2bc1",
+        "compact_runtime/gap_kernel.rs": "aaa55e6b8bbb730c11a0ea79aa86416885ca0f15dc4fd14b04eeaad03a586633",
+        "compact_runtime/mod.rs": "ed892e9899f9861f9bf06750e359ceadf2b94638aff491ad4a2e4b5829de7934",
+        "compact_runtime/owner_registry.rs": "f878792b14a8fb999cca05a51b3e038b76e1027fc7f05df2249cf177dc12d624",
+        "compact_runtime/owner_storage.rs": "7a6e5838437ff5699323db2593f3d9e99d79d02bc0a9f180e838ed22874b066f",
+        "compact_runtime/small_scratch.rs": "022860f7e5c17fe60ae80bd49ca3e3dedf85800567a193e875f8ef5e30148041",
+        "compact_runtime/terminal_appends.rs": "7afaea87940d7daddf885e755f5fefeb7a0d7b1010a484aa94630b58c77898ca",
+        "compact_runtime/work_diagnostic.rs": "8e2000b80b6415d596bd60b1e94b1b746caaf7ab2e1ba7fb61ade94554142319",
+        "compact_runtime/work_events.rs": "3f6bf65c6fd24e8f44e110e4a676ca99e9fc91d656c0f0ae7dbd98bde5a29bc6",
+        "compact_runtime/workspace.rs": "3826472fbeee17f1215ddfeecf90577d94780a27fee6e74d764076bd00470c7a",
+        "compact_runtime/workspace_plan.rs": "3a7ec1ad4c9e08f2be3b657ea25fb0dbde2cea71f11e65df8b231f3f4539182d",
+        "compact_runtime/zero_pages.rs": "84bda32633b7c048eb7d17dd6b1668c95b9fa9730da3d0b7458e4e64418c7848"
+      },
+      "matching_link_flags": {
+        "score_link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "main.rs",
+          "-o",
+          "score"
+        ],
+        "score-prepared_link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "main.rs",
+          "-o",
+          "score-prepared"
+        ],
+        "probe_link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "--cfg",
+          "allocation_probe",
+          "main.rs",
+          "-o",
+          "probe"
+        ],
+        "probe-prepared_link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "--cfg",
+          "automatic_storage",
+          "--cfg",
+          "deriche_controls",
+          "--cfg",
+          "allocation_probe",
+          "main.rs",
+          "-o",
+          "probe-prepared"
+        ]
+      },
+      "matching_edge_link_flags": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=entry.o",
+        "--cfg",
+        "automatic_storage",
+        "--cfg",
+        "deriche_controls",
+        "--cfg",
+        "deriche_edges",
+        "main.rs",
+        "-o",
+        "edges"
+      ]
+    }
+  },
+  "strict_control_receipt_sha256": "683ae8001d7ff24100898cb13227fe5c290bbc36d01200e6aa8704feb6eeb6e8",
+  "audit_sha256": "2b6b38f0b63b1ff9cb74afd30631c49d6f6c82b442f8b454254d3c9f0bd79c7e",
+  "runner_sha256": "edd72a618dac46ad12922c348cdaf17534736a685d9c3eb3e5c0683e012f5f89",
+  "script_sha256": "0a78ada4d1c3742624f6a4f9c18853e7b5db77c68c43a9261755f9d00f7a65f7"
+}
