@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 #[derive(Debug, Default)]
 pub(in crate::native_artifact) struct ProductGeometries {
-    entries: Box<[((usize, Option<usize>), ProductSite)]>,
+    entries: Vec<((usize, Option<usize>), ProductSite)>,
 }
 
 #[derive(Debug)]
@@ -48,7 +48,8 @@ impl ProductGeometries {
                 }
             }
         }
-        Self { entries: entries.into_boxed_slice() }
+        entries.shrink_to_fit();
+        Self { entries }
     }
 
     fn get(&self, site: usize, field: Option<usize>) -> Option<&ProductSite> {

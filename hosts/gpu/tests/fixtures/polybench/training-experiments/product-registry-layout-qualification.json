@@ -1,0 +1,682 @@
+{
+  "schema": "mech.polybench.product-registry-layout-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
+  "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+  "tests": {
+    "compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
+    "stages": {
+      "focused": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "numeric_reduction_producers",
+          "numeric_reduction_broadcasts",
+          "numeric_unary",
+          "numeric_product_epilogues",
+          "numeric_matrix_sums",
+          "numeric_product_tiles",
+          "numeric_product_views",
+          "numeric_product_checked",
+          "numeric_product_packs",
+          "numeric_product_input_coverage",
+          "--test-threads=1"
+        ],
+        "tests": 78,
+        "log_sha256": "2142704ded24dfd77188d2174ef3977d1e28ca9faad9545cab35a9d0ad32dd7d"
+      },
+      "build": {
+        "command": [
+          "cargo",
+          "build",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--example",
+          "polybench_qualification"
+        ],
+        "tests": 0,
+        "log_sha256": "4b0b2566e222abb6af536ebb2ee19325af6677bb31030bc358c58a0bf1623907"
+      },
+      "polybench": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_polybench",
+          "--",
+          "--test-threads=1"
+        ],
+        "tests": 30,
+        "log_sha256": "e7d5c1df217f3db06253aa7f32d78f0ac7f3d950c865dcfc4e984803a842fd0b"
+      },
+      "runtime-only": {
+        "command": [
+          "cargo",
+          "check",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program-runtime"
+        ],
+        "tests": 0,
+        "log_sha256": "48bfc3a254a050343cc3bc1cf7cf238f3a7c314823cc07f65ff56c6e6fc561d6"
+      }
+    }
+  },
+  "programs_with_exact_output_bits": 30,
+  "outputs_verified": 29482,
+  "programs_with_exact_working_reports": 30,
+  "warm_reuse_scope": "The same descriptor and exact checked extents reuse a derived numeric record. All result shapes, current owners, live resource claims, and source charges belong to the fresh call.",
+  "checked_geometry": {
+    "complete": true,
+    "cases": {
+      "2mm": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            }
+          },
+          "pid": 64695,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 4,
+              "pack": 0
+            }
+          },
+          "pid": 64748,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7"
+        }
+      },
+      "3mm": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 64706,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 64751,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752"
+        }
+      },
+      "atax": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 64709,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 64754,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9"
+        }
+      },
+      "bicg": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            },
+            "repeated": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            }
+          },
+          "pid": 64712,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 2
+            }
+          },
+          "pid": 64757,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e"
+        }
+      },
+      "cholesky": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64715,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "f7c6cb6dddc8f0e37af1418038fc461b7d48d44ba349828f7bb63540f25535f5"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64760,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "f7c6cb6dddc8f0e37af1418038fc461b7d48d44ba349828f7bb63540f25535f5"
+        }
+      },
+      "correlation": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 3,
+              "product": 6,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 3,
+              "product": 6,
+              "pack": 0
+            }
+          },
+          "pid": 64718,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "c31b8aab10308fe90228b2d340fe4d5c48d6e6e7dc46fbee872bab3d3ec3f29e"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 3,
+              "product": 6,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 6,
+              "pack": 0
+            }
+          },
+          "pid": 64763,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "c31b8aab10308fe90228b2d340fe4d5c48d6e6e7dc46fbee872bab3d3ec3f29e"
+        }
+      },
+      "covariance": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            }
+          },
+          "pid": 64721,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 4,
+              "pack": 0
+            }
+          },
+          "pid": 64766,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79"
+        }
+      },
+      "deriche": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64724,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "a770219bc44f7672035ab55d6805075fbc5e4d085bfef6f615ee4439cab5a217"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64769,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "a770219bc44f7672035ab55d6805075fbc5e4d085bfef6f615ee4439cab5a217"
+        }
+      },
+      "doitgen": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64727,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64772,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b"
+        }
+      },
+      "durbin": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64730,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "f4b7050864baa9a6957a30c6baec70574b4302073bb533f932f1fb25306144fb"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64775,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "f4b7050864baa9a6957a30c6baec70574b4302073bb533f932f1fb25306144fb"
+        }
+      },
+      "gemm": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 64733,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 64778,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f"
+        }
+      },
+      "gramschmidt": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64736,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "b0878732b1eed2962c18476972830eaf9ec35cc7478f3564b5702bbac7cadcb8"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64781,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "b0878732b1eed2962c18476972830eaf9ec35cc7478f3564b5702bbac7cadcb8"
+        }
+      },
+      "mvt": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            },
+            "repeated": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            }
+          },
+          "pid": 64739,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 2
+            }
+          },
+          "pid": 64784,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4"
+        }
+      },
+      "nussinov": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64742,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "2341a338204f22fa9ec4a7af053ed1bdd64b7bdbb9305c2afc8d7d41fd9fcb49"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64787,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "2341a338204f22fa9ec4a7af053ed1bdd64b7bdbb9305c2afc8d7d41fd9fcb49"
+        }
+      },
+      "seidel-2d": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64745,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "e9e6347ed33e9dc485653af2721278a5e45975f88384251423d80ce36fbc9d5c"
+        },
+        "layout": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 64790,
+          "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+          "object_sha256": "e9e6347ed33e9dc485653af2721278a5e45975f88384251423d80ce36fbc9d5c"
+        }
+      }
+    },
+    "optimization_cases_with_reuse": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "gemm",
+      "mvt"
+    ],
+    "scope": "Two consecutive genuine checked invocations of the exact same program and arguments on each descriptor.",
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "plan_sha256": "a41d1f04c22ea0afbbe3734339a82c3a08b536e0d86a2a9e5dd8e0b910bda652"
+  },
+  "derivations_across_optimization": {
+    "first": {
+      "working": 14,
+      "layout": 14
+    },
+    "repeated": {
+      "working": 14,
+      "layout": 0
+    }
+  },
+  "inline_footprint_bytes": {
+    "previous": 24,
+    "compact": 16,
+    "layout": 24,
+    "alignment": 8
+  },
+  "regression_reference": "training-experiments/reused-product-geometry-follow-up.json",
+  "changed_optimization_objects": [],
+  "typed_ir_version": 505,
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-219-product-registry-layout/qualification.tar.gz",
+    "sha256": "b2e1c0ceedda013e3ffd31488f7f8e76f2e5c10f57539dfcae9c8ff877cbb3cb"
+  }
+}
