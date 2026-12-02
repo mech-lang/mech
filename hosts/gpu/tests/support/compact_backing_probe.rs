@@ -71,7 +71,8 @@ pub fn measured<T>(run: impl FnOnce() -> T) -> (T, Backing) {
     (result, backing)
 }
 
-/// Measure the empty bounded heap against the caller's current account.
+/// Measure the empty bounded heap in a standalone linked host.
+#[cfg(not(test))]
 pub fn infrastructure(account: &mech_core::ManagedMemoryBudget) -> u64 {
     use mech_gpu::native_artifact::compact_runtime::{Heap, OwnerStorage};
     let before = account.used_bytes();

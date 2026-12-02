@@ -75,11 +75,11 @@ fn linked_source_and_decoded_checked_calls() {
     let catalog = mech_stdlib::source_catalog();
     let mut sources = Vec::new();
     for &(name, source) in WITNESSES {
-        sources.push((name, artifacts(source).0));
+        sources.push((name, source, artifacts(source).0));
     }
     for (form, which) in ["source", "bytecode"].into_iter().zip(0..) {
         let mut origins = String::new();
-        for (name, pair) in &sources {
+        for (name, source, pair) in &sources {
             let artifact = &pair[which];
             let plan = lower_native_program_artifact(artifact, &catalog).unwrap();
             let object = emit_checked_compact_object(
@@ -95,7 +95,7 @@ fn linked_source_and_decoded_checked_calls() {
             let contract = object.contract();
             let values: Vec<_> = plan.inputs().iter().map(|p| p.name()).collect();
             println!(
-                "form={form} name={name} inputs={values:?} output={:?} heap={} stack={} fixed_work={} append_sites={} code={} object_sha256={} bytecode_sha256={}",
+                "form={form} name={name} inputs={values:?} output={:?} heap={} stack={} fixed_work={} append_sites={} code={} object_sha256={} bytecode_sha256={} source_sha256={}",
                 contract.output().kind,
                 contract.uses_heap(),
                 contract.native_stack_bytes(),
@@ -103,7 +103,8 @@ fn linked_source_and_decoded_checked_calls() {
                 contract.append_site_count(),
                 contract.generated_code_bytes(),
                 digest(object.object_bytes()),
-                digest(&mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap())
+                digest(&mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap()),
+                digest(source.as_bytes())
             );
             for (site, block) in plan.blocks().iter().enumerate() {
                 let label = match block.action() {

@@ -114,7 +114,9 @@ fn linked_stored_and_framing_programs() {
                 let file = format!("{name}.o");
                 fs::copy(dir.join(&file), host.project().join(file)).unwrap();
             }
-            host.run(&format!("parent-{form}"));
+            let label = format!("parent-{form}");
+            host.run(&label);
+            check_iteration_outputs(&host, &label);
         }
     }
     let sources = [
@@ -127,7 +129,6 @@ fn linked_stored_and_framing_programs() {
         .map(|(name, src)| (*name, artifacts(src).0))
         .collect();
     let mut originals = std::collections::BTreeMap::new();
-    let fixture = super::stored_writer_qualification::fixture();
     for (idx, form) in ["source", "bytecode"].into_iter().enumerate() {
         let export = std::env::var_os("MECH_TEST_COMPACT_ITERATION_EXPORT")
             .map(|dir| PathBuf::from(dir).join(form));
@@ -226,43 +227,48 @@ fn linked_stored_and_framing_programs() {
             }
         }
         host.run(form);
-        for (name, chunk, header, sizes) in [
-            ("stored", 65_535, 5, SIZES),
-            ("frame", 7, 2, &[0, 1, 7, 8, 15][..]),
-            ("plain", 7, 0, &[0, 8][..]),
-            ("retry", 65_535, 5, &[65_536][..]),
-        ] {
-            for &n in sizes {
-                let input = data(n);
-                let bytes = fs::read(host.project().join(format!("{name}-{n}.out"))).unwrap();
-                let writer = chunk == 65_535;
+        check_iteration_outputs(&host, form);
+    }
+}
+
+fn check_iteration_outputs(host: &Host, form: &str) {
+    let fixture = super::stored_writer_qualification::fixture();
+    for (name, chunk, header, sizes) in [
+        ("stored", 65_535, 5, SIZES),
+        ("frame", 7, 2, &[0, 1, 7, 8, 15][..]),
+        ("plain", 7, 0, &[0, 8][..]),
+        ("retry", 65_535, 5, &[65_536][..]),
+    ] {
+        for &n in sizes {
+            let input = data(n);
+            let bytes = fs::read(host.project().join(format!("{name}-{n}.out"))).unwrap();
+            let writer = chunk == 65_535;
+            assert_eq!(
+                bytes,
+                reference(&input, chunk, header, writer),
+                "{name} {n}"
+            );
+            if writer {
                 assert_eq!(
-                    bytes,
-                    reference(&input, chunk, header, writer),
-                    "{name} {n}"
+                    miniz_oxide::inflate::decompress_to_vec(&bytes).unwrap(),
+                    input
                 );
-                if writer {
-                    assert_eq!(
-                        miniz_oxide::inflate::decompress_to_vec(&bytes).unwrap(),
-                        input
-                    );
-                    if matches!(n, 0 | 1 | 65_535 | 65_536) {
-                        let case = fixture["cases"]
-                            .as_array()
-                            .unwrap()
-                            .iter()
-                            .find(|v| v["name"] == format!("final-{n}"))
-                            .expect("maintained golden case");
-                        assert_eq!(bytes, super::stored_writer_qualification::golden(case));
-                    }
+                if matches!(n, 0 | 1 | 65_535 | 65_536) {
+                    let case = fixture["cases"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|v| v["name"] == format!("final-{n}"))
+                        .expect("maintained golden case");
+                    assert_eq!(bytes, super::stored_writer_qualification::golden(case));
                 }
-                println!(
-                    "iteration-output form={form} program={name} n={n} bytes={} input_sha256={} output_sha256={} inflated={writer}",
-                    bytes.len(),
-                    digest(&input),
-                    digest(&bytes)
-                );
             }
+            println!(
+                "iteration-output form={form} program={name} n={n} bytes={} input_sha256={} output_sha256={} inflated={writer}",
+                bytes.len(),
+                digest(&input),
+                digest(&bytes)
+            );
         }
     }
 }

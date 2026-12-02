@@ -12,8 +12,7 @@ use mech_gpu::native_artifact::{
 };
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
-#[path = "../fixtures/native/deflate_assembly.rs"]
-mod assembly;
+use super::compress_qualification::assembly;
 #[path = "compact_checked_destinations_inventory.rs"]
 mod inventory;
 
@@ -329,10 +328,12 @@ fn origin(a: &ProgramArtifact, name: &str) -> (usize, serde_json::Value) {
         limits(a.inputs().len()).max_definition_table_bytes,
     )
     .unwrap();
+    let facts = p.facts();
     let sites = p
         .blocks()
         .iter()
         .enumerate()
+        .filter(|(site, _)| facts.is_reachable(*site as u32).unwrap())
         .filter_map(|(site, b)| match b.action() {
             Action::LibraryCall { template, .. }
                 if name == "stored" && template.primitive() == Op::SequenceReserve =>

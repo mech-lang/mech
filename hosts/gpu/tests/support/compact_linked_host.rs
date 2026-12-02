@@ -151,9 +151,8 @@ impl Host {
 }
 /// Validate the imported link inputs before building or executing the retained object.
 pub(super) fn check_retained(dir: &Path, names: impl IntoIterator<Item = String>) {
-    let Some(root) = std::env::var_os("MECH_PARENT_RECORD") else {
-        return;
-    };
+    let root = std::env::var_os("MECH_PARENT_RECORD")
+        .expect("export MECH_PARENT_RECORD when importing retained compact objects");
     let root = Path::new(&root);
     let receipt: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("receipts.json")).unwrap()).unwrap();

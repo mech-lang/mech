@@ -25,3 +25,13 @@ required = wrapper_work(input_count, true) + F + T*F + 2*E*(Cp*L + Cs*S)
 ```
 
 Every public argument is validated before either length is read for the bound. Each arithmetic operation is checked. Argument, overflow, work or stack refusal precedes heap creation and debit. Once native execution starts, its charge stands on success or failure. The managed memory account separately bounds actual reservations, and returned capacity stays charged until output drop.
+
+## Replaying retained objects
+
+Export the receipt directory and both import directories for the compatibility selections. Each linked host verifies its objects and generated constants against the parent receipt before executing them.
+
+```sh
+export MECH_PARENT_RECORD="$BENCHMARKS/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/68d0587c9f1ddea917434184f8b328cc084f8fc4/compact-bounded-iteration"
+export MECH_TEST_COMPACT_PARENT_OBJECTS="$MECH_PARENT_RECORD/artifacts/parent-v1"
+export MECH_TEST_COMPACT_PARENT_ITERATION_OBJECTS="$MECH_PARENT_RECORD/artifacts/candidate-v2"
+```

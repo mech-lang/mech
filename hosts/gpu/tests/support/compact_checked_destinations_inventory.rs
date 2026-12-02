@@ -16,7 +16,8 @@ fn stage(report: &NativeCompilationReport) -> Value {
 #[test]
 fn typed_definition_permission_is_explicit() {
     let pair = artifacts(&framing(BYPASS)).0;
-    for a in &pair {
+    let mut original = None;
+    for (form, a) in ["source", "bytecode"].into_iter().zip(&pair) {
         let config = config();
         let catalog = mech_stdlib::source_catalog();
         let mut budget = limits(a.inputs().len());
@@ -24,10 +25,23 @@ fn typed_definition_permission_is_explicit() {
         let err = emit_checked_compact_object(a, &catalog, &config, budget, "permission", None)
             .err()
             .unwrap();
-        assert!(
-            matches!(err,NativeCompileError::DefinitionTableLimit{required,limit:1,..} if required>1)
+        let NativeCompileError::DefinitionTableLimit {
+            stage,
+            required,
+            limit,
+        } = err
+        else {
+            panic!("expected typed definition-table refusal, got {err}");
+        };
+        assert_eq!(limit, 1);
+        assert!(required > limit && !stage.is_empty());
+        if let Some(first) = original.replace((stage, required, limit)) {
+            assert_eq!(first, (stage, required, limit));
+        }
+        println!(
+            "definition-permission form={form} stage={stage} required={required} limit={limit}"
         );
-        assert!(emit(a, "permission", None).is_ok());
+        emit(a, "permission", None).unwrap();
     }
 }
 #[test]
