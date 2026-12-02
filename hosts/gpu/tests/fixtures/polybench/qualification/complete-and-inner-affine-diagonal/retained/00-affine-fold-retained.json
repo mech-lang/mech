@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the ordered affine fold. Nussinov independently fell below strict C at the complete-call and compiled-entry boundaries, and both matched bootstrap intervals favored the candidate. Actual native execution accounted for all 34,220 split terms and linked source/decoded edge cases preserved the allowed comparisons and failures.",
+  "scope": [
+    "nussinov"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/selected/compiler",
+      "sha256": "f6e0483d2795e45e9b932bcbcebf1ed28be9259812f1d66f5e9654c915d6b78a"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/diagonal-overwrite/corrected/compiler",
+      "sha256": "99bf868bc787a6ea3900bbb0a71f0c68b3a4f9bb0cee61e10e121648c10489a3"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/intent.json",
+    "sha256": "e38fd59d4369ae89ff8946d7b267d10f79ced4093eacffe7b674f8246e37ea0b"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/plan.json",
+    "sha256": "3d498225027ae6657cb38be000e959187052e1f7bfb56995c94abb3aebaf2df9"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/screen-whole/result.json",
+        "sha256": "92957e5d811d361dcc072a93018df5df596fefffdb0ede86084515146bd36740"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/screen-whole/observations.jsonl",
+        "sha256": "17111317e8270628d71bf6740ff22ad7f205efba914a63ffe617f844656069db"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/screen-entry/result.json",
+        "sha256": "422bed6dbf514d123ff61ad2d4299a3c1e8817a08a82d2bfccdccc4c4a81b086"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/screen-entry/observations.jsonl",
+        "sha256": "db0e76e52f547cc15f6f010fc2a297bedbc74b201c80bd3c6011343b8a5d95aa"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/confirm-whole/result.json",
+        "sha256": "c6c58792e17f169a97b2d97e13228d026091e0d75bea64bbc45d9f8eea719dbe"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/confirm-whole/observations.jsonl",
+        "sha256": "df05527d8e3b8815fbfecbd56581c8d8b803c8ae1381856148663ba0bacffde2"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/confirm-entry/result.json",
+        "sha256": "8ae5c5bd0c0db73c2ad2d7038b80457a69ed02144b9128ab3833dbd47ec6b6a9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/confirm-entry/observations.jsonl",
+        "sha256": "029bba9e496c2d0c42a984bcaa8f1e76c519814b441cef40f3a1b65d102bff88"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/physical-chain.json",
+      "sha256": "dd136a4e268ac4679f1062857778b1f3956c4a2a0c27144d7b7a9bad6fa6b813"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-affine-next/publication/receipt.json",
+      "sha256": "4dc91ecdc16f2f38080a355769300da9dda92135ce84b84ea85c52bde83285de"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/publication/strict-c-fold-diagonal-controls/files.json",
+      "sha256": "646755a681f0fb79cfc2e5acf67b03dc9ce9e007a859864c287fcbfe7de54e73"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/corrected-scope.json",
+      "sha256": "7ac83df871709c9831e2e39f0f20609bd14dcead127dfe58f3e3778711b089f0"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the diagonal overwrite. Correlation improved at the complete-call and compiled-entry boundaries in both independent comparisons. The final Objects removed 35 of 46 private payload requests and all heap-growth copying while producing matching result words across both source forms and negative witnesses.",
+  "scope": [
+    "correlation"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/selected/compiler",
+      "sha256": "f6e0483d2795e45e9b932bcbcebf1ed28be9259812f1d66f5e9654c915d6b78a"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/diagonal-overwrite/corrected/compiler",
+      "sha256": "99bf868bc787a6ea3900bbb0a71f0c68b3a4f9bb0cee61e10e121648c10489a3"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/intent.json",
+    "sha256": "f3b9837dc6abe9f12bda9ab7d760d1d3a9b0a3f50879d243cbc01b2261d76b04"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/plan.json",
+    "sha256": "09181415b6d319c9c3941c89b4560b4359c49c913fc6332f700e5af81b33c4ab"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/screen-whole/result.json",
+        "sha256": "f413587c84c7e1a3eb11251fc27e760c81657b9cb967575eebab7c15f2f7f797"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/screen-whole/observations.jsonl",
+        "sha256": "f2f9cab39e8e8c0441e8f6df8ab3fa8dcc3c301965d2ffce413b8fa3d221e5fe"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/screen-entry/result.json",
+        "sha256": "f05b1b01e0925723ce58dd241ed19eb9cf0b7da47b662f062ed70ca731edd7c6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/screen-entry/observations.jsonl",
+        "sha256": "d63087d8bfc5c96f4f6f06525e3fd0d3ad309ca7a0494cd629dc5a146e4d25e1"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/confirm-whole/result.json",
+        "sha256": "9072c29ff9aefe93853e5b6251e21dfb55b328d507eecbfea9b8f3d6bab75716"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/confirm-whole/observations.jsonl",
+        "sha256": "f454fc4e9097a8bf5235be5ff02de3863ec8313a314416c11db6f1e563e623b9"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/confirm-entry/result.json",
+        "sha256": "1002fa469baaf99c787918b4560c2010a9ce0b370f18ae418cc1450da60338de"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/confirm-entry/observations.jsonl",
+        "sha256": "23ca63abb86208725df66a5c5fa32d789e221fd4241fad17a1adb3effa380513"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/physical-chain.json",
+      "sha256": "788beeeb3aaef343eb4ca5523b443ffc276a602473eb20253e9f36c047aa6400"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/diagonal-overwrite/publication/qualification.json",
+      "sha256": "a0d4b942865cb79e6cfa9a40d03bfd78b5c5592b9ba0482a1443ee7733cbfe2a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/publication/strict-c-fold-diagonal-controls/files.json",
+      "sha256": "646755a681f0fb79cfc2e5acf67b03dc9ce9e007a859864c287fcbfe7de54e73"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/corrected-scope.json",
+      "sha256": "7ac83df871709c9831e2e39f0f20609bd14dcead127dfe58f3e3778711b089f0"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
