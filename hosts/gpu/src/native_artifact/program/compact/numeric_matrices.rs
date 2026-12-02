@@ -2,14 +2,18 @@
 use super::{
     arrays::{self, Arrays},
     layout::{Layout, LayoutKind},
+    recipes::Recipe,
 };
 use crate::native_artifact::{
     NativeCompileError,
     codegen::common::ssa_words::Words,
     compact_runtime::INVALID,
     compiler::{backend, guard},
-    program::codegen::{
-        numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum, numeric_transpose,
+    program::{
+        codegen::{
+            numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum, numeric_transpose,
+        },
+        prepare::{PreparedNativeProgram, numeric_product_epilogues::Source as ProductSource},
     },
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
@@ -18,8 +22,60 @@ use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
     NativeMatchValue as Source, NativeProgramLibraryTemplate, NativeScalarOp,
 };
+use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ProductView {
+    BorrowedTranspose,
+    TransposedLeftOperand,
+}
+
+/// The prepared expression already proves that every intermediate use is
+/// contained in the same source slice. A virtual transpose may be copied
+/// between exact alias slots, but only this product can read its cells.
+pub(super) fn product_views(
+    prepared: &PreparedNativeProgram,
+    actions: &[Recipe],
+    owns_site: impl Fn(usize) -> bool,
+) -> BTreeMap<usize, ProductView> {
+    let mut views = BTreeMap::new();
+    for entry in 0..actions.len() {
+        let Some(proof) = prepared.metadata().numeric_binary.transpose_epilogue(entry) else {
+            continue;
+        };
+        let Some(ordinal) = proof.product_index() else {
+            continue;
+        };
+        let view = &proof.nodes[0];
+        let product = &proof.nodes[ordinal];
+        if !proof.elided_values.contains(&view.output.get())
+            || product.inputs[0] != ProductSource::Node(0)
+            || product.inputs[1] == ProductSource::Node(0)
+            || proof.nodes.iter().enumerate().skip(1).any(|(index, node)| {
+                index != ordinal && node.operands().contains(&ProductSource::Node(0))
+            })
+            || !proof.steps.iter().all(|step| owns_site(step.site() as usize))
+        {
+            continue;
+        }
+        let producer = view.site as usize;
+        let consumer = product.site as usize;
+        let supported = |site, kernel| {
+            matches!(actions[site], Recipe::Numeric { operation, .. } if operation.kernel == kernel)
+        };
+        if supported(producer, Kernel::Transpose)
+            && supported(consumer, Kernel::Product)
+            && !views.contains_key(&producer)
+            && !views.contains_key(&consumer)
+        {
+            views.insert(producer, ProductView::BorrowedTranspose);
+            views.insert(consumer, ProductView::TransposedLeftOperand);
+        }
+    }
+    views
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Kernel {
     Product,
     Transpose,
@@ -148,8 +204,11 @@ fn cell_count(b: &mut FunctionBuilder<'_>, rows: Value, columns: Value, error: B
 
 struct View {
     data: Value,
+    len: Value,
+    capacity: Value,
     rows: Value,
     columns: Value,
+    owner: Value,
 }
 impl View {
     fn read(
@@ -159,7 +218,7 @@ impl View {
         source: Source,
         error: Block,
     ) -> Result<Self, NativeCompileError> {
-        let [data, len, capacity, rows, columns, _owner] = arrays::read(words, b, layout, source)
+        let [data, len, capacity, rows, columns, owner] = arrays::read(words, b, layout, source)
             .try_into()
             .map_err(|_| backend("compact F64 operation requires a typed array view"))?;
         let count = cell_count(b, rows, columns, error);
@@ -187,8 +246,11 @@ impl View {
         guard(b, address, error, INVALID);
         Ok(Self {
             data,
+            len,
+            capacity,
             rows,
             columns,
+            owner,
         })
     }
 }
@@ -292,6 +354,7 @@ pub(super) fn emit(
     layout: &Layout,
     operands: &[Source],
     output: Source,
+    view: Option<ProductView>,
     error: Block,
 ) -> Result<(), NativeCompileError> {
     let (computation, rows, columns) = match (operation.kernel, operands) {
@@ -335,6 +398,14 @@ pub(super) fn emit(
         _ => return Err(backend("compact F64 operation source arity differs")),
     };
     operation.check_shape(b, [rows, columns], error);
+    if let (Some(ProductView::BorrowedTranspose), Computation::Transpose(input)) = (view, &computation) {
+        // Only the product interprets these swapped axes against the
+        // original row-major backing. The ordinary result owner transfer
+        // keeps the source alive through that consumer.
+        let words_out = [input.data, input.len, input.capacity, rows, columns, input.owner];
+        arrays::write(words, b, layout.slot(output.get()), &words_out);
+        return Ok(());
+    }
     let count = cell_count(b, rows, columns, error);
     let element = layout.ty(output.get()).element()?;
     // Every cell is initialized by the shared kernel before any result word
@@ -352,6 +423,7 @@ pub(super) fn emit(
             left.columns,
             true,
             true,
+            view == Some(ProductView::TransposedLeftOperand),
             done,
         ),
         Computation::Transpose(input) => numeric_transpose::emit(

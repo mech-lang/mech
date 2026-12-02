@@ -76,6 +76,7 @@ pub(in crate::native_artifact::program) fn emit(
     inner: Value,
     row_pairs: bool,
     row_quartets: bool,
+    transposed_left: bool,
     done: Block,
 ) {
     emit_body(
@@ -89,7 +90,7 @@ pub(in crate::native_artifact::program) fn emit(
         None,
         row_pairs,
         row_quartets,
-        false,
+        transposed_left,
         None,
         done,
     );

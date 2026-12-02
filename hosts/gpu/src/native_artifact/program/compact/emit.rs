@@ -679,6 +679,15 @@ fn define_entry<M: Module>(
             .copied()
             .filter(|p| owns_source(p.header) && p.destinations().iter().all(|&s| cfg_reachable[s]))
             .collect::<Vec<_>>();
+        let product_views = if phases.is_empty() {
+            super::numeric_matrices::product_views(prepared, actions, |site| {
+                owns_source(site) && cfg_reachable[site]
+            })
+        } else {
+            // Independently emitted phases cannot consume the private
+            // layout of a view created in the ordinary source CFG.
+            BTreeMap::new()
+        };
         let packs = packs
             .iter()
             .filter(|p| {
@@ -1398,6 +1407,7 @@ fn define_entry<M: Module>(
                         &layout,
                         operands,
                         *output,
+                        product_views.get(&site).copied(),
                         error,
                     )?,
                     Recipe::F64Power { operands, output } => {
