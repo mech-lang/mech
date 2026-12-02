@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1050,
+  "new_performance_observations": 768,
   "latest_experiment": "training-experiments/adjacent-fixed-arena-owner-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/adjacent-fixed-arena-owner-qualification.json",
+  "latest_diagnostic": "training-experiments/adjacent-fixed-arena-owner-matched-cases.json",
   "latest_diagnostic_compiler_fingerprint": "21037735f252bb51fb480d21b6cda6aa25f41055caf39ca19afca2391afb0579",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -278,7 +278,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "525 optimization and 525 reporting-only holdout observations.",
+  "new_performance_observations_scope": "Independent optimization diagnostic with fresh strict C, working, and accepted controls.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -367,12 +367,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "3mm removed 4 malloc calls before the first generated entry.",
-    "durbin removed 6 malloc calls before the first generated entry.",
-    "doitgen removed 4 malloc calls before the first generated entry.",
-    "correlation removed 4 malloc calls before the first generated entry."
+    "durbin: 15.290x to 14.632x strict C, +4.50% speedup.",
+    "mvt: 9.222x to 8.810x strict C, +4.68% speedup.",
+    "covariance: 3.279x to 3.326x strict C, -1.40% speedup."
   ],
-  "next_source_question": "Attribute the remaining repeated allocation and ownership work at checked entry across the optimization set.",
+  "next_source_question": "Use the diagnosis of the two largest optimization losses to choose whether to change the fixed banks or reduce repeated result construction.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-100-holdout.json",
