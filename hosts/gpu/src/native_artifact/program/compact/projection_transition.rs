@@ -114,16 +114,53 @@ fn operand(map: &Replacement, bank: usize) -> Option<u32> {
     matches.all(|value| value == first).then_some(first)
 }
 
+/// First reserve the original projection transitions in source order. An
+/// optional producer can use only the remaining stack and unclaimed sites.
+type Footprint<'a> = (&'a BTreeSet<usize>, u32);
+
+#[derive(Debug, PartialEq, Eq)]
+enum Admission {
+    Skip,
+    Projection,
+    ProjectionWithMap,
+}
+
+fn reserve_projections<'a>(
+    candidates: impl Iterator<Item = (Footprint<'a>, Option<Footprint<'a>>)>,
+) -> Vec<Admission> {
+    let mut claimed = BTreeSet::new();
+    let mut remaining = STACK_LIMIT;
+    let mut reserve = |(sites, bytes): Footprint<'_>| {
+        if bytes > remaining || !claimed.is_disjoint(sites) {
+            return false;
+        }
+        claimed.extend(sites);
+        remaining -= bytes;
+        true
+    };
+    let cores: Vec<_> = candidates
+        .map(|(core, map)| (reserve(core), map))
+        .collect();
+    cores.into_iter().map(|(admitted, map)| {
+        if !admitted {
+            Admission::Skip
+        } else if map.is_some_and(&mut reserve) {
+            Admission::ProjectionWithMap
+        } else {
+            Admission::Projection
+        }
+    }).collect()
+}
+
 impl<'a> Transition<'a> {
     pub fn derive_all(
         prepared: &'a PreparedNativeProgram,
         flow: &Flow,
         layout: &Layout,
         owners: &OwnerFlow,
+        site_available: impl Fn(usize) -> bool,
     ) -> Vec<Self> {
-        let mut claimed = BTreeSet::new();
-        let mut stack_bytes = 0u32;
-        prepared
+        let candidates: Vec<_> = prepared
             .metadata()
             .closed_tails
             .regions
@@ -138,19 +175,20 @@ impl<'a> Transition<'a> {
                     region.numeric.as_ref()?,
                 )
             })
-            .filter(|t| {
-                let bytes = t.scratch_bytes + t.preceding.as_ref().map_or(0, |m| m.bytes);
-                if !claimed.is_disjoint(&t.sites)
-                    || t.preceding.as_ref().is_some_and(|m| !claimed.is_disjoint(&m.sites))
-                    || bytes > STACK_LIMIT - stack_bytes {
-                    return false;
-                }
-                stack_bytes += bytes;
-                if let Some(m) = &t.preceding { claimed.extend(&m.sites); }
-                claimed.extend(&t.sites);
-                true
-            })
-            .collect()
+            .collect();
+        let admissions = reserve_projections(candidates.iter().map(|t| {
+            let map = t.preceding.as_ref()
+                .filter(|m| m.sites.iter().all(|&site| site_available(site)))
+                .map(|m| (&m.sites, m.bytes));
+            ((&t.sites, t.scratch_bytes), map)
+        }));
+        candidates.into_iter().zip(admissions).filter_map(|(mut t, admission)| {
+            match admission {
+                Admission::Skip => None,
+                Admission::Projection => { t.preceding = None; Some(t) }
+                Admission::ProjectionWithMap => Some(t),
+            }
+        }).collect()
     }
 
     fn derive(
@@ -696,6 +734,27 @@ mod tests {
         assert_eq!(reserve_bank(&mut total, 1), None);
         assert_eq!(total, STACK_LIMIT);
     }
+    #[test]
+    fn optional_maps_cannot_crowd_out_current_or_later_projection_transitions() {
+        let a = BTreeSet::from([10]);
+        let b = BTreeSet::from([20]);
+        let c = BTreeSet::from([30]);
+        let x = BTreeSet::from([40]);
+        let y = BTreeSet::from([50]);
+        // The first map overlaps the later projection. The second exceeds
+        // the one remaining word. Both reservations fail without consuming
+        // any capacity, leaving the last map able to use that word.
+        let claims = [
+            ((&a, 8), Some((&b, 8))),
+            ((&b, 8), Some((&x, 16))),
+            ((&c, STACK_LIMIT - 24), Some((&y, 8))),
+            ((&a, 8), Some((&x, 8))),
+        ];
+        assert_eq!(reserve_projections(claims.into_iter()), [
+            Admission::Projection, Admission::Projection, Admission::ProjectionWithMap, Admission::Skip,
+        ]);
+    }
+
     #[test]
     fn interior_entry_side_exit_and_escaping_intermediate_are_rejected() {
         let interval = BTreeSet::from([1, 2]);

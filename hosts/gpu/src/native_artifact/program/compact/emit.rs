@@ -709,13 +709,15 @@ fn define_entry<M: Module>(
         // skipped source site, its continuation and all hidden builders belong
         // to this unit. Independent view and phase bodies retain their routes.
         let projections = if worker.is_none() && memory && !partitioned {
-            super::projection_transition::Transition::derive_all(prepared, &flow, layout, &owner_flow)
-                .into_iter().filter(|p| cfg_reachable[p.exit]
-                    && p.sites.iter().chain(p.preceding.iter().flat_map(|m| m.sites.iter())).all(|&site| owns_source(site) && cfg_reachable[site] && !product_views.contains_key(&site))
-                    && phases.iter().all(|phase| !p.sites.contains(&phase.header)
-                        && phase.destinations().iter().all(|site| !p.sites.contains(site))
-                        && p.preceding.as_ref().is_none_or(|m| !m.sites.contains(&phase.header)
-                            && phase.destinations().iter().all(|site| !m.sites.contains(site)))))
+            let phase_sites: BTreeSet<_> = phases.iter()
+                .flat_map(|phase| std::iter::once(phase.header).chain(phase.destinations()))
+                .collect();
+            let site_available = |site| owns_source(site) && cfg_reachable[site]
+                && !product_views.contains_key(&site) && !phase_sites.contains(&site);
+            super::projection_transition::Transition::derive_all(
+                prepared, &flow, layout, &owner_flow, site_available,
+            ).into_iter().filter(|p| cfg_reachable[p.exit]
+                && p.sites.iter().all(|&site| site_available(site)))
                 .collect::<Vec<_>>()
         } else { Vec::new() };
         let packs = packs
