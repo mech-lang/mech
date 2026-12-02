@@ -754,11 +754,13 @@ fn compile_compact(
             plan.values().len(),
             limits,
         )?;
-        Some(CheckedDefinition::new(plan, symbol, limits).inspect_err(|_| {
-            if let Some(report) = measurements.0.as_deref_mut() {
-                report.admission_inventory = Some(checked_entry::inventory::inspect(plan));
-            }
-        })?)
+        Some(
+            CheckedDefinition::new(plan, symbol, limits).inspect_err(|_| {
+                if let Some(report) = measurements.0.as_deref_mut() {
+                    report.admission_inventory = Some(checked_entry::inventory::inspect(plan));
+                }
+            })?,
+        )
     } else {
         None
     };
@@ -848,7 +850,11 @@ fn emit_prepared_compact_object(
     let (object, isa) = measurements
         .stage("module_setup", || {
             if let Some(definition) = &checked {
-                return codegen_backend::baseline_object(&definition.symbol, flags, compiler_inputs);
+                return codegen_backend::baseline_object(
+                    &definition.symbol,
+                    flags,
+                    compiler_inputs,
+                );
             }
             codegen_backend::object_with_isa(
                 "mech_compact_closed_diagnostic",
