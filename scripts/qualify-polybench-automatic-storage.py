@@ -78,7 +78,7 @@ def main():
     source=fixtures/(args.case+'.mec')
     assert digest(source)==case['mech_sha256']
     template=source_root/'polybench_compact'
-    receipt={'schema':'mech.polybench.automatic-storage-qualification.v1','complete':False,
+    receipt={'schema':'mech.polybench.automatic-storage-qualification.v2','complete':False,
              'case':args.case,'compiler_sha256':digest(driver),'source_sha256':digest(source),
              'calls_timed':0,'forms':{},'host_inputs':'typed inputs plus caller-visible final output in direct mode; generated temporary storage has no harness bindings',
              'worker_source_sha256':{f.name:digest(f) for f in (helper.WORKER, template/'automatic.rs')}}
@@ -101,19 +101,25 @@ def main():
         shutil.copyfile(repo/'src/core/tests/support/allocation_probe.rs',folder/'allocation_probe.rs')
         shutil.copytree(helper.RUNTIME,folder/'compact_runtime')
         rec=receipt['forms'][form]={'object_sha256':digest(obj),'metadata_sha256':digest(folder/'entry.metadata.json'),'actors':{},'probe':{},'changes':{}}
+        rec['packet_source_sha256'] = digest(folder/'packets.rs')
         if args.direct_output:
-            rec['placement']={k:v for k,v in meta.items() if ('storage' in k or 'placement' in k or 'automatic' in k) and k not in ('phase_call_storage','workspace_allocation_graph')}
-            assert rec['placement'],'missing compiler-issued storage placement metadata'
+            route = meta['automatic_matrix_storage']
+            assert route['selected'] and route['direct_entry']['symbol'] == 'mech_compact_f64_into_v1'
+            rec['placement'] = route
         for kind in ('score','probe'):
-            binary=folder/kind
-            cmd=['rustc','--edition=2024','-C','opt-level=3','-C','panic=abort','-C','link-arg=entry.o','--cfg','automatic_storage']
-            if args.direct_output: cmd+=['--cfg','direct_output']
-            if kind=='probe': cmd+=['--cfg','allocation_probe']
-            cmd+=['main.rs','-o',kind]
-            run(cmd,folder,folder/(kind+'-link.stdout'),folder/(kind+'-link.stderr'))
-            rec[kind+'_sha256']=digest(binary)
-            rec[kind+'_link']=cmd
             for actor in (('whole','raw') if args.direct_output else ('whole',)):
+                # Both ordinary actors compile the identical host with identical flags.
+                stem = kind + ('-raw' if actor == 'raw' else '')
+                binary = folder/stem
+                cmd = ['rustc','--edition=2024','-C','opt-level=3','-C','panic=abort','-C','link-arg=entry.o','--cfg','automatic_storage']
+                if actor == 'raw':
+                    cmd += ['--cfg','direct_output']
+                if kind == 'probe':
+                    cmd += ['--cfg','allocation_probe']
+                cmd += ['main.rs','-o',stem]
+                run(cmd,folder,folder/(stem+'-link.stdout'),folder/(stem+'-link.stderr'))
+                rec[stem+'_sha256'] = digest(binary)
+                rec[stem+'_link'] = cmd
                 for task in ('check','changed'):
                     prefix=f'{kind}-{actor}-{task}'
                     stdout=folder/(prefix+'.stdout')

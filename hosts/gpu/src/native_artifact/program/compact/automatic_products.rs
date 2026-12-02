@@ -106,6 +106,7 @@ fn prepare(
     plan: &Plan,
     input: Value,
     stack_bytes: usize,
+    direct: bool,
     errors: &mut Vec<(Block, usize)>,
 ) -> Result<Ready, NativeCompileError> {
     let zero = b.ins().iconst(types::I64, 0);
@@ -116,6 +117,8 @@ fn prepare(
     let mut counts = Vec::new();
     let mut slot_bytes = vec![zero; plan.scratch_slots];
     let mut slot_sites = vec![0usize; plan.scratch_slots];
+    let reused = direct && plan.steps.len() - 1 > plan.scratch_slots;
+    let mut growth = Vec::new();
     for step in &plan.steps {
         let error = checked_site(b, errors, step.site);
         for source in step.operands {
@@ -182,7 +185,11 @@ fn prepare(
             let grows = b
                 .ins()
                 .icmp(IntCC::UnsignedGreaterThan, bytes, slot_bytes[slot]);
-            slot_bytes[slot] = b.ins().select(grows, bytes, slot_bytes[slot]);
+            let previous = slot_bytes[slot];
+            slot_bytes[slot] = b.ins().select(grows, bytes, previous);
+            if reused {
+                growth.push((step.site, slot_bytes[slot], previous));
+            }
             slot_sites[slot] = step.site;
         }
     }
@@ -194,10 +201,30 @@ fn prepare(
         .map(|p| pointers.get(&p.value).copied().unwrap_or(zero))
         .collect();
     arguments.extend(terms);
+    // Color order equals allocation order only when no slot is reused. On the
+    // direct ABI, report the first source step whose growing color exceeds the
+    // limit. Keep all geometry checks ahead of this route-specific refusal.
+    let mut used = zero;
+    for (site, maximum, previous) in growth {
+        let increase = b.ins().isub(maximum, previous);
+        used = b.ins().iadd(used, increase);
+        // The preceding successful total fits the stack tier, and one matrix
+        // is bounded by isize::MAX. Their sum cannot overflow a u64.
+        let fits = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThanOrEqual, used, stack_bytes as i64);
+        let error = checked_site(b, errors, site);
+        guard(b, fits, error, UNSUPPORTED);
+    }
     let mut cursor = zero;
     for (index, bytes) in slot_bytes.into_iter().enumerate() {
         if index != 0 {
             arguments.push(cursor);
+        }
+        if reused {
+            // The cumulative sum of the final maxima was checked above.
+            cursor = b.ins().iadd(cursor, bytes);
+            continue;
         }
         let (end, overflow) = b.ins().uadd_overflow(cursor, bytes);
         let no_overflow = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
@@ -330,7 +357,7 @@ fn wrapper<M: Module>(
         let normal = fallback.is_some();
         let input = args[usize::from(normal)];
         let mut errors = Vec::new();
-        let ready = prepare(&mut b, plan, input, bytes, &mut errors)?;
+        let ready = prepare(&mut b, plan, input, bytes, !normal, &mut errors)?;
         let origin = plan.steps.last().unwrap().site;
         let error = checked_site(&mut b, &mut errors, origin);
         let allocation_error = b.create_block();
@@ -385,6 +412,25 @@ fn wrapper<M: Module>(
             guard(&mut b, valid, error, INVALID);
             let packet_words = plan.inputs.last().map(|p| p.packet_offset + 6).unwrap_or(0);
             let packet_end = b.ins().iadd_imm(input, (8 * packet_words) as i64);
+            // Every initialized input span is borrowed, including declared
+            // inputs that do not appear in the numerical expression.
+            for port in plan.inputs.iter().filter(|port| {
+                !plan
+                    .steps
+                    .iter()
+                    .any(|step| step.operands.contains(&port.value))
+            }) {
+                let data = load(&mut b, input, port.packet_offset)?;
+                let count = load(&mut b, input, port.packet_offset + 1)?;
+                let capacity = load(&mut b, input, port.packet_offset + 2)?;
+                let rows = load(&mut b, input, port.packet_offset + 3)?;
+                let columns = load(&mut b, input, port.packet_offset + 4)?;
+                View::validate(&mut b, data, count, capacity, rows, columns, error);
+                let size = b.ins().imul_imm(count, 8);
+                let limit = b.ins().iadd(data, size);
+                let ok = disjoint(&mut b, dst, end, data, limit);
+                guard(&mut b, ok, error, INVALID);
+            }
             for (a, z) in ready
                 .ranges
                 .iter()
@@ -414,12 +460,19 @@ fn wrapper<M: Module>(
         }
         let zero = b.ins().iconst(types::I64, 0);
         b.ins().return_(&[zero, zero]);
-        b.switch_to_block(allocation_error);
-        let status = b.block_params(allocation_error)[0];
-        let at = b.ins().iconst(types::I64, origin as i64);
-        b.ins().return_(&[status, at]);
         let ordinary =
             fallback.map(|id| (b.create_block(), module.declare_func_in_func(id, b.func)));
+        b.switch_to_block(allocation_error);
+        if let Some((target, _)) = ordinary {
+            // This was our only backing request. A denied reservation commits
+            // neither a live owner nor an advance of the bounded workspace.
+            // Replay from entry to preserve the first failing source operation.
+            b.ins().jump(target, &[]);
+        } else {
+            let status = b.block_params(allocation_error)[0];
+            let at = b.ins().iconst(types::I64, origin as i64);
+            b.ins().return_(&[status, at]);
+        }
         for (block, site) in errors {
             b.switch_to_block(block);
             if let Some((target, _)) = ordinary {
@@ -485,7 +538,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     Ok(
         json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
-        "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); an aligned, valid synchronous destination; disjoint input/output spans; no writes on refusal",
+        "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}}),
     )
 }

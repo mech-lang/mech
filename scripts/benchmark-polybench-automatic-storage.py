@@ -45,7 +45,7 @@ KEYS = ("status","origin","cells","shapes","liveout_sha256","max_absolute_error"
 
 def validated_arm(folder, case_name, source, expected_count, required):
     receipt = read(folder/"qualification.json")
-    require(receipt["schema"] == "mech.polybench.automatic-storage-qualification.v1"
+    require(receipt["schema"] == "mech.polybench.automatic-storage-qualification.v2"
             and receipt["case"]==case_name and receipt["complete"] and receipt["calls_timed"]==0,
             f"unqualified Mech arm {folder}")
     require(receipt["source_sha256"]==source and len(receipt["compiler_sha256"])==64,"compile provenance")
@@ -54,7 +54,10 @@ def validated_arm(folder, case_name, source, expected_count, required):
     fingerprints = {}
     for form,f in forms.items():
         fingerprints[form]={}
-        for file,key in (("entry.o","object_sha256"),("score","score_sha256"),("probe","probe_sha256")):
+        files = [("entry.o","object_sha256"),("score","score_sha256"),("probe","probe_sha256"),("packets.rs","packet_source_sha256")]
+        if "raw" in required:
+            files.extend([("score-raw","score-raw_sha256"),("probe-raw","probe-raw_sha256")])
+        for file,key in files:
             fingerprint=sha(folder/form/file)
             require(fingerprint==f[key],f"{folder}/{form}/{file} fingerprint changed")
             fingerprints[form][key]=fingerprint
@@ -84,6 +87,13 @@ def setup(args):
     pf,pa=validated_arm(prev,case_name,source,n,["whole"])
     cf,ca=validated_arm(cand,case_name,source,n,["whole","raw"])
     require(pa["whole"]["actual"]["liveout_sha256"]==ca["whole"]["actual"]["liveout_sha256"],"cross-compiler output disagreement")
+    for form in ("original","decoded"):
+        require(pf["forms"][form]["packet_source_sha256"] == cf["forms"][form]["packet_source_sha256"],
+                "ordinary workers require identical packet source")
+        older, newer = (read(folder/"qualification.json") for folder in (prev,cand))
+        require(older["worker_source_sha256"] == newer["worker_source_sha256"]
+                and older["forms"][form]["score_link"] == newer["forms"][form]["score_link"],
+                "ordinary workers require identical host sources and build flags")
     c=read(control/"qualification.json")
     pinned=read(fixture/"baseline-m3-mini.json")["runs"][case_name+"-mini"]["c_binary_sha256"]
     validation=repo/"scripts/qualify-polybench-compact-call.py"
@@ -102,7 +112,7 @@ def setup(args):
     require(all(c["calls"][name]["cells"]==n and c["calls"][name]["status"]==0 for name in ("warm","actual")),
             "missing complete C live-outs")
     workers={"previous":[str(prev/"original/score"),"whole"],"candidate":[str(cand/"original/score"),"whole"],
-             "complete-c":[str(control/"strict-complete"),"whole"],"raw":[str(cand/"original/score"),"raw"],
+             "complete-c":[str(control/"strict-complete"),"whole"],"raw":[str(cand/"original/score-raw"),"raw"],
              "pinned-c":[str(strict),"1"]}
     fingerprint={"previous":pf,"candidate":cf,"source_sha256":source,"strict_kernel_sha256":pinned,
                  "complete_c":sha(control/"strict-complete"),"c_qualification":sha(control/"qualification.json"),
@@ -113,7 +123,7 @@ def setup(args):
 
 
 def order(case,lane,phase):
-    seed=int.from_bytes(hashlib.sha256((case+"/automatic-storage-v1/"+lane+"/"+phase).encode()).digest()[:8],"big")
+    seed=int.from_bytes(hashlib.sha256((case+"/automatic-storage-uniform-host-v2/"+lane+"/"+phase).encode()).digest()[:8],"big")
     rng=random.Random(seed)
     roles=["previous","candidate","complete-c"] if lane=="whole" else ["raw","pinned-c"]
     permutations=list(itertools.permutations(roles))
@@ -228,6 +238,7 @@ def main():
             for form in ("original","decoded"):
                 tar.add(folder/form/"entry.o",arcname=f"{role}/{form}/entry.o")
             tar.add(folder/"original/score",arcname=role+"/original/score")
+        tar.add(args.candidate/"original/score-raw",arcname="candidate/original/score-raw")
         for f in sorted(args.control.rglob("*")):
             if f.is_file(): tar.add(f,arcname="c-control/"+f.relative_to(args.control).as_posix())
         tar.add(args.strict_kernel,arcname="c-kernel/pinned-"+args.case)
