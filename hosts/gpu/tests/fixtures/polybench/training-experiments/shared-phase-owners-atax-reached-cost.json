@@ -1,0 +1,38 @@
+{
+  "schema": "mech.polybench.shared-phase-owners-atax-reached-cost.v1",
+  "complete": true,
+  "compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
+  "paired_timing_receipt": "training-experiments/shared-phase-owners-regression-diagnostic.json",
+  "paired_timing_sha256": "02d82826d96982f29dfe774e3724ea94ad9c4d387b11f558bc95eb214980cbfb",
+  "only_optimization_case": "atax",
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-209-shared-phase-owners/atax-reached-cost.tar.gz",
+    "sha256": "f7c79c278cc2225f7771055ef760f37dbafa309f95409f60f893dbc4ebe02450"
+  },
+  "scope": "Separate live startup, admission and runtime callback, and output publication scopes. System interiors and generated bodies are excluded from instruction counts.",
+  "instructions": {
+    "setup_until_JIT": {
+      "previous": 4906,
+      "new": 4738
+    },
+    "admission_and_runtime_callbacks": {
+      "previous": 10640,
+      "new": 10642
+    },
+    "prepared_output_publication": {
+      "previous": 292,
+      "new": 292
+    }
+  },
+  "same_checked_callback_sequence": true,
+  "startup_and_callback_system_requests_match": true,
+  "finding": "Across the traced ATAX spans, the candidate reached 15672 host instructions versus 15838 previously. Admission and runtime callbacks account for +2 instructions and used the same observed system requests. The fixed spans did not explain the repeat ATAX timing loss. Both release layouts remain different.",
+  "deltas_by_callback": {
+    "Admit": 0,
+    "NumericProductPrepare": 2,
+    "NumericProductFinish": 0,
+    "Output": 0
+  }
+}

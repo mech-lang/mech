@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/shared-phase-owners-regression-diagnostic.json",
+  "latest_diagnostic": "training-experiments/shared-phase-owners-atax-reached-cost.json",
   "latest_diagnostic_compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -366,10 +366,10 @@
     }
   },
   "latest_diagnostic_findings": [
-    "ATAX, Deriche and GEMM took no closed-tail entry in either sampled checked execution, and their generated Objects are byte-identical. The direct reduction in entry work can be attributed to Durbin. The two release host binaries can still have different layout.",
-    "The shared phase-owner source remains in the working build with a recorded Durbin speedup and no formal selection."
+    "Across the traced ATAX spans, the candidate reached 15672 host instructions versus 15838 previously. Admission and runtime callbacks account for +2 instructions and used the same observed system requests. The fixed spans did not explain the repeat ATAX timing loss. Both release layouts remain different.",
+    "The isolated packed dot and the current Durbin improvement remain on the working branch."
   ],
-  "next_source_question": "Measure and remove redundant checks around the first typed matrix update.",
+  "next_source_question": "Use a same-host numeric phase ablation to distinguish call-path differences from separate release executable placement.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-98-holdout.json",
