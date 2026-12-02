@@ -1,0 +1,182 @@
+{
+  "schema": "mech.polybench.invocation-matrix-loan-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+  "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+  "tests": {
+    "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+    "stages": {
+      "build": {
+        "command": [
+          "cargo",
+          "build",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--example",
+          "polybench_qualification"
+        ],
+        "tests": 0,
+        "log_sha256": "f3ce1e49a4a86576bf9b8464420c8088a47e462efb5da4af50b9ac2fc97a0556"
+      },
+      "focused": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "numeric_binary",
+          "numeric_reduction_producers",
+          "numeric_unary",
+          "numeric_product_epilogues",
+          "numeric_matrix_sums",
+          "numeric_product_tiles",
+          "numeric_product_views",
+          "numeric_product_checked",
+          "numeric_product_packs",
+          "numeric_product_input_coverage",
+          "--test-threads=1"
+        ],
+        "tests": 82,
+        "log_sha256": "3db5c4d3643aa900863e2135ff4ac961255fbe76c82efebd95be73a1d8930c73"
+      },
+      "polybench": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_polybench",
+          "--",
+          "--test-threads=1"
+        ],
+        "tests": 30,
+        "log_sha256": "1f4320fa35877bc01696973dee3269b4cec7ad636d44b9832c0423ed8e73e8fb"
+      },
+      "runtime-only": {
+        "command": [
+          "cargo",
+          "check",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program-runtime"
+        ],
+        "tests": 0,
+        "log_sha256": "2ca28d580439d255774993f7d800dd762d10fbddcb9f01fddd640c69a27301bd"
+      }
+    }
+  },
+  "programs_with_exact_output_bits": 30,
+  "outputs_verified": 29482,
+  "programs_with_exact_reports": 30,
+  "unchanged_optimization_objects": 15,
+  "reached_doitgen": {
+    "before_heap_request_bytes": [
+      7680,
+      416,
+      104,
+      160,
+      112
+    ],
+    "after_heap_request_bytes": [
+      7680,
+      104,
+      160,
+      112
+    ],
+    "before_owned_executable_instructions": 57353,
+    "after_owned_executable_instructions": 57164,
+    "generated_instructions": 42858,
+    "original_strict_c_instructions": 65096
+  },
+  "scope": "Whole second checked Doitgen call, counting the executable and live JIT; leaf implementations in external libraries are outside the measured instruction census. No timing observations.",
+  "reached_durbin": {
+    "accepted102": {
+      "total": 69319,
+      "generated": 19407,
+      "host": 49912,
+      "helpers": 0,
+      "pid": 72921,
+      "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+      "functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "bytes": 9528,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 15564,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1040,
+              "target": "mech_canonical_program_entry_v1_numeric_4",
+              "actual_address": 30897504256
+            }
+          ]
+        }
+      ]
+    },
+    "candidate": {
+      "total": 69286,
+      "generated": 19407,
+      "host": 49879,
+      "helpers": 0,
+      "pid": 72981,
+      "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+      "functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "bytes": 9528,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 15564,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1040,
+              "target": "mech_canonical_program_entry_v1_numeric_4",
+              "actual_address": 41748692992
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-220-invocation-matrix-loan/qualification.tar.gz",
+    "sha256": "3a81d32de4eadd9d6f421a7b2db5fa8465482ad0ce0f0efd54eaf3399e8864c7"
+  }
+}

@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 600,
+  "new_performance_observations": 0,
   "latest_experiment": "training-experiments/product-registry-layout-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": true,
@@ -130,15 +130,15 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/product-registry-layout-doitgen-recheck.json",
-  "latest_diagnostic_compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
+  "latest_diagnostic": "training-experiments/invocation-matrix-loan-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/product-registry-layout-qualification.json",
-  "latest_source_candidate_status": "Product registry footprint repair promoted.",
-  "working_compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
+  "latest_source_candidate": "training-experiments/invocation-matrix-loan-qualification.json",
+  "latest_source_candidate_status": "Invocation-owned ordinary matrix loan qualified with identical output bits and reports.",
+  "working_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -282,7 +282,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Optimization-only Doitgen recheck with fresh strict C and all frozen binary controls.",
+  "new_performance_observations_scope": "Qualification and checked allocation tracing.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -371,11 +371,10 @@
     }
   },
   "latest_diagnostic_findings": [
-    "Doitgen 3.659x to 3.888x strict C, -5.90% speedup against accepted.",
-    "Doitgen 3.682x to 3.888x strict C, -5.30% speedup against working.",
-    "Doitgen 4.523x to 3.888x strict C, +16.34% speedup against compact."
+    "Doitgen no longer allocates the 416-byte loan or copies the two current input owners.",
+    "The checked trace reached 57353 \u2192 57164 instructions in the driver and JIT combined."
   ],
-  "next_source_question": "Use the accepted geometry build for the next shared native optimization. Preserve the verified exact-shape reuse and the existing ordered recurrence code.",
+  "next_source_question": "Time the same checked benchmark boundary against round 102 and original strict C.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-102-holdout.json",

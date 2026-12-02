@@ -24,7 +24,6 @@ pub(in crate::native_artifact::program::runtime) struct Pending {
     issued: NumericBinaryFrame,
     site: usize,
     output: u32,
-    inputs: [Option<Value>; 2],
     cells: Vec<F64Bits>,
     shape: ResultShape,
     reservation: ManagedMemoryReservation,
@@ -127,7 +126,6 @@ impl Invocation<'_, '_, '_> {
             words[..arity].copy_from_slice(core::slice::from_raw_parts(self.arguments, arity));
         }
         let memory = self.state.library.memory_budget();
-        let mut values: [Option<Value>; 2] = [None, None];
         let mut dimensions = [[1usize, 1usize]; 2];
         for at in 0..arity {
             let id = op.operands[at];
@@ -336,14 +334,31 @@ impl Invocation<'_, '_, '_> {
         let extents = [rows, columns];
         let output_type = &m.types[op.output as usize];
         let mut shared_shape = None;
+        let mut frame = NumericBinaryFrame {
+            count,
+            columns,
+            inner,
+            left_mode: if covered {
+                PRODUCT_INPUT_COVERED
+            } else {
+                left_mode
+            },
+            right_mode,
+            left_scalar: words[0],
+            right_scalar: words[1],
+            ..NumericBinaryFrame::default()
+        };
         for at in 0..arity {
             let id = op.operands[at];
             let ty = &m.plan.values()[id as usize];
             if ty.scalar_kind().is_none() {
+                // The arena retains this owner while the synchronous loan is
+                // active. Visit and helper reject interleaving, even for aliasing
+                // operands or a destination that reuses an operand slot.
                 let value = self
                     .state
                     .arena
-                    .copy_current(id, &mut self.state.control.work)?;
+                    .borrow_current(id, &mut self.state.control.work)?;
                 // IndependentAxes proves that these two extents are the complete
                 // parameter vector. Schema identity and current extents must both
                 // agree before using the resident shape-preserving constructor.
@@ -366,7 +381,7 @@ impl Invocation<'_, '_, '_> {
                 // instruction selection. No output is changed on this miss.
                 if !covered
                     && !matches!(op.kind, Kind::Transpose { .. })
-                    && cells(&value).is_none_or(|v| {
+                    && cells(value).is_none_or(|v| {
                         v.iter().any(|x| {
                             let number = x.to_f64();
                             number.is_nan()
@@ -381,7 +396,19 @@ impl Invocation<'_, '_, '_> {
                 {
                     return Ok(Some(0));
                 }
-                values[at] = Some(value);
+                let source =
+                    cells(value).ok_or_else(|| invalid("matrix arithmetic lost typed source"))?;
+                if at == 0 {
+                    frame.left = source.as_ptr() as u64;
+                    if left_mode == 0 {
+                        frame.left_scalar = source[0].to_f64().to_bits();
+                    }
+                } else {
+                    frame.right = source.as_ptr() as u64;
+                    if right_mode == 0 {
+                        frame.right_scalar = source[0].to_f64().to_bits();
+                    }
+                }
             } else if f64::from_bits(words[at]).is_nan() {
                 return Ok(Some(0));
             }
@@ -401,62 +428,30 @@ impl Invocation<'_, '_, '_> {
         if core::alloc::Layout::array::<F64Bits>(count).is_err() {
             return Ok(Some(0));
         }
-        let mut pending = Box::new(Pending {
-            frame: NumericBinaryFrame {
-                left: 0,
-                right: 0,
-                output: 0,
-                count: count as u64,
-                columns,
-                inner,
-                left_mode: if covered {
-                    PRODUCT_INPUT_COVERED
-                } else {
-                    left_mode
-                },
-                right_mode,
-                left_scalar: words[0],
-                right_scalar: words[1],
-            },
-            issued: NumericBinaryFrame::default(),
+        let mut cells = vec![F64Bits::from_bits(0); count];
+        frame.output = cells.as_mut_ptr() as u64;
+        // This slot stays at the same address until the generated invocation
+        // finishes, and only the matching helper can end the loan.
+        let pending = self.numeric_binary.insert(Pending {
+            frame,
+            issued: frame,
             site,
             output: op.output,
-            inputs: values,
-            cells: vec![F64Bits::from_bits(0); count],
+            cells,
             shape,
             reservation,
             _nodes: nodes,
         });
-        for at in 0..arity {
-            if let Some(value) = &pending.inputs[at] {
-                let source =
-                    cells(value).ok_or_else(|| invalid("matrix arithmetic lost typed source"))?;
-                let pointer = source.as_ptr() as u64;
-                if at == 0 {
-                    pending.frame.left = pointer;
-                    if left_mode == 0 {
-                        pending.frame.left_scalar = source[0].to_f64().to_bits();
-                    }
-                } else {
-                    pending.frame.right = pointer;
-                    if right_mode == 0 {
-                        pending.frame.right_scalar = source[0].to_f64().to_bits();
-                    }
-                }
-            }
-        }
-        pending.frame.output = pending.cells.as_mut_ptr() as u64;
-        pending.issued = pending.frame;
-        let pointer = &pending.frame as *const NumericBinaryFrame as u64;
-        self.numeric_binary = Some(pending);
+        let pointer = (&raw mut pending.frame) as u64;
         Ok(Some(pointer))
     }
     fn finish_numeric_binary(&mut self, site: usize, args: [u64; 3]) -> Result<Option<u64>, Error> {
-        let mut pending = self
+        let pending = self
             .numeric_binary
-            .take()
+            .as_mut()
             .ok_or_else(|| invalid("matrix arithmetic finish without loan"))?;
-        let pointer = &pending.frame as *const NumericBinaryFrame as u64;
+        let pointer = (&raw mut pending.frame) as u64;
+        let mut pending = self.numeric_binary.take().expect("loan present");
         if site != pending.site
             || self.state.control.previous != Some(site as u32)
             || self.state.consumed
@@ -483,7 +478,7 @@ impl Invocation<'_, '_, '_> {
             ));
         }
         if args[2] == 1 {
-            // The issued private bank and all pins drop here. The original
+            // The issued private bank drops here. The original
             // action remains unconsumed and its fully funded source replay is
             // the authority for NaN payloads, errors and exceptional results.
             #[cfg(all(test, feature = "canonical-native-program"))]

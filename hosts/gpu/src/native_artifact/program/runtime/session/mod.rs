@@ -1563,6 +1563,7 @@ impl<'a> Prepared<'a> {
         let result_pointer = result.as_mut_ptr();
         let argument_pointer = arguments.as_mut_ptr();
         {
+            let mut numeric_binary = None;
             let mut context = Invocation {
                 // The descriptor outlives this synchronous entry and its scoped
                 // workers. Native frame pointers/capacities name only mutable lanes;
@@ -1587,7 +1588,7 @@ impl<'a> Prepared<'a> {
                 borrowed_strings: None,
                 closed_tail: None,
                 numeric_prepaid: None,
-                numeric_binary: None,
+                numeric_binary: &mut numeric_binary,
                 numeric_product: None,
                 parent_continuation: Default::default(),
                 selected_join: None,

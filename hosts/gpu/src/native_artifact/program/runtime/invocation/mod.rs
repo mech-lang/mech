@@ -217,7 +217,7 @@ pub(in crate::native_artifact::program::runtime) struct Invocation<'state, 'visi
     pub(in crate::native_artifact::program::runtime) closed_tail:
         Option<crate::native_artifact::program::runtime::invocation::tail::State>,
     pub(super) numeric_prepaid: Option<NumericPrepaid>,
-    pub(super) numeric_binary: Option<Box<numeric_binary::Pending>>,
+    pub(super) numeric_binary: &'visit mut Option<numeric_binary::Pending>,
     pub(super) numeric_product: Option<Box<numeric_product_epilogues::Loan>>,
     // Scalar edge identity only; all owners remain in the inventoried frame/arena banks.
     pub(in crate::native_artifact::program::runtime) parent_continuation: continuation::Pending,
