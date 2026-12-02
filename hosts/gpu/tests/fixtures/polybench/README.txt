@@ -1,5 +1,37 @@
 PolyBench/C native MINI regressions
 
+Execution target correction (2026-12-02)
+--------------------------------------
+The primary C-parity target is now a complete unmanaged numerical kernel with
+caller-owned inputs, outputs, and workspace. See unmanaged-kernel-protocol-v1.json
+and docs/design/polybench-unmanaged-kernels.md. This explicitly supersedes the
+managed-only primary timing boundary below; historical receipts retain their
+original managed checked-call meaning and must not be relabeled as bare kernels.
+
+The default qualification driver still times JitProgramArtifact::evaluate_into.
+Its Mech/C kernel ratio includes managed invocation against C's bare kernel.
+The regular emit-object mode has the same managed contract; AOT linkage or
+NoLimits alone does not remove it. New driver reports identify that boundary as
+execution_contract=managed-checked and bare_kernel_qualified=false.
+The managed benchmark runner preserves those labels in new observations,
+partition receipts, summaries, and console output. Old unlabeled receipts keep
+their original replay shape; they are not rewritten.
+
+The SAMPLES=0 compact-layout and emit-compact=PATH modes use the existing complete
+compact compiler route and return before managed input construction. They are
+compile diagnostics, not timings or bare-kernel qualification. Run
+scripts/inventory-polybench-compact.py to retain all thirty compilation outcomes.
+It performs no native execution and never turns partial coverage into a suite
+performance claim.
+
+The upstream r232 compact-owned pilot already linked five original programs and
+timed four optimization cases without the managed evaluator. Those timings still
+include compact heap setup, result/intermediate allocation, and reclamation.
+The next target is caller-buffer/workspace execution of complete kernels, with
+all required numerical work inside the timer and all outputs checked afterward.
+Establish a separate baseline for that boundary; the compact-owned pilot and
+managed history remain separately named evidence.
+
 The thirty Mech programs use the F64 MINI profile and matrix operators,
 broadcasting, comprehensions, pattern matching and finite-state machines. The FSM ports specialize their closed
 payload kinds to the upstream MINI dimensions. All thirty kernels are covered;

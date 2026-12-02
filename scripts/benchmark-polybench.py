@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Freeze a compiler candidate, measure the fixed split, and append aggregate history.
+"""Freeze a managed compiler candidate and retain its checked-call history.
 
 The Rust checked-call driver and C adapters retain their original timing/cache
 boundaries. Run actors sequentially; never run this alongside builds or profiles.
+This runner measures managed invocation against C, not the primary unmanaged
+kernel-parity contract in unmanaged-kernel-protocol-v1.json.
 """
 import argparse
 import datetime
@@ -34,6 +36,11 @@ FRESH_SCHEMA = "mech.polybench.frozen-candidate.v3"
 PROSPECTIVE_SCHEMA = "mech.polybench.frozen-candidate.v4"
 SELECTION_POLICY_V2 = FIXTURE / "performance-selection-policy-v6.json"
 FRESH_SCHEMAS = (FRESH_SCHEMA, PROSPECTIVE_SCHEMA)
+MANAGED_EXECUTION = {
+    "execution_contract": "managed-checked",
+    "timed_entry": "JitProgramArtifact::evaluate_into",
+    "bare_kernel_qualified": False,
+}
 
 
 def incumbent_snapshot(driver):
@@ -219,7 +226,7 @@ def validate(actual, expected):
             "max_absolute_error": max((abs(a - b) for a, b in zip(actual, expected)), default=0)}
 
 
-def execute(argv, expected):
+def execute(argv, expected, expected_contract=None):
     started = time.perf_counter()
     process = subprocess.run(list(map(str, argv)), capture_output=True, text=True, timeout=180)
     if process.returncode:
@@ -227,12 +234,30 @@ def execute(argv, expected):
     result = json.loads(process.stdout.strip().splitlines()[-1])
     if result.get("status", "ok") != "ok":
         raise RuntimeError(str(result))
+    labels = {key: result[key] for key in MANAGED_EXECUTION if key in result}
+    if expected_contract is not None:
+        required = (MANAGED_EXECUTION if expected_contract == "managed-checked"
+                    else {"execution_contract": expected_contract})
+        for key, value in labels.items():
+            if key in required and (type(value) is not type(required[key]) or value != required[key]):
+                raise ValueError(f"driver execution contract differs: {key}")
     validation = validate(result["values"], expected)
     sample, = result["samples_seconds"]
     if not math.isfinite(sample) or sample <= 0:
         raise ValueError("nonpositive or nonfinite timing")
     return {"seconds": sample, "process_seconds": time.perf_counter() - started,
-            "validation": validation}
+            "validation": validation, **labels}
+
+
+def shared_execution_labels(left, right):
+    labels = [{key: receipt[key] for key in MANAGED_EXECUTION if key in receipt}
+              for receipt in (left, right)]
+    if not any(labels):
+        return {}  # Preserve the exact shape of historical, unlabeled replay.
+    if any(label != MANAGED_EXECUTION or label.get("bare_kernel_qualified") is not False
+           for label in labels):
+        raise ValueError("partition receipts must have matching managed execution labels")
+    return dict(MANAGED_EXECUTION)
 
 
 def samples_summary(values):
@@ -298,7 +323,7 @@ def run(args):
     if args.output.exists():
         raise ValueError("a timing receipt cannot be overwritten")
     baseline = read(FIXTURE / "baseline-m3-mini.json")
-    receipt = {"schema": "mech.polybench.partition-timings.v1", "created_at": utc(),
+    receipt = {"schema": "mech.polybench.partition-timings.v1", **MANAGED_EXECUTION, "created_at": utc(),
                "partition": args.partition, "freeze_sha256": digest(args.freeze),
                "candidate": frozen, "samples_per_comparison": args.samples,
                "dataset": spec["dataset"], "numeric_profile": spec["numeric_profile"],
@@ -340,7 +365,9 @@ def run(args):
                         [{"mech": args.driver, "reference": args.reference_driver,
                           "incumbent": getattr(args, "incumbent_driver", None)}[actor],
                          source, inputs, "1"])
-                observation = {"actor": actor, "mode": mode, "pair": pair, **execute(argv, case["expected"])}
+                observation = {"actor": actor, "mode": mode, "pair": pair,
+                               **execute(argv, case["expected"],
+                                         expected_contract="managed-checked" if actor != "c" else None)}
                 observations.append(observation)
                 # Preserve every completed observation even if a later actor fails.
                 write(args.output, receipt)
@@ -359,7 +386,8 @@ def run(args):
                                     "observations": observations, "comparisons": comparisons}
             write(args.output, receipt)
             print(json.dumps({"partition": args.partition, "kernel": name,
-                              "mech_over_c": comparisons["kernel"]["median_mech_over_c"]}),
+                              "mech_over_c": comparisons["kernel"]["median_mech_over_c"],
+                              **MANAGED_EXECUTION}),
                   flush=True)
     receipt["complete"] = True
     receipt["completed_at"] = utc()
@@ -527,6 +555,7 @@ def summarize(args):
     groups = {key: spec[key] for key in ("optimization", "holdout")}
     groups["all"] = sorted(runs)
     result = {"schema": "mech.polybench.performance-progress.v1",
+              **shared_execution_labels(left, right),
               "created_at": recorded["created_at"] if recorded else utc(),
               "candidate": left["candidate"], "freeze_sha256": left["freeze_sha256"],
               "optimization_receipt_sha256": digest(args.optimization),
@@ -584,7 +613,8 @@ def summarize(args):
             raise ValueError("the next formal history entry requires prospective confirmation")
         history["entries"].append(result)
         write(args.history, history)
-    print(json.dumps({"goal": result["goal"], "aggregates": result["aggregates"]}, indent=2))
+    print(json.dumps({**{key: result[key] for key in MANAGED_EXECUTION if key in result},
+                      "goal": result["goal"], "aggregates": result["aggregates"]}, indent=2))
 
 
 def main():

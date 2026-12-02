@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 import subprocess
@@ -13,6 +14,30 @@ SPEC.loader.exec_module(BENCHMARK)
 
 
 class BenchmarkPolybenchTests(unittest.TestCase):
+    def test_driver_execution_labels_are_preserved_without_inventing_old_control_labels(self):
+        response = {"status": "ok", "values": [1], "samples_seconds": [1]}
+        for labels in ({}, BENCHMARK.MANAGED_EXECUTION):
+            process = subprocess.CompletedProcess([], 0, stdout=json.dumps(response | labels), stderr="")
+            with patch.object(BENCHMARK.subprocess, "run", return_value=process):
+                observation = BENCHMARK.execute(["synthetic"], [1], expected_contract="managed-checked")
+            self.assertEqual({key: observation[key] for key in BENCHMARK.MANAGED_EXECUTION
+                              if key in observation}, labels)
+        for change in ({"execution_contract": "compact-whole-program-diagnostic"},
+                       {"timed_entry": "regional_numeric_entry"}, {"bare_kernel_qualified": True}):
+            process = subprocess.CompletedProcess([], 0, stdout=json.dumps(response | change), stderr="")
+            with patch.object(BENCHMARK.subprocess, "run", return_value=process):
+                with self.assertRaisesRegex(ValueError, "driver execution contract differs"):
+                    BENCHMARK.execute(["synthetic"], [1], expected_contract="managed-checked")
+
+    def test_new_receipt_labels_propagate_and_unlabeled_replay_shape_is_unchanged(self):
+        self.assertEqual(BENCHMARK.shared_execution_labels({}, {}), {})
+        labels = BENCHMARK.MANAGED_EXECUTION
+        self.assertEqual(BENCHMARK.shared_execution_labels(dict(labels), dict(labels)), labels)
+        for left, right in ((labels, {}), ({}, labels),
+                            (labels, labels | {"execution_contract": "compact-whole-program-diagnostic"})):
+            with self.assertRaisesRegex(ValueError, "matching managed execution labels"):
+                BENCHMARK.shared_execution_labels(left, right)
+
     def test_aggregate_weights_kernels_equally_and_keeps_regressions(self):
         # Two radically different runtime scales must not let the large case
         # dominate the primary geometric mean. One kernel really regresses.

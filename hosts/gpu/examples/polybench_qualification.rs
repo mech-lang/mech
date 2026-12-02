@@ -1,4 +1,6 @@
-//! Canonical PolyBench source qualification and checked-call timing driver.
+//! Canonical PolyBench source qualification, managed-call timing, and compact
+//! whole-program compile diagnostics. Compact emission alone does not qualify a
+//! bare kernel; the default timed entry remains managed `evaluate_into`.
 use mech_core::ReactiveInstanceId;
 use mech_core::{
     ManagedMemoryBudget, MemoryBudgetLimits, Value, ValueDataDraft as Data,
@@ -126,6 +128,13 @@ fn run() -> Result<Json, String> {
         .transpose()
         .map_err(err)?
         .unwrap_or(0);
+    if samples != 0
+        && args.get(4).is_some_and(|mode| {
+            mode == "compact-layout" || mode.starts_with("emit-compact=")
+        })
+    {
+        return Err("compact compile diagnostics require SAMPLES=0; they do not time or qualify bare kernels".into());
+    }
     let catalog_start = Instant::now();
     let catalog = mech_stdlib::source_catalog();
     let catalog_seconds = catalog_start.elapsed().as_secs_f64();
@@ -149,7 +158,14 @@ fn run() -> Result<Json, String> {
         let inventory =
             mech_gpu::native_artifact::compact_native_layout_for_diagnostic(&artifact, &catalog)
                 .map_err(err)?;
-        return Ok(json!({"status":"ok","mode":"compact-layout","inventory":inventory}));
+        return Ok(json!({
+            "status":"ok",
+            "mode":"compact-layout",
+            "execution_contract":"compact-whole-program-diagnostic",
+            "bare_kernel_qualified":false,
+            "performance_observations":0,
+            "inventory":inventory
+        }));
     }
     if let Some(path) = args.get(4).and_then(|mode| mode.strip_prefix("emit-compact=")) {
         if path.is_empty() {
@@ -163,7 +179,15 @@ fn run() -> Result<Json, String> {
         let metadata_path = path.with_extension("metadata.json");
         std::fs::write(&metadata_path, serde_json::to_vec_pretty(&metadata).map_err(err)?)
             .map_err(err)?;
-        return Ok(json!({"status":"ok","mode":"emit-compact","path":path,"metadata":metadata_path}));
+        return Ok(json!({
+            "status":"ok",
+            "mode":"emit-compact",
+            "execution_contract":"compact-whole-program-diagnostic",
+            "bare_kernel_qualified":false,
+            "performance_observations":0,
+            "path":path,
+            "metadata":metadata_path
+        }));
     }
     if let Some(path) = args
         .get(4)
@@ -182,7 +206,7 @@ fn run() -> Result<Json, String> {
         )
         .map_err(err)?;
         return Ok(
-            json!({"status":"ok","mode":"emit-object","path":path,"metadata":path.with_extension("metadata.json")}),
+            json!({"status":"ok","mode":"emit-object","execution_contract":"managed-checked","bare_kernel_qualified":false,"path":path,"metadata":path.with_extension("metadata.json")}),
         );
     }
     let memory = ManagedMemoryBudget::new(2 * 1024 * 1024 * 1024);
@@ -288,7 +312,7 @@ fn run() -> Result<Json, String> {
         times.push(start.elapsed().as_secs_f64());
     }
     Ok(
-        json!({"status":"ok","catalog_seconds":catalog_seconds,"frontend_seconds":frontend_seconds,"native_seconds":native_seconds,"values":values,"samples_seconds":times,"report":format!("{report:?}"),"inputs":artifact.inputs().iter().map(|i|&i.name).collect::<Vec<_>>() }),
+        json!({"status":"ok","execution_contract":"managed-checked","timed_entry":"JitProgramArtifact::evaluate_into","bare_kernel_qualified":false,"catalog_seconds":catalog_seconds,"frontend_seconds":frontend_seconds,"native_seconds":native_seconds,"values":values,"samples_seconds":times,"report":format!("{report:?}"),"inputs":artifact.inputs().iter().map(|i|&i.name).collect::<Vec<_>>() }),
     )
 }
 fn main() {

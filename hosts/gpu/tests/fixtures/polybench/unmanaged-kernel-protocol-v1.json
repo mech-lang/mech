@@ -1,0 +1,124 @@
+{
+  "schema": "mech.polybench.unmanaged-kernel-protocol.v1",
+  "status": "implementation-required; no qualified bare-kernel results yet",
+  "primary_track": "unmanaged_kernel_vs_c_kernel",
+  "historical_track": "managed_checked_vs_c_kernel",
+  "supersedes": "The managed-only primary timing boundary in optimization-protocol.json; historical receipts retain their original meaning.",
+  "implementation_brief": "docs/design/polybench-unmanaged-kernels.md",
+  "suite": "PolyBench/C 4.2.1 beta",
+  "dataset": "MINI",
+  "numeric_profile": "F64",
+  "optimization": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "deriche",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "holdout": [
+    "adi",
+    "fdtd-2d",
+    "floyd-warshall",
+    "gemver",
+    "gesummv",
+    "heat-3d",
+    "jacobi-1d",
+    "jacobi-2d",
+    "lu",
+    "ludcmp",
+    "symm",
+    "syr2k",
+    "syrk",
+    "trisolv",
+    "trmm"
+  ],
+  "goal": {
+    "metric": "geomean_mech_over_c_complete_unmanaged_kernel",
+    "parity_max_ratio": 1.0,
+    "aggregate_requires_complete_partition": true,
+    "individual_kernel_pilots": "Qualified complete kernels may be timed on optimization cases while suite coverage grows; report the subset explicitly.",
+    "also_report": [
+      "each optimization-program ratio",
+      "worst optimization-program ratio",
+      "number of optimization kernels at or below C",
+      "summed medians",
+      "aggregate holdout result"
+    ]
+  },
+  "compiler": {
+    "frontend": "unchanged canonical Mech source artifact",
+    "backend": "Cranelift only",
+    "starting_entry": "emit_compact_closed_object_for_diagnostic",
+    "reuse": "shared semantic preparation, scalar, phase, product, dot and SIMD emitters",
+    "forbidden": [
+      "benchmark-name or input-value dispatch",
+      "handwritten Rust or C replacements for Mech arithmetic",
+      "managed fallback",
+      "using a diagnostic internal region as a complete source kernel"
+    ]
+  },
+  "storage": {
+    "inputs": "caller-owned initialized views; read-only or explicitly exclusive according to the admitted contract",
+    "outputs": "caller-owned writable output buffers or admitted input/output reuse",
+    "workspace": "caller-owned sufficient storage sized from geometry and source-derived liveness; a bounded arena is permitted when its ownership, result lifetime, and no-growth behavior satisfy this contract",
+    "hot_heap_growth": "forbidden in the qualified fixed-workspace lane",
+    "ownership": "real exclusive mutable admission; borrowed owner-zero views do not grant mutation authority"
+  },
+  "outside_both_timers": [
+    "source compilation and linkage",
+    "backing buffer and workspace allocation",
+    "fixture initialization and restoration of original input arrays",
+    "shape/stride/alias/capacity admission independent of numerical input values",
+    "cache preparation using the same policy",
+    "complete output validation"
+  ],
+  "inside_mech_timer": [
+    "one complete original source-kernel execution",
+    "all data-dependent products, reductions and recurrence transitions",
+    "algorithm-required temporary initialization",
+    "source-required copies unless eliminated by valid ownership/liveness proof",
+    "source-required checks not discharged by proof or explicit raw-entry preconditions"
+  ],
+  "excluded_managed_work": [
+    "ManagedMemoryBudget and source resource settlement",
+    "canonical Value import into a managed arena",
+    "snapshot construction and managed publication",
+    "generic managed operation/helper dispatch",
+    "managed denial/recovery protocol"
+  ],
+  "qualification": [
+    "every required live-out agrees with pinned C within existing tolerances",
+    "the complete source operation graph is covered by the exported entry",
+    "repeated changed-input and poisoned-workspace checks exclude reused computed results",
+    "transitive call/import audit excludes managed machinery",
+    "workspace-sufficient calls perform no heap growth",
+    "ordinary required math and memory helpers are accounted for explicitly",
+    "object links from a thin standalone caller without the managed evaluator"
+  ],
+  "measurement": {
+    "c_entry": "original kernel_* with its current strict FP flags",
+    "mech_entry": "complete unmanaged source-kernel export; never evaluate_into",
+    "cache_flush_bytes": 33556480,
+    "strict_floating_point": "preserve source reduction order and the fixed reference rules",
+    "sample_schedule": "freeze an independent schedule only after complete export qualification; none is claimed by compile inventory"
+  },
+  "holdout_rule": "All thirty may receive compile/correctness coverage. Performance diagnosis and candidate selection use only optimization15; freeze before aggregate holdout reporting.",
+  "inventory": {
+    "script": "scripts/inventory-polybench-compact.py",
+    "purpose": "whole-program compile coverage only",
+    "performance_observations": 0,
+    "bare_kernel_qualified": false,
+    "unsupported_cases": "reported individually; never silently excluded from a complete-suite aggregate"
+  },
+  "historical_reporting": "Starting a new execution boundary requires a new baseline. Do not report the boundary change as a speedup within managed performance history."
+}

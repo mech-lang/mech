@@ -159,7 +159,7 @@ class ConfirmationTests(unittest.TestCase):
             args = SimpleNamespace(driver=driver, incumbent_driver=incumbent, reference_driver=reference,
                                    label="synthetic", output=frozen)
             calls = []
-            def execute(argv, expected):
+            def execute(argv, expected, expected_contract=None):
                 calls.append(list(argv))
                 return {"seconds": 2 if argv[0] == incumbent else 1, "process_seconds": 0,
                         "validation": {"count": len(expected), "finite": True, "max_absolute_error": 0}}
