@@ -1,0 +1,193 @@
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs
+@@ -52,19 +52,12 @@
+         step: left_step,
+         vector: false,
+     };
+-    let sums = numeric_dot_core::emit_rows(
+-        b,
+-        first,
+-        row_pitch,
+-        row_width,
+-        Stream {
+-            pointer: right_pointer,
+-            step: right_step,
+-            vector,
+-        },
+-        inner,
++    let right = Stream {
++        pointer: right_pointer,
++        step: right_step,
+         vector,
+-    );
++    };
++    let sums = numeric_dot_core::emit_register_tile(b, first, row_pitch, row_width, right, 1, inner);
+     for ((r, index), result) in states.iter().zip(sums) {
+         if let Some(cancelled) = nan_cancelled {
+             super::super::numeric_product_epilogues::not_nan(b, result, vector, cancelled);
+@@ -322,17 +315,19 @@
+                         return false;
+                     }
+                     assert!(args.iter().all(|&v| v == args[0]));
+-                    // The first load is the shared RHS. Each successive LHS
+-                    // address derives from the preceding LHS by the same pitch.
++                    // Identify the shared RHS by its uses, independent of
++                    // whether the loop loads it before or after the LHS rows.
++                    let right_load = f.dfg.value_def(args[0]).unwrap_inst();
++                    assert_eq!(f.dfg.insts[right_load].opcode(), Opcode::Load);
+                     let addresses = f
+                         .layout
+                         .block_insts(block)
+-                        .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Load)
++                        .filter(|&i| i != right_load && f.dfg.insts[i].opcode() == Opcode::Load)
+                         .map(|i| f.dfg.inst_args(i)[0])
+                         .collect::<Vec<_>>();
+-                    assert_eq!(addresses.len(), 5);
++                    assert_eq!(addresses.len(), 4);
+                     let mut pitch = None;
+-                    for pair in addresses[1..].windows(2) {
++                    for pair in addresses.windows(2) {
+                         let add = f.dfg.value_def(pair[1]).unwrap_inst();
+                         assert_eq!(f.dfg.insts[add].opcode(), Opcode::Iadd);
+                         let inputs = f.dfg.inst_args(add);
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs
+@@ -38,54 +38,6 @@
+         }
+     }
+ }
+-/// A product tile has one common reduction position across adjacent rows.
+-/// Comprehension reductions may instead supply unrelated signed streams.
+-enum LeftStreams<'a> {
+-    Independent(&'a [Stream]),
+-    Rows {
+-        first: Stream,
+-        pitch: Value,
+-        count: usize,
+-    },
+-}
+-impl LeftStreams<'_> {
+-    fn count(&self) -> usize {
+-        match self {
+-            Self::Independent(streams) => streams.len(),
+-            Self::Rows { count, .. } => *count,
+-        }
+-    }
+-    fn load_each(
+-        self,
+-        b: &mut FunctionBuilder<'_>,
+-        at: Value,
+-        vector: bool,
+-        mut term: impl FnMut(&mut FunctionBuilder<'_>, usize, Value),
+-    ) {
+-        match self {
+-            Self::Independent(streams) => {
+-                for (index, &stream) in streams.iter().enumerate() {
+-                    let value = stream.load(b, at, vector);
+-                    term(b, index, value);
+-                }
+-            }
+-            Self::Rows {
+-                first,
+-                pitch,
+-                count,
+-            } => {
+-                let mut pointer = first.address_at(b, at);
+-                for index in 0..count {
+-                    if index > 0 {
+-                        pointer = b.ins().iadd(pointer, pitch);
+-                    }
+-                    let value = first.load_at(b, pointer, vector);
+-                    term(b, index, value);
+-                }
+-            }
+-        }
+-    }
+-}
+ /// One reached right load serves up to four independent left-row sums. SIMD
+ /// lanes represent separate outputs. Every output keeps original +0, term
+ /// order, separate rounded multiply and add; no partial or horizontal sums.
+@@ -96,30 +48,6 @@
+     count: Value,
+     vector: bool,
+ ) -> Vec<Value> {
+-    emit_inner(
+-        b,
+-        LeftStreams::Independent(left),
+-        right,
+-        count,
+-        vector,
+-        None,
+-    )
+-    .0
+-}
+-pub(super) fn emit_rows(
+-    b: &mut FunctionBuilder<'_>,
+-    first: Stream,
+-    row_pitch: Value,
+-    rows: usize,
+-    right: Stream,
+-    count: Value,
+-    vector: bool,
+-) -> Vec<Value> {
+-    let left = LeftStreams::Rows {
+-        first,
+-        pitch: row_pitch,
+-        count: rows,
+-    };
+     emit_inner(b, left, right, count, vector, None).0
+ }
+ pub(super) fn emit_recorded(
+@@ -130,31 +58,24 @@
+     vector: bool,
+     maximum: u64,
+ ) -> (Vec<Value>, Vec<super::numeric_transaction::LoopBound>) {
+-    emit_inner(
+-        b,
+-        LeftStreams::Independent(left),
+-        right,
+-        count,
+-        vector,
+-        Some(maximum),
+-    )
++    emit_inner(b, left, right, count, vector, Some(maximum))
+ }
+ fn emit_inner(
+     b: &mut FunctionBuilder<'_>,
+-    left: LeftStreams<'_>,
++    left: &[Stream],
+     right: Stream,
+     count: Value,
+     vector: bool,
+     maximum: Option<u64>,
+ ) -> (Vec<Value>, Vec<super::numeric_transaction::LoopBound>) {
+-    assert!((1..=4).contains(&left.count()));
++    assert!((1..=4).contains(&left.len()));
+     let kind = if vector {
+         types::F64.by(2).unwrap()
+     } else {
+         types::F64
+     };
+     let cursor = b.declare_var(types::I64);
+-    let sums = (0..left.count())
++    let sums = (0..left.len())
+         .map(|_| b.declare_var(kind))
+         .collect::<Vec<_>>();
+     let zero = b.ins().iconst(types::I64, 0);
+@@ -178,13 +99,13 @@
+     b.ins().brif(more, body, &[], done, &[]);
+     b.switch_to_block(body);
+     let rhs = right.load(b, at, vector);
+-    left.load_each(b, at, vector, |b, index, lhs| {
+-        let sum = sums[index];
++    for (&stream, &sum) in left.iter().zip(&sums) {
++        let lhs = stream.load(b, at, vector);
+         let term = f64_arithmetic(b, NativeScalarOp::F64Mul, lhs, rhs);
+         let prior = b.use_var(sum);
+         let next = f64_arithmetic(b, NativeScalarOp::F64Add, prior, term);
+         b.def_var(sum, next);
+-    });
++    }
+     let next = b.ins().iadd_imm(at, 1);
+     b.def_var(cursor, next);
+     b.ins().jump(head, &[]);

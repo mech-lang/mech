@@ -81,10 +81,10 @@
   },
   "experiment": {
     "result": {
-      "path": "training-experiments/r225-consumed-product-tree-result.json",
-      "sha256": "1c14b78dad6f2bce6523b3470ea4b305481e5bf542ca973bb1a31ad710b8df13"
+      "path": "training-experiments/r226-latched-product-streams-result.json",
+      "sha256": "7fd4167f44123b26c119c8df0a1190257484c92151c3b32ba1836f7a1f11ec4d"
     },
-    "observations": 288,
+    "observations": 792,
     "selected": false,
     "kind": "component"
   },
@@ -98,12 +98,12 @@
     "selected": false
   },
   "latest_component": {
-    "campaign_id": "r225-consumed-product-tree",
+    "campaign_id": "r226-latched-product-streams",
     "result": {
-      "path": "training-experiments/r225-consumed-product-tree-result.json",
-      "sha256": "1c14b78dad6f2bce6523b3470ea4b305481e5bf542ca973bb1a31ad710b8df13"
+      "path": "training-experiments/r226-latched-product-streams-result.json",
+      "sha256": "7fd4167f44123b26c119c8df0a1190257484c92151c3b32ba1836f7a1f11ec4d"
     },
-    "component_id": "consumed-product-tree-validation",
+    "component_id": "latched-ordinary-product-streams",
     "foundation": "round-103-integration-foundation.json",
     "qualification": "passed",
     "local_timing": "inconclusive",
@@ -113,7 +113,7 @@
   },
   "component_ledger": {
     "path": "component-retention-ledger.json",
-    "sha256": "d76b00ec0cff5b12250309955292b4096eecc83233322100b613a895810644f7"
+    "sha256": "2c5b09293104110c28b2a65f2dad0c3a4655493dbb45e9b703a8c2ed2f5545f9"
   },
   "components": {
     "r158-typed-f64-residence-component-v1": {
@@ -140,6 +140,20 @@
       "integration": "awaiting_integrated_screen",
       "disposition": "retain_qualified_timing_unresolved",
       "production_promoted": false
+    },
+    "r226-latched-product-streams": {
+      "campaign_id": "r226-latched-product-streams",
+      "result": {
+        "path": "training-experiments/r226-latched-product-streams-result.json",
+        "sha256": "7fd4167f44123b26c119c8df0a1190257484c92151c3b32ba1836f7a1f11ec4d"
+      },
+      "component_id": "latched-ordinary-product-streams",
+      "foundation": "round-103-integration-foundation.json",
+      "qualification": "passed",
+      "local_timing": "inconclusive",
+      "integration": "awaiting_integrated_screen",
+      "disposition": "retain_qualified_timing_unresolved",
+      "production_promoted": false
     }
   },
   "accepted_history_index": 102,
@@ -150,9 +164,9 @@
   "accepted_optimization_receipt_sha256": "ff014dcb7ec032c14275973f432e2d42d5b4fec6c014fdfae5b4bab037b95221",
   "working_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "latest_formal_audit": "round-103-audit.json",
-  "latest_experiment": "training-experiments/r225-consumed-product-tree-result.json",
+  "latest_experiment": "training-experiments/r226-latched-product-streams-result.json",
   "latest_experiment_selected": false,
-  "new_performance_observations": 288,
+  "new_performance_observations": 792,
   "remaining_cases_by_margin": [
     {
       "case": "durbin",

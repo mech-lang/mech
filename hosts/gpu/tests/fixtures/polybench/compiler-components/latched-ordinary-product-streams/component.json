@@ -1,0 +1,19 @@
+{
+  "schema": "mech.polybench.compiler-component-source.v1",
+  "name": "latched-ordinary-product-streams",
+  "source_base_commit": "5884703e2967b00e80fac77ef6d106f63a849c75",
+  "foundation": "round-103-integration-foundation.json",
+  "source_patch": "source.patch",
+  "source_patch_sha256": "22b73dba9117d5869e4775b02ce69b0a15b54fd965385dbc386c9c46ad4ca5f3",
+  "qualified_archive_patch_sha256": "22b73dba9117d5869e4775b02ce69b0a15b54fd965385dbc386c9c46ad4ca5f3",
+  "implementation": "Reuse the shared pointer-carried ordered register tile for each existing ordinary row tile and remove the duplicate indexed row recipe.",
+  "qualification": "training-experiments/r226-latched-product-streams-qualification.json",
+  "result": "training-experiments/r226-latched-product-streams-result.json",
+  "disposition": "retain_qualified_timing_unresolved",
+  "production_enabled": false,
+  "apply_command": [
+    "git",
+    "apply",
+    "source.patch"
+  ]
+}

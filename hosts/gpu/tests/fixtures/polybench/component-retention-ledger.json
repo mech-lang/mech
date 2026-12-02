@@ -319,6 +319,36 @@
       "production_promoted": false,
       "performance_observations": 288,
       "holdout_observations": 0
+    },
+    {
+      "campaign_id": "r226-latched-product-streams",
+      "component_id": "latched-ordinary-product-streams",
+      "stage": "local",
+      "previous_ledger_sha256": "d76b00ec0cff5b12250309955292b4096eecc83233322100b613a895810644f7",
+      "result": {
+        "path": "training-experiments/r226-latched-product-streams-result.json",
+        "sha256": "7fd4167f44123b26c119c8df0a1190257484c92151c3b32ba1836f7a1f11ec4d"
+      },
+      "foundation": "round-103-integration-foundation.json",
+      "source": {
+        "compiler_fingerprint": "6b34b623dd920dc5e9b4375c612b06742d1bf21ab0fb2af0e33661f0bdc5b89d",
+        "driver_sha256": "708b03d45a70348ab5a9172fd36b6b5cbf29d0ad6476b05fac0307273bb2652a",
+        "qualification": {
+          "path": "training-experiments/r226-latched-product-streams-qualification.json",
+          "sha256": "a0a9666602a1b385ca48eda2da3f75dcbcaa57124fa54b7d131a02a627a0252b"
+        },
+        "implementations": {
+          "disabled": "Indexed ordinary product row tile reconstructs both stream addresses from the current reduction index.",
+          "enabled": "Existing register tile with one pack carries both stream pointers, sharing the same ordered accumulators."
+        }
+      },
+      "qualification": "passed",
+      "local_timing": "inconclusive",
+      "integration": "awaiting_integrated_screen",
+      "disposition": "retain_qualified_timing_unresolved",
+      "production_promoted": false,
+      "performance_observations": 792,
+      "holdout_observations": 0
     }
   ]
 }
