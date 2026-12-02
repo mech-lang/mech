@@ -1,0 +1,25 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "symmetric-dot",
+  "optimization_cases": [
+    "correlation",
+    "covariance"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/symmetric-scope.json",
+      "sha256": "6703e7187972238165ddc530524fc0a25c4ee3e5e5760b49b2939ffa400b50e7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/declarations/symmetric-dot/source.md",
+      "sha256": "bb35fcb1d43b7fad5d9151997333665bdd582ce203c2b8ecbf0ada78a60e209c"
+    }
+  ],
+  "hypothesis": "Use the common physical row stride of a source-proved symmetric product for one-term pointer induction. Keep the ordinary rectangular-product schedule. Measure all changed optimization executables.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,1268 @@
+{
+  "cases": [
+    "correlation",
+    "covariance"
+  ],
+  "decision": "Retain only the symmetric dot schedule. The two-program confirmation improved both boundaries, while every rectangular program used the exact preceding executable.",
+  "retained_for_suite": true,
+  "measured_source": "3c5df14752f6459ec3b6758e1334b48aead16bae",
+  "previous_source": "fb7311bd77b4c8452850b5c08642f8175a430fac",
+  "physical_compatibility": {
+    "dot": {
+      "correlation": {
+        "A": {
+          "original": {
+            "object": "66ad93f5873325294e61327905b67bee6b25d5ca1d7318de22e68371c1a3b981",
+            "scored_worker": "2e504be5bc7d0c87755b4fcb862b364dfeb9da7177814b91d0bdbe1954f97585",
+            "output": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+            "subject": "mech_compact_closed_v2",
+            "reach": [
+              {
+                "start": 7804,
+                "branch": 12996,
+                "last_arithmetic": 12988,
+                "iterations": 224,
+                "body_pcs": [
+                  7804,
+                  7808,
+                  12948,
+                  12952,
+                  12956,
+                  12960,
+                  12964,
+                  12968,
+                  12972,
+                  12976,
+                  12980,
+                  12984,
+                  12988,
+                  12992,
+                  12996
+                ]
+              },
+              {
+                "start": 7872,
+                "branch": 9080,
+                "last_arithmetic": 9076,
+                "iterations": 224,
+                "body_pcs": [
+                  7872,
+                  7876,
+                  9048,
+                  9052,
+                  9056,
+                  9060,
+                  9064,
+                  9068,
+                  9072,
+                  9076,
+                  9080
+                ]
+              },
+              {
+                "start": 7900,
+                "branch": 9044,
+                "last_arithmetic": 9040,
+                "iterations": 224,
+                "body_pcs": [
+                  7900,
+                  7904,
+                  8980,
+                  8984,
+                  8988,
+                  8992,
+                  8996,
+                  9000,
+                  9004,
+                  9008,
+                  9012,
+                  9016,
+                  9020,
+                  9024,
+                  9028,
+                  9032,
+                  9036,
+                  9040,
+                  9044
+                ]
+              },
+              {
+                "start": 8076,
+                "branch": 8976,
+                "last_arithmetic": 8968,
+                "iterations": 224,
+                "body_pcs": [
+                  8076,
+                  8080,
+                  8932,
+                  8936,
+                  8940,
+                  8944,
+                  8948,
+                  8952,
+                  8956,
+                  8960,
+                  8964,
+                  8968,
+                  8972,
+                  8976
+                ]
+              },
+              {
+                "start": 8136,
+                "branch": 8928,
+                "last_arithmetic": 8924,
+                "iterations": 224,
+                "body_pcs": [
+                  8136,
+                  8140,
+                  8896,
+                  8900,
+                  8904,
+                  8908,
+                  8912,
+                  8916,
+                  8920,
+                  8924,
+                  8928
+                ]
+              },
+              {
+                "start": 8468,
+                "branch": 8892,
+                "last_arithmetic": 8884,
+                "iterations": 1344,
+                "body_pcs": [
+                  8468,
+                  8472,
+                  8796,
+                  8800,
+                  8804,
+                  8808,
+                  8812,
+                  8816,
+                  8820,
+                  8824,
+                  8828,
+                  8832,
+                  8836,
+                  8840,
+                  8844,
+                  8848,
+                  8852,
+                  8856,
+                  8860,
+                  8864,
+                  8868,
+                  8872,
+                  8876,
+                  8880,
+                  8884,
+                  8888,
+                  8892
+                ]
+              }
+            ],
+            "totals": {
+              "function_integer_multiplies": 5808,
+              "function_floating_multiplies": 7182,
+              "dot_latch_executions": 2464,
+              "dot_integer_multiplies": 4480,
+              "dot_floating_multiplies": 6720
+            }
+          },
+          "decoded": {
+            "object": "66ad93f5873325294e61327905b67bee6b25d5ca1d7318de22e68371c1a3b981",
+            "scored_worker": "2e504be5bc7d0c87755b4fcb862b364dfeb9da7177814b91d0bdbe1954f97585",
+            "output": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+            "subject": "mech_compact_closed_v2",
+            "reach": [
+              {
+                "start": 7804,
+                "branch": 12996,
+                "last_arithmetic": 12988,
+                "iterations": 224,
+                "body_pcs": [
+                  7804,
+                  7808,
+                  12948,
+                  12952,
+                  12956,
+                  12960,
+                  12964,
+                  12968,
+                  12972,
+                  12976,
+                  12980,
+                  12984,
+                  12988,
+                  12992,
+                  12996
+                ]
+              },
+              {
+                "start": 7872,
+                "branch": 9080,
+                "last_arithmetic": 9076,
+                "iterations": 224,
+                "body_pcs": [
+                  7872,
+                  7876,
+                  9048,
+                  9052,
+                  9056,
+                  9060,
+                  9064,
+                  9068,
+                  9072,
+                  9076,
+                  9080
+                ]
+              },
+              {
+                "start": 7900,
+                "branch": 9044,
+                "last_arithmetic": 9040,
+                "iterations": 224,
+                "body_pcs": [
+                  7900,
+                  7904,
+                  8980,
+                  8984,
+                  8988,
+                  8992,
+                  8996,
+                  9000,
+                  9004,
+                  9008,
+                  9012,
+                  9016,
+                  9020,
+                  9024,
+                  9028,
+                  9032,
+                  9036,
+                  9040,
+                  9044
+                ]
+              },
+              {
+                "start": 8076,
+                "branch": 8976,
+                "last_arithmetic": 8968,
+                "iterations": 224,
+                "body_pcs": [
+                  8076,
+                  8080,
+                  8932,
+                  8936,
+                  8940,
+                  8944,
+                  8948,
+                  8952,
+                  8956,
+                  8960,
+                  8964,
+                  8968,
+                  8972,
+                  8976
+                ]
+              },
+              {
+                "start": 8136,
+                "branch": 8928,
+                "last_arithmetic": 8924,
+                "iterations": 224,
+                "body_pcs": [
+                  8136,
+                  8140,
+                  8896,
+                  8900,
+                  8904,
+                  8908,
+                  8912,
+                  8916,
+                  8920,
+                  8924,
+                  8928
+                ]
+              },
+              {
+                "start": 8468,
+                "branch": 8892,
+                "last_arithmetic": 8884,
+                "iterations": 1344,
+                "body_pcs": [
+                  8468,
+                  8472,
+                  8796,
+                  8800,
+                  8804,
+                  8808,
+                  8812,
+                  8816,
+                  8820,
+                  8824,
+                  8828,
+                  8832,
+                  8836,
+                  8840,
+                  8844,
+                  8848,
+                  8852,
+                  8856,
+                  8860,
+                  8864,
+                  8868,
+                  8872,
+                  8876,
+                  8880,
+                  8884,
+                  8888,
+                  8892
+                ]
+              }
+            ],
+            "totals": {
+              "function_integer_multiplies": 5808,
+              "function_floating_multiplies": 7182,
+              "dot_latch_executions": 2464,
+              "dot_integer_multiplies": 4480,
+              "dot_floating_multiplies": 6720
+            }
+          }
+        },
+        "B": {
+          "original": {
+            "object": "fda484fc6db8ed470391ec8fc755b3d32ecc94e172a237509b9d89f8fa093407",
+            "scored_worker": "1e2250be90fb8f2eec7e5c190802e56b4513bf5531404edc1c8b49e107761ca2",
+            "output": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+            "subject": "mech_compact_closed_v2",
+            "reach": [
+              {
+                "start": 7848,
+                "branch": 7880,
+                "last_arithmetic": 7876,
+                "iterations": 224,
+                "body_pcs": [
+                  7848,
+                  7852,
+                  7856,
+                  7860,
+                  7864,
+                  7868,
+                  7872,
+                  7876,
+                  7880
+                ]
+              },
+              {
+                "start": 7968,
+                "branch": 7996,
+                "last_arithmetic": 7992,
+                "iterations": 224,
+                "body_pcs": [
+                  7968,
+                  7972,
+                  7976,
+                  7980,
+                  7984,
+                  7988,
+                  7992,
+                  7996
+                ]
+              },
+              {
+                "start": 8056,
+                "branch": 8104,
+                "last_arithmetic": 8100,
+                "iterations": 224,
+                "body_pcs": [
+                  8056,
+                  8060,
+                  8064,
+                  8068,
+                  8072,
+                  8076,
+                  8080,
+                  8084,
+                  8088,
+                  8092,
+                  8096,
+                  8100,
+                  8104
+                ]
+              },
+              {
+                "start": 8292,
+                "branch": 8324,
+                "last_arithmetic": 8320,
+                "iterations": 224,
+                "body_pcs": [
+                  8292,
+                  8296,
+                  8300,
+                  8304,
+                  8308,
+                  8312,
+                  8316,
+                  8320,
+                  8324
+                ]
+              },
+              {
+                "start": 8404,
+                "branch": 8432,
+                "last_arithmetic": 8428,
+                "iterations": 224,
+                "body_pcs": [
+                  8404,
+                  8408,
+                  8412,
+                  8416,
+                  8420,
+                  8424,
+                  8428,
+                  8432
+                ]
+              },
+              {
+                "start": 8796,
+                "branch": 8876,
+                "last_arithmetic": 8872,
+                "iterations": 1344,
+                "body_pcs": [
+                  8796,
+                  8800,
+                  8804,
+                  8808,
+                  8812,
+                  8816,
+                  8820,
+                  8824,
+                  8828,
+                  8832,
+                  8836,
+                  8840,
+                  8844,
+                  8848,
+                  8852,
+                  8856,
+                  8860,
+                  8864,
+                  8868,
+                  8872,
+                  8876
+                ]
+              }
+            ],
+            "totals": {
+              "function_integer_multiplies": 1328,
+              "function_floating_multiplies": 7182,
+              "dot_latch_executions": 2464,
+              "dot_integer_multiplies": 0,
+              "dot_floating_multiplies": 6720
+            }
+          },
+          "decoded": {
+            "object": "fda484fc6db8ed470391ec8fc755b3d32ecc94e172a237509b9d89f8fa093407",
+            "scored_worker": "1e2250be90fb8f2eec7e5c190802e56b4513bf5531404edc1c8b49e107761ca2",
+            "output": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+            "subject": "mech_compact_closed_v2",
+            "reach": [
+              {
+                "start": 7848,
+                "branch": 7880,
+                "last_arithmetic": 7876,
+                "iterations": 224,
+                "body_pcs": [
+                  7848,
+                  7852,
+                  7856,
+                  7860,
+                  7864,
+                  7868,
+                  7872,
+                  7876,
+                  7880
+                ]
+              },
+              {
+                "start": 7968,
+                "branch": 7996,
+                "last_arithmetic": 7992,
+                "iterations": 224,
+                "body_pcs": [
+                  7968,
+                  7972,
+                  7976,
+                  7980,
+                  7984,
+                  7988,
+                  7992,
+                  7996
+                ]
+              },
+              {
+                "start": 8056,
+                "branch": 8104,
+                "last_arithmetic": 8100,
+                "iterations": 224,
+                "body_pcs": [
+                  8056,
+                  8060,
+                  8064,
+                  8068,
+                  8072,
+                  8076,
+                  8080,
+                  8084,
+                  8088,
+                  8092,
+                  8096,
+                  8100,
+                  8104
+                ]
+              },
+              {
+                "start": 8292,
+                "branch": 8324,
+                "last_arithmetic": 8320,
+                "iterations": 224,
+                "body_pcs": [
+                  8292,
+                  8296,
+                  8300,
+                  8304,
+                  8308,
+                  8312,
+                  8316,
+                  8320,
+                  8324
+                ]
+              },
+              {
+                "start": 8404,
+                "branch": 8432,
+                "last_arithmetic": 8428,
+                "iterations": 224,
+                "body_pcs": [
+                  8404,
+                  8408,
+                  8412,
+                  8416,
+                  8420,
+                  8424,
+                  8428,
+                  8432
+                ]
+              },
+              {
+                "start": 8796,
+                "branch": 8876,
+                "last_arithmetic": 8872,
+                "iterations": 1344,
+                "body_pcs": [
+                  8796,
+                  8800,
+                  8804,
+                  8808,
+                  8812,
+                  8816,
+                  8820,
+                  8824,
+                  8828,
+                  8832,
+                  8836,
+                  8840,
+                  8844,
+                  8848,
+                  8852,
+                  8856,
+                  8860,
+                  8864,
+                  8868,
+                  8872,
+                  8876
+                ]
+              }
+            ],
+            "totals": {
+              "function_integer_multiplies": 1328,
+              "function_floating_multiplies": 7182,
+              "dot_latch_executions": 2464,
+              "dot_integer_multiplies": 0,
+              "dot_floating_multiplies": 6720
+            }
+          }
+        }
+      },
+      "covariance": {
+        "A": {
+          "original": {
+            "object": "6afd6b1778ce9c417da97771bfc7a419c37ede2717a42da501d9cfb5d84f2516",
+            "scored_worker": "ebb108cb55519d0d7bfbb16c765ede8a8528540c092828b9477060525cd9eb5a",
+            "output": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+            "subject": "mech_compact_closed_v2",
+            "reach": [
+              {
+                "start": 3348,
+                "branch": 6332,
+                "last_arithmetic": 6328,
+                "iterations": 224,
+                "body_pcs": [
+                  3348,
+                  3352,
+                  6288,
+                  6292,
+                  6296,
+                  6300,
+                  6304,
+                  6308,
+                  6312,
+                  6316,
+                  6320,
+                  6324,
+                  6328,
+                  6332
+                ]
+              },
+              {
+                "start": 3404,
+                "branch": 4448,
+                "last_arithmetic": 4444,
+                "iterations": 224,
+                "body_pcs": [
+                  3404,
+                  3408,
+                  4420,
+                  4424,
+                  4428,
+                  4432,
+                  4436,
+                  4440,
+                  4444,
+                  4448
+                ]
+              },
+              {
+                "start": 3432,
+                "branch": 4416,
+                "last_arithmetic": 4412,
+                "iterations": 224,
+                "body_pcs": [
+                  3432,
+                  3436,
+                  4356,
+                  4360,
+                  4364,
+                  4368,
+                  4372,
+                  4376,
+                  4380,
+                  4384,
+                  4388,
+                  4392,
+                  4396,
+                  4400,
+                  4404,
+                  4408,
+                  4412,
+                  4416
+                ]
+              },
+              {
+                "start": 3584,
+                "branch": 4352,
+                "last_arithmetic": 4348,
+                "iterations": 224,
+                "body_pcs": [
+                  3584,
+                  3588,
+                  4316,
+                  4320,
+                  4324,
+                  4328,
+                  4332,
+                  4336,
+                  4340,
+                  4344,
+                  4348,
+                  4352
+                ]
+              },
+              {
+                "start": 3632,
+                "branch": 4312,
+                "last_arithmetic": 4308,
+                "iterations": 224,
+                "body_pcs": [
+                  3632,
+                  3636,
+                  4284,
+                  4288,
+                  4292,
+                  4296,
+                  4300,
+                  4304,
+                  4308,
+                  4312
+                ]
+              },
+              {
+                "start": 3916,
+                "branch": 4280,
+                "last_arithmetic": 4276,
+                "iterations": 1344,
+                "body_pcs": [
+                  3916,
+                  3920,
+                  4192,
+                  4196,
+                  4200,
+                  4204,
+                  4208,
+                  4212,
+                  4216,
+                  4220,
+                  4224,
+                  4228,
+                  4232,
+                  4236,
+                  4240,
+                  4244,
+                  4248,
+                  4252,
+                  4256,
+                  4260,
+                  4264,
+                  4268,
+                  4272,
+                  4276,
+                  4280
+                ]
+              }
+            ],
+            "totals": {
+              "function_integer_multiplies": 5347,
+              "function_floating_multiplies": 6720,
+              "dot_latch_executions": 2464,
+              "dot_integer_multiplies": 4480,
+              "dot_floating_multiplies": 6720
+            }
+          },
+          "decoded": {
+            "object": "6afd6b1778ce9c417da97771bfc7a419c37ede2717a42da501d9cfb5d84f2516",
+            "scored_worker": "ebb108cb55519d0d7bfbb16c765ede8a8528540c092828b9477060525cd9eb5a",
+            "output": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+            "subject": "mech_compact_closed_v2",
+            "reach": [
+              {
+                "start": 3348,
+                "branch": 6332,
+                "last_arithmetic": 6328,
+                "iterations": 224,
+                "body_pcs": [
+                  3348,
+                  3352,
+                  6288,
+                  6292,
+                  6296,
+                  6300,
+                  6304,
+                  6308,
+                  6312,
+                  6316,
+                  6320,
+                  6324,
+                  6328,
+                  6332
+                ]
+              },
+              {
+                "start": 3404,
+                "branch": 4448,
+                "last_arithmetic": 4444,
+                "iterations": 224,
+                "body_pcs": [
+                  3404,
+                  3408,
+                  4420,
+                  4424,
+                  4428,
+                  4432,
+                  4436,
+                  4440,
+                  4444,
+                  4448
+                ]
+              },
+              {
+                "start": 3432,
+                "branch": 4416,
+                "last_arithmetic": 4412,
+                "iterations": 224,
+                "body_pcs": [
+                  3432,
+                  3436,
+                  4356,
+                  4360,
+                  4364,
+                  4368,
+                  4372,
+                  4376,
+                  4380,
+                  4384,
+                  4388,
+                  4392,
+                  4396,
+                  4400,
+                  4404,
+                  4408,
+                  4412,
+                  4416
+                ]
+              },
+              {
+                "start": 3584,
+                "branch": 4352,
+                "last_arithmetic": 4348,
+                "iterations": 224,
+                "body_pcs": [
+                  3584,
+                  3588,
+                  4316,
+                  4320,
+                  4324,
+                  4328,
+                  4332,
+                  4336,
+                  4340,
+                  4344,
+                  4348,
+                  4352
+                ]
+              },
+              {
+                "start": 3632,
+                "branch": 4312,
+                "last_arithmetic": 4308,
+                "iterations": 224,
+                "body_pcs": [
+                  3632,
+                  3636,
+                  4284,
+                  4288,
+                  4292,
+                  4296,
+                  4300,
+                  4304,
+                  4308,
+                  4312
+                ]
+              },
+              {
+                "start": 3916,
+                "branch": 4280,
+                "last_arithmetic": 4276,
+                "iterations": 1344,
+                "body_pcs": [
+                  3916,
+                  3920,
+                  4192,
+                  4196,
+                  4200,
+                  4204,
+                  4208,
+                  4212,
+                  4216,
+                  4220,
+                  4224,
+                  4228,
+                  4232,
+                  4236,
+                  4240,
+                  4244,
+                  4248,
+                  4252,
+                  4256,
+                  4260,
+                  4264,
+                  4268,
+                  4272,
+                  4276,
+                  4280
+                ]
+              }
+            ],
+            "totals": {
+              "function_integer_multiplies": 5347,
+              "function_floating_multiplies": 6720,
+              "dot_latch_executions": 2464,
+              "dot_integer_multiplies": 4480,
+              "dot_floating_multiplies": 6720
+            }
+          }
+        },
+        "B": {
+          "original": {
+            "object": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+            "scored_worker": "1f6c239af5708c09c4f4c442b12786ccc317ffe49667458787836340962da03c",
+            "output": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+            "subject": "mech_compact_closed_v2",
+            "reach": [
+              {
+                "start": 3416,
+                "branch": 3448,
+                "last_arithmetic": 3444,
+                "iterations": 224,
+                "body_pcs": [
+                  3416,
+                  3420,
+                  3424,
+                  3428,
+                  3432,
+                  3436,
+                  3440,
+                  3444,
+                  3448
+                ]
+              },
+              {
+                "start": 3524,
+                "branch": 3552,
+                "last_arithmetic": 3548,
+                "iterations": 224,
+                "body_pcs": [
+                  3524,
+                  3528,
+                  3532,
+                  3536,
+                  3540,
+                  3544,
+                  3548,
+                  3552
+                ]
+              },
+              {
+                "start": 3612,
+                "branch": 3660,
+                "last_arithmetic": 3656,
+                "iterations": 224,
+                "body_pcs": [
+                  3612,
+                  3616,
+                  3620,
+                  3624,
+                  3628,
+                  3632,
+                  3636,
+                  3640,
+                  3644,
+                  3648,
+                  3652,
+                  3656,
+                  3660
+                ]
+              },
+              {
+                "start": 3824,
+                "branch": 3856,
+                "last_arithmetic": 3852,
+                "iterations": 224,
+                "body_pcs": [
+                  3824,
+                  3828,
+                  3832,
+                  3836,
+                  3840,
+                  3844,
+                  3848,
+                  3852,
+                  3856
+                ]
+              },
+              {
+                "start": 3924,
+                "branch": 3952,
+                "last_arithmetic": 3948,
+                "iterations": 224,
+                "body_pcs": [
+                  3924,
+                  3928,
+                  3932,
+                  3936,
+                  3940,
+                  3944,
+                  3948,
+                  3952
+                ]
+              },
+              {
+                "start": 4268,
+                "branch": 4348,
+                "last_arithmetic": 4344,
+                "iterations": 1344,
+                "body_pcs": [
+                  4268,
+                  4272,
+                  4276,
+                  4280,
+                  4284,
+                  4288,
+                  4292,
+                  4296,
+                  4300,
+                  4304,
+                  4308,
+                  4312,
+                  4316,
+                  4320,
+                  4324,
+                  4328,
+                  4332,
+                  4336,
+                  4340,
+                  4344,
+                  4348
+                ]
+              }
+            ],
+            "totals": {
+              "function_integer_multiplies": 867,
+              "function_floating_multiplies": 6720,
+              "dot_latch_executions": 2464,
+              "dot_integer_multiplies": 0,
+              "dot_floating_multiplies": 6720
+            }
+          },
+          "decoded": {
+            "object": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+            "scored_worker": "1f6c239af5708c09c4f4c442b12786ccc317ffe49667458787836340962da03c",
+            "output": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+            "subject": "mech_compact_closed_v2",
+            "reach": [
+              {
+                "start": 3416,
+                "branch": 3448,
+                "last_arithmetic": 3444,
+                "iterations": 224,
+                "body_pcs": [
+                  3416,
+                  3420,
+                  3424,
+                  3428,
+                  3432,
+                  3436,
+                  3440,
+                  3444,
+                  3448
+                ]
+              },
+              {
+                "start": 3524,
+                "branch": 3552,
+                "last_arithmetic": 3548,
+                "iterations": 224,
+                "body_pcs": [
+                  3524,
+                  3528,
+                  3532,
+                  3536,
+                  3540,
+                  3544,
+                  3548,
+                  3552
+                ]
+              },
+              {
+                "start": 3612,
+                "branch": 3660,
+                "last_arithmetic": 3656,
+                "iterations": 224,
+                "body_pcs": [
+                  3612,
+                  3616,
+                  3620,
+                  3624,
+                  3628,
+                  3632,
+                  3636,
+                  3640,
+                  3644,
+                  3648,
+                  3652,
+                  3656,
+                  3660
+                ]
+              },
+              {
+                "start": 3824,
+                "branch": 3856,
+                "last_arithmetic": 3852,
+                "iterations": 224,
+                "body_pcs": [
+                  3824,
+                  3828,
+                  3832,
+                  3836,
+                  3840,
+                  3844,
+                  3848,
+                  3852,
+                  3856
+                ]
+              },
+              {
+                "start": 3924,
+                "branch": 3952,
+                "last_arithmetic": 3948,
+                "iterations": 224,
+                "body_pcs": [
+                  3924,
+                  3928,
+                  3932,
+                  3936,
+                  3940,
+                  3944,
+                  3948,
+                  3952
+                ]
+              },
+              {
+                "start": 4268,
+                "branch": 4348,
+                "last_arithmetic": 4344,
+                "iterations": 1344,
+                "body_pcs": [
+                  4268,
+                  4272,
+                  4276,
+                  4280,
+                  4284,
+                  4288,
+                  4292,
+                  4296,
+                  4300,
+                  4304,
+                  4308,
+                  4312,
+                  4316,
+                  4320,
+                  4324,
+                  4328,
+                  4332,
+                  4336,
+                  4340,
+                  4344,
+                  4348
+                ]
+              }
+            ],
+            "totals": {
+              "function_integer_multiplies": 867,
+              "function_floating_multiplies": 6720,
+              "dot_latch_executions": 2464,
+              "dot_integer_multiplies": 0,
+              "dot_floating_multiplies": 6720
+            }
+          }
+        }
+      }
+    },
+    "source": "3c5df14752f6459ec3b6758e1334b48aead16bae",
+    "compiler": "097540ab8e6e518f04c32a769fd4863dd05417ac48aa0beaca450d5b4f784bd2",
+    "all_30_qualified": true,
+    "changed_optimization": [
+      "correlation",
+      "covariance"
+    ],
+    "members": {
+      "compiler/focused-tests.log": "c662a5a2abf1f4215020354f8e0d27df80d88ccc2d226c92d6899a1ef63708a7",
+      "dot/correlation/A/decoded/call.stdout": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+      "dot/correlation/A/decoded/counted": "0a2a73029168d7dfe5c78498886675bb04874b684f4353eeae6c6787c1d7af1e",
+      "dot/correlation/A/decoded/counted.stderr": "24897a3ac36af882dc55e1870c577306b0612befbe369bbedd83339006c05307",
+      "dot/correlation/A/decoded/counted.stdout": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+      "dot/correlation/A/decoded/counts.S": "21352d5e1a38f3817e5aed833c79b0374940231a905aaa398b36932585a0a149",
+      "dot/correlation/A/decoded/counts.json": "1ba37ec67377f3fe90e0c99a5e9c2bd74ea84b4c7ddb456bb123d901e0f8f410",
+      "dot/correlation/A/decoded/disassembly.txt": "0fa7fd6bec869ac90599ba72a3f62498c7088a8b22bdc0b1b5a2dc9844b36a60",
+      "dot/correlation/A/decoded/entry.o": "66ad93f5873325294e61327905b67bee6b25d5ca1d7318de22e68371c1a3b981",
+      "dot/correlation/A/decoded/report.c": "6a8efc3a8ddd154ad6cd200eb4a5fe8209fba6c10455ad98e4556aee550fdd5d",
+      "dot/correlation/A/decoded/worker": "2e504be5bc7d0c87755b4fcb862b364dfeb9da7177814b91d0bdbe1954f97585",
+      "dot/correlation/A/original/call.stdout": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+      "dot/correlation/A/original/counted": "564ea191aeea3f30b7e54a4eddde201f9af40a127665e3a9620a938682ce7e4c",
+      "dot/correlation/A/original/counted.stderr": "24897a3ac36af882dc55e1870c577306b0612befbe369bbedd83339006c05307",
+      "dot/correlation/A/original/counted.stdout": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+      "dot/correlation/A/original/counts.S": "21352d5e1a38f3817e5aed833c79b0374940231a905aaa398b36932585a0a149",
+      "dot/correlation/A/original/counts.json": "0bf8f6b4b787abc53029a6b968f8056048c983eaf373335487f2e53b81df3d4d",
+      "dot/correlation/A/original/disassembly.txt": "759c55f7a5527b4f207b04fa0668ac5fd31d17a9d152701cd5f227639b0c00ef",
+      "dot/correlation/A/original/entry.o": "66ad93f5873325294e61327905b67bee6b25d5ca1d7318de22e68371c1a3b981",
+      "dot/correlation/A/original/report.c": "6a8efc3a8ddd154ad6cd200eb4a5fe8209fba6c10455ad98e4556aee550fdd5d",
+      "dot/correlation/A/original/worker": "2e504be5bc7d0c87755b4fcb862b364dfeb9da7177814b91d0bdbe1954f97585",
+      "dot/correlation/B/decoded/call.stdout": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+      "dot/correlation/B/decoded/counted": "c367f57ccfeb381507a785369a2027424b693189af78cfdb1e4f64da41a7e92e",
+      "dot/correlation/B/decoded/counted.stderr": "783fc721d0b2d7c678c11df24bfc80c5df23c507c4a218e030f28e2e0fcfed7e",
+      "dot/correlation/B/decoded/counted.stdout": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+      "dot/correlation/B/decoded/counts.S": "2a47011e37b4a114e4c030c33fd60503d5ce4f0bbc976dc2d303ff90d90473f0",
+      "dot/correlation/B/decoded/counts.json": "9a51d4e7e05ecb70ad91add95041d8d02d5a3082683860ee823c07872acbe028",
+      "dot/correlation/B/decoded/disassembly.txt": "f4516d20ab20143ef167e298e845cf208e92f25b773510aec9f749d41c84e03a",
+      "dot/correlation/B/decoded/entry.o": "fda484fc6db8ed470391ec8fc755b3d32ecc94e172a237509b9d89f8fa093407",
+      "dot/correlation/B/decoded/report.c": "0914b36872000aca0e510bb5b89674955fff9edb3e1a949c15450ffdc7ded511",
+      "dot/correlation/B/decoded/worker": "1e2250be90fb8f2eec7e5c190802e56b4513bf5531404edc1c8b49e107761ca2",
+      "dot/correlation/B/original/call.stdout": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+      "dot/correlation/B/original/counted": "3c1352caefa8c53674eddd6476e511e94f26d420d45c7140da9790c9b2216e19",
+      "dot/correlation/B/original/counted.stderr": "783fc721d0b2d7c678c11df24bfc80c5df23c507c4a218e030f28e2e0fcfed7e",
+      "dot/correlation/B/original/counted.stdout": "f11da32ee7f7c9f1a8240fec12bab8af86c706ed72ab943d6dbe5937af35f51a",
+      "dot/correlation/B/original/counts.S": "2a47011e37b4a114e4c030c33fd60503d5ce4f0bbc976dc2d303ff90d90473f0",
+      "dot/correlation/B/original/counts.json": "efeb7cdd54538ec278ec4ffbe15c420409adc787f4f77df621800fd92dd451f8",
+      "dot/correlation/B/original/disassembly.txt": "0174073926c6f315886f888add3a99b4e818c1226fbf5cb94658f00075823e49",
+      "dot/correlation/B/original/entry.o": "fda484fc6db8ed470391ec8fc755b3d32ecc94e172a237509b9d89f8fa093407",
+      "dot/correlation/B/original/report.c": "0914b36872000aca0e510bb5b89674955fff9edb3e1a949c15450ffdc7ded511",
+      "dot/correlation/B/original/worker": "1e2250be90fb8f2eec7e5c190802e56b4513bf5531404edc1c8b49e107761ca2",
+      "dot/covariance/A/decoded/call.stdout": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+      "dot/covariance/A/decoded/counted": "1302242a14961efe0575462738e70f4b478df6bcb4ed0500b8fa4ddf95f89633",
+      "dot/covariance/A/decoded/counted.stderr": "3d0fe9e22940d512262d55d7f9fda2c0af6597c89c794eb4cb5cade1d15e2b48",
+      "dot/covariance/A/decoded/counted.stdout": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+      "dot/covariance/A/decoded/counts.S": "292ff23065851d628b845efd0c82824180e892c4edbbf61198862e00e79fbc47",
+      "dot/covariance/A/decoded/counts.json": "11966e3bf7776a06b836ca5143d7811e99e208760b392b4549d01154fc8eb8c9",
+      "dot/covariance/A/decoded/disassembly.txt": "8a5665aa739e6f2960fe1a5828d71dc412a6d7c65cd6574119b57edadbe1403c",
+      "dot/covariance/A/decoded/entry.o": "6afd6b1778ce9c417da97771bfc7a419c37ede2717a42da501d9cfb5d84f2516",
+      "dot/covariance/A/decoded/report.c": "dbe629044d3ae31da48ef464fea966adce98126c3329e51e235f2dd7820dee8c",
+      "dot/covariance/A/decoded/worker": "ebb108cb55519d0d7bfbb16c765ede8a8528540c092828b9477060525cd9eb5a",
+      "dot/covariance/A/original/call.stdout": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+      "dot/covariance/A/original/counted": "b6a93acf64b32b0dc515bbf5ab75e9761a249fd5be224ac71332ae5bc5bedf6b",
+      "dot/covariance/A/original/counted.stderr": "3d0fe9e22940d512262d55d7f9fda2c0af6597c89c794eb4cb5cade1d15e2b48",
+      "dot/covariance/A/original/counted.stdout": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+      "dot/covariance/A/original/counts.S": "292ff23065851d628b845efd0c82824180e892c4edbbf61198862e00e79fbc47",
+      "dot/covariance/A/original/counts.json": "67517caefe17a0d5891ce1ffd4700c3b5dfc9b60b897db2601517dc0bacfc6b6",
+      "dot/covariance/A/original/disassembly.txt": "209855e623b19a38f35e68d93e97b02ad9e9a9cb20c6d79c9fc2eaeca3ec761f",
+      "dot/covariance/A/original/entry.o": "6afd6b1778ce9c417da97771bfc7a419c37ede2717a42da501d9cfb5d84f2516",
+      "dot/covariance/A/original/report.c": "dbe629044d3ae31da48ef464fea966adce98126c3329e51e235f2dd7820dee8c",
+      "dot/covariance/A/original/worker": "ebb108cb55519d0d7bfbb16c765ede8a8528540c092828b9477060525cd9eb5a",
+      "dot/covariance/B/decoded/call.stdout": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+      "dot/covariance/B/decoded/counted": "d92fd3c11fdce1165700d1cc2189cafb09094a79ccaad21a89ba0bf44fa1ad72",
+      "dot/covariance/B/decoded/counted.stderr": "b3fe580b90233a14020a28c551072e952b926d2fbe0b2b68a2fd2ed671c40b1e",
+      "dot/covariance/B/decoded/counted.stdout": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+      "dot/covariance/B/decoded/counts.S": "9c8f0512581d80e9caf05a468d939c320112dea2dbfd708955df5d8573153f3e",
+      "dot/covariance/B/decoded/counts.json": "ea6c3345b647ccdbcf2d5641462739d6852f120075eb358c20327a422cb9aa35",
+      "dot/covariance/B/decoded/disassembly.txt": "9e90b428e0be63a5a4529f5c9c140d40d7cb625354ca3888384f29be7af161c4",
+      "dot/covariance/B/decoded/entry.o": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+      "dot/covariance/B/decoded/report.c": "2fd5571b80389a81cd8c8cf88b7e0c64bda5629afd1c69e768a8198f6b5bfe07",
+      "dot/covariance/B/decoded/worker": "1f6c239af5708c09c4f4c442b12786ccc317ffe49667458787836340962da03c",
+      "dot/covariance/B/original/call.stdout": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+      "dot/covariance/B/original/counted": "5b07b0878645b3786e701ea62694d20f2506294157c397aed458a03ac271ac11",
+      "dot/covariance/B/original/counted.stderr": "b3fe580b90233a14020a28c551072e952b926d2fbe0b2b68a2fd2ed671c40b1e",
+      "dot/covariance/B/original/counted.stdout": "3092f56a4aee952f39261120b614f4dfadc8cbc39d32e7ee10a3bbb7527bba7e",
+      "dot/covariance/B/original/counts.S": "9c8f0512581d80e9caf05a468d939c320112dea2dbfd708955df5d8573153f3e",
+      "dot/covariance/B/original/counts.json": "8bb3584646e0be795142b9ce8a8dffe2ad55a747102f99db2554ef35593d717f",
+      "dot/covariance/B/original/disassembly.txt": "a2c2646fd9f1850b27a8dee576335ea254597b9824b7eb6ee00b8d1d62392bb3",
+      "dot/covariance/B/original/entry.o": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+      "dot/covariance/B/original/report.c": "2fd5571b80389a81cd8c8cf88b7e0c64bda5629afd1c69e768a8198f6b5bfe07",
+      "dot/covariance/B/original/worker": "1f6c239af5708c09c4f4c442b12786ccc317ffe49667458787836340962da03c",
+      "source/physical.py": "63f5f7afa20c695bfaa9d16e13cd2294c7ddc05e42c161dcb9a03c040904b3d2",
+      "source/scope.json": "6703e7187972238165ddc530524fc0a25c4ee3e5e5760b49b2939ffa400b50e7"
+    }
+  },
+  "matched_component_plan": "d2224a88173f99d8df2caf6fc1dbf8f677d8d1e0109eb8c39f4ad6bc4957c0cb",
+  "physical_evidence_sha256": "2563b3b22e9623743e133f99fc18039af19ec3b84b90bf25c2c25560bd590fc7"
+}

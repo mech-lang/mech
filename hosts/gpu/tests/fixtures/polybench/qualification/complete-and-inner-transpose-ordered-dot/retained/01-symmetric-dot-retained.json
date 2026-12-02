@@ -1,0 +1,79 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain pointer induction for source-proved symmetric products. The two-program aggregate improved in the independent complete-call and compiled-entry confirmations. Re-executed dot probes counted the same ordered arithmetic with zero in-loop address multiplications, and the rectangular-product executables are byte-identical to the accepted baseline.",
+  "scope": [
+    "correlation",
+    "covariance"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/selected/compiler",
+      "sha256": "ff7d5f44454bf7f00d33b8d70343ec3bac21a44667b012ef4b4cc32b860c76aa"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/symmetric/compiler",
+      "sha256": "097540ab8e6e518f04c32a769fd4863dd05417ac48aa0beaca450d5b4f784bd2"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/intent.json",
+    "sha256": "5d85b016ed38ded521d5457327bdff9560ec7d3b65621bd58ebff7a05af87706"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/plan.json",
+    "sha256": "d2224a88173f99d8df2caf6fc1dbf8f677d8d1e0109eb8c39f4ad6bc4957c0cb"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/screen-whole/result.json",
+        "sha256": "a6d4d4681edc101c04254d643a605504dfaefa2b2f1baaa16d0b5f635765b46c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/screen-whole/observations.jsonl",
+        "sha256": "ab1b1cbe00e9d05e315bc546f258a791088be82807240e85e42041a55c7578f0"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/screen-entry/result.json",
+        "sha256": "dea9f397cf42c95c7a1ddda45e88faf91be63b58a68a963e32a4aa1277fabff5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/screen-entry/observations.jsonl",
+        "sha256": "8f3118d43d519a6ad5520b9f51730ee02ad46ceb452cca230220460b99ad1ba3"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/confirm-whole/result.json",
+        "sha256": "a7abb2a0d2b4ab1ebe1250bbaeb9f7803d4262b209da81c10a93a4b4a78c6e38"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/confirm-whole/observations.jsonl",
+        "sha256": "0708f32a60e05ab5657513a5d304cf1b3877620368c77dde941b98631de40a3e"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/confirm-entry/result.json",
+        "sha256": "2066f56605212347391b2e742d9c65281ab69bc9d449fdbc971f3e6717965cdb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/confirm-entry/observations.jsonl",
+        "sha256": "a7cfd74b3dff3ae98b81a9d147281cb5ed032583601bd8bc0f1aff219bec6786"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/publication/symmetric-product-work/qualification.json",
+      "sha256": "2563b3b22e9623743e133f99fc18039af19ec3b84b90bf25c2c25560bd590fc7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/symmetric-scope.json",
+      "sha256": "6703e7187972238165ddc530524fc0a25c4ee3e5e5760b49b2939ffa400b50e7"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
