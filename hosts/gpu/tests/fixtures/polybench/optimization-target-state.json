@@ -130,8 +130,8 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/ordered-projection-tiles-qualification.json",
-  "latest_diagnostic_compiler_fingerprint": "803a326024098ace71c689843dfe8b8e445998b2fc78af8ca22c3ab075d655d9",
+  "latest_diagnostic": "training-experiments/ordered-projection-tiles-same-host.json",
+  "latest_diagnostic_compiler_fingerprint": "577c9e073ee7004d8f267afc74010f3040b7afe56b731e2f282d6ca05e5c2909",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
@@ -268,7 +268,10 @@
       "sha256": "40d0b8dfb9358118d8b5d361ad6dacb48003aaae95977ec71d2b547af7f1987b",
       "program": "durbin",
       "holdout_used": false
-    }
+    },
+    "projection_schedule_attribution": "training-experiments/ordered-projection-tiles-same-host.json",
+    "projection_schedule_attribution_observations": 1080,
+    "projection_schedule_attribution_holdout_used": false
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
@@ -361,10 +364,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "The Gram\u2013Schmidt generated function removed 60,007 instructions and retained the same ordered arithmetic.",
-    "The Durbin Object and reached numeric instruction counts matched the accepted build."
+    "The shared-host projection diagnostic measured Gram\u2013Schmidt 10.452778\u00d7 to 10.143644\u00d7 strict C.",
+    "The optimization geometric mean in the same measurement was 5.835722\u00d7 to 5.784400\u00d7 strict C.",
+    "All 30 optimization arm Objects matched the corresponding release Objects. The shared-host diagnostic makes no promotion decision."
   ],
-  "next_source_question": "Use one host binary with both projection schedules to isolate their effect in a fresh optimization-only diagnostic.",
+  "next_source_question": "Use the reached Durbin recurrence and the checked-call profile to find a shared setup or execution-boundary cost.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-96-holdout.json",

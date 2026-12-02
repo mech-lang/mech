@@ -1,0 +1,348 @@
+{
+  "plan_sha256": "a6ea3f4ee899964ef5e71918c7b8bdfdeb925c76e120fc74259068a89622662f",
+  "raw_observations": 1080,
+  "complete": {
+    "processes": 1080,
+    "started_at": "2026-12-02T06:25:16.364061+00:00",
+    "completed_at": "2026-12-02T06:26:49.845204+00:00",
+    "events_sha256": "d57e3f8467e36630086689b312a2e60cdb2d7e6253986f941a4c3e55644a2c5b"
+  },
+  "aggregate_ratios": {
+    "accepted": 5.835722446798085,
+    "tiles": 5.784400459305503
+  },
+  "cases": {
+    "2mm": {
+      "accepted": 8.344500515657254,
+      "tiles": 8.097001799345271,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9632077483020131,
+        "tiles": 1.0685761316872429,
+        "C": 1.0783525866398795
+      }
+    },
+    "3mm": {
+      "accepted": 5.529007476289318,
+      "tiles": 5.2718443378572575,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.980867542167937,
+        "tiles": 1.0755612699040649,
+        "C": 0.9008142116950407
+      }
+    },
+    "atax": {
+      "accepted": 9.75935638051485,
+      "tiles": 9.645500652131588,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0131773139363274,
+        "tiles": 1.049586776859504,
+        "C": 0.944737659112077
+      }
+    },
+    "bicg": {
+      "accepted": 8.107350786588611,
+      "tiles": 8.345356890737627,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9538354978354979,
+        "tiles": 0.9731864406779661,
+        "C": 1.0732006543075245
+      }
+    },
+    "cholesky": {
+      "accepted": 5.533680494995459,
+      "tiles": 5.471141949622115,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.003050946629331,
+        "tiles": 0.9506394738755961,
+        "C": 0.969605180697723
+      }
+    },
+    "correlation": {
+      "accepted": 7.602130788873139,
+      "tiles": 7.469612199439377,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9624061244687662,
+        "tiles": 0.9987208186760475,
+        "C": 0.9953078869675243
+      }
+    },
+    "covariance": {
+      "accepted": 3.6946928394158536,
+      "tiles": 3.6819816235810214,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0080739137672714,
+        "tiles": 0.9774609015639374,
+        "C": 1.0085235344256085
+      }
+    },
+    "deriche": {
+      "accepted": 2.93150751645109,
+      "tiles": 2.8763291171622014,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9960396133749816,
+        "tiles": 1.0118262996941898,
+        "C": 1.005237132962099
+      }
+    },
+    "doitgen": {
+      "accepted": 4.1191056428142625,
+      "tiles": 3.9108145864821715,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.1543578501776401,
+        "tiles": 0.9315598466173651,
+        "C": 0.9998004655803127
+      }
+    },
+    "durbin": {
+      "accepted": 16.50656138989345,
+      "tiles": 16.589081046300063,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.8919079623056271,
+        "tiles": 1.0394915743067858,
+        "C": 1.0565176322418135
+      }
+    },
+    "gemm": {
+      "accepted": 3.1300866187024274,
+      "tiles": 3.116022325358283,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9881769911504423,
+        "tiles": 0.9149121338912134,
+        "C": 0.9635584137191854
+      }
+    },
+    "gramschmidt": {
+      "accepted": 10.45277769425991,
+      "tiles": 10.143643959447004,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0099265932599266,
+        "tiles": 0.9740598802395211,
+        "C": 1.0052425394630717
+      }
+    },
+    "mvt": {
+      "accepted": 9.480842246239675,
+      "tiles": 10.223083547731889,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.868330701091808,
+        "tiles": 1.0622200656912513,
+        "C": 1.0156438026474128
+      }
+    },
+    "nussinov": {
+      "accepted": 5.9093875075043,
+      "tiles": 5.845448904461993,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.993148937617633,
+        "tiles": 1.014410461314929,
+        "C": 1.1113185121369484
+      }
+    },
+    "seidel-2d": {
+      "accepted": 1.4956018313249755,
+      "tiles": 1.4901797315787495,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0073876073413033,
+        "tiles": 0.9860490704363476,
+        "C": 1.0148976615581744
+      }
+    }
+  },
+  "comparisons": {
+    "tiles": {
+      "accepted": {
+        "previous_mech_over_c": 5.835722446798085,
+        "new_mech_over_c": 5.784400459305503,
+        "speedup_percent": 0.8872481747009608,
+        "programs": [
+          {
+            "program": "durbin",
+            "previous_mech_over_c": 16.50656138989345,
+            "new_mech_over_c": 16.589081046300063,
+            "speedup_percent": -0.4974335599199353
+          },
+          {
+            "program": "mvt",
+            "previous_mech_over_c": 9.480842246239675,
+            "new_mech_over_c": 10.223083547731889,
+            "speedup_percent": -7.260444444444447
+          },
+          {
+            "program": "gramschmidt",
+            "previous_mech_over_c": 10.45277769425991,
+            "new_mech_over_c": 10.143643959447004,
+            "speedup_percent": 3.0475609756097644
+          },
+          {
+            "program": "atax",
+            "previous_mech_over_c": 9.75935638051485,
+            "new_mech_over_c": 9.645500652131588,
+            "speedup_percent": 1.1804024745786679
+          },
+          {
+            "program": "bicg",
+            "previous_mech_over_c": 8.107350786588611,
+            "new_mech_over_c": 8.345356890737627,
+            "speedup_percent": -2.8519583675705285
+          },
+          {
+            "program": "2mm",
+            "previous_mech_over_c": 8.344500515657254,
+            "new_mech_over_c": 8.097001799345271,
+            "speedup_percent": 3.0566711289602866
+          },
+          {
+            "program": "correlation",
+            "previous_mech_over_c": 7.602130788873139,
+            "new_mech_over_c": 7.469612199439377,
+            "speedup_percent": 1.774102669529598
+          },
+          {
+            "program": "nussinov",
+            "previous_mech_over_c": 5.9093875075043,
+            "new_mech_over_c": 5.845448904461993,
+            "speedup_percent": 1.0938185259561584
+          },
+          {
+            "program": "cholesky",
+            "previous_mech_over_c": 5.533680494995459,
+            "new_mech_over_c": 5.471141949622115,
+            "speedup_percent": 1.1430620142777181
+          },
+          {
+            "program": "3mm",
+            "previous_mech_over_c": 5.529007476289318,
+            "new_mech_over_c": 5.2718443378572575,
+            "speedup_percent": 4.878048780487787
+          },
+          {
+            "program": "doitgen",
+            "previous_mech_over_c": 4.1191056428142625,
+            "new_mech_over_c": 3.9108145864821715,
+            "speedup_percent": 5.326027397260269
+          },
+          {
+            "program": "covariance",
+            "previous_mech_over_c": 3.6946928394158536,
+            "new_mech_over_c": 3.6819816235810214,
+            "speedup_percent": 0.34522757401678206
+          },
+          {
+            "program": "gemm",
+            "previous_mech_over_c": 3.1300866187024274,
+            "new_mech_over_c": 3.116022325358283,
+            "speedup_percent": 0.4513540621865486
+          },
+          {
+            "program": "deriche",
+            "previous_mech_over_c": 2.93150751645109,
+            "new_mech_over_c": 2.8763291171622014,
+            "speedup_percent": 1.9183618091426213
+          },
+          {
+            "program": "seidel-2d",
+            "previous_mech_over_c": 1.4956018313249755,
+            "new_mech_over_c": 1.4901797315787495,
+            "speedup_percent": 0.3638554216867318
+          }
+        ]
+      }
+    }
+  },
+  "holdout_observations": 0,
+  "aggregate_point_faster_arm": "tiles",
+  "diagnostic_only": true,
+  "base_source_head": "43ffc4236542716631ce8dd8fa2264c4d358475d",
+  "block_intervals": {
+    "method": "Paired block bootstrap of the pooled medians and their equal-weight geometric mean.",
+    "replicates": 4096,
+    "speedup_percent_central_95": {
+      "2mm": [
+        -4.30231499742103,
+        16.822078978659505
+      ],
+      "3mm": [
+        -1.7533834586466068,
+        11.847933884297523
+      ],
+      "atax": [
+        -6.951347109599815,
+        8.18181818181818
+      ],
+      "bicg": [
+        -9.55488080625363,
+        10.472336565966668
+      ],
+      "cholesky": [
+        -2.1878413578690914,
+        7.3107049608355235
+      ],
+      "correlation": [
+        -2.581587920116901,
+        4.493573907877035
+      ],
+      "covariance": [
+        -5.383808216966668,
+        5.755395683453224
+      ],
+      "deriche": [
+        -2.1385602855251484,
+        5.056074025639501
+      ],
+      "doitgen": [
+        -9.813470842882598,
+        16.89275967249959
+      ],
+      "durbin": [
+        -10.883069212578977,
+        9.38569510029026
+      ],
+      "gemm": [
+        -8.099404544902178,
+        6.390428946600513
+      ],
+      "gramschmidt": [
+        -2.808884345522966,
+        5.571597633136083
+      ],
+      "mvt": [
+        -16.80650406504065,
+        18.21200403496974
+      ],
+      "nussinov": [
+        -0.5680608429784462,
+        3.234844990445307
+      ],
+      "seidel-2d": [
+        -1.5197722882992815,
+        2.66531632058995
+      ],
+      "optimization": [
+        -0.7785073952841798,
+        3.9693287299866897
+      ]
+    }
+  },
+  "schema": "mech.polybench.ordered-projection-tiles-same-host.v1",
+  "archive": {
+    "path": "qualification/round-205-ordered-projection-tiles/same-host.tar.gz",
+    "sha256": "d1edf258a78818bbccf2f8bafe400c81aa6203b3c3d8f1c6dac5b7f4aa21c0dd"
+  },
+  "driver": {
+    "driver": "/private/tmp/mech-polybench-optimization/round-205/ordered-projection-tiles/same-host/diagnostic-driver",
+    "driver_sha256": "bad053c00cff19ab00be73ea7cef22eef9063df2befd628a8e2f566a886acf4a",
+    "source_head": "43ffc4236542716631ce8dd8fa2264c4d358475d",
+    "patch_sha256": "fcebb9f5a59430cb74b275e1ba98f4e5476cfefb0ecf9d536d37c6d49eab9384",
+    "compiler_fingerprint": "577c9e073ee7004d8f267afc74010f3040b7afe56b731e2f282d6ca05e5c2909",
+    "base_compiler_fingerprint": "803a326024098ace71c689843dfe8b8e445998b2fc78af8ca22c3ab075d655d9",
+    "build_log_sha256": "ef50cda0e52ab1fa81b995a5a164b8b0b7b19e4a57c7127efe23d03368999560",
+    "phase_of_switch": "Compiler-time choice of existing streamed or fixed-row emission. Both calls use the same linked checked host."
+  },
+  "independent_release_screen": "training-experiments/ordered-projection-tiles-screen.json",
+  "promotion_permitted": false,
+  "holdout_used_for_selection": false,
+  "mode_bindings": {
+    "accepted": "streamed",
+    "tiles": "fixed-row"
+  }
+}
