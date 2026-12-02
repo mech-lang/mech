@@ -33,6 +33,9 @@ use mech_engine::native_artifact::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "projection_pivot.rs"]
+mod pivot_kernel;
+
 #[path = "projection_stack_map.rs"]
 mod stack_map;
 pub(super) use stack_map::StackMap;
@@ -574,27 +577,32 @@ impl<'a> Transition<'a> {
         let norm = words.read(b, layout.slot(self.group.norm));
         let norm = b.ins().bitcast(types::F64, MemFlags::new(), norm);
         let (old_a, new_a) = data.expect("proved update");
-        let direct = emit_compact_projection_consumers(
-            b,
-            &self.group,
-            q,
-            old_a,
-            new_a,
-            upper.expect("row bank"),
-            pivot,
-            norm,
-            ordinary,
-            |b, end, restored| {
-                arrays.source(self.entry);
-                arrays.work(b, work_events::COPY, |b| {
-                    let columns = b.ins().isub(end, pivot);
-                    let bytes = (self.group.rows * 8) as i64;
-                    // Every overwritten cell was saved; a failed attempt also
-                    // read the saved bits and restored its registered bank.
-                    b.ins().imul_imm(columns, if restored { bytes * 2 } else { bytes })
-                });
-            },
-        );
+        let pivot_kernel = pivot_kernel::Pivot::define(module, &self.group, self.entry)?;
+        let callee = module.declare_func_in_func(pivot_kernel.function, b.func);
+        let call = b.ins().call(callee, &[q, old_a, new_a, upper.expect("row bank"), pivot, norm]);
+        let restored_end = b.inst_results(call)[0];
+        let success = b.create_block();
+        let replay = b.create_block();
+        b.set_cold_block(replay);
+        b.ins().brif(restored_end, replay, &[], success, &[]);
+        b.switch_to_block(replay);
+        arrays.source(self.entry);
+        let direct = pivot_kernel.uses_journal;
+        if direct {
+            // The shared emitter restores every completed column before the call returns.
+            arrays.work(b, work_events::COPY, |b| {
+                let columns = b.ins().isub(restored_end, pivot);
+                b.ins().imul_imm(columns, (self.group.rows * 16) as i64)
+            });
+        }
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(success);
+        if direct {
+            arrays.work(b, work_events::COPY, |b| {
+                let columns = b.ins().irsub_imm(pivot, self.group.columns as i64);
+                b.ins().imul_imm(columns, (self.group.rows * 8) as i64)
+            });
+        }
         arrays.source(self.entry);
         arrays.work(b, work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
         for (site, count) in evaluated {
