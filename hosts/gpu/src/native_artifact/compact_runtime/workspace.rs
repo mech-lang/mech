@@ -13,6 +13,17 @@ pub struct WorkspaceRequirements {
 }
 
 impl WorkspaceRequirements {
+    /// Configure explicit space limits for an already-sized caller backing.
+    pub fn from_limits(bytes: usize, slots: usize, alignment: usize) -> Result<Self, u64> {
+        Layout::from_size_align(bytes, alignment).map_err(|_| INVALID)?;
+        Layout::array::<super::WorkspaceSlot>(slots).map_err(|_| INVALID)?;
+        Ok(Self {
+            bytes,
+            slots,
+            alignment,
+        })
+    }
+
     pub fn require_allocation(
         &mut self,
         capacity: usize,

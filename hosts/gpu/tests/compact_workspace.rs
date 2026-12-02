@@ -52,3 +52,50 @@ fn compact_workspace_services_make_no_system_allocations_on_success_or_exhaustio
     });
     assert_eq!((requests, bytes), (0, 0));
 }
+
+#[test]
+fn workspace_query_reuses_colors_and_restores_source_bounds_above_the_tier() {
+    use mech_gpu::native_artifact::compact_runtime::{
+        F64ProductPlacement, F64StackPlan, F64WorkspacePlan, F64WorkspaceStep, INVALID,
+    };
+    let steps = [
+        (2, 2, F64WorkspaceStep::Product(0, 1)),
+        (3, 3, F64WorkspaceStep::Product(2, 1)),
+        (4, 4, F64WorkspaceStep::Product(3, 1)),
+        (5, 5, F64WorkspaceStep::Product(4, 0)),
+    ];
+    let colors = [Some(0), Some(1), Some(0), None];
+    let products: Vec<_> = steps
+        .iter()
+        .zip(colors)
+        .map(|((_, output, step), scratch)| {
+            let F64WorkspaceStep::Product(a, b) = step else {
+                unreachable!()
+            };
+            F64ProductPlacement {
+                operands: [*a, *b],
+                output: *output,
+                axes: [(Some(0), 0, None), (Some(1), 0, None)],
+                scratch,
+            }
+        })
+        .collect();
+    let plan = F64WorkspacePlan {
+        inputs: &[(0, 0, true), (1, 6, true)],
+        steps: &steps,
+        automatic: Some(F64StackPlan {
+            tier_bytes: 64,
+            slots: 2,
+            inputs: &[(0, 0, None), (1, 6, None)],
+            products: &products,
+        }),
+    };
+    let backing = [1.0f64; 9];
+    for (side, bytes, slots) in [(0, 0, 0), (2, 32, 1), (3, 288, 4)] {
+        let words = [backing.as_ptr() as u64, side * side, 9, side, side, 0];
+        let input = [words, words].concat();
+        let bound = plan.requirements(&input).unwrap();
+        assert_eq!((bound.payload_bytes(), bound.owner_slots()), (bytes, slots));
+        assert_eq!(plan.requirements(&input[..8]), Err(INVALID));
+    }
+}

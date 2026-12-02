@@ -1,83 +1,26 @@
 //! Prepare the compact storage adapter from the compiler's admitted allocation graph.
 use super::*;
 use compact_runtime::{
-    ALLOCATION, INVALID, Owner, Workspace, WorkspaceRequirements, WorkspaceSlot,
+    ALLOCATION, F64ProductPlacement as ProductAllocation, F64StackPlan, F64WorkspacePlan,
+    F64WorkspaceStep as Step, Owner, Workspace, WorkspaceRequirements, WorkspaceSlot,
     mech_compact_release_owner,
 };
-use std::collections::BTreeMap;
 use std::mem::MaybeUninit;
 
-enum Step {
-    Copy(usize),
-    Product(usize, usize),
-    Broadcast(usize, usize),
-}
 include!("allocation_graph.rs");
 
-fn broadcast_axis(a: usize, b: usize) -> Result<usize, u64> {
-    let extent = if a == 1 {
-        b
-    } else if b == 1 || b == a {
-        a
-    } else {
-        return Err(INVALID);
+fn requirements(input: &[u64]) -> Result<WorkspaceRequirements, u64> {
+    let plan = F64WorkspacePlan {
+        inputs: INPUT_GEOMETRY,
+        steps: GRAPH,
+        automatic: AUTO_TIER.map(|(tier_bytes, slots)| F64StackPlan {
+            tier_bytes,
+            slots,
+            inputs: AUTO_INPUTS,
+            products: AUTO_PRODUCTS,
+        }),
     };
-    u32::try_from(extent).map_err(|_| INVALID)?;
-    Ok(extent)
-}
-
-fn requirements(input: &[u64], short_payload: bool) -> Result<WorkspaceRequirements, u64> {
-    let mut shapes = BTreeMap::new();
-    let mut plan = WorkspaceRequirements::default();
-    for &(value, offset, matrix) in INPUT_GEOMETRY {
-        let shape = if matrix {
-            let rows = usize::try_from(input[offset + 3]).map_err(|_| INVALID)?;
-            let columns = usize::try_from(input[offset + 4]).map_err(|_| INVALID)?;
-            let length = usize::try_from(input[offset + 1]).map_err(|_| INVALID)?;
-            if rows.checked_mul(columns) != Some(length) || input[offset + 1] > input[offset + 2] {
-                return Err(INVALID);
-            }
-            [rows, columns]
-        } else {
-            [1, 1]
-        };
-        assert!(shapes.insert(value, shape).is_none());
-    }
-    let last = GRAPH
-        .iter()
-        .rposition(|(_, _, s)| !matches!(s, Step::Copy(_)));
-    for (index, &(_, output, ref step)) in GRAPH.iter().enumerate() {
-        // The shortened budget is used only in the separate exhaustion test.
-        let shrink = short_payload && Some(index) == last;
-        let shape = match *step {
-            Step::Copy(src) => shapes[&src],
-            Step::Product(lhs, rhs) => {
-                let (a, b) = (shapes[&lhs], shapes[&rhs]);
-                if shrink {
-                    if a[1] != b[0] {
-                        return Err(INVALID);
-                    }
-                    [a[0], b[1]]
-                } else {
-                    plan.require_f64_product(a, b)?
-                }
-            }
-            Step::Broadcast(lhs, rhs) => {
-                let (a, b) = (shapes[&lhs], shapes[&rhs]);
-                let shape = [broadcast_axis(a[0], b[0])?, broadcast_axis(a[1], b[1])?];
-                if !shrink {
-                    plan.require_f64_matrix(shape[0], shape[1])?;
-                }
-                shape
-            }
-        };
-        if shrink {
-            let cells = shape[0].checked_mul(shape[1]).ok_or(INVALID)?;
-            plan.require_f64_matrix(1, cells.checked_sub(1).ok_or(INVALID)?)?;
-        }
-        assert!(shapes.insert(output, shape).is_none());
-    }
-    Ok(plan)
+    plan.requirements(input)
 }
 
 pub(super) fn release_outputs(heap: &mut Heap<'_>, output: &[u64]) {
@@ -126,7 +69,12 @@ fn deny(
         Workspace::new(plan, words, &mut slots[..k - 1]),
         Err(ALLOCATION)
     ));
-    let short = requirements(&bindings.input, true).unwrap();
+    let short = WorkspaceRequirements::from_limits(
+        plan.payload_bytes().checked_sub(size_of::<f64>()).unwrap(),
+        plan.owner_slots(),
+        plan.payload_alignment(),
+    )
+    .unwrap();
     let mut ws = Workspace::new(short, words, slots).unwrap();
     let mut heap = Heap::with_workspace(&mut ws).unwrap();
     failed_call("payload", &mut heap, bindings);
@@ -206,6 +154,30 @@ fn failed_call(reason: &str, heap: &mut Heap<'_>, bindings: &Bindings) {
 
 pub(super) fn run() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [mode, bytes, slots] = args.as_slice() {
+        assert_eq!(mode, "denial-only");
+        let limits = WorkspaceRequirements::from_limits(
+            bytes.parse().unwrap(),
+            slots.parse().unwrap(),
+            align_of::<f64>(),
+        )
+        .unwrap();
+        let mut words = vec![MaybeUninit::new(0); limits.payload_words()];
+        let mut owners: Vec<_> = (0..limits.owner_slots())
+            .map(|_| WorkspaceSlot::default())
+            .collect();
+        let mut workspace = Workspace::new(limits, &mut words, &mut owners).unwrap();
+        let mut heap = Heap::with_workspace(&mut workspace).unwrap();
+        let bindings = Bindings::new();
+        failed_call("replay", &mut heap, &bindings);
+        heap.discard_private();
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+        heap.reset_workspace().unwrap();
+        for (data, &(_, _, _, expected)) in bindings.arrays.iter().zip(MATRICES) {
+            assert_eq!(data, expected);
+        }
+        return;
+    }
     let [adapter, mode] = args.as_slice() else {
         panic!("expected adapter and mode")
     };
@@ -216,7 +188,7 @@ pub(super) fn run() {
     #[cfg(all(workspace_graph, allocation_probe))]
     assert_ne!(mode, "sample", "the allocator probe is diagnostic only");
     let mut bindings = Bindings::new();
-    let requirement = requirements(&bindings.input, false).unwrap();
+    let requirement = requirements(&bindings.input).unwrap();
     let bounded = adapter == "workspace";
     let extended = mode == "changed";
     let changed = if extended {

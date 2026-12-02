@@ -17,6 +17,57 @@ def load_worker_tools(root):
     return module
 
 
+def automatic_source(meta):
+    route = meta.get("automatic_matrix_storage", {})
+    plan = route.get("plan", {})
+    if not (route.get("selected")
+            and route["arithmetic"]["symbol"] == "mech_compact_f64_products"
+            and all(step["op"] == "product" for step in plan["steps"])):
+        return [
+            "const AUTO_TIER: Option<(usize,usize)> = None;",
+            "const AUTO_INPUTS: &[(usize,usize,Option<[usize;2]>)] = &[];",
+            "const AUTO_PRODUCTS: &[ProductAllocation] = &[];",
+        ]
+
+    def integer(value):
+        assert type(value) is int and value >= 0
+        return str(value)
+
+    def optional(value):
+        return "None" if value is None else f"Some({integer(value)})"
+
+    def axis(schema):
+        if "fixed" in schema:
+            extent = integer(schema["fixed"])
+            return f"(None,{extent},Some({extent}))"
+        return f"({optional(schema['parameter'])},{integer(schema['minimum'])},{optional(schema['maximum'])})"
+
+    inputs = []
+    operands = {value for step in plan["steps"] for value in step["operands"]}
+    for port in plan["inputs"]:
+        if port["value"] in operands:
+            assert port["matrix"]
+            fixed = port["fixed_shape"]
+            shape = "None" if fixed is None else f"Some([{','.join(map(integer, fixed))}])"
+            inputs.append(f"({integer(port['value'])},{integer(port['packet_offset'])},{shape})")
+
+    products = []
+    for step in plan["steps"]:
+        assert step["fully_overwritten"] and len(step["operands"]) == len(step["output_schema"]) == 2
+        place = step["storage"]
+        slot = "None" if place == "result" else optional(place["scratch_slot"])
+        operands = ",".join(map(integer, step["operands"]))
+        axes = ",".join(map(axis, step["output_schema"]))
+        products.append(f"ProductAllocation {{ operands: [{operands}], output: {integer(step['output'])}, "
+                        f"axes: [{axes}], scratch: {slot} }}")
+
+    return [
+        f"const AUTO_TIER: Option<(usize,usize)> = Some(({integer(route['stack_tier_bytes'])},{integer(plan['scratch_slots'])}));",
+        f"const AUTO_INPUTS: &[(usize,usize,Option<[usize;2]>)] = &[{','.join(inputs)}];",
+        f"const AUTO_PRODUCTS: &[ProductAllocation] = &[{','.join(products)}];",
+    ]
+
+
 def graph_source(meta):
     graph = meta.get("workspace_allocation_graph")
     if graph is None:
@@ -54,6 +105,7 @@ def graph_source(meta):
         offset += ty["words"]
     assert offset == meta["output_words"]
     return "\n".join([
+        *automatic_source(meta),
         "const INPUT_GEOMETRY: &[(usize,usize,bool)] = &["+", ".join(inputs)+"];",
         "const GRAPH: &[(usize,usize,Step)] = &["+", ".join(steps)+"];",
         "const OUTPUT_OWNERS: &[usize] = &["+", ".join(map(str,owners))+"];","",
@@ -134,6 +186,7 @@ def form(root, template, driver, case, shapes, folder, code, worker_form, env):
     shutil.copytree(root/"hosts/gpu/src/native_artifact/compact_runtime",folder/"compact_runtime")
     result = {"source_sha256": code.digest(source),"object_sha256":code.digest(obj),
               "metadata_sha256":code.digest(meta_path),"allocation_graph":meta["workspace_allocation_graph"],
+              "effective_automatic_storage":meta.get("automatic_matrix_storage"),
               "packet_sha256":code.digest(folder/"packets.rs"),"workers":{}}
     for probe in (False,True):
         label = "probe" if probe else "score"
@@ -168,12 +221,40 @@ def form(root, template, driver, case, shapes, folder, code, worker_form, env):
     return result
 
 
+def compare_denials(result, folder, reference, code, env):
+    """Replay both complete Objects against identical genuinely short backings."""
+    historical = reference / "entry.o"
+    shutil.copyfile(historical, folder / "reference.o")
+    command = list(result["workers"]["probe"]["command"])
+    command[command.index("link-arg=entry.o")] = "link-arg=reference.o"
+    command[command.index("-o") + 1] = "reference-probe"
+    run_logged(command, folder, "build-reference", env)
+    bound = result["workers"]["probe"]["actors"]["workspace"]["check"]["bounds"]
+    total, slots = bound["payload_bytes"], bound["owner_slots"]
+    assert total >= 8 and slots > 0
+    rows = []
+    for budget, owners in dict.fromkeys([(0, slots), (total - 8, slots), (total, 0)]):
+        row = {"payload_bytes": budget, "owner_slots": owners}
+        for worker in ("probe", "reference-probe"):
+            label = f"denial-only-{budget}-{owners}-{worker}"
+            run_logged([folder / worker, "denial-only", str(budget), str(owners)], folder, label, env)
+            tag, kind, status, origin, requests, private = (folder / (label + ".stdout")).read_text().split()
+            assert (tag, kind, int(status)) == ("denied", "replay", 0x19402)
+            row[worker] = dict(status=int(status), origin=int(origin), successful_requests=int(requests),
+                               private_before_cleanup=int(private))
+        assert row["probe"] == row["reference-probe"], row
+        rows.append(row)
+    return {"reference_object_sha256": code.digest(historical), "same_capacity_failures": rows}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--repo",type=Path,default=Path(__file__).resolve().parents[1])
     p.add_argument("--driver",type=Path,required=True)
     p.add_argument("--case",required=True,dest="name")
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--denial-reference", type=Path,
+                   help="earlier qualification directory with the source-order dynamic Objects")
     args = p.parse_args()
     root, driver, out = args.repo.resolve(), args.driver.resolve(), args.out.resolve()
     code = load_worker_tools(root)
@@ -184,9 +265,16 @@ def main():
     template = Path(__file__).resolve().parent
     out.mkdir(parents=True,exist_ok=False)
     env = {k:v for k,v in os.environ.items() if not k.startswith(("MECH_","DYLD_","LD_"))}
+    reference = args.denial_reference.resolve() if args.denial_reference is not None else None
+    if reference is not None:
+        comparison = code.read(reference / "qualification.json")
+        assert comparison["complete"] and comparison["source_sha256"] == case["mech_sha256"]
     results = {}
     for f in ("original","decoded"):
         results[f] = form(root, template, driver, case, shapes, out/f, code, f, env)
+        if reference is not None:
+            assert code.digest(reference/f/"entry.o") == comparison["results"][f]["object_sha256"]
+            results[f]["source_order_denial_comparison"] = compare_denials(results[f], out/f, reference/f, code, env)
     assert results["original"]["allocation_graph"] == results["decoded"]["allocation_graph"]
     for mode in ("check","changed"):
         reference = results["original"]["workers"]["score"]["actors"]["system"][mode]

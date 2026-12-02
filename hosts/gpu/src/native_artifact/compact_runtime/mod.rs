@@ -72,10 +72,12 @@ mod owner_registry;
 mod owner_storage;
 mod small_scratch;
 mod workspace;
+mod workspace_plan;
 use owner_registry::OwnerRegistry;
 pub use owner_registry::WorkspaceSlot;
 pub use owner_storage::OwnerStorage;
 pub use workspace::{Workspace, WorkspaceRequirements};
+pub use workspace_plan::{F64ProductPlacement, F64StackPlan, F64WorkspacePlan, F64WorkspaceStep};
 
 #[derive(Default)]
 pub struct Heap<'storage> {
