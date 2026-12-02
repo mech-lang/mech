@@ -144,18 +144,18 @@ mod fp_spill_tests;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_binary;
 #[cfg(feature = "canonical-native-program")]
-mod numeric_broadcast_rows;
+pub(in crate::native_artifact::program) mod numeric_broadcast_rows;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_dot_core;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact::program) mod numeric_product;
 #[cfg(feature = "canonical-native-program")]
-mod numeric_sum;
+pub(in crate::native_artifact::program) mod numeric_sum;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_transpose;
 
 #[cfg(feature = "canonical-native-program")]
-mod numeric_pointwise;
+pub(in crate::native_artifact::program) mod numeric_pointwise;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_product_epilogues;
 #[cfg(feature = "canonical-native-program")]

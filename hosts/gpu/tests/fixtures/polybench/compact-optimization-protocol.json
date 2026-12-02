@@ -1,0 +1,14 @@
+{
+  "schema": "mech.polybench.compact-optimization-protocol.v1",
+  "suite_and_split": "optimization-protocol.json",
+  "c_reference": "baseline-m3-mini.json",
+  "objective": "Bring the equal-weight geometric mean of compact Mech over strict C below 1.0 on the fixed holdout 15.",
+  "execution": {
+    "mech": "Cranelift-emitted compact Object linked directly to the standalone owner heap used for compact DEFLATE. The measured call uses prepared typed inputs and output slots, and includes private heap initialization, allocation and cleanup. The first worker uses the platform default allocator.",
+    "c": "Pinned strict C kernel over the original preallocated reset buffers.",
+    "setup": "Source parsing, compilation, linking, type and input validation, and result validation occur outside timing. The first complete baseline uses the same cache-flush size for both actors and one timed call per fresh process."
+  },
+  "selection": "Choose compiler changes from the optimization 15. Use the holdout 15 for aggregate reporting after freezing a candidate. Qualify the original and decoded artifacts for all 30 independently of timing.",
+  "reporting": "Report each Mech/C ratio and each partition's equal-weight geometric mean. For speedups, compare matched measurements from the same campaign.",
+  "initial_record": "training-experiments/r232-direct-compact-products-pilot.json"
+}

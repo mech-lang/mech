@@ -97,6 +97,7 @@ pub(in crate::native_artifact) fn inventory(
             recipes::Recipe::Read {
                 source,
                 index,
+                column,
                 output,
             } => {
                 let _ = (
@@ -104,10 +105,11 @@ pub(in crate::native_artifact) fn inventory(
                     layout.slot(index.get()),
                     layout.slot(output.get()),
                 );
-                "read".into()
+                if column.is_some() { "cell_read".into() } else { "read".into() }
             }
             recipes::Recipe::Buffer { operation, .. } => format!("native:{operation:?}"),
             recipes::Recipe::Numeric { operation, .. } => format!("native:{operation:?}"),
+            recipes::Recipe::F64Power { .. } => "native:F64Power".into(),
             recipes::Recipe::Pending(op) => format!("pending:{op:?}"),
             recipes::Recipe::None => "scalar/control".into(),
         };

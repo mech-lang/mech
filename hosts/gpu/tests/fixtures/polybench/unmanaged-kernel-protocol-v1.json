@@ -5,6 +5,14 @@
   "historical_track": "managed_checked_vs_c_kernel",
   "supersedes": "The managed-only primary timing boundary in optimization-protocol.json; historical receipts retain their original meaning.",
   "implementation_brief": "docs/design/polybench-unmanaged-kernels.md",
+  "current_compact_evidence": {
+    "commit": "849449e2dd5c71816fb01bf33db2c6ab7d55937b",
+    "qualification": "training-experiments/r233-compact-polybench-qualification.json",
+    "baseline": "training-experiments/r233-compact-polybench-baseline.json",
+    "protocol": "compact-optimization-protocol.json",
+    "boundary": "complete compact-owned call; private allocation and reclamation remain timed",
+    "remaining_contract": "caller workspace and elimination of unnecessary numerical materialization"
+  },
   "suite": "PolyBench/C 4.2.1 beta",
   "dataset": "MINI",
   "numeric_profile": "F64",
@@ -43,6 +51,8 @@
     "trmm"
   ],
   "goal": {
+    "partition": "holdout",
+    "selection_partition": "optimization",
     "metric": "geomean_mech_over_c_complete_unmanaged_kernel",
     "parity_max_ratio": 1.0,
     "aggregate_requires_complete_partition": true,

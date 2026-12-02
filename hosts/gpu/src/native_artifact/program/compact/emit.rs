@@ -72,6 +72,7 @@ pub(super) struct Shared<'a> {
     pub classified_histogram: Option<cranelift_module::FuncId>,
     pub matrix_word: Option<FuncId>,
     pub classes: Vec<super::utf8_classes::Proof>,
+    scalar_pow: Option<FuncId>,
 }
 
 pub(in crate::native_artifact) fn define<M: Module>(
@@ -201,6 +202,16 @@ fn define_with_pool<M: Module>(
             .is_some())
     .then(|| word_packs::define_matrix_word(module))
     .transpose()?;
+    // This is the same platform F64 real-power primitive called by
+    // the maintained resident operation. No dynamic library dispatch.
+    let scalar_pow = if actions.iter().any(|recipe| matches!(recipe, Recipe::F64Power { .. })) {
+        let mut signature = module.make_signature();
+        signature.params = vec![AbiParam::new(types::F64); 2];
+        signature.returns = vec![AbiParam::new(types::F64)];
+        Some(module.declare_function("pow", Linkage::Import, &signature).map_err(backend)?)
+    } else {
+        None
+    };
     let shared = Shared {
         compiler_inputs,
         layout,
@@ -212,6 +223,7 @@ fn define_with_pool<M: Module>(
         classified_histogram,
         matrix_word,
         classes,
+        scalar_pow,
     };
     let mut workers = Vec::new();
     for region in &prepared.metadata().parallel.regions {
@@ -926,6 +938,7 @@ fn define_entry<M: Module>(
             let classified_histogram = shared
                 .classified_histogram
                 .map(|id| module.declare_func_in_func(id, b.func));
+            let scalar_pow = shared.scalar_pow.map(|id| module.declare_func_in_func(id, b.func));
             let class_proofs = shared
                 .classes
                 .iter()
@@ -1293,27 +1306,33 @@ fn define_entry<M: Module>(
                     Recipe::Read {
                         source,
                         index,
+                        column,
                         output,
                     } => {
                         let base = layout.slot(source.get());
                         let index = words.read(b, layout.slot(index.get()));
-                        let index = b.ins().iadd_imm(index, -1);
-                        let length = words.read(b, base + 1);
-                        let valid = b.ins().icmp(IntCC::UnsignedLessThan, index, length);
-                        guard(b, valid, error, BOUNDS);
                         let element = layout.ty(source.get()).element()?;
                         let stride = element
                             .packed_bytes
                             .ok_or_else(|| backend("compact read lacks packed stride"))?;
                         let rows = words.read(b, base + 3);
                         let columns = words.read(b, base + 4);
-                        let physical = super::super::codegen::numeric_words::linear_ordinal(
-                            b,
-                            index,
-                            rows,
-                            columns,
-                            plan.values()[source.get() as usize].definition().body(),
-                        );
+                        let length = words.read(b, base + 1);
+                        let physical = if let Some(column) = column {
+                            let column = words.read(b, layout.slot(column.get()));
+                            arrays::cell_ordinal(b, index, column, rows, columns, length, error)
+                        } else {
+                            let index = b.ins().iadd_imm(index, -1);
+                            let valid = b.ins().icmp(IntCC::UnsignedLessThan, index, length);
+                            guard(b, valid, error, BOUNDS);
+                            super::super::codegen::numeric_words::linear_ordinal(
+                                b,
+                                index,
+                                rows,
+                                columns,
+                                plan.values()[source.get() as usize].definition().body(),
+                            )
+                        };
                         let bytes = b.ins().imul_imm(physical, stride as i64);
                         let pointer = words.read(b, base);
                         let pointer = b.ins().iadd(pointer, bytes);
@@ -1380,6 +1399,16 @@ fn define_entry<M: Module>(
                         *output,
                         error,
                     )?,
+                    Recipe::F64Power { operands, output } => {
+                        let args = operands.map(|value| {
+                            let bits = words.read(b, layout.slot(value.get()));
+                            b.ins().bitcast(types::F64, MemFlags::new(), bits)
+                        });
+                        let call = b.ins().call(scalar_pow.expect("selected scalar power import"), &args);
+                        let result = b.inst_results(call)[0];
+                        let bits = b.ins().bitcast(types::I64, MemFlags::new(), result);
+                        words.write(b, layout.slot(output.get()), bits);
+                    }
                     Recipe::Pending(_) => {
                         return Err(backend("compact unresolved operation passed preflight"));
                     }
@@ -1969,10 +1998,11 @@ fn define_entry<M: Module>(
                     "recipe":match &actions[site] {
                         Recipe::StringEqual { .. } => "StringEqual".to_owned(),
                         Recipe::Aggregate(a) => format!("{a:?}"),
-                        Recipe::Read{source,index,output} => format!("Read {source:?} {index:?} {output:?}"),
+                        Recipe::Read{source,index,column,output} => format!("Read {source:?} {index:?} {column:?} {output:?}"),
                         Recipe::Length{source,output} => format!("Length {source:?} {output:?}"),
                         Recipe::Buffer{operation,operands,output} => format!("Buffer {operation:?} {operands:?} {output:?}"),
                         Recipe::Numeric{operation,operands,output} => format!("Numeric {operation:?} {operands:?} {output:?}"),
+                        Recipe::F64Power{operands,output} => format!("F64Power {operands:?} {output:?}"),
                         Recipe::Pending(op) => format!("Pending {op:?}"),
                         Recipe::None => "Scalar/control".to_owned(),
                     },

@@ -17,20 +17,22 @@ The managed benchmark runner preserves those labels in new observations,
 partition receipts, summaries, and console output. Old unlabeled receipts keep
 their original replay shape; they are not rewritten.
 
-The SAMPLES=0 compact-layout and emit-compact=PATH modes use the existing complete
-compact compiler route and return before managed input construction. They are
-compile diagnostics, not timings or bare-kernel qualification. Run
+The SAMPLES=0 compact-layout, emit-compact=PATH, and emit-compact-decoded=PATH
+modes use the existing complete compact compiler route. Object emission validates
+source inputs during the untimed compilation step; it never invokes the managed
+evaluator. These are compile diagnostics, not timings or bare-kernel qualification. Run
 scripts/inventory-polybench-compact.py to retain all thirty compilation outcomes.
 It performs no native execution and never turns partial coverage into a suite
 performance claim.
 
-The upstream r232 compact-owned pilot already linked five original programs and
-timed four optimization cases without the managed evaluator. Those timings still
+The upstream r233 compact-owned qualification now covers all thirty original and
+decoded programs, with a complete separate compact baseline. Its timings still
 include compact heap setup, result/intermediate allocation, and reclamation.
-The next target is caller-buffer/workspace execution of complete kernels, with
-all required numerical work inside the timer and all outputs checked afterward.
-Establish a separate baseline for that boundary; the compact-owned pilot and
-managed history remain separately named evidence.
+The next target is caller-buffer/workspace execution plus reuse of whole-phase
+numerical proofs to eliminate unnecessary materialization. All required numerical
+work stays inside the timer and all outputs must be checked afterward. Establish
+a separate baseline for that boundary; the compact-owned baseline and managed
+history remain separately named evidence.
 
 The thirty Mech programs use the F64 MINI profile and matrix operators,
 broadcasting, comprehensions, pattern matching and finite-state machines. The FSM ports specialize their closed

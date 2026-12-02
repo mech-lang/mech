@@ -494,6 +494,29 @@ pub(super) fn guard_scalar_store(
     Ok(())
 }
 
+pub(in crate::native_artifact::program) fn one_based_cell(
+    b: &mut FunctionBuilder<'_>,
+    row: Value,
+    column: Value,
+    rows: Value,
+    columns: Value,
+) -> ([Value; 2], Value) {
+    let row = b.ins().iadd_imm(row, -1);
+    let row_valid = b.ins().icmp(IntCC::UnsignedLessThan, row, rows);
+    let column = b.ins().iadd_imm(column, -1);
+    let column_valid = b.ins().icmp(IntCC::UnsignedLessThan, column, columns);
+    ([row, column], b.ins().band(row_valid, column_valid))
+}
+
+pub(in crate::native_artifact::program) fn row_major_cell(
+    b: &mut FunctionBuilder<'_>,
+    [row, column]: [Value; 2],
+    columns: Value,
+) -> Value {
+    let start = b.ins().imul(row, columns);
+    b.ins().iadd(start, column)
+}
+
 /// Independent one-based axes over an entry-validated canonical row-major
 /// view. Check both pure axes, then compute only a physical ordinal.
 /// The caller's cold block executes the original selected rejecting operation.
@@ -507,18 +530,13 @@ pub(super) fn cell_address(
     base: Value,
     bad: Block,
 ) -> Result<(Value, cranelift_codegen::ir::Type), NativeCompileError> {
-    let row = b.ins().iadd_imm(row, -1);
-    let row_valid = b.ins().icmp(IntCC::UnsignedLessThan, row, rows);
-    let column = b.ins().iadd_imm(column, -1);
-    let column_valid = b.ins().icmp(IntCC::UnsignedLessThan, column, columns);
+    let (position, valid) = one_based_cell(b, row, column, rows, columns);
     // Both tests are pure words already available at this source operation.
     // One miss edge replays the same original operation, retaining its exact
     // axis error order. Neither an address nor a load precedes both bounds.
-    let valid = b.ins().band(row_valid, column_valid);
     let good = b.create_block();
     b.ins().brif(valid, good, &[], bad, &[]);
     b.switch_to_block(good);
-    let start = b.ins().imul(row, columns);
-    let physical = b.ins().iadd(start, column);
+    let physical = row_major_cell(b, position, columns);
     element_address(b, physical, width, |_| base)
 }
