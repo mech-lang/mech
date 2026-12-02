@@ -1,0 +1,30 @@
+{
+  "driver_sha256": "327638a038f880d91f6c23bb63c4c282f3b0f87b26d84e536a07d71b1939cc80",
+  "cases": {
+    "seidel-2d": {
+      "original": {
+        "metadata_sha256": "73223a48459091af3645257d4fc0a9cf03a425a4961480119c60c81253fa85de",
+        "object_sha256": "70c43796ee36236b0eb6510f4e42ae0e9ce6f2eebf0b4d962c906e5f70b5e503",
+        "graph_admitted": false
+      },
+      "decoded": {
+        "metadata_sha256": "73223a48459091af3645257d4fc0a9cf03a425a4961480119c60c81253fa85de",
+        "object_sha256": "70c43796ee36236b0eb6510f4e42ae0e9ce6f2eebf0b4d962c906e5f70b5e503",
+        "graph_admitted": false
+      }
+    },
+    "non-f64": {
+      "original": {
+        "metadata_sha256": "7b1d56d8e0d31436f1e2fbd4022a68b3989eecf20cff0ec065fa9c1ccbe2c320",
+        "object_sha256": "104244ee186a262da2823e021bbc2de8eefe3bc701376199811f6755664b7cea",
+        "graph_admitted": false
+      },
+      "decoded": {
+        "metadata_sha256": "7b1d56d8e0d31436f1e2fbd4022a68b3989eecf20cff0ec065fa9c1ccbe2c320",
+        "object_sha256": "104244ee186a262da2823e021bbc2de8eefe3bc701376199811f6755664b7cea",
+        "graph_admitted": false
+      }
+    }
+  },
+  "timing_observations": 0
+}

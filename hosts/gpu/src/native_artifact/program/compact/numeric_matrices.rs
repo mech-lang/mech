@@ -84,6 +84,81 @@ enum Kernel {
     Elementwise(NativeScalarOp),
 }
 
+/// Cumulative storage schedule for the straight-line F64 graph. Every numeric
+/// step admitted here reaches exactly one exact-size materialization in `emit`.
+/// Copies alias existing owners. Unknown control flow or storage disables the
+/// certificate while leaving the ordinary compact Object available.
+pub(super) fn workspace_allocation_graph(
+    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+    layout: &Layout,
+    actions: &[Recipe],
+    inputs: &[u32],
+    outputs: &[u32],
+) -> Option<serde_json::Value> {
+    use mech_engine::native_artifact::{
+        NativeIterationAction as Action, NativeIterationTerminator as Term,
+        NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
+        NativeScalarAggregateAction as Aggregate,
+    };
+    use serde_json::json;
+    use std::collections::BTreeSet;
+
+    if !plan.iterations().is_empty() || !plan.collections().is_empty() {
+        return None;
+    }
+    let is_f64 = |kind: &LayoutKind| matches!(kind, LayoutKind::Scalar { bytes: 8, float: true, .. });
+    let mut ports = Vec::new();
+    let mut defined = BTreeSet::new();
+    for &id in inputs {
+        let matrix = match &layout.ty(id).kind {
+            LayoutKind::Array { element } if is_f64(&element.kind) => true,
+            kind if is_f64(kind) => false,
+            _ => return None,
+        };
+        ports.push(json!({"value": id, "matrix": matrix}));
+        defined.insert(id);
+    }
+
+    let mut site = plan.entry() as usize;
+    let mut steps = Vec::new();
+    let mut visited = BTreeSet::new();
+    while visited.insert(site) {
+        let block = plan.blocks().get(site)?;
+        let step = match actions.get(site)? {
+            Recipe::Aggregate(Aggregate::Copy { source, output }) => {
+                Some(("copy", vec![source.get()], output.get()))
+            }
+            Recipe::Numeric { operation, operands, output } => {
+                let op = match operation.kernel {
+                    Kernel::Product => "product",
+                    Kernel::Elementwise(_) => "broadcast",
+                    _ => return None,
+                };
+                if operands.len() != 2 { return None; }
+                Some((op, operands.iter().map(|v| v.get()).collect(), output.get()))
+            }
+            Recipe::None if matches!(block.action(), Action::Scalar(Scalar::None)) => {
+                None
+            }
+            _ => return None,
+        };
+        if let Some((op, operands, result)) = step {
+            if !operands.iter().all(|id| defined.contains(id)) || !defined.insert(result) {
+                return None;
+            }
+            steps.push(json!({"site": site, "op": op, "operands": operands, "output": result}));
+        }
+        match block.terminator() {
+            Term::Scalar(Branch::Jump(next)) => site = next as usize,
+            Term::Scalar(Branch::Complete) if outputs.iter().all(|id| defined.contains(id)) => {
+                return Some(json!({"inputs": ports, "steps": steps, "outputs": outputs}));
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Axis {
     Fixed(u64),
