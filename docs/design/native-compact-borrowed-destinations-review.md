@@ -35,3 +35,22 @@ export MECH_PARENT_RECORD="$BENCHMARKS/experiments/mech/mechdeflate-cranelift-v1
 export MECH_TEST_COMPACT_PARENT_OBJECTS="$MECH_PARENT_RECORD/artifacts/parent-v1"
 export MECH_TEST_COMPACT_PARENT_ITERATION_OBJECTS="$MECH_PARENT_RECORD/artifacts/candidate-v2"
 ```
+
+## M1 validation
+
+The tested compiler was `11837c774edbcb7a59f1b43c5044281200707001`, tree `59b24265bce441bdb64b83a7fc303d2302c39034`. It includes the #1013 parent at `e9238651acb39819f7c8a598bab86e39fafb57cb`. The seven release selections passed 68 tests. The runtime-only build and all four repository checks passed. Each form ran 69 scheduled calls through a linked runtime-only host. All eight v3 objects were byte-identical across source and decoded bytecode. For each form, the candidate runtime executed all eight original v1 and three original v2 objects before re-emission. Each import path refused to link when the parent receipt directory was omitted. Every re-emitted object matched its parent hash. [Validation report](https://github.com/mech-lang/benchmarks/blob/4c95b70cb4a06ae899202ae760a4ee916683e12f/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/11837c774edbcb7a59f1b43c5044281200707001/compact-borrowed-destinations/validation.md) · [Artifact receipts](https://github.com/mech-lang/benchmarks/blob/4c95b70cb4a06ae899202ae760a4ee916683e12f/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/11837c774edbcb7a59f1b43c5044281200707001/compact-borrowed-destinations/receipts.json)
+
+The compiler identified payload and prefix at ports 3 and 2 in the four-input framing program and at ports 2 and 3 in its permuted form. Increasing an auxiliary row from 1 to 4,096 bytes preserved both output and work for equal payload, prefix and marker. The largest maintained stored-stream case used 1,769,446 payload bytes and a 3-byte prefix. It charged 722,575,223 work units and released the final 1,769,589 bytes when the result was dropped. All 14 invalid programs failed on their specified ownership or progress obligation in both forms.
+
+Denial of the stored entry’s initial reservation reported native status 103426 at canonical block 7 (source node 5). It allocated and freed 1,120 infrastructure bytes. Division after a successful reservation reported status 1 at canonical block 10 (source node 8), allocated and freed 1,133 bytes, and preserved the prior output. Both calls retained their exact prepaid work, and both retries returned the memory account to zero after dropping the final output.
+
+## Remaining whole-encoder obligations
+
+The complete encoder reached its validated canonical plan at a table allowance of 256 MiB. The source and decoded plans agreed on 45,109 reachable blocks of 46,260, 25,172 reachable values of 25,602, and 31 cyclic reachable components. Checked entry refused an unsupported action. The existing layout derivation succeeded and enabled individual recipe assessment. [Canonical inventory](https://github.com/mech-lang/benchmarks/blob/4c95b70cb4a06ae899202ae760a4ee916683e12f/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/11837c774edbcb7a59f1b43c5044281200707001/compact-borrowed-destinations/encoder-admission-inventory.json)
+
+| Area | Canonical evidence and outstanding proof |
+| --- | --- |
+| Loops | Of 484 reachable loops, 456 are nested. Tail 0 has a certified payload at port 0 with a chunk bound of 65,535. Another 262 lack a certified payload span, 125 need a counted or collection bound, 89 include nested Tail loops, 6 contain a non-Tail child, and one lacks an invariant public payload. |
+| Layouts and actions | Reachable values include 121 U16 matrices, 2,090 U32 matrices, 588 U64 matrices and 6 matrices of records. Checked admission also needs coverage for wider aggregates, enums and matrix operations. |
+| Ownership | Among the reachable buffer operations are 553 indexed replacements, 4 clears and 2 reserves. Admission needs a lineage proof across these updates and the multiple loops. |
+| Work and selected code | The whole-entry charge depends on proved extents, composed loop bounds and destination ownership. Helper copies and generated frames can be assessed once the complete entry reaches checked selection. |
