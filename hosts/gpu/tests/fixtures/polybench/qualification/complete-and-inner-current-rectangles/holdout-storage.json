@@ -1,0 +1,112 @@
+{
+  "jacobi-2d": {
+    "A": {
+      "object_sha256": "eb57e4ca4c09c72886dae37c7e4f2e35710a5d6c7729770e8b34f9dae6e0f31e",
+      "actual_payload": {
+        "requests": 1480,
+        "requested_bytes": 1200000,
+        "copied_bytes_runtime_counter": 297600,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 26176
+      }
+    },
+    "B": {
+      "object_sha256": "cc638e38954f80ac02635391590c8979f68b47a1cde62412ad18f12777961985",
+      "actual_payload": {
+        "requests": 40,
+        "requested_bytes": 288000,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 21600
+      }
+    }
+  },
+  "symm": {
+    "A": {
+      "object_sha256": "19ddcd046fcccd1f91ed75455a105042ae3c66469f15d141a289ebe1f0063211",
+      "actual_payload": {
+        "requests": 31,
+        "requested_bytes": 37600,
+        "copied_bytes_runtime_counter": 4960,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 14400
+      }
+    },
+    "B": {
+      "object_sha256": "438d80f909f9559ff84f94a4581344a53cfe4410615c04defc39c299e4bae3be",
+      "actual_payload": {
+        "requests": 5,
+        "requested_bytes": 22400,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 14400
+      }
+    }
+  },
+  "syr2k": {
+    "A": {
+      "object_sha256": "c83d52bddd4fa83882e66a13b152c6d1107ceedcc5d305db45de8181b4e87583",
+      "actual_payload": {
+        "requests": 46,
+        "requested_bytes": 90000,
+        "copied_bytes_runtime_counter": 7440,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 21600
+      }
+    },
+    "B": {
+      "object_sha256": "2445b99030c7b9e1a44b56473975d4688b21ba2de296ca5e378c560e53a98956",
+      "actual_payload": {
+        "requests": 10,
+        "requested_bytes": 67200,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 21600
+      }
+    }
+  },
+  "syrk": {
+    "A": {
+      "object_sha256": "57bfa549fa5ac3d231edaac7a090deb6f39e1832402e6226dca33e3df1fffa05",
+      "actual_payload": {
+        "requests": 42,
+        "requested_bytes": 63600,
+        "copied_bytes_runtime_counter": 7440,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 21600
+      }
+    },
+    "B": {
+      "object_sha256": "8659889bdc5202102edf15693253df3a6f2bcc7b51f6b4806419a7ddd89b1a69",
+      "actual_payload": {
+        "requests": 6,
+        "requested_bytes": 40800,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 21600
+      }
+    }
+  },
+  "trmm": {
+    "A": {
+      "object_sha256": "bbf6d9dfc9da1a630d5334291f5dcde3ceb5d9a770c86da5a2db3947b70f76db",
+      "actual_payload": {
+        "requests": 29,
+        "requested_bytes": 28000,
+        "copied_bytes_runtime_counter": 4960,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 9600
+      }
+    },
+    "B": {
+      "object_sha256": "cb883ca7f052749202231f9a5bbc9d685e931e27e2bd476cf6765563f42c3ba5",
+      "actual_payload": {
+        "requests": 3,
+        "requested_bytes": 12800,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 9600
+      }
+    }
+  }
+}
