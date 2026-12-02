@@ -1,0 +1,105 @@
+{
+  "scope": "optimization15 only",
+  "qualifications": {
+    "A": {
+      "qualification_sha256": "5bd164ec0714a77b962f37bc0c99b2fbcb25e5d7e331faf99966c642fa81e305",
+      "source_and_decoded_programs": 30
+    },
+    "B": {
+      "qualification_sha256": "578bbe611817149398b533368b71a127a3dba4329e35b938adf35a56b0865ab2",
+      "source_and_decoded_programs": 30
+    }
+  },
+  "changed": {
+    "object": [
+      "correlation",
+      "nussinov"
+    ],
+    "entry": [
+      "correlation",
+      "nussinov"
+    ],
+    "whole": [
+      "correlation",
+      "nussinov"
+    ]
+  },
+  "actual": {
+    "2mm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "3mm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "atax": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "bicg": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "cholesky": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "correlation": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "covariance": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "deriche": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "doitgen": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "durbin": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "gemm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "gramschmidt": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "mvt": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "nussinov": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "seidel-2d": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    }
+  },
+  "timing_observations": 0
+}

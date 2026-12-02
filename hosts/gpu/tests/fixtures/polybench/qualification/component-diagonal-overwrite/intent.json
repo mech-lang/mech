@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "diagonal-overwrite",
+  "optimization_cases": [
+    "correlation"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/declarations/diagonal-overwrite/source.md",
+      "sha256": "098b5126da1a519f489c26cff712c565abd0b6b6fdf71293961ba555b6c368e1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/declarations/diagonal-overwrite/correction.md",
+      "sha256": "2acc28f4bb87ad3fcbf838694f4ed5978139841bad0d7ebfa6227b1240343435"
+    }
+  ],
+  "hypothesis": "Publish a proved diagonal overwrite directly in the exclusively owned square result and remove the nested column/build intermediates, while preserving off-diagonal bits and source failure order.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

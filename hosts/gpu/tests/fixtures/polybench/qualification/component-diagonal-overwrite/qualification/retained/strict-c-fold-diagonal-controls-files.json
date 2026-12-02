@@ -1,0 +1,14 @@
+{
+  "README.md": "61c188e008f630c94b7490e3915677806fb530f3665ca2cccd3f837d2b3d4c44",
+  "correlation/fixture.json": "e644081cb026025ca9b5af6b3ef0694f65a420ee066cd8583acff618fdf5e34f",
+  "correlation/numerical.S": "f102e1ddf5160ada268502a2dc184d535bf280e42bd97fb4b10bdd252dc9f27e",
+  "correlation/strict-c": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+  "correlation/strict-reach.json": "68a3a49774370a20bd7268cca2d9a37ebfe844b864ac98953ac0fcb841ae1b99",
+  "donors.json": "06314fd643127d21ec57cc32ae0e36b91588e7956b9bb7dade57345b886b2aab",
+  "nussinov/changed-strict.json": "ef688a6e56db057cbe6b87c6e8a5ab81ec1c799076b4a4969b5fb524e0fa1838",
+  "nussinov/fixture.json": "e76d06d8074f1d07807cc02be94cf45a3598076405ffab1cfdb7e65d5bbbaf34",
+  "nussinov/numerical.S": "62646e565ac067eddd88d5d91d8e08a14a5a5e8d49daec6916fd8beab56ca2d6",
+  "nussinov/strict-c": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+  "nussinov/strict-reach.json": "ca32f15988a6e931a83cdf68ea90ea6856a91d2bd684d355ca23c4a12712be66",
+  "verify.py": "32bb3a0710b3ce53f3d6e16785ed87de95bac9413b201ab55aca7c524b52b94c"
+}
