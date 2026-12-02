@@ -13,7 +13,7 @@ use crate::native_artifact::{
     codegen::common::ssa_words::Words,
     program::{
         codegen::{
-            numeric_phase_maps::emit_compact_projection_consumers,
+            numeric_phase_maps::{ProjectionWork, emit_compact_projection_consumers},
             numeric_phase_reductions::{CompactMapOutput, emit_compact_range_map},
         },
         prepare::{
@@ -35,6 +35,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "projection_stack_map.rs"]
 mod stack_map;
+#[path = "projection_carry.rs"]
+mod carry;
+pub(super) use carry::Epoch;
 pub(super) use stack_map::StackMap;
 
 pub(super) struct Transition<'a> {
@@ -42,7 +45,7 @@ pub(super) struct Transition<'a> {
     pub entry: usize,
     pub exit: usize,
     pub sites: BTreeSet<usize>,
-    outer: usize,
+    pub(super) outer: usize,
     group: ProjectionConsumers,
     normalized: u32,
     // Input matrix spans stay borrowed throughout the invocation.
@@ -412,6 +415,7 @@ impl<'a> Transition<'a> {
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
         input_packet: Value,
+        carry: Option<Epoch>,
         words: &Words,
         layout: &Layout,
         arrays: &Arrays,
@@ -574,6 +578,7 @@ impl<'a> Transition<'a> {
         let norm = words.read(b, layout.slot(self.group.norm));
         let norm = b.ins().bitcast(types::F64, MemFlags::new(), norm);
         let (old_a, new_a) = data.expect("proved update");
+        let incoming = carry.map(|epoch| epoch.begin(b));
         let direct = emit_compact_projection_consumers(
             b,
             &self.group,
@@ -584,15 +589,28 @@ impl<'a> Transition<'a> {
             pivot,
             norm,
             ordinary,
-            |b, end, restored| {
+            incoming,
+            |b, event| {
                 arrays.source(self.entry);
-                arrays.work(b, work_events::COPY, |b| {
-                    let columns = b.ins().isub(end, pivot);
-                    let bytes = (self.group.rows * 8) as i64;
-                    // Every overwritten cell was saved; a failed attempt also
-                    // read the saved bits and restored its registered bank.
-                    b.ins().imul_imm(columns, if restored { bytes * 2 } else { bytes })
-                });
+                match event {
+                    ProjectionWork::ReadFactors => arrays.work(b, work_events::RANGE_READS,
+                        |b| b.ins().iconst(types::I64, self.group.rows as i64)),
+                    ProjectionWork::ReadMatrix => arrays.work(b, work_events::RANGE_READS, |b| {
+                        let trailing = b.ins().irsub_imm(pivot, self.group.columns as i64);
+                        let round = b.ins().iadd_imm(trailing, 1);
+                        let covered = b.ins().band_imm(round, -2);
+                        b.ins().imul_imm(covered, self.group.rows as i64)
+                    }),
+                    ProjectionWork::RangeReused => arrays.work(b, work_events::RANGE_REUSED,
+                        |b| b.ins().iconst(types::I64, 1)),
+                    ProjectionWork::RangeCertified => arrays.work(b, work_events::RANGE_CERTIFIED,
+                        |b| b.ins().iconst(types::I64, 1)),
+                    ProjectionWork::Journal { through, restored } => arrays.work(b, work_events::COPY, |b| {
+                        let columns = b.ins().isub(through, pivot);
+                        let bytes = (self.group.rows * 8) as i64;
+                        b.ins().imul_imm(columns, if restored { bytes * 2 } else { bytes })
+                    }),
+                }
             },
         );
         arrays.source(self.entry);
@@ -656,6 +674,9 @@ impl<'a> Transition<'a> {
             );
         }
         arrays.retire(b, words, &self.retire, error);
+        if let Some((epoch, (_, issued))) = carry.zip(incoming) {
+            epoch.commit(b, issued);
+        }
         b.ins().jump(after, &[]);
         b.switch_to_block(ordinary);
         arrays.source(self.entry);
