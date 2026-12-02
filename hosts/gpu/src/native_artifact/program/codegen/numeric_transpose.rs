@@ -12,6 +12,23 @@ pub(in crate::native_artifact::program) fn emit(
     input_columns: Value,
     done: Block,
 ) {
+    emit_cells(b, count, output_columns, input_columns, done, |b, from, to| {
+        let from = address(b, input, from);
+        let to = address(b, output, to);
+        let word = b.ins().load(types::I64, MemFlags::new(), from, 0);
+        b.ins().store(MemFlags::new(), word, to, 0);
+    });
+}
+
+/// Transpose coordinates for an operation's exact allocated element layout.
+pub(in crate::native_artifact::program) fn emit_cells<R>(
+    b: &mut FunctionBuilder<'_>,
+    count: Value,
+    output_columns: Value,
+    input_columns: Value,
+    done: Block,
+    copy: impl FnOnce(&mut FunctionBuilder<'_>, Value, Value) -> R,
+) -> R {
     let header = b.create_block();
     let body = b.create_block();
     b.append_block_param(header, types::I64);
@@ -28,10 +45,8 @@ pub(in crate::native_artifact::program) fn emit(
     let column = b.ins().urem(index, output_columns);
     let source = b.ins().imul(column, input_columns);
     let source = b.ins().iadd(source, row);
-    let from = address(b, input, source);
-    let to = address(b, output, index);
-    let word = b.ins().load(types::I64, MemFlags::new(), from, 0);
-    b.ins().store(MemFlags::new(), word, to, 0);
+    let result = copy(b, source, index);
     let next = b.ins().iadd_imm(index, 1);
     b.ins().jump(header, &[next.into()]);
+    result
 }

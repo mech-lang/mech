@@ -191,7 +191,8 @@ impl OwnerFlow {
                     },
                     Recipe::Aggregate(Aggregate::Observe { .. })
                     | Recipe::Length { .. }
-                    | Recipe::StringEqual { .. } => {}
+                    | Recipe::StringEqual { .. }
+                    | Recipe::F64Power { .. } => {}
                     Recipe::Pending(_) => {
                         return Err(backend(
                             "compact owner proof encountered an unresolved operation",

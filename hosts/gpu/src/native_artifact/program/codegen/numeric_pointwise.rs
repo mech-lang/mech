@@ -30,6 +30,18 @@ impl Terms for Unary {
     }
 }
 
+pub(in crate::native_artifact::program) fn emit_unary(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    input: Value,
+    output: Value,
+    count: Value,
+    columns: Value,
+    done: Block,
+) {
+    emit(b, output, count, columns, &Unary { pointer: input, operation: op }, done)
+}
+
 pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,
     output: Value,

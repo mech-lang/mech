@@ -120,7 +120,7 @@ fn cell(
     let result = b.use_var(sum);
     terms.publish(b, output, index, result, vector);
 }
-pub(super) fn emit(
+pub(in crate::native_artifact::program) fn emit(
     b: &mut FunctionBuilder<'_>,
     input: Value,
     output: Value,

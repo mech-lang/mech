@@ -103,7 +103,7 @@ fn run() -> Result<Json, String> {
     let args: Vec<_> = std::env::args().collect();
     if !(3..=5).contains(&args.len()) {
         return Err(
-            "usage: polybench_qualification SOURCE.mec INPUTS.json [SAMPLES] [resident-reference|emit-object=PATH|compact-layout|emit-compact=PATH]"
+            "usage: polybench_qualification SOURCE.mec INPUTS.json [SAMPLES] [resident-reference|emit-object=PATH|compact-layout|emit-compact=PATH|emit-compact-decoded=PATH]"
                 .into(),
         );
     }
@@ -113,6 +113,7 @@ fn run() -> Result<Json, String> {
             !matches!(mode.as_str(), "resident-reference" | "compact-layout")
                 && !mode.starts_with("emit-object=")
                 && !mode.starts_with("emit-compact=")
+                && !mode.starts_with("emit-compact-decoded=")
         })
     {
         return Err("unknown PolyBench qualification mode".into());
@@ -151,12 +152,29 @@ fn run() -> Result<Json, String> {
                 .map_err(err)?;
         return Ok(json!({"status":"ok","mode":"compact-layout","inventory":inventory}));
     }
-    if let Some(path) = args.get(4).and_then(|mode| mode.strip_prefix("emit-compact=")) {
+    let compact = args.get(4).and_then(|mode| {
+        mode.strip_prefix("emit-compact=")
+            .map(|path| (path, false))
+            .or_else(|| mode.strip_prefix("emit-compact-decoded=").map(|path| (path, true)))
+    });
+    if let Some((path, decoded)) = compact {
         if path.is_empty() {
             return Err("compact Object output path is empty".into());
         }
+        let restored;
+        let artifact = if decoded {
+            let image = mech_engine::encode_program_artifact_bytecode_v1(&artifact).map_err(err)?;
+            restored = mech_engine::decode_program_artifact_bytecode_v1(&image).map_err(err)?;
+            &restored
+        } else {
+            &artifact
+        };
+        // The standalone host borrows the supplied fixture storage directly.
+        // Validate the input's exact source schema and extents before linking.
+        let memory = ManagedMemoryBudget::new(2 * 1024 * 1024 * 1024);
+        let _validated = inputs(artifact, &config, &memory)?;
         let (bytes, metadata) =
-            mech_gpu::native_artifact::emit_compact_closed_object_for_diagnostic(&artifact, &catalog)
+            mech_gpu::native_artifact::emit_compact_closed_object_for_diagnostic(artifact, &catalog)
                 .map_err(err)?;
         let path = std::path::Path::new(path);
         std::fs::write(path, bytes).map_err(err)?;

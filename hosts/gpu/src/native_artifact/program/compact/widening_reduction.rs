@@ -156,6 +156,7 @@ impl Visit<'_> {
             Recipe::Read {
                 source,
                 index,
+                column: None,
                 output,
             } if self.active && self.word(*index)? == Word::NextIndex => (
                 *output,

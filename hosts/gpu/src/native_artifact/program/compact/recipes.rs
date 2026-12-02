@@ -27,6 +27,7 @@ pub(in crate::native_artifact) enum Recipe {
     Read {
         source: Value,
         index: Value,
+        column: Option<Value>,
         output: Value,
     },
     Buffer {
@@ -37,6 +38,10 @@ pub(in crate::native_artifact) enum Recipe {
     Numeric {
         operation: super::numeric_matrices::Operation,
         operands: Box<[Value]>,
+        output: Value,
+    },
+    F64Power {
+        operands: [Value; 2],
         output: Value,
     },
     Pending(Primitive),
@@ -203,15 +208,22 @@ pub(in crate::native_artifact) fn derive(
                     output: *output,
                 }
             }
-            Primitive::MatrixScalarAccess => {
-                if operands.len() != 2 {
+            primitive @ (Primitive::MatrixScalarAccess | Primitive::MatrixCellAccess) => {
+                let cell = primitive == Primitive::MatrixCellAccess;
+                if operands.len() != 2 + usize::from(cell) {
                     return Err(backend("compact scalar access source arity differs"));
                 }
                 let element = layout.ty(operands[0].get()).element()?;
                 check_width(layout, *output, element.words)?;
+                if cell && operands[1..].iter().any(|selector| {
+                    !matches!(layout.ty(selector.get()).kind, LayoutKind::Scalar { float: false, .. })
+                }) {
+                    return Ok(Recipe::Pending(primitive));
+                }
                 Recipe::Read {
                     source: operands[0],
                     index: operands[1],
+                    column: operands.get(2).copied(),
                     output: *output,
                 }
             }
@@ -233,12 +245,23 @@ pub(in crate::native_artifact) fn derive(
             | Primitive::SequenceAppendSublist
             | Primitive::SequenceClear
             | Primitive::MatrixIndexedReplace
+            | Primitive::MatrixCellReplace
             | Primitive::MatrixHorizontal(1..=2)
             | Primitive::MatrixConversion) => Recipe::Buffer {
                 operation,
                 operands: operands.clone(),
                 output: *output,
             },
+            Primitive::F64Power if operands.len() == 2
+                && operands.iter().chain(core::iter::once(output)).all(|value| {
+                    matches!(
+                        layout.ty(value.get()).kind,
+                        LayoutKind::Scalar { bytes: 8, float: true, .. }
+                    )
+                }) => Recipe::F64Power {
+                    operands: [operands[0], operands[1]],
+                    output: *output,
+                },
             primitive => match super::numeric_matrices::Operation::derive(template) {
                 Some(operation) => Recipe::Numeric {
                     operation,

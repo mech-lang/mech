@@ -1,24 +1,31 @@
 //! Dense F64 operations over the compact path's borrowed and private array views.
 use super::{
     arrays::{self, Arrays},
-    layout::Layout,
+    layout::{Layout, LayoutKind},
 };
 use crate::native_artifact::{
     NativeCompileError,
     codegen::common::ssa_words::Words,
     compact_runtime::INVALID,
     compiler::{backend, guard},
-    program::codegen::{numeric_product, numeric_transpose},
+    program::codegen::{
+        numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum, numeric_transpose,
+    },
 };
-use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_core::{DimensionExpr, SchemaBody};
-use mech_engine::native_artifact::{NativeMatchValue as Source, NativeProgramLibraryTemplate};
+use mech_engine::native_artifact::{
+    NativeMatchValue as Source, NativeProgramLibraryTemplate, NativeScalarOp,
+};
 
 #[derive(Clone, Copy, Debug)]
 enum Kernel {
     Product,
     Transpose,
+    Unary(NativeScalarOp),
+    Sum(usize),
+    Elementwise(NativeScalarOp),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -45,6 +52,12 @@ impl Operation {
             Kernel::Product
         } else if template.f64_matrix_transpose() {
             Kernel::Transpose
+        } else if let Some(operation) = template.f64_matrix_unary_op() {
+            Kernel::Unary(operation)
+        } else if let Some(axis) = template.f64_matrix_sum_axis() {
+            Kernel::Sum(axis)
+        } else if let Some(operation) = template.f64_matrix_binary_op() {
+            Kernel::Elementwise(operation)
         } else {
             return None;
         };
@@ -180,6 +193,97 @@ impl View {
     }
 }
 
+enum Operand {
+    Scalar(Value),
+    Matrix(View),
+}
+
+impl Operand {
+    fn read(
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        source: Source,
+        error: Block,
+    ) -> Result<Self, NativeCompileError> {
+        if matches!(
+            layout.ty(source.get()).kind,
+            LayoutKind::Scalar {
+                bytes: 8,
+                float: true,
+                ..
+            }
+        ) {
+            Ok(Self::Scalar(words.read(b, layout.slot(source.get()))))
+        } else {
+            Ok(Self::Matrix(View::read(b, words, layout, source, error)?))
+        }
+    }
+
+    fn axes(&self, b: &mut FunctionBuilder<'_>) -> [Value; 2] {
+        match self {
+            Self::Scalar(_) => [b.ins().iconst(types::I64, 1); 2],
+            Self::Matrix(view) => [view.rows, view.columns],
+        }
+    }
+
+    fn broadcast(&self, b: &mut FunctionBuilder<'_>, rows: Value, columns: Value) -> [Value; 3] {
+        let zero = b.ins().iconst(types::I64, 0);
+        let view = match self {
+            Self::Scalar(value) => return [zero, *value, zero],
+            Self::Matrix(view) => view,
+        };
+        let equal_rows = b.ins().icmp(IntCC::Equal, view.rows, rows);
+        let equal_columns = b.ins().icmp(IntCC::Equal, view.columns, columns);
+        let exact = b.ins().band(equal_rows, equal_columns);
+        let one_row = b.ins().icmp_imm(IntCC::Equal, view.rows, 1);
+        let one_column = b.ins().icmp_imm(IntCC::Equal, view.columns, 1);
+        let single = b.ins().band(one_row, one_column);
+        let read = b.create_block();
+        let modes = b.create_block();
+        b.append_block_param(modes, types::I64);
+        b.ins().brif(single, read, &[], modes, &[zero.into()]);
+        b.switch_to_block(read);
+        let scalar = b.ins().load(types::I64, MemFlags::new(), view.data, 0);
+        b.ins().jump(modes, &[scalar.into()]);
+        b.switch_to_block(modes);
+        let scalar = b.block_params(modes)[0];
+        // Match resident priority: exact, singleton, column, then row.
+        let scalar_mode = zero;
+        let exact_mode = b.ins().iconst(types::I64, 1);
+        let column_mode = b.ins().iconst(types::I64, 2);
+        let row_mode = b.ins().iconst(types::I64, 3);
+        let column = b.ins().band(equal_rows, one_column);
+        let vector = b.ins().select(column, column_mode, row_mode);
+        let nonexact = b.ins().select(single, scalar_mode, vector);
+        let mode = b.ins().select(exact, exact_mode, nonexact);
+        [view.data, scalar, mode]
+    }
+}
+
+fn broadcast_axis(b: &mut FunctionBuilder<'_>, a: Value, c: Value, error: Block) -> Value {
+    let same = b.ins().icmp(IntCC::Equal, a, c);
+    let left_repeats = b.ins().icmp_imm(IntCC::Equal, a, 1);
+    let right_repeats = b.ins().icmp_imm(IntCC::Equal, c, 1);
+    let one_repeats = b.ins().bor(left_repeats, right_repeats);
+    let valid = b.ins().bor(same, one_repeats);
+    guard(b, valid, error, INVALID);
+    let extent = b.ins().select(left_repeats, c, a);
+    let fits = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedLessThanOrEqual, extent, u32::MAX as i64);
+    guard(b, fits, error, INVALID);
+    extent
+}
+
+enum Computation {
+    Product(View, View),
+    Transpose(View),
+    Unary(NativeScalarOp, View),
+    Sum(usize, View),
+    Binary(NativeScalarOp, Operand, Operand),
+}
+
 pub(super) fn emit(
     operation: &Operation,
     arrays: &Arrays,
@@ -190,19 +294,43 @@ pub(super) fn emit(
     output: Source,
     error: Block,
 ) -> Result<(), NativeCompileError> {
-    let (left, right, rows, columns) = match (operation.kernel, operands) {
+    let (computation, rows, columns) = match (operation.kernel, operands) {
         (Kernel::Product, [lhs, rhs]) => {
             let left = View::read(b, words, layout, *lhs, error)?;
             let right = View::read(b, words, layout, *rhs, error)?;
             let aligned = b.ins().icmp(IntCC::Equal, left.columns, right.rows);
             guard(b, aligned, error, INVALID);
             let (rows, columns) = (left.rows, right.columns);
-            (left, Some(right), rows, columns)
+            (Computation::Product(left, right), rows, columns)
         }
         (Kernel::Transpose, [source]) => {
             let input = View::read(b, words, layout, *source, error)?;
             let (rows, columns) = (input.columns, input.rows);
-            (input, None, rows, columns)
+            (Computation::Transpose(input), rows, columns)
+        }
+        (Kernel::Unary(op), [source]) => {
+            let input = View::read(b, words, layout, *source, error)?;
+            let (rows, columns) = (input.rows, input.columns);
+            (Computation::Unary(op, input), rows, columns)
+        }
+        (Kernel::Sum(axis), [source]) => {
+            let input = View::read(b, words, layout, *source, error)?;
+            let one = b.ins().iconst(types::I64, 1);
+            let (rows, columns) = if axis == 0 {
+                (one, input.columns)
+            } else {
+                (input.rows, one)
+            };
+            (Computation::Sum(axis, input), rows, columns)
+        }
+        (Kernel::Elementwise(op), [lhs, rhs]) => {
+            let left = Operand::read(b, words, layout, *lhs, error)?;
+            let right = Operand::read(b, words, layout, *rhs, error)?;
+            let [lr, lc] = left.axes(b);
+            let [rr, rc] = right.axes(b);
+            let rows = broadcast_axis(b, lr, rr, error);
+            let columns = broadcast_axis(b, lc, rc, error);
+            (Computation::Binary(op, left, right), rows, columns)
         }
         _ => return Err(backend("compact F64 operation source arity differs")),
     };
@@ -213,8 +341,8 @@ pub(super) fn emit(
     // is installed. The compact heap retains ownership on every error exit.
     let mut result = arrays.allocate(b, count, element, false, error)?;
     let done = b.create_block();
-    if let Some(right) = right {
-        numeric_product::emit(
+    match computation {
+        Computation::Product(left, right) => numeric_product::emit(
             b,
             left.data,
             right.data,
@@ -225,9 +353,41 @@ pub(super) fn emit(
             true,
             true,
             done,
-        );
-    } else {
-        numeric_transpose::emit(b, left.data, result[0], count, columns, left.columns, done);
+        ),
+        Computation::Transpose(input) => numeric_transpose::emit(
+            b,
+            input.data,
+            result[0],
+            count,
+            columns,
+            input.columns,
+            done,
+        ),
+        Computation::Unary(op, input) => {
+            numeric_pointwise::emit_unary(b, op, input.data, result[0], count, columns, done)
+        }
+        Computation::Sum(axis, input) => {
+            let inner = if axis == 0 { input.rows } else { input.columns };
+            numeric_sum::emit(b, input.data, result[0], count, inner, axis, done);
+        }
+        Computation::Binary(op, left, right) => {
+            let [left_ptr, left_scalar, left_mode] = left.broadcast(b, rows, columns);
+            let [right_ptr, right_scalar, right_mode] = right.broadcast(b, rows, columns);
+            numeric_broadcast_rows::emit(
+                b,
+                op,
+                left_ptr,
+                right_ptr,
+                left_scalar,
+                right_scalar,
+                result[0],
+                count,
+                columns,
+                left_mode,
+                right_mode,
+                done,
+            );
+        }
     }
     b.switch_to_block(done);
     result[1] = count;

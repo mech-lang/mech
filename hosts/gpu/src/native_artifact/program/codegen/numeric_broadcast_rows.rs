@@ -96,7 +96,7 @@ fn rows(
     b.ins().jump(header, &[]);
 }
 
-pub(super) fn emit(
+pub(in crate::native_artifact::program) fn emit(
     b: &mut FunctionBuilder<'_>,
     op: NativeScalarOp,
     left: Value,

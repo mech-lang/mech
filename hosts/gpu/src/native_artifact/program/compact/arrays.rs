@@ -89,6 +89,26 @@ pub(super) fn write(words: &Words, b: &mut FunctionBuilder<'_>, base: usize, val
         words.write(b, base + i, value)
     }
 }
+pub(super) fn cell_ordinal(
+    b: &mut FunctionBuilder<'_>,
+    row: Value,
+    column: Value,
+    rows: Value,
+    columns: Value,
+    length: Value,
+    error: Block,
+) -> Value {
+    use super::super::codegen::numeric_words::{one_based_cell, row_major_cell};
+    let (position, valid) = one_based_cell(b, row, column, rows, columns);
+    guard(b, valid, error, BOUNDS);
+    // Shape and backing are admitted by the compact ABI before invoking the
+    // linked entry. Keep the initialized length check at the native read or
+    // write where a source-derived view changes.
+    let ordinal = row_major_cell(b, position, columns);
+    let initialized = b.ins().icmp(IntCC::UnsignedLessThan, ordinal, length);
+    guard(b, initialized, error, BOUNDS);
+    ordinal
+}
 fn row(b: &mut FunctionBuilder<'_>, view: &[Value], error: Block) {
     let valid = b.ins().icmp_imm(IntCC::Equal, view[3], 1);
     guard(b, valid, error, INVALID);
@@ -819,7 +839,7 @@ impl Arrays {
             | P::SequenceAppend
             | P::MatrixHorizontal(2) => 2,
             P::SequenceAppendLeBytes | P::MatrixIndexedReplace => 3,
-            P::SequenceAppendSublist => 4,
+            P::SequenceAppendSublist | P::MatrixCellReplace => 4,
             _ => return Err(backend("compact unresolved concrete array operation")),
         };
         if operands.len() != expected {
@@ -916,24 +936,29 @@ impl Arrays {
                 let values = read(words, b, layout, operands[1]);
                 self.append_values(b, &view, &values, element, consume, error)?
             }
-            P::MatrixIndexedReplace => {
+            P::MatrixIndexedReplace | P::MatrixCellReplace => {
                 same_elements(element, layout.ty(operands[1].get()))?;
-                if !integer_element(element) {
-                    return Err(backend(
-                        "compact floating indexed equality remains unsupported",
-                    ));
+                if !integer_element(element)
+                    && !matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                {
+                    return Err(backend("compact indexed equality requires exact scalar words"));
                 }
                 let index = words.read(b, layout.slot(operands[2].get()));
-                let index = b.ins().iadd_imm(index, -1);
-                let valid = b.ins().icmp(IntCC::UnsignedLessThan, index, view[1]);
-                guard(b, valid, error, BOUNDS);
-                let physical = super::super::codegen::numeric_words::linear_ordinal(
-                    b,
-                    index,
-                    view[3],
-                    view[4],
-                    source_schema,
-                );
+                let physical = if operation == P::MatrixCellReplace {
+                    let column = words.read(b, layout.slot(operands[3].get()));
+                    cell_ordinal(b, index, column, view[3], view[4], view[1], error)
+                } else {
+                    let index = b.ins().iadd_imm(index, -1);
+                    let valid = b.ins().icmp(IntCC::UnsignedLessThan, index, view[1]);
+                    guard(b, valid, error, BOUNDS);
+                    super::super::codegen::numeric_words::linear_ordinal(
+                        b,
+                        index,
+                        view[3],
+                        view[4],
+                        source_schema,
+                    )
+                };
                 let bytes = b.ins().imul_imm(physical, width as i64);
                 let address = b.ins().iadd(view[0], bytes);
                 let values = read(words, b, layout, operands[1]);

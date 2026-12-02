@@ -4,12 +4,15 @@
 use super::{
     arrays::{self, Arrays},
     constants::Initial,
-    layout::Layout,
+    layout::{Layout, Type},
     packed,
     word_collections::Kernel,
 };
 use crate::native_artifact::codegen::common::ssa_words::Words;
-use crate::native_artifact::program::prepare::PreparedNativeProgram;
+use crate::native_artifact::program::{
+    codegen::numeric_transpose,
+    prepare::PreparedNativeProgram,
+};
 use crate::native_artifact::{
     NativeCompileError,
     compiler::{backend, guard},
@@ -42,6 +45,33 @@ fn variable(b: &mut FunctionBuilder<'_>, zero: Value) -> Variable {
     b.def_var(v, zero);
     v
 }
+fn transpose_block(
+    b: &mut FunctionBuilder<'_>,
+    input: Value,
+    output: Value,
+    count: Value,
+    output_columns: Value,
+    input_columns: Value,
+    element: &Type,
+    done: Block,
+) -> Result<(), NativeCompileError> {
+    let stride = element.packed_bytes.expect("compact collection element stride") as i64;
+    numeric_transpose::emit_cells(b, count, output_columns, input_columns, done, |b, from, to| {
+        let from = b.ins().imul_imm(from, stride);
+        let from = b.ins().iadd(input, from);
+        let to = b.ins().imul_imm(to, stride);
+        let to = b.ins().iadd(output, to);
+        let cell = packed::load(b, from, element)?;
+        packed::store(b, to, element, &cell)
+    })
+}
+
+fn needs_transpose(b: &mut FunctionBuilder<'_>, rows: Value, columns: Value) -> Value {
+    let rows = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, rows, 1);
+    let columns = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, columns, 1);
+    b.ins().band(rows, columns)
+}
+
 impl Collections {
     pub fn new(
         b: &mut FunctionBuilder<'_>,
@@ -319,13 +349,9 @@ impl Collections {
                 arrays::write(words, b, layout.slot(element.get()), &values);
             }
             Action::CollectionPush { collection, value } => {
-                let element = layout
-                    .ty(plan.collections()[*collection as usize].output().get())
-                    .element()?;
-                if matches!(
-                    plan.collections()[*collection as usize].kind(),
-                    ComprehensionKind::MatrixHorizontalBlocks { .. }
-                ) {
+                let definition = &plan.collections()[*collection as usize];
+                let element = layout.ty(definition.output().get()).element()?;
+                if let ComprehensionKind::MatrixHorizontalBlocks { rows: row_spec } = definition.kind() {
                     if element.as_ref() != layout.ty(value.get()).element()?.as_ref() {
                         return Err(backend("native block yield element differs"));
                     }
@@ -337,6 +363,13 @@ impl Collections {
                     let rows = b.ins().select(known, view[3], block[3]);
                     let same = b.ins().icmp(IntCC::Equal, rows, block[3]);
                     guard(b, same, error, INVALID);
+                    if row_spec != MatrixBlockRows::Fixed(1) {
+                        let (block_cells, overflow) = b.ins().umul_overflow(rows, block[4]);
+                        let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                        let exact = b.ins().icmp(IntCC::Equal, block_cells, block[1]);
+                        let valid = b.ins().band(fits, exact);
+                        guard(b, valid, error, INVALID);
+                    }
                     let (length, overflow) = b.ins().uadd_overflow(view[1], block[1]);
                     let valid = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
                     guard(b, valid, error, 1);
@@ -349,7 +382,24 @@ impl Collections {
                     let offset = b.ins().imul_imm(view[1], stride as i64);
                     let destination = b.ins().iadd(next[0], offset);
                     let bytes = b.ins().imul_imm(block[1], stride as i64);
-                    arrays.copy(b, destination, block[0], bytes);
+                    // Keep the private append builder column-major. An
+                    // arbitrary-width row-major block must be transposed
+                    // before its columns can be appended contiguously.
+                    if row_spec == MatrixBlockRows::Fixed(1) {
+                        arrays.copy(b, destination, block[0], bytes);
+                    } else {
+                        let reorder = b.create_block();
+                        let contiguous = b.create_block();
+                        let done = b.create_block();
+                        let transpose = needs_transpose(b, rows, block[4]);
+                        b.ins().brif(transpose, reorder, &[], contiguous, &[]);
+                        b.switch_to_block(reorder);
+                        transpose_block(b, block[0], destination, block[1], rows, block[4], element, done)?;
+                        b.switch_to_block(contiguous);
+                        arrays.copy(b, destination, block[0], bytes);
+                        b.ins().jump(done, &[]);
+                        b.switch_to_block(done);
+                    }
                     next[1] = length;
                     next[3] = rows;
                     next[4] = columns;
@@ -385,10 +435,30 @@ impl Collections {
                     guard(b, valid, error, INVALID);
                     view[3] = source[3];
                     view[4] = source[4];
-                } else if !matches!(
-                    definition.kind(),
-                    ComprehensionKind::MatrixHorizontalBlocks { .. }
-                ) {
+                } else if let ComprehensionKind::MatrixHorizontalBlocks { rows: row_spec } = definition.kind() {
+                    if row_spec != MatrixBlockRows::Fixed(1) {
+                        // Publication and every subsequent consumer require
+                        // canonical row-major cells, including non-square
+                        // matrices and nested blocks with different widths.
+                        let transpose = needs_transpose(b, view[3], view[4]);
+                        let reorder = b.create_block();
+                        let done = b.create_block();
+                        b.ins().brif(transpose, reorder, &[], done, &[]);
+                        b.switch_to_block(reorder);
+                        let element = layout.ty(definition.output().get()).element()?;
+                        let mut normalized = arrays.allocate(b, view[1], element, false, error)?;
+                        let populated = b.create_block();
+                        transpose_block(b, view[0], normalized[0], view[1], view[4], view[3], element, populated)?;
+                        b.switch_to_block(populated);
+                        normalized[1] = view[1];
+                        normalized[3] = view[3];
+                        normalized[4] = view[4];
+                        self.replace(b, arrays, *collection, &normalized, error);
+                        b.ins().jump(done, &[]);
+                        b.switch_to_block(done);
+                        view = self.view(b, *collection);
+                    }
+                } else {
                     view[3] = one;
                     view[4] = view[1];
                 }
