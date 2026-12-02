@@ -31,7 +31,7 @@ pub(super) fn indices(
     b.switch_to_block(done);
 }
 
-fn pairs_and_tail(
+pub(super) fn pairs_and_tail(
     b: &mut FunctionBuilder<'_>,
     count: Value,
     mut body: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
@@ -52,14 +52,14 @@ fn pairs_and_tail(
     b.switch_to_block(done);
 }
 
-fn lane_type(vector: bool) -> cranelift_codegen::ir::Type {
+pub(super) fn lane_type(vector: bool) -> cranelift_codegen::ir::Type {
     if vector {
         types::F64.by(2).unwrap()
     } else {
         types::F64
     }
 }
-fn broadcast(b: &mut FunctionBuilder<'_>, scalar: Value, vector: bool) -> Value {
+pub(super) fn broadcast(b: &mut FunctionBuilder<'_>, scalar: Value, vector: bool) -> Value {
     if vector {
         b.ins().splat(lane_type(true), scalar)
     } else {

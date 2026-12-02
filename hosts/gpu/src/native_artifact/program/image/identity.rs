@@ -585,7 +585,8 @@ fn selected_template(
 // Product epilogues can calculate a private, source-proved scalar argument.
 // IR502 derives the literal transport for an empty, structural activation.
 // IR503 covers private source-debit checks with a proved whole-transaction envelope.
-pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 503;
+// IR504 streams wide ordered product epilogues across private output rows.
+pub const NATIVE_PROGRAM_TYPED_IR_VERSION: u64 = 504;
 // Shared immutable schema arenas and the admitted two-phase entry protocol
 // change work accounting. ABI8/IR5 also commit the exact generated checkpoint;
 // neither phase may renew the invocation's cumulative ledger. Policy11 reuses

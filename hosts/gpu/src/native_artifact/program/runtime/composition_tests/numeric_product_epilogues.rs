@@ -139,6 +139,12 @@ fn numeric_product_epilogues_ordered_bits_broadcasts_empty_axes_actual_banks_fee
             ([2, 3], [3, 5], [1, 5]),
             ([2, 3], [3, 5], [2, 1]),
             ([2, 3], [3, 5], [1, 1]),
+            ([4, 3], [3, 8], [4, 8]),
+            ([5, 7], [7, 9], [1, 9]),
+            ([6, 2], [2, 16], [6, 1]),
+            ([7, 1], [1, 17], [1, 1]),
+            ([3, 0], [0, 9], [3, 9]),
+            ([0, 3], [3, 9], [0, 9]),
             ([1, 3], [3, 1], [1, 1]),
             ([3, 0], [0, 5], [3, 5]),
             ([0, 3], [3, 5], [0, 5]),
@@ -302,9 +308,10 @@ fn numeric_product_epilogues_nonfinite_bits_final_division_fixed_shapes_atomic_e
  {
     use crate::native_artifact::codegen::options::OptimizationPass;
     let catalog = mech_stdlib::source_catalog();
-    for source in [
-        EXPRESSION,
-        "alpha<f64> * (a<[f64]:2,3> ** b<[f64]:3,5>) + beta<f64> * c<[f64]:2,5>\n",
+    for (source, rows, columns) in [
+        (EXPRESSION, 2, 5),
+        (EXPRESSION, 5, 9),
+        ("alpha<f64> * (a<[f64]:2,3> ** b<[f64]:3,5>) + beta<f64> * c<[f64]:2,5>\n", 2, 5),
     ] {
         for artifact in artifacts(source) {
             let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
@@ -321,7 +328,9 @@ fn numeric_product_epilogues_nonfinite_bits_final_division_fixed_shapes_atomic_e
             ] {
                 let mode = NativeProgramLimitMode::NoLimits;
                 let memory = mode.memory_budget();
-                let args = gemm_args(&artifact, &memory, [2, 3], [3, 5], [2, 5], &words, 0.0, 0.0);
+                let args = gemm_args(
+                    &artifact, &memory, [rows, 3], [3, columns], [rows, columns], &words, 0.0, 0.0,
+                );
                 let aliases = args.clone();
                 let before = contents(&args);
                 let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
