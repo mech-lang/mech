@@ -1,0 +1,159 @@
+{
+  "allocation_scope": "Source payload reservations and compiler-emitted copy counts come from separate source instrumentation. Allocation intercept counts measure complete calls. Function stack and code sizes are emitted static metadata. No procedure-level maximum RSS was measured.",
+  "benchmark": "gramschmidt",
+  "compiler_source": "b6bddc5a8a0361e6ddf77608434c6650dccd491c",
+  "physical_work": {
+    "candidate": {
+      "admitted_projection_transitions": 29,
+      "compiler_sha256": "0ff93e37a053e54b1d47f8227cae1486510193b1e72c4652d7728a9f8371e636",
+      "emitted_copy_bytes": 89880,
+      "native_function_code_bytes": 39412,
+      "native_function_stack_bytes": 29520,
+      "object_sha256": "1af677731479985918e0d488aeaa0f31ea561af489e59116008596b2ed7358ba",
+      "private_bank_offsets": [
+        [
+          [
+            84,
+            0,
+            4800
+          ],
+          [
+            118,
+            4800,
+            7200
+          ],
+          [
+            171,
+            12000,
+            4800
+          ]
+        ]
+      ],
+      "source_work": {
+        "heap_copy_bytes": 0,
+        "live_payload_bytes": 16800,
+        "payload_requests": 34,
+        "peak_payload_bytes": 17312,
+        "requested_bytes": 24736,
+        "zeroed_bytes": 0
+      },
+      "system_allocated_bytes": 46400,
+      "system_allocation_requests": 38
+    },
+    "previous": {
+      "admitted_projection_transitions": 0,
+      "compiler_sha256": "0a142746f03b45d755c8804091d4ee771965e4b645de26a3bc8c96b42bcba574",
+      "emitted_copy_bytes": 93360,
+      "native_function_code_bytes": 29468,
+      "native_function_stack_bytes": 11712,
+      "object_sha256": "4b4d29ab0b26c5c14067a1f2d66b587fa3b60f547064dd571be210df0340c828",
+      "private_bank_offsets": [],
+      "source_work": {
+        "heap_copy_bytes": 0,
+        "live_payload_bytes": 16800,
+        "payload_requests": 63,
+        "peak_payload_bytes": 17312,
+        "requested_bytes": 32160,
+        "zeroed_bytes": 0
+      },
+      "system_allocated_bytes": 46400,
+      "system_allocation_requests": 38
+    }
+  },
+  "prepared_boundary": "Prepared compact ABI invocation with packets and heap ready versus the pinned upstream strict C kernel. Input restoration, validation and final reclamation are outside the kernel timer.",
+  "raw_evidence": "Each whole archive retains the exact actor binaries, stdout/stderr and all samples. Prepared JSONL records every duration and stdout/stderr digest. The prepared runner retains individual stdout/stderr bodies only for untimed qualification.",
+  "schema": "mech.polybench.compact-transactional-projection.v1",
+  "timing_scope": "Single prospectively declared optimization case. Four independent stages, each 24 balanced triples and 72 observations. Zero holdout timing observations.",
+  "timings": {
+    "prepared": {
+      "confirm": {
+        "assessment": "gain",
+        "new_ratio": 5.297000271553508,
+        "new_ratio_interval95": [
+          5.090117428220277,
+          5.654181042578367
+        ],
+        "observations": 72,
+        "previous_ratio": 9.024260396180981,
+        "previous_ratio_interval95": [
+          8.885386036077088,
+          9.430368113955025
+        ],
+        "seed": 1515396555323289449,
+        "speedup": 1.7036548864541285,
+        "speedup_interval95": [
+          1.6019209970644281,
+          1.7885241379310344
+        ],
+        "speedup_percent": 70.36548864541285
+      },
+      "screen": {
+        "assessment": "gain",
+        "new_ratio": 5.348822472346404,
+        "new_ratio_interval95": [
+          5.137267499864347,
+          5.5146230127284666
+        ],
+        "observations": 72,
+        "previous_ratio": 8.954751714472858,
+        "previous_ratio_interval95": [
+          8.697268321989199,
+          9.493848462506442
+        ],
+        "seed": 12466541933166810036,
+        "speedup": 1.674153846153846,
+        "speedup_interval95": [
+          1.6217692307692309,
+          1.7568301886792457
+        ],
+        "speedup_percent": 67.41538461538461
+      }
+    },
+    "whole": {
+      "confirm": {
+        "assessment": "gain",
+        "new_ratio": 5.530976744186046,
+        "new_ratio_interval95": [
+          4.801578168666776,
+          6.323461091753775
+        ],
+        "observations": 72,
+        "previous_ratio": 10.073581395348837,
+        "previous_ratio_interval95": [
+          8.240518525006568,
+          10.910434437611585
+        ],
+        "seed": 13936282511853934398,
+        "speedup": 1.8213024319687847,
+        "speedup_interval95": [
+          1.5730693133012692,
+          1.880741379310345
+        ],
+        "speedup_percent": 82.13024319687847
+      },
+      "screen": {
+        "assessment": "gain",
+        "new_ratio": 5.520237736984653,
+        "new_ratio_interval95": [
+          4.974580854515955,
+          5.957920984960649
+        ],
+        "observations": 72,
+        "previous_ratio": 9.585916340656032,
+        "previous_ratio_interval95": [
+          8.941473684210525,
+          10.341588713387518
+        ],
+        "seed": 15562091471222432270,
+        "speedup": 1.7365042589437816,
+        "speedup_interval95": [
+          1.6034901960784316,
+          1.8844827586206894
+        ],
+        "speedup_percent": 73.65042589437816
+      }
+    }
+  },
+  "validation_scope": "30 cases, two compiler versions, original and decoded, warm and actual calls. Independent aliases, changed inputs, late failure and retry on MINI and a 6 x 4 geometry, 40 native checks per version. Added finite, late-overflow and retry checks preserve all 2100 words.",
+  "whole_boundary": "Ordinary Mech invocation includes input binding, result/heap construction, compute and cleanup. C mutates its bound A,R,Q in place and requires only scalar kernel locals. Both restore inputs before the measured region and verify all live outputs outside the timer."
+}

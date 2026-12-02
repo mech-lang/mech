@@ -1,0 +1,40 @@
+{
+  "aggregate": {
+    "previous_ratio": 8.95475171447286,
+    "new_ratio": 5.348822472346405,
+    "speedup_percent": 67.41538461538461,
+    "speedup_interval95": [
+      1.6217692307692309,
+      1.7568301886792457
+    ]
+  },
+  "programs": {
+    "gramschmidt": {
+      "previous_ratio": 8.954751714472858,
+      "new_ratio": 5.348822472346404,
+      "speedup_percent": 67.41538461538461,
+      "speedup_interval95": [
+        1.6217692307692309,
+        1.7568301886792457
+      ]
+    }
+  },
+  "stage": "screen",
+  "lane": "compact-system-entry",
+  "count": 1,
+  "observations": 72,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/prepared/screen/plan.json",
+    "sha256": "8d92a77a897c3352142c62bc87e3958e12068a338bbe197017acda26f501e8d8"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/prepared/screen/observations.jsonl",
+    "sha256": "412f058dfab6b1f579b61e587f658d26e82ffb8dd41dc1654e0a58b51c87c4e5"
+  },
+  "finish_unix": 1796242510.270911,
+  "finish_load": [
+    5.14208984375,
+    8.40625,
+    8.72412109375
+  ]
+}
