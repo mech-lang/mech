@@ -31,6 +31,26 @@ impl Schema {
         &self,
         parameter_values: &[u64],
     ) -> Result<(), SemanticModelError> {
+        self.validate_parameter_bounds(parameter_values)?;
+        evaluate_body_extents(&self.body, parameter_values)
+    }
+
+    /// Match the exact Matrix body and keep the cardinality proved by its
+    /// bounds/extent check for the typed storage constructor.
+    pub(crate) fn validate_matrix_cardinality(
+        &self,
+        shape: &ShapeInstance,
+    ) -> Result<Option<u64>, SemanticModelError> {
+        let SchemaBody::Matrix { element, dimensions } = &self.body else {
+            return Ok(None);
+        };
+        let parameters = shape.parameter_values();
+        self.validate_parameter_bounds(parameters)?;
+        evaluate_body_extents(element, parameters)?;
+        matrix_cardinality(dimensions, parameters).map(Some)
+    }
+
+    fn validate_parameter_bounds(&self, parameter_values: &[u64]) -> Result<(), SemanticModelError> {
         if parameter_values.len() != self.dimension_parameters.len() {
             return Err(SemanticModelError::ShapeParameterCountMismatchV1 {
                 expected: self.dimension_parameters.len() as u32,
@@ -58,7 +78,6 @@ impl Schema {
                 });
             }
         }
-        evaluate_body_extents(&self.body, &parameter_values)?;
         Ok(())
     }
 }
@@ -198,6 +217,14 @@ fn evaluate_min_max(
     Ok(result)
 }
 
+fn matrix_cardinality(dimensions: &[DimensionExpr], values: &[u64]) -> Result<u64, SemanticModelError> {
+    dimensions.iter().try_fold(1, |count: u64, dimension| {
+        count
+            .checked_mul(evaluate_dimension(dimension, values)?)
+            .ok_or(SemanticModelError::DimensionOverflowV1)
+    })
+}
+
 fn evaluate_body_extents(body: &SchemaBody, values: &[u64]) -> Result<(), SemanticModelError> {
     match body {
         SchemaBody::IntegerInterval(_) => {}
@@ -224,13 +251,7 @@ fn evaluate_body_extents(body: &SchemaBody, values: &[u64]) -> Result<(), Semant
             dimensions,
         } => {
             evaluate_body_extents(element, values)?;
-            let mut element_count = 1_u64;
-            for dimension in dimensions {
-                let extent = evaluate_dimension(dimension, values)?;
-                element_count = element_count
-                    .checked_mul(extent)
-                    .ok_or(SemanticModelError::DimensionOverflowV1)?;
-            }
+            matrix_cardinality(dimensions, values)?;
         }
         SchemaBody::Table { columns, rows } => {
             for column in columns {

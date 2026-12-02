@@ -3,7 +3,7 @@ use super::{
     CanonicalKeyValue, DynamicValue, EnumDraft, EnumValue, MapEntryDraft, MapValue, MatrixValue,
     NamedValueDraft, OptionDraft, RecordValue, ReifiedKind, ReifiedType, ReifiedTypeDraft,
     SchemaDataKind, SetValue, SnapshotPath, SnapshotPathSegment, SnapshotValueError,
-    TableColumnDraft, TableValue, ValueData, ValueDataDraft, ValueDraft,
+    TableColumnDraft, TableValue, ValueData, ValueDataDraft, ValueDraft, ValueFootprint,
 };
 use crate::{
     FloatWidth, IntegerWidth, NamedKindPathResolver, Schema, SchemaBody, SchemaId, SchemaKey,
@@ -469,6 +469,69 @@ struct SnapshotBudgetOwnership {
     node_charge: crate::memory_runtime::SnapshotNodeCharge,
 }
 
+impl SnapshotBudgetOwnership {
+    fn transfer(
+        registration: Arc<SnapshotBudgetRegistration>,
+        schemas: Arc<SchemaTable>,
+        reservation: &mut crate::ManagedMemoryReservation,
+        required_bytes: u64,
+        admitted_bytes: u64,
+        retained_nodes: u64,
+    ) -> crate::MemoryRuntimeResult<Self> {
+        // Node capacity is checked before the byte transfer. Any transfer
+        // error drops the provisional node charge with the registration.
+        let node_charge = registration.budget.retain_snapshot_nodes(retained_nodes)?;
+        let reservation = reservation.split_capacity(admitted_bytes)?;
+        Ok(Self {
+            registration,
+            schemas,
+            required_bytes,
+            reservation,
+            node_charge,
+        })
+    }
+
+    fn prepare_fresh(
+        schemas: &Arc<SchemaTable>,
+        shape: &Arc<ShapeInstance>,
+        reservation: &mut crate::ManagedMemoryReservation,
+        footprint: ValueFootprint,
+    ) -> crate::MemoryRuntimeResult<Self> {
+        // A fresh snapshot has a single shape owner and no physical ticket
+        // to deduct. The checked flat footprint includes its data and shape.
+        let required = schemas
+            .clone_allocation_bound_bytes()
+            .and_then(|bytes| bytes.checked_add(Value::canonical_owner_allocation_bytes()))
+            .and_then(|bytes| bytes.checked_add(footprint.retained_bytes))
+            .ok_or_else(snapshot_ownership_overflow)?;
+        let admitted = required
+            .checked_add(Value::budget_registration_allocation_bytes())
+            .ok_or_else(snapshot_ownership_overflow)?;
+        let registration = SnapshotBudgetRegistration::allocate(
+            &reservation.budget(),
+            schemas,
+            shape,
+            admitted,
+            reservation.capacity_bytes(),
+        )?;
+        Self::transfer(
+            registration,
+            Arc::clone(schemas),
+            reservation,
+            required,
+            admitted,
+            footprint.node_count,
+        )
+    }
+}
+
+fn snapshot_ownership_overflow() -> crate::MemoryRuntimeError {
+    crate::MemoryRuntimeError::CandidateValidationFailed {
+        object: None,
+        reason: "immutable snapshot ownership witness overflows".into(),
+    }
+}
+
 #[derive(Debug)]
 struct SnapshotBudgetRegistration {
     budget: crate::ManagedMemoryBudget,
@@ -484,6 +547,38 @@ struct SnapshotBudgetLinks {
     next: Option<Arc<SnapshotBudgetRegistration>>,
 }
 impl SnapshotBudgetRegistration {
+    fn allocate(
+        budget: &crate::ManagedMemoryBudget,
+        schemas: &Arc<SchemaTable>,
+        shape: &Arc<ShapeInstance>,
+        admitted: u64,
+        capacity: u64,
+    ) -> crate::MemoryRuntimeResult<Arc<Self>> {
+        if admitted > capacity {
+            return Err(crate::MemoryRuntimeError::BudgetExceeded {
+                operation: None,
+                requested: admitted,
+                limit: capacity,
+            });
+        }
+        let bytes = Value::budget_registration_allocation_bytes();
+        let alignment = core::mem::align_of::<Self>() as u32;
+        budget.check_snapshot_import_allocation(bytes, alignment)?;
+        Arc::try_new(Self {
+            budget: budget.clone(),
+            schemas: Arc::downgrade(schemas),
+            shape: Arc::clone(shape),
+            owner: SharedOwnershipCell::new(),
+            links: SnapshotBudgetGate::default(),
+        })
+        .map_err(|_| crate::MemoryRuntimeError::AllocationFailed {
+            object: None,
+            requested: bytes,
+            alignment,
+            space: crate::MemorySpace::Host,
+        })
+    }
+
     // Every link access holds the shared data's outer registry gate first.
     // Per-node safe interior mutability needs no raw pointers or unsafe Send.
     fn with_links<T>(&self, apply: impl FnOnce(&mut SnapshotBudgetLinks) -> T) -> T {
@@ -817,43 +912,22 @@ impl Value {
         };
         let admitted_bytes =
             self.unshared_memory_budget_admission_for_required(&budget, retained_bytes)?;
-        if admitted_bytes > reservation.capacity_bytes() {
-            return Err(crate::MemoryRuntimeError::BudgetExceeded {
-                operation: None,
-                requested: admitted_bytes,
-                limit: reservation.capacity_bytes(),
-            });
-        }
-        let registration_bytes = Self::budget_registration_allocation_bytes();
-        budget.check_snapshot_import_allocation(
-            registration_bytes,
-            core::mem::align_of::<SnapshotBudgetRegistration>() as u32,
+        let mut registration = SnapshotBudgetRegistration::allocate(
+            &budget,
+            &schemas,
+            &self.shape,
+            admitted_bytes,
+            reservation.capacity_bytes(),
         )?;
-        let mut registration = Arc::try_new(SnapshotBudgetRegistration {
-            budget: budget.clone(),
-            schemas: Arc::downgrade(&schemas),
-            shape: self.shape.clone(),
-            owner: SharedOwnershipCell::new(),
-            links: SnapshotBudgetGate::default(),
-        })
-        .map_err(|_| crate::MemoryRuntimeError::AllocationFailed {
-            object: None,
-            requested: registration_bytes,
-            alignment: core::mem::align_of::<SnapshotBudgetRegistration>() as u32,
-            space: crate::MemorySpace::Host,
-        })?;
-        // Keep the same node-before-byte charge order on both paths. A failed
-        // byte transfer releases the provisional node charge before returning.
         let mut admit = |registration, schemas| {
-            let node_charge = budget.retain_snapshot_nodes(retained_nodes)?;
-            let charge = reservation.split_capacity(admitted_bytes)?;
-            Ok::<_, crate::MemoryRuntimeError>(SnapshotBudgetOwnership {
-                schemas,
-                required_bytes: retained_bytes,
-                reservation: charge,
-                node_charge,
+            SnapshotBudgetOwnership::transfer(
                 registration,
-            })
+                schemas,
+                reservation,
+                retained_bytes,
+                admitted_bytes,
+                retained_nodes,
+            )
         };
         // Reacquire actual exclusivity, before cloning any data owner. Nothing
         // can observe this registry or wrapper during preparation. All fallible
@@ -1063,24 +1137,20 @@ impl Value {
                 reason: "immutable snapshot has no retained schema context".into(),
             }
         })?;
-        let footprint = self.retained_footprint(schemas).map_err(|_| {
+        let footprint = self.retained_storage_footprint(schemas).map_err(|_| {
             crate::MemoryRuntimeError::CandidateValidationFailed {
                 object: None,
                 reason: "immutable snapshot retained footprint is invalid or overflows".into(),
             }
         })?;
-        let arithmetic_error = || crate::MemoryRuntimeError::CandidateValidationFailed {
-            object: None,
-            reason: "immutable snapshot ownership witness overflows".into(),
-        };
         let owner_bytes = self
             .memory_budget_owner_bytes(None)
-            .ok_or_else(arithmetic_error)?;
+            .ok_or_else(snapshot_ownership_overflow)?;
         footprint
             .retained_bytes
             .checked_add(owner_bytes)
             .map(|bytes| (bytes, footprint.node_count))
-            .ok_or_else(arithmetic_error)
+            .ok_or_else(snapshot_ownership_overflow)
     }
 
     fn memory_budget_owner_bytes(&self, shared_schemas: Option<&Arc<SchemaTable>>) -> Option<u64> {
@@ -2795,22 +2865,60 @@ fn finalized_value(
     data: ValueData,
     schemas: Option<Arc<SchemaTable>>,
 ) -> Value {
+    new_frozen_value(schema, schema_key, shape.into(), data, schemas, None)
+}
+
+fn finalized_value_in_memory_budget(
+    schema: SchemaId,
+    key: SchemaKey,
+    shape: impl Into<Arc<ShapeInstance>>,
+    data: ValueData,
+    schemas: Arc<SchemaTable>,
+    footprint: ValueFootprint,
+    reservation: &mut crate::ManagedMemoryReservation,
+) -> crate::MemoryRuntimeResult<Value> {
     let shape = shape.into();
+    let owner = SnapshotBudgetOwnership::prepare_fresh(&schemas, &shape, reservation, footprint)?;
+    Ok(new_frozen_value(
+        schema,
+        key,
+        shape,
+        data,
+        Some(schemas),
+        Some(owner),
+    ))
+}
+
+fn new_frozen_value(
+    schema: SchemaId,
+    schema_key: SchemaKey,
+    shape: Arc<ShapeInstance>,
+    data: ValueData,
+    schemas: Option<Arc<SchemaTable>>,
+    memory_budget: Option<SnapshotBudgetOwnership>,
+) -> Value {
+    // Fresh storage has no external aliases or registered imports. Install
+    // its initial registration before exposing either ownership Arc.
+    let import = memory_budget.as_ref().map(|owner| Arc::clone(&owner.registration));
+    let root = Arc::new(FrozenSnapshotStorage {
+        data: Arc::new(FrozenSnapshotData {
+            data,
+            string_ascii_without_crlf: SharedOwnershipCell::new(),
+            resident_token: SharedOwnershipCell::new(),
+            shape: Arc::clone(&shape),
+            ownership: SharedOwnershipCell::new(),
+            budget_imports: SnapshotBudgetRegistry::new(import),
+        }),
+        memory_budget,
+    });
+    if let Some(owner) = &root.memory_budget {
+        let _ = owner.registration.owner.set(Arc::downgrade(&root));
+    }
     Value {
         schema,
         schema_key,
-        shape: shape.clone(),
-        root: Arc::new(FrozenSnapshotStorage {
-            data: Arc::new(FrozenSnapshotData {
-                data,
-                string_ascii_without_crlf: SharedOwnershipCell::new(),
-                resident_token: SharedOwnershipCell::new(),
-                shape,
-                ownership: SharedOwnershipCell::new(),
-                budget_imports: SnapshotBudgetRegistry::default(),
-            }),
-            memory_budget: None,
-        }),
+        shape,
+        root,
         schemas,
     }
 }

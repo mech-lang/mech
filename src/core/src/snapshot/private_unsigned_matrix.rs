@@ -44,6 +44,24 @@ pub struct PrivateUnsignedMatrix {
 }
 
 impl PrivateNumericMatrix {
+    /// Admit an initialized, typed backing before exposing any mutable cells.
+    /// The constructor binds the immutable shape and exact storage once.
+    pub fn from_buffer(
+        schema: SchemaId,
+        shape: ShapeInstance,
+        buffer: NumericMatrixBuffer,
+        schemas: Arc<SchemaTable>,
+        reservation: &mut crate::ManagedMemoryReservation,
+    ) -> Result<Self, SnapshotValueError> {
+        let (key, data, footprint) =
+            super::numeric_matrix::checked_numeric_buffer(schema, &shape, buffer, &schemas)?;
+        let shape = Arc::new(shape);
+        let ownership =
+            SnapshotBudgetOwnership::prepare_fresh(&schemas, &shape, reservation, footprint)?;
+        let value = finalized_value(schema, key, shape, data, Some(schemas));
+        Ok(Self { value, ownership })
+    }
+
     fn admit(
         value: Value,
         reservation: &mut crate::ManagedMemoryReservation,
@@ -57,43 +75,22 @@ impl PrivateNumericMatrix {
         let (required_bytes, nodes) = value.memory_budget_ownership_witness()?;
         let admitted_bytes =
             value.unshared_memory_budget_admission_for_required(&budget, required_bytes)?;
-        if admitted_bytes > reservation.capacity_bytes() {
-            return Err(crate::MemoryRuntimeError::BudgetExceeded {
-                operation: None,
-                requested: admitted_bytes,
-                limit: reservation.capacity_bytes(),
-            });
-        }
-        let bytes = Value::budget_registration_allocation_bytes();
-        budget.check_snapshot_import_allocation(
-            bytes,
-            core::mem::align_of::<SnapshotBudgetRegistration>() as u32,
+        let registration = SnapshotBudgetRegistration::allocate(
+            &budget,
+            &schemas,
+            &value.shape,
+            admitted_bytes,
+            reservation.capacity_bytes(),
         )?;
-        let registration = Arc::try_new(SnapshotBudgetRegistration {
-            budget: budget.clone(),
-            schemas: Arc::downgrade(&schemas),
-            shape: value.shape.clone(),
-            owner: SharedOwnershipCell::new(),
-            links: SnapshotBudgetGate::default(),
-        })
-        .map_err(|_| crate::MemoryRuntimeError::AllocationFailed {
-            object: None,
-            requested: bytes,
-            alignment: core::mem::align_of::<SnapshotBudgetRegistration>() as u32,
-            space: crate::MemorySpace::Host,
-        })?;
-        let node_charge = budget.retain_snapshot_nodes(nodes)?;
-        let reservation = reservation.split_capacity(admitted_bytes)?;
-        Ok(Self {
-            value,
-            ownership: SnapshotBudgetOwnership {
-                registration,
-                schemas,
-                required_bytes,
-                reservation,
-                node_charge,
-            },
-        })
+        let ownership = SnapshotBudgetOwnership::transfer(
+            registration,
+            schemas,
+            reservation,
+            required_bytes,
+            admitted_bytes,
+            nodes,
+        )?;
+        Ok(Self { value, ownership })
     }
 
     pub fn elements(&self) -> SequenceView<'_> {

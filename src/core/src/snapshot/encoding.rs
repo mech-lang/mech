@@ -1,6 +1,6 @@
 use super::sequence::{SequenceStorage, SequenceView};
 use super::{KeyHash, ReifiedType, SnapshotValueError, Value, ValueData, ValueHash};
-use crate::{FloatWidth, IntegerWidth, SchemaBody, SchemaTable};
+use crate::{FloatWidth, IntegerWidth, Schema, SchemaBody, SchemaTable};
 use sha2::{Digest, Sha256};
 
 #[cfg(feature = "no_std")]
@@ -360,23 +360,26 @@ impl Value {
         }
         let encoded_bytes = u64::try_from(canonical_data_payload_len(schema.body(), self.data()))
             .map_err(|_| ValueFootprintError::ArithmeticOverflow)?;
+        let mut footprint = self.retained_storage_for_schema(schema)?;
+        footprint.encoded_bytes = encoded_bytes;
+        Ok(footprint)
+    }
+
+    /// Byte and node accounting for the retained value alone. Encoding size
+    /// is consumed by callers that encode or admit encoding work.
+    pub(super) fn retained_storage_footprint(
+        &self,
+        schemas: &SchemaTable,
+    ) -> Result<ValueFootprint, ValueFootprintError> {
+        self.retained_storage_for_schema(self.validate_against(schemas)?)
+    }
+
+    fn retained_storage_for_schema(
+        &self,
+        schema: &Schema,
+    ) -> Result<ValueFootprint, ValueFootprintError> {
         let data = retained_data_footprint(schema.body(), self.data())?;
-        let shape_bytes = checked_bytes(
-            self.shape().parameter_values().len(),
-            core::mem::size_of::<u64>(),
-        )?;
-        let retained_bytes = checked_size_of::<Value>()?
-            .checked_add(shape_bytes)
-            .and_then(|bytes| bytes.checked_add(data.retained_bytes))
-            .ok_or(ValueFootprintError::ArithmeticOverflow)?;
-        Ok(ValueFootprint {
-            encoded_bytes,
-            retained_bytes,
-            node_count: data
-                .node_count
-                .checked_add(1)
-                .ok_or(ValueFootprintError::ArithmeticOverflow)?,
-        })
+        retained_root_footprint(self.shape(), data.retained_bytes, data.node_count)
     }
 
     pub fn clone_footprint(
@@ -1094,6 +1097,44 @@ fn retained_sequence_footprint(
     })
 }
 
+fn retained_root_footprint(
+    shape: &crate::ShapeInstance,
+    data_bytes: u64,
+    data_nodes: u64,
+) -> Result<ValueFootprint, ValueFootprintError> {
+    let shape_bytes = checked_bytes(shape.parameter_values().len(), core::mem::size_of::<u64>())?;
+    let retained_bytes = checked_size_of::<Value>()?
+        .checked_add(shape_bytes)
+        .and_then(|bytes| bytes.checked_add(data_bytes))
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    let node_count = data_nodes
+        .checked_add(1)
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    Ok(ValueFootprint {
+        encoded_bytes: 0,
+        retained_bytes,
+        node_count,
+    })
+}
+
+/// Layout of a checked flat result with exact initialized buffer capacities.
+/// Each packed sequence adds one node and contains no nested Value owners.
+pub(super) fn retained_flat_numeric_footprint(
+    shape: &crate::ShapeInstance,
+    values: usize,
+    sequences: usize,
+    payload_bytes: u64,
+) -> Result<ValueFootprint, ValueFootprintError> {
+    let data_bytes = checked_bytes(values, core::mem::size_of::<ValueData>())?
+        .checked_add(payload_bytes)
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    let nodes = values
+        .checked_add(sequences)
+        .and_then(|nodes| u64::try_from(nodes).ok())
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    retained_root_footprint(shape, data_bytes, nodes)
+}
+
 fn retained_data_footprint(
     schema: &SchemaBody,
     data: &ValueData,
@@ -1115,7 +1156,7 @@ fn retained_data_footprint(
                             },
                         )
                     })?;
-                    value.retained_footprint(&schemas)?
+                    value.retained_storage_footprint(&schemas)?
                 }
                 None => ValueFootprint::zero(),
             };

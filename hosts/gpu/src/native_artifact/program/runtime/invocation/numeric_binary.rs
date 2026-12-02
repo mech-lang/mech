@@ -30,6 +30,13 @@ pub(in crate::native_artifact::program::runtime) struct Pending {
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
 }
+pub(super) fn matrix_publication_error(error: mech_core::snapshot::SnapshotValueError) -> Error {
+    match error {
+        mech_core::snapshot::SnapshotValueError::MemoryRuntime(error) => error.into(),
+        error => Error::Snapshot(error),
+    }
+}
+
 pub(super) fn fits(value: u64, cap: Option<u64>) -> bool {
     cap.is_some_and(|cap| value <= cap)
 }
@@ -487,16 +494,19 @@ impl Invocation<'_, '_, '_> {
         let ty = &metadata.types[pending.output as usize];
         let cells = pending.cells.into_boxed_slice();
         let value = match pending.shape {
-            ResultShape::Operand(constructor) => constructor.finish(NumericMatrixBuffer::F64(cells)),
-            ResultShape::Resolved(shape) => Value::from_f64_matrix(
+            ResultShape::Operand(constructor) => constructor.finish_in_memory_budget(
+                NumericMatrixBuffer::F64(cells),
+                &mut pending.reservation,
+            ),
+            ResultShape::Resolved(shape) => Value::from_f64_matrix_in_memory_budget(
                 ty.schema,
                 shape,
                 cells,
                 std::sync::Arc::clone(&metadata.schemas),
+                &mut pending.reservation,
             ),
         }
-        .map_err(Error::Snapshot)?
-        .into_memory_budget(&mut pending.reservation)?;
+        .map_err(matrix_publication_error)?;
         if value.schema_key() != ty.key {
             return Err(invalid("matrix arithmetic output schema differs"));
         }

@@ -4,8 +4,11 @@ use super::{Error, Invocation, invalid};
 use crate::native_artifact::program::prepare::readonly_numeric::{ArrayStorage, Proof};
 use crate::native_artifact::program::runtime::buffer_frames::PrivateNumericArray;
 use mech_core::{
-    ManagedMemoryBudget, Value,
-    snapshot::{F64Bits, NumericMatrixViewMut, PrivateNumericMatrix, UnsignedMatrixBuffer},
+    ManagedMemoryBudget,
+    snapshot::{
+        F64Bits, NumericMatrixBuffer, NumericMatrixViewMut, PrivateNumericMatrix,
+        UnsignedMatrixBuffer,
+    },
 };
 use mech_engine::native_artifact::NativeScalarKind;
 
@@ -230,36 +233,30 @@ fn make_bank(
     if count == 0 || extents[0].checked_mul(extents[1])? != elements {
         return None;
     }
-    macro_rules! boxed {
-        ($ty:ty, $zero:expr, $constructor:ident) => {{
-            let mut cells = Vec::<$ty>::new();
-            cells.try_reserve_exact(count).ok()?;
-            cells.resize(count, $zero);
-            Value::$constructor(schema, shape, cells.into_boxed_slice(), schemas.clone()).ok()?
-        }};
+    fn initialized<T: Clone>(count: usize, zero: T) -> Option<Vec<T>> {
+        let mut cells = Vec::new();
+        cells.try_reserve_exact(count).ok()?;
+        cells.resize(count, zero);
+        Some(cells)
     }
-    macro_rules! unsigned {
-        ($ty:ty, $variant:ident) => {{
-            let mut cells = Vec::<$ty>::new();
-            cells.try_reserve_exact(count).ok()?;
-            cells.resize(count, 0);
-            Value::from_unsigned_matrix_buffer(
-                schema,
-                shape,
-                UnsignedMatrixBuffer::$variant(cells),
-                schemas.clone(),
-            )
-            .ok()?
-        }};
-    }
-    let value = match kind {
-        NativeScalarKind::Bool => boxed!(bool, false, from_bool_matrix),
-        NativeScalarKind::I64 => boxed!(i64, 0, from_i64_matrix),
-        NativeScalarKind::F64 => boxed!(F64Bits, F64Bits::from_bits(0), from_f64_matrix),
-        NativeScalarKind::U8 => unsigned!(u8, U8),
-        NativeScalarKind::U16 => unsigned!(u16, U16),
-        NativeScalarKind::U32 => unsigned!(u32, U32),
-        NativeScalarKind::U64 => unsigned!(u64, U64),
+    let buffer = match kind {
+        NativeScalarKind::Bool => NumericMatrixBuffer::Bool(initialized(count, false)?.into()),
+        NativeScalarKind::I64 => NumericMatrixBuffer::I64(initialized(count, 0)?.into()),
+        NativeScalarKind::F64 => {
+            NumericMatrixBuffer::F64(initialized(count, F64Bits::from_bits(0))?.into())
+        }
+        NativeScalarKind::U8 => {
+            NumericMatrixBuffer::Unsigned(UnsignedMatrixBuffer::U8(initialized(count, 0)?))
+        }
+        NativeScalarKind::U16 => {
+            NumericMatrixBuffer::Unsigned(UnsignedMatrixBuffer::U16(initialized(count, 0)?))
+        }
+        NativeScalarKind::U32 => {
+            NumericMatrixBuffer::Unsigned(UnsignedMatrixBuffer::U32(initialized(count, 0)?))
+        }
+        NativeScalarKind::U64 => {
+            NumericMatrixBuffer::Unsigned(UnsignedMatrixBuffer::U64(initialized(count, 0)?))
+        }
     };
-    value.into_private_numeric_matrix(&mut reservation).ok()
+    PrivateNumericMatrix::from_buffer(schema, shape, buffer, schemas.clone(), &mut reservation).ok()
 }

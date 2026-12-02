@@ -50,22 +50,23 @@ impl F64MatrixPackConstructor {
             }
             _ => return None,
         };
-        // The canonical footprint has one Value, one aggregate, and one
-        // packed matrix per field. Packed F64 storage has no nested owners.
-        let count = u64::try_from(self.count).ok()?;
-        let shape_bytes = u64::try_from(self.shape.parameter_values().len())
-            .ok()?
-            .checked_mul(core::mem::size_of::<u64>() as u64)?;
-        let retained_bytes = (core::mem::size_of::<Value>() as u64)
-            .checked_add((count + 1).checked_mul(core::mem::size_of::<ValueData>() as u64)?)?
-            .checked_add(shape_bytes)?
-            .checked_add(payload_bytes)?;
-        let value = finalized_value(self.schema, key, self.shape, data, Some(self.schemas));
-        let bytes = retained_bytes.checked_add(value.memory_budget_root_owner_bytes(None)?)?;
-        let nodes = 2 + count * 2;
-        value
-            .into_memory_budget_inner(reservation, true, Some((bytes, nodes)))
-            .ok()
+        let footprint = super::super::encoding::retained_flat_numeric_footprint(
+            &self.shape,
+            self.count + 1,
+            self.count,
+            payload_bytes,
+        )
+        .ok()?;
+        finalized_value_in_memory_budget(
+            self.schema,
+            key,
+            self.shape,
+            data,
+            self.schemas,
+            footprint,
+            reservation,
+        )
+        .ok()
     }
 }
 
@@ -110,7 +111,7 @@ impl CompositeSnapshotConstructor {
             let schema = self.schemas.find_by_key(*key).ok_or_else(mismatch)?;
             let (kind, words) = buffer.into_storage();
             let (current_key, data) =
-                numeric_matrix::numeric_matrix_data(schema, shape, kind, words, &self.schemas)?;
+                numeric_matrix::numeric_matrix_data(schema, shape, &kind, words, &self.schemas)?;
             if current_key != *key {
                 return Err(mismatch());
             }

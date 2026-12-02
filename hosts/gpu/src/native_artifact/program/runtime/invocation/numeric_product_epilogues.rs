@@ -894,14 +894,14 @@ impl Invocation<'_, '_, '_> {
         };
         let m = self.descriptor.metadata();
         let ty = &m.types[loan.output as usize];
-        let value = Value::from_f64_matrix(
+        let value = Value::from_f64_matrix_in_memory_budget(
             ty.schema,
             loan.shape,
             loan.cells.into_boxed_slice(),
             std::sync::Arc::clone(&m.schemas),
+            &mut loan.reservation,
         )
-        .map_err(Error::Snapshot)?
-        .into_memory_budget(&mut loan.reservation)?;
+        .map_err(super::numeric_binary::matrix_publication_error)?;
         if value.schema_key() != ty.key {
             return Err(invalid("product epilogue final schema differs"));
         }

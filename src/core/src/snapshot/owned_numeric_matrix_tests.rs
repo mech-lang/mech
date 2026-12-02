@@ -94,9 +94,7 @@ fn numeric_handoff_reuses_exact_backing_charge_and_retires_old_identity() {
         assert_eq!(buffer.replace_word(3, replacement), Some(()));
         assert_eq!(buffer.replace_word(6, replacement), None);
         let value = constructor
-            .finish(buffer)
-            .unwrap()
-            .into_memory_budget(&mut claim)
+            .finish_in_memory_budget(buffer, &mut claim)
             .unwrap();
         drop(claim);
         assert!(!old.matches(&value));
@@ -121,6 +119,74 @@ fn numeric_handoff_reuses_exact_backing_charge_and_retires_old_identity() {
             (memory.used_bytes(), memory.retained_snapshot_nodes()),
             (0, 0)
         );
+    }
+}
+
+#[test]
+fn numeric_fresh_publication_admits_exact_bytes_and_nodes_for_both_backings() {
+    let word = F64Bits::from_bits(0x7ff8_0000_0000_0011);
+    let template = matrix(
+        SchemaBody::FloatingPoint(FloatWidth::W64),
+        ValueDataDraft::F64(word),
+    );
+    let schemas = template.schemas().unwrap();
+    let memory = ManagedMemoryBudget::new(1 << 20);
+    let footprint = template.retained_footprint(&schemas).unwrap();
+    let required = footprint.retained_bytes + template.memory_budget_owner_bytes(None).unwrap();
+    let bytes = required + Value::budget_registration_allocation_bytes();
+    let nodes = footprint.node_count;
+    let build = |private, length, reservation: &mut crate::ManagedMemoryReservation| {
+        let words = vec![word; length].into_boxed_slice();
+        if private {
+            PrivateNumericMatrix::from_buffer(
+                template.schema(),
+                template.shape().clone(),
+                NumericMatrixBuffer::F64(words),
+                Arc::clone(&schemas),
+                reservation,
+            )
+            .map(PrivateNumericMatrix::finish)
+        } else {
+            Value::from_f64_matrix_in_memory_budget(
+                template.schema(),
+                template.shape().clone(),
+                words,
+                Arc::clone(&schemas),
+                reservation,
+            )
+        }
+    };
+    for private in [false, true] {
+        for (byte_limit, node_limit) in [(bytes - 1, nodes), (bytes, nodes - 1)] {
+            let mut claim = memory
+                .with_limits(byte_limit, node_limit)
+                .reserve_capacity(byte_limit)
+                .unwrap();
+            assert!(matches!(
+                build(private, 6, &mut claim),
+                Err(SnapshotValueError::MemoryRuntime(_))
+            ));
+            assert_eq!(claim.capacity_bytes(), byte_limit);
+            assert_eq!(memory.retained_snapshot_nodes(), 0);
+        }
+        let mut claim = memory.with_limits(bytes, nodes).reserve_capacity(bytes).unwrap();
+        assert!(build(private, 5, &mut claim).is_err());
+        memory.inject_snapshot_import_failure_after(0);
+        assert!(matches!(
+            build(private, 6, &mut claim),
+            Err(SnapshotValueError::MemoryRuntime(crate::MemoryRuntimeError::AllocationFailed { .. }))
+        ));
+        assert_eq!(claim.capacity_bytes(), bytes);
+        let value = build(private, 6, &mut claim).unwrap();
+        assert_eq!(value.memory_budget_retained_bytes(&memory), Some(required));
+        assert_eq!(value.memory_budget_retained_nodes(&memory), Some(nodes));
+        assert_eq!(value.canonical_payload_bytes(&schemas).unwrap(),
+                   template.canonical_payload_bytes(&schemas).unwrap());
+        let matching = value.clone().into_memory_budget(&mut claim).unwrap();
+        assert!(value.shares_frozen_storage(&matching));
+        drop(matching);
+        drop(value);
+        assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
     }
 }
 

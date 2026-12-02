@@ -7,7 +7,7 @@ use core::borrow::Borrow;
 fn from_numeric_matrix<S: Borrow<ShapeInstance> + Into<Arc<ShapeInstance>>>(
     schema: SchemaId,
     shape: S,
-    expected_element: SchemaBody,
+    expected_element: &SchemaBody,
     elements: SequenceStorage,
     schemas: Arc<SchemaTable>,
 ) -> Result<Value, SnapshotValueError> {
@@ -21,7 +21,7 @@ fn from_numeric_matrix<S: Borrow<ShapeInstance> + Into<Arc<ShapeInstance>>>(
 pub(super) fn numeric_matrix_data(
     schema: SchemaId,
     current_shape: &ShapeInstance,
-    expected_element: SchemaBody,
+    expected_element: &SchemaBody,
     elements: SequenceStorage,
     schemas: &SchemaTable,
 ) -> Result<(SchemaKey, ValueData), SnapshotValueError> {
@@ -29,27 +29,19 @@ pub(super) fn numeric_matrix_data(
         .entry(schema)
         .ok_or(SnapshotValueError::UnknownSnapshotSchema { schema })?;
     let mismatch = || SnapshotValueError::SnapshotSchemaDefinitionMismatch { key: entry.key() };
-    entry
-        .schema()
-        .validate_shape(current_shape)
-        .map_err(|_| mismatch())?;
-    let SchemaBody::Matrix {
-        element,
-        dimensions,
-    } = entry.schema().body()
-    else {
+    let SchemaBody::Matrix { element, .. } = entry.schema().body() else {
         return Err(mismatch());
     };
     // A typed constructor never certifies interval constraints, another scalar
     // kind, or a differently shaped schema just because the bytes fit.
-    if element.as_ref() != &expected_element {
+    if element.as_ref() != expected_element {
         return Err(mismatch());
     }
-    let count = dimensions.iter().try_fold(1u64, |count, dimension| {
-        count
-            .checked_mul(current_shape.resolve_dimension(dimension)?)
-            .ok_or_else(mismatch)
-    })?;
+    let count = entry
+        .schema()
+        .validate_matrix_cardinality(current_shape)
+        .map_err(|_| mismatch())?
+        .ok_or_else(mismatch)?;
     ensure_cardinality(&SnapshotPath::root(), count, elements.view().len())?;
     if let SequenceStorage::Index(values) = &elements {
         if let Some(index) = values.iter().position(|value| *value == 0) {
@@ -60,6 +52,39 @@ pub(super) fn numeric_matrix_data(
         }
     }
     Ok((entry.key(), ValueData::Matrix(MatrixValue { elements })))
+}
+
+pub(super) fn checked_numeric_buffer(
+    schema: SchemaId,
+    shape: &ShapeInstance,
+    buffer: NumericMatrixBuffer,
+    schemas: &SchemaTable,
+) -> Result<(SchemaKey, ValueData, ValueFootprint), SnapshotValueError> {
+    let bytes = u64::try_from(buffer.capacity_bytes()).map_err(|_| snapshot_ownership_overflow())?;
+    let (kind, storage) = buffer.into_storage();
+    let (key, data) = numeric_matrix_data(schema, shape, &kind, storage, schemas)?;
+    let footprint = super::super::encoding::retained_flat_numeric_footprint(shape, 1, 1, bytes)
+        .map_err(|_| snapshot_ownership_overflow())?;
+    Ok((key, data, footprint))
+}
+
+fn publish_numeric_matrix<S: Borrow<ShapeInstance> + Into<Arc<ShapeInstance>>>(
+    schema: SchemaId,
+    shape: S,
+    buffer: NumericMatrixBuffer,
+    schemas: Arc<SchemaTable>,
+    reservation: &mut crate::ManagedMemoryReservation,
+) -> Result<Value, SnapshotValueError> {
+    let (key, data, footprint) = checked_numeric_buffer(schema, shape.borrow(), buffer, &schemas)?;
+    Ok(finalized_value_in_memory_budget(
+        schema,
+        key,
+        shape,
+        data,
+        schemas,
+        footprint,
+        reservation,
+    )?)
 }
 
 /// Detached packed words. Length describes initialized logical elements;
@@ -186,7 +211,16 @@ pub struct NumericMatrixSnapshotConstructor {
 impl NumericMatrixSnapshotConstructor {
     pub fn finish(self, buffer: NumericMatrixBuffer) -> Result<Value, SnapshotValueError> {
         let (kind, storage) = buffer.into_storage();
-        from_numeric_matrix(self.schema, self.shape, kind, storage, self.schemas)
+        from_numeric_matrix(self.schema, self.shape, &kind, storage, self.schemas)
+    }
+
+    /// Publish a new packed result on the caller's existing reservation.
+    pub fn finish_in_memory_budget(
+        self,
+        buffer: NumericMatrixBuffer,
+        reservation: &mut crate::ManagedMemoryReservation,
+    ) -> Result<Value, SnapshotValueError> {
+        publish_numeric_matrix(self.schema, self.shape, buffer, self.schemas, reservation)
     }
 }
 
@@ -208,7 +242,7 @@ impl UnsignedMatrixSnapshotConstructor {
         from_numeric_matrix(
             self.schema,
             self.shape,
-            SchemaBody::UnsignedInteger(width),
+            &SchemaBody::UnsignedInteger(width),
             storage,
             self.schemas,
         )
@@ -272,7 +306,7 @@ impl Value {
         from_numeric_matrix(
             schema,
             shape,
-            SchemaBody::UnsignedInteger(width),
+            &SchemaBody::UnsignedInteger(width),
             storage,
             schemas,
         )
@@ -295,7 +329,7 @@ macro_rules! constructor {
             from_numeric_matrix(
                 schema,
                 shape,
-                $body,
+                &$body,
                 SequenceStorage::$storage(elements.into()),
                 schemas,
             )
@@ -304,6 +338,25 @@ macro_rules! constructor {
 }
 
 impl Value {
+    /// Validate a fresh standalone result and install its exact budget owner
+    /// while the initialized F64 buffer moves into canonical matrix storage.
+    #[doc(hidden)]
+    pub fn from_f64_matrix_in_memory_budget(
+        schema: SchemaId,
+        shape: ShapeInstance,
+        elements: Box<[F64Bits]>,
+        schemas: Arc<SchemaTable>,
+        reservation: &mut crate::ManagedMemoryReservation,
+    ) -> Result<Self, SnapshotValueError> {
+        publish_numeric_matrix(
+            schema,
+            shape,
+            NumericMatrixBuffer::F64(elements),
+            schemas,
+            reservation,
+        )
+    }
+
     constructor!(from_bool_matrix, bool, Bool, SchemaBody::Bool);
     constructor!(
         from_u8_matrix,
