@@ -950,16 +950,16 @@ fn define_entry<M: Module>(
             let collections = if let Some(unit) = unit {
                 Collections::new_scoped(
                     &mut b,
-                    plan,
+                    prepared,
                     zero,
                     |id| unit.owns_iteration(id),
                     |id| unit.owns_collection(id),
                 )?
             } else {
-                Collections::new(&mut b, plan, zero)?
+                Collections::new(&mut b, prepared, zero)?
             };
             #[cfg(not(feature = "early-region-emission"))]
-            let collections = Collections::new(&mut b, plan, zero)?;
+            let collections = Collections::new(&mut b, prepared, zero)?;
             #[cfg(feature = "early-region-emission")]
             let region_packets = unit
                 .filter(|u| !u.helper && !share_source_packets)

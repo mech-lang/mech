@@ -643,6 +643,27 @@ fn emit_from_views_inner(
     Ok((value, loops))
 }
 
+/// Lower a compact private destination through the same source-ordered
+/// rectangular emitter. The caller retains the captured owners and handles
+/// release and replay if a checked source operation declines.
+pub(in crate::native_artifact) fn emit_compact_rectangle(
+    b: &mut FunctionBuilder<'_>,
+    region: &crate::native_artifact::program::prepare::numeric_maps::Region,
+    plan: &Plan,
+    first: Value,
+    count: Value,
+    matrices: &[[Value; 4]],
+    captures: &BTreeMap<u32, Value>,
+    output: (Value, Value),
+    miss: Block,
+) -> Result<(), NativeCompileError> {
+    emit_region_with_selection(
+        b, region, plan, first, count, FoldViews { words: matrices, admitted: &[] },
+        captures, true, true, true, Some(output), None, None, miss,
+    )?;
+    Ok(())
+}
+
 /// Shared checked map DAG emission from current admitted views. The optional
 /// destination is caller-owned scratch, never an additional mutable root loan.
 pub(super) fn emit_region_with_selection(

@@ -95,7 +95,7 @@ mod projection_schedule;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_paired_maps;
 #[cfg(feature = "canonical-native-program")]
-mod numeric_phase_reductions;
+pub(in crate::native_artifact) mod numeric_phase_reductions;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_phase_summary;
 #[cfg(feature = "canonical-native-program")]

@@ -1,6 +1,6 @@
-//! Native collection builders and fresh selected range cursors. All loop
-//! bodies remain in the shared source CFG; certified uniform regions alone
-//! use their existing same-Plan proof to construct an exact initialized prefix.
+//! Native collection builders and fresh selected range cursors. Checked
+//! whole-collection emitters fill private backing from the same Plan. The
+//! shared source CFG remains available for ordinary execution and replay.
 use super::{
     arrays::{self, Arrays},
     constants::Initial,
@@ -10,8 +10,8 @@ use super::{
 };
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
-    codegen::numeric_transpose,
-    prepare::PreparedNativeProgram,
+    codegen::{numeric_phase_reductions::emit_compact_rectangle, numeric_transpose},
+    prepare::{PreparedNativeProgram, numeric_maps::Region},
 };
 use crate::native_artifact::{
     NativeCompileError,
@@ -25,11 +25,20 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeCollectionResult as ResultKind,
     NativeCollectionSource as Source, NativeControlLoop as Loop, NativeIterationAction as Action,
     NativeIterationTerminator as Terminator, NativeMatchTerminator as Branch,
-    NativeProgramArtifactPlan as Plan,
+    NativeProgramArtifactPlan as Plan, NativeScalarKind,
 };
 use mech_engine::{ComprehensionKind, MatrixBlockRows};
 use std::collections::BTreeMap;
 const INVALID: u64 = 0x19403;
+// Preserve the checked source range's representation bound even when the
+// native cursor keeps only its endpoints.
+const MAX_RANGE_LENGTH: u64 =
+    (isize::MAX as usize / std::mem::size_of::<mech_core::snapshot::ValueDataDraft>() - 2) as u64;
+#[derive(Clone, Copy)]
+struct RectangularMap {
+    rows: u64,
+    row_major: Variable,
+}
 #[derive(Clone)]
 struct Cursor {
     start: Variable,
@@ -41,6 +50,7 @@ pub(super) struct Collections {
     cursors: Vec<Option<Cursor>>,
     rows_set: Vec<Option<Variable>>,
     dense_scalar_cursors: Vec<Option<u32>>,
+    rectangles: Vec<Option<RectangularMap>>,
 }
 fn variable(b: &mut FunctionBuilder<'_>, zero: Value) -> Variable {
     let v = b.declare_var(types::I64);
@@ -77,20 +87,21 @@ fn needs_transpose(b: &mut FunctionBuilder<'_>, rows: Value, columns: Value) -> 
 impl Collections {
     pub fn new(
         b: &mut FunctionBuilder<'_>,
-        plan: &Plan,
+        prepared: &PreparedNativeProgram,
         zero: Value,
     ) -> Result<Self, NativeCompileError> {
-        Self::new_scoped(b, plan, zero, |_| true, |_| true)
+        Self::new_scoped(b, prepared, zero, |_| true, |_| true)
     }
     /// Each physical unit owns complete cursor/builder scopes. Unowned scopes
     /// receive no SSA variables, while canonical resource IDs remain stable.
     pub(super) fn new_scoped(
         b: &mut FunctionBuilder<'_>,
-        plan: &Plan,
+        prepared: &PreparedNativeProgram,
         zero: Value,
         owns_iteration: impl Fn(usize) -> bool,
         owns_collection: impl Fn(usize) -> bool,
     ) -> Result<Self, NativeCompileError> {
+        let plan = prepared.plan();
         for definition in plan.collections() {
             if definition.generators().is_empty()
                 || (definition.kind() == ComprehensionKind::MatrixPreserveShape
@@ -161,11 +172,36 @@ impl Collections {
                 && facts.strictly_dominates(definition.push(), cursor.latch()).ok()?)
                 .then_some(*iteration)
         }).collect();
+        let mut rectangles = vec![None; plan.collections().len()];
+        for region in &prepared.metadata().numeric_maps.regions {
+            let Some(rectangle) = &region.rectangle else {
+                continue;
+            };
+            let Some([_, _, rows]) = rectangle.fixed() else {
+                continue;
+            };
+            if region.range
+                && region.nested.is_empty()
+                && region.reduction.is_none()
+                && rows <= MAX_RANGE_LENGTH
+                && plan.values()[region.result as usize].scalar_kind() == Some(NativeScalarKind::F64)
+                && owns_iteration(region.iteration as usize)
+                && owns_iteration(rectangle.inner_iteration as usize)
+                && owns_collection(region.collection as usize)
+                && owns_collection(rectangle.inner_collection as usize)
+            {
+                rectangles[region.collection as usize] = Some(RectangularMap {
+                    rows,
+                    row_major: variable(b, zero),
+                });
+            }
+        }
         Ok(Self {
             builders,
             cursors,
             rows_set,
             dense_scalar_cursors,
+            rectangles,
         })
     }
     fn cursor(&self, id: u32) -> Result<&Cursor, NativeCompileError> {
@@ -274,6 +310,9 @@ impl Collections {
                     known,
                 );
                 self.set(b, *collection, &[zero, zero, zero, rows, zero, zero]);
+                if let Some(rectangle) = self.rectangles[*collection as usize] {
+                    b.def_var(rectangle.row_major, zero);
+                }
                 arrays.release(b, previous, error);
             }
             Action::PrepareU64Range { iteration } => {
@@ -305,14 +344,9 @@ impl Collections {
                 }
                 let positive = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
                 guard(b, positive, error, INVALID);
-                // The source range's original representation bound is retained
-                // even though this checked cursor does not allocate its Matrix.
-                let maximum = isize::MAX as usize
-                    / std::mem::size_of::<mech_core::snapshot::ValueDataDraft>()
-                    - 2;
-                let fits = b
-                    .ins()
-                    .icmp_imm(IntCC::UnsignedLessThanOrEqual, count, maximum as i64);
+                let fits = b.ins().icmp_imm(
+                    IntCC::UnsignedLessThanOrEqual, count, MAX_RANGE_LENGTH as i64,
+                );
                 guard(b, fits, error, INVALID);
                 let cursor = self.cursor(*iteration)?;
                 b.def_var(cursor.start, start);
@@ -497,7 +531,12 @@ impl Collections {
                         // Publication and every subsequent consumer require
                         // canonical row-major cells, including non-square
                         // matrices and nested blocks with different widths.
-                        let transpose = needs_transpose(b, view[3], view[4]);
+                        let mut transpose = needs_transpose(b, view[3], view[4]);
+                        if let Some(rectangle) = self.rectangles[*collection as usize] {
+                            let row_major = b.use_var(rectangle.row_major);
+                            let staged = b.ins().icmp_imm(IntCC::Equal, row_major, 0);
+                            transpose = b.ins().band(transpose, staged);
+                        }
                         let reorder = b.create_block();
                         let done = b.create_block();
                         b.ins().brif(transpose, reorder, &[], done, &[]);
@@ -525,6 +564,88 @@ impl Collections {
         }
         Ok(true)
     }
+    fn rectangular_map(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        arrays: &Arrays,
+        plan: &Plan,
+        region: &Region,
+        rectangle: RectangularMap,
+        cursor: &Cursor,
+        exit: Block,
+        error: Block,
+    ) -> Result<(), NativeCompileError> {
+        let id = region.collection;
+        let old = self.view(b, id);
+        let index = b.use_var(cursor.index);
+        let columns = b.use_var(cursor.count);
+        let first = b.use_var(cursor.start);
+        let rows = b.ins().iconst(types::I64, rectangle.rows as i64);
+        let rows_set = b.use_var(self.rows_set[id as usize].expect("owned rectangular builder"));
+        let unknown = b.ins().icmp_imm(IntCC::Equal, rows_set, 0);
+        let same = b.ins().icmp(IntCC::Equal, old[3], rows);
+        let mut admitted = b.ins().bor(unknown, same);
+        for lane in [index, old[1], old[2], old[5]] {
+            let empty = b.ins().icmp_imm(IntCC::Equal, lane, 0);
+            admitted = b.ins().band(admitted, empty);
+        }
+        let positive = b.ins().icmp_imm(IntCC::NotEqual, columns, 0);
+        let limit = isize::MAX as u64 / 8 / rectangle.rows;
+        let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, limit as i64);
+        let nonempty = b.ins().band(positive, fits);
+        let admitted = b.ins().band(admitted, nonempty);
+        let allocate = b.create_block();
+        let declined = b.create_block();
+        let failed = b.create_block();
+        let ordinary = b.create_block();
+        b.append_block_param(declined, types::I64);
+        b.set_cold_block(declined);
+        b.set_cold_block(failed);
+        b.ins().brif(admitted, allocate, &[], ordinary, &[]);
+        b.switch_to_block(allocate);
+
+        let views = region.matrices.iter().map(|matrix| {
+            let home = layout.slot(matrix.value);
+            let [data, length, capacity, rows, columns] =
+                [0, 1, 2, 3, 4].map(|lane| words.read(b, home + lane));
+            let valid = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+            let check = b.create_block();
+            b.ins().brif(valid, check, &[], ordinary, &[]);
+            b.switch_to_block(check);
+            [data, length, rows, columns]
+        }).collect::<Vec<_>>();
+        let captures = region.captures.iter()
+            .map(|&value| (value, words.read(b, layout.slot(value))))
+            .collect();
+        let cells = b.ins().imul(rows, columns);
+        let bytes = b.ins().imul_imm(cells, 8);
+        let element = layout.ty(region.output).element()?;
+        let mut view = arrays.allocate(b, cells, element, false, declined)?;
+        // Capture reads are synchronous. Only the exact source finish can
+        // publish the output, after every cell has been checked and stored.
+        emit_compact_rectangle(
+            b, region, plan, first, columns, &views, &captures, (view[0], bytes), failed,
+        )?;
+        view[1] = cells;
+        view[3] = rows;
+        view[4] = columns;
+        self.replace(b, arrays, id, &view, error);
+        let one = b.ins().iconst(types::I64, 1);
+        b.def_var(rectangle.row_major, one);
+        b.def_var(cursor.index, columns);
+        b.ins().jump(exit, &[]);
+
+        b.switch_to_block(failed);
+        arrays.free_private(b, view[5], error);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(declined);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        Ok(())
+    }
+
     pub fn header<M: Module>(
         &self,
         module: &mut M,
@@ -666,6 +787,15 @@ impl Collections {
                 b.def_var(cursor.index, count);
                 b.ins().jump(exit, &[]);
                 b.switch_to_block(ordinary);
+            }
+            let plan = prepared.plan();
+            let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else {
+                return Err(backend("compact loop header has no collection cursor"));
+            };
+            if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize)
+                && let Some(rectangle) = self.rectangles[region.collection as usize]
+            {
+                self.rectangular_map(b, words, layout, arrays, plan, region, rectangle, cursor, exit, error)?;
             }
             let index = b.use_var(cursor.index);
             let count = b.use_var(cursor.count);
