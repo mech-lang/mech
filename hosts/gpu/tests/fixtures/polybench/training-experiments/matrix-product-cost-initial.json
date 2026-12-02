@@ -1,0 +1,1084 @@
+{
+  "schema": "mech.polybench.source-geometry-diagnosis.v1",
+  "complete": true,
+  "created_at": "2026-12-02T01:28:56.340721+00:00",
+  "selection_sha256": "ec978d6be3a3fe4b8c8b24a4fc6bd65cae13a0f2741f6956945d55322c5f0d9a",
+  "compiler_fingerprint": "ab2e11ee6a40ecfaf503a3f6ebee22cb1268d9a3b7413c5e0607ac6068f7335f",
+  "measurement_count": 392,
+  "generated_text": {
+    "gemm": {
+      "working196": "d730e8b9ea4ffd0d0cf8480cf24d0536682f7da97fd4822c6549fd9e69992552",
+      "accepted89": "d730e8b9ea4ffd0d0cf8480cf24d0536682f7da97fd4822c6549fd9e69992552"
+    },
+    "durbin": {
+      "working196": "255a6148cc25e817d6c7d52f0c0fc32a0006fa44c73a7ca83f35d3e2128574fc",
+      "accepted89": "4c9c8f87db916fd01f2cfdda13585d52f3af95f3cf655513722d387ab1ec897d"
+    }
+  },
+  "actors": {
+    "working196": "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4",
+    "accepted89": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257"
+  },
+  "cases": {
+    "durbin": {
+      "C": {
+        "original_C": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 10630,
+                "pairs": [
+                  11587,
+                  10630,
+                  12324,
+                  9258,
+                  9556,
+                  9199,
+                  11355
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 4726,
+                "pairs": [
+                  10069,
+                  1009,
+                  7210,
+                  -7120,
+                  12131,
+                  -445,
+                  4726
+                ],
+                "nonpositive": 2
+              }
+            }
+          ]
+        }
+      },
+      "accepted89": {
+        "before_first_jit": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 28750,
+                "pairs": [
+                  29825,
+                  25433,
+                  30211,
+                  28750,
+                  27814,
+                  27466,
+                  28869
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 25468,
+                "pairs": [
+                  34307,
+                  18729,
+                  24327,
+                  39268,
+                  25468,
+                  33641,
+                  25262
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "checked": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 108428,
+                "pairs": [
+                  108428,
+                  111931,
+                  107779,
+                  110131,
+                  108494,
+                  107645,
+                  108043
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 121606,
+                "pairs": [
+                  118362,
+                  156083,
+                  155142,
+                  116379,
+                  98438,
+                  146966,
+                  121606
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "import_turn": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 7204,
+                "pairs": [
+                  7085,
+                  7347,
+                  -18784,
+                  8008,
+                  7466,
+                  7204,
+                  5643
+                ],
+                "nonpositive": 1
+              },
+              "ri_cycles": {
+                "median": 5343,
+                "pairs": [
+                  6075,
+                  6826,
+                  -91922,
+                  4884,
+                  3638,
+                  5343,
+                  9548
+                ],
+                "nonpositive": 1
+              }
+            }
+          ]
+        },
+        "jit_root": {
+          "visits": 2,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 6437,
+                "pairs": [
+                  5881,
+                  5751,
+                  4379,
+                  6437,
+                  9057,
+                  6903,
+                  6926
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 11286,
+                "pairs": [
+                  16409,
+                  -76,
+                  11286,
+                  7131,
+                  96509,
+                  -329,
+                  11790
+                ],
+                "nonpositive": 2
+              }
+            },
+            {
+              "ri_instructions": {
+                "median": 75635,
+                "pairs": [
+                  75846,
+                  75635,
+                  74049,
+                  77200,
+                  90630,
+                  75634,
+                  75542
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 109448,
+                "pairs": [
+                  97279,
+                  118785,
+                  62868,
+                  85907,
+                  283550,
+                  110039,
+                  109448
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "numeric_body": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 44109,
+                "pairs": [
+                  43717,
+                  44728,
+                  42736,
+                  43935,
+                  44109,
+                  44748,
+                  44363
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 34286,
+                "pairs": [
+                  41581,
+                  28938,
+                  45606,
+                  34286,
+                  26255,
+                  32203,
+                  47366
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "setup": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 28605,
+                "pairs": [
+                  27538,
+                  28605,
+                  28003,
+                  28750,
+                  28612,
+                  28712,
+                  28467
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 29640,
+                "pairs": [
+                  28592,
+                  31082,
+                  34701,
+                  29267,
+                  33453,
+                  25736,
+                  29640
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        }
+      },
+      "working196": {
+        "before_first_jit": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 31164,
+                "pairs": [
+                  29863,
+                  31293,
+                  29072,
+                  32766,
+                  29984,
+                  32076,
+                  31164
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 37333,
+                "pairs": [
+                  41116,
+                  46232,
+                  22833,
+                  34541,
+                  31676,
+                  37502,
+                  37333
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "checked": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 106624,
+                "pairs": [
+                  105683,
+                  107304,
+                  102914,
+                  106624,
+                  106459,
+                  108583,
+                  107536
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 125563,
+                "pairs": [
+                  165623,
+                  124343,
+                  122513,
+                  125563,
+                  155918,
+                  157190,
+                  96418
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "import_turn": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 6913,
+                "pairs": [
+                  7586,
+                  6913,
+                  6984,
+                  6126,
+                  6427,
+                  8910,
+                  6207
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 10049,
+                "pairs": [
+                  10049,
+                  12154,
+                  11342,
+                  17882,
+                  7099,
+                  1824,
+                  1273
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "jit_root": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 71893,
+                "pairs": [
+                  82515,
+                  72066,
+                  71874,
+                  70269,
+                  72146,
+                  71893,
+                  71123
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 98112,
+                "pairs": [
+                  160251,
+                  79181,
+                  94625,
+                  82386,
+                  100396,
+                  98112,
+                  107996
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "numeric_body": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 41373,
+                "pairs": [
+                  42535,
+                  40880,
+                  41373,
+                  40264,
+                  37286,
+                  42212,
+                  42258
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 30351,
+                "pairs": [
+                  50093,
+                  34547,
+                  30351,
+                  21058,
+                  6472,
+                  28076,
+                  44170
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "setup": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 28981,
+                "pairs": [
+                  28981,
+                  27583,
+                  28796,
+                  29755,
+                  28937,
+                  30172,
+                  29580
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 25250,
+                "pairs": [
+                  25250,
+                  18000,
+                  28820,
+                  25198,
+                  30564,
+                  43302,
+                  24799
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    "gemm": {
+      "C": {
+        "original_C": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 101040,
+                "pairs": [
+                  105122,
+                  101928,
+                  100985,
+                  101040,
+                  96320,
+                  100931,
+                  101086
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 15699,
+                "pairs": [
+                  31319,
+                  18318,
+                  11523,
+                  15699,
+                  13043,
+                  18739,
+                  -15328
+                ],
+                "nonpositive": 1
+              }
+            }
+          ]
+        }
+      },
+      "accepted89": {
+        "before_first_jit": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 12493,
+                "pairs": [
+                  13315,
+                  11509,
+                  9095,
+                  13844,
+                  12493,
+                  13446,
+                  10798
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 16936,
+                "pairs": [
+                  13604,
+                  6955,
+                  73546,
+                  14049,
+                  17742,
+                  16936,
+                  36328
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "checked": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 95587,
+                "pairs": [
+                  95141,
+                  95587,
+                  95813,
+                  95561,
+                  93709,
+                  99375,
+                  96944
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 71944,
+                "pairs": [
+                  73772,
+                  64588,
+                  64203,
+                  71255,
+                  79334,
+                  79676,
+                  71944
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "geometry": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 9828,
+                "pairs": [
+                  9958,
+                  9828,
+                  9999,
+                  9751,
+                  9771,
+                  9385,
+                  10232
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 11805,
+                "pairs": [
+                  11805,
+                  -1409,
+                  10321,
+                  16747,
+                  15312,
+                  11436,
+                  13471
+                ],
+                "nonpositive": 1
+              }
+            }
+          ]
+        },
+        "import_turn": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 8740,
+                "pairs": [
+                  7510,
+                  9738,
+                  8322,
+                  8740,
+                  7131,
+                  10330,
+                  10259
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 8513,
+                "pairs": [
+                  7074,
+                  -3021,
+                  15284,
+                  13050,
+                  20375,
+                  -534,
+                  8513
+                ],
+                "nonpositive": 2
+              }
+            }
+          ]
+        },
+        "jit_root": {
+          "visits": 2,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 6081,
+                "pairs": [
+                  6081,
+                  4763,
+                  5683,
+                  6344,
+                  6417,
+                  4574,
+                  6883
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 8079,
+                "pairs": [
+                  7020,
+                  15242,
+                  11235,
+                  6758,
+                  8079,
+                  1003,
+                  11915
+                ],
+                "nonpositive": 0
+              }
+            },
+            {
+              "ri_instructions": {
+                "median": 82108,
+                "pairs": [
+                  82608,
+                  83393,
+                  81429,
+                  81215,
+                  81651,
+                  82983,
+                  82108
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 57270,
+                "pairs": [
+                  61630,
+                  48209,
+                  57270,
+                  55614,
+                  69395,
+                  60629,
+                  49322
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "product": {
+          "visits": 2,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 15518,
+                "pairs": [
+                  15518,
+                  14685,
+                  15820,
+                  13143,
+                  16787,
+                  14801,
+                  15752
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 30526,
+                "pairs": [
+                  28099,
+                  34225,
+                  40742,
+                  21891,
+                  31658,
+                  30526,
+                  25493
+                ],
+                "nonpositive": 0
+              }
+            },
+            {
+              "ri_instructions": {
+                "median": 9309,
+                "pairs": [
+                  11784,
+                  10017,
+                  9309,
+                  8219,
+                  8620,
+                  10008,
+                  8885
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 21992,
+                "pairs": [
+                  31233,
+                  19951,
+                  36568,
+                  21992,
+                  24223,
+                  20943,
+                  11153
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "setup": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 11724,
+                "pairs": [
+                  10797,
+                  12696,
+                  11487,
+                  11724,
+                  10869,
+                  11812,
+                  12489
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 17491,
+                "pairs": [
+                  13967,
+                  9742,
+                  43257,
+                  26165,
+                  15699,
+                  17491,
+                  21194
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        }
+      },
+      "working196": {
+        "before_first_jit": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 15656,
+                "pairs": [
+                  15258,
+                  16397,
+                  15656,
+                  14525,
+                  14954,
+                  16747,
+                  16602
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 20829,
+                "pairs": [
+                  17166,
+                  12193,
+                  13375,
+                  20829,
+                  27574,
+                  22126,
+                  38153
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "checked": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 94701,
+                "pairs": [
+                  98939,
+                  95760,
+                  94815,
+                  92730,
+                  94561,
+                  94331,
+                  94701
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 74834,
+                "pairs": [
+                  186102,
+                  69057,
+                  103485,
+                  70507,
+                  82071,
+                  74834,
+                  64184
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "geometry": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 2880,
+                "pairs": [
+                  3565,
+                  -9384,
+                  4353,
+                  2665,
+                  2839,
+                  2880,
+                  3876
+                ],
+                "nonpositive": 1
+              },
+              "ri_cycles": {
+                "median": 4653,
+                "pairs": [
+                  5011,
+                  -7689,
+                  11883,
+                  4653,
+                  3162,
+                  11070,
+                  3953
+                ],
+                "nonpositive": 1
+              }
+            }
+          ]
+        },
+        "import_turn": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 8815,
+                "pairs": [
+                  9189,
+                  8815,
+                  11186,
+                  7228,
+                  9245,
+                  8717,
+                  7199
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 6656,
+                "pairs": [
+                  7483,
+                  4926,
+                  6656,
+                  11719,
+                  6313,
+                  12012,
+                  -476
+                ],
+                "nonpositive": 1
+              }
+            }
+          ]
+        },
+        "jit_root": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 81766,
+                "pairs": [
+                  89304,
+                  80482,
+                  81766,
+                  82609,
+                  81433,
+                  82136,
+                  80443
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 47506,
+                "pairs": [
+                  35281,
+                  66518,
+                  38025,
+                  46750,
+                  68395,
+                  47506,
+                  47745
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "product": {
+          "visits": 2,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 15010,
+                "pairs": [
+                  14820,
+                  14706,
+                  15503,
+                  14249,
+                  16446,
+                  17919,
+                  15010
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 24113,
+                "pairs": [
+                  28408,
+                  18032,
+                  24113,
+                  34089,
+                  18482,
+                  35244,
+                  14205
+                ],
+                "nonpositive": 0
+              }
+            },
+            {
+              "ri_instructions": {
+                "median": 9819,
+                "pairs": [
+                  10787,
+                  8129,
+                  9819,
+                  10420,
+                  8849,
+                  8957,
+                  10294
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 16993,
+                "pairs": [
+                  14268,
+                  11501,
+                  17568,
+                  16993,
+                  25279,
+                  14304,
+                  17628
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        },
+        "setup": {
+          "visits": 1,
+          "slots": [
+            {
+              "ri_instructions": {
+                "median": 11363,
+                "pairs": [
+                  9587,
+                  4530,
+                  11576,
+                  13082,
+                  13787,
+                  11363,
+                  10508
+                ],
+                "nonpositive": 0
+              },
+              "ri_cycles": {
+                "median": 16683,
+                "pairs": [
+                  15063,
+                  71585,
+                  8308,
+                  28075,
+                  16337,
+                  23904,
+                  16683
+                ],
+                "nonpositive": 0
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "method": "Seven matched single-instruction and full-process-region brackets per separately reached visit. Regions are inclusive. Each measured JIT image was verified against its own release Object. Absolute medians and independent subtractions are diagnostic; a shorter bracket can have a nonpositive calibrated estimate.",
+  "archive": {
+    "path": "qualification/round-197-matrix-product-cost/initial-training-cost.tar.gz",
+    "sha256": "c0c95c1211a2d367b1f6a0e7782b58471ef0284bb7c3516893321c5f2fa03144",
+    "bytes": 1055385
+  }
+}
