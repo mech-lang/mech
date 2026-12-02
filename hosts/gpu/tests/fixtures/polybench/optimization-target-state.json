@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1152,
+  "new_performance_observations": 0,
   "latest_experiment": "training-experiments/closed-scalar-setup-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
@@ -130,15 +130,15 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/checked-product-allocation-stacks.json",
-  "latest_diagnostic_compiler_fingerprint": "bfa8f29eeb85fc0da69629890d84f755aa3800e6954e9f3e460fa2c6a9049aa1",
+  "latest_diagnostic": "training-experiments/adjacent-fixed-arena-owner-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "21037735f252bb51fb480d21b6cda6aa25f41055caf39ca19afca2391afb0579",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/closed-scalar-setup-qualification.json",
-  "latest_source_candidate_status": "Grouped scalar setup confirmation classified inconclusive.",
-  "working_compiler_fingerprint": "bfa8f29eeb85fc0da69629890d84f755aa3800e6954e9f3e460fa2c6a9049aa1",
+  "latest_source_candidate": "training-experiments/adjacent-fixed-arena-owner-qualification.json",
+  "latest_source_candidate_status": "Each nonempty fixed typed bank and its checked owner use one allocation.",
+  "working_compiler_fingerprint": "21037735f252bb51fb480d21b6cda6aa25f41055caf39ca19afca2391afb0579",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,15 +147,16 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Grouped scalar setup confirmation classified inconclusive.",
+    "status": "Each nonempty fixed typed bank and its checked owner use one allocation.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
+      "3mm",
       "durbin",
-      "cholesky",
+      "doitgen",
       "correlation"
     ],
     "holdout_used": false,
-    "performance_observations": 1920,
+    "performance_observations": 0,
     "raw_O15_speedup": 1.0060799919811811,
     "total_runtime_ratios": {
       "previous_mech_over_c": 3.3000316182734664,
@@ -174,7 +175,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/closed-scalar-setup-qualification.json",
+    "phase_diagnostic": "training-experiments/adjacent-fixed-arena-owner-qualification.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -277,7 +278,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Six optimization cases only, diagnostic of round 99 with the immediate pre-patch compiler.",
+  "new_performance_observations_scope": "Untimed source, resource and reached setup checks.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -366,10 +367,12 @@
     }
   },
   "latest_diagnostic_findings": [
-    "3mm reaches 10 Rust allocation requests after the first generated instruction.",
-    "correlation reaches 67 Rust allocation requests after the first generated instruction."
+    "3mm removed 4 malloc calls before the first generated entry.",
+    "durbin removed 6 malloc calls before the first generated entry.",
+    "doitgen removed 4 malloc calls before the first generated entry.",
+    "correlation removed 4 malloc calls before the first generated entry."
   ],
-  "next_source_question": "Measure combined fixed arena ownership and compare the remaining checked matrix-product allocations.",
+  "next_source_question": "Time the single-allocation typed banks with fresh working, accepted and C controls on the optimization set.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-99-holdout.json",

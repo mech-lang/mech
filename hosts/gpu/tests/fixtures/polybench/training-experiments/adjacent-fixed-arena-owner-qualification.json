@@ -1,0 +1,532 @@
+{
+  "schema": "mech.polybench.adjacent-fixed-arena-owner-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "21037735f252bb51fb480d21b6cda6aa25f41055caf39ca19afca2391afb0579",
+  "driver_sha256": "984b2ccaa1f7294bb6dfcdee304c9025193ba20412c5ca0e18b529199e08836c",
+  "tests": {
+    "compiler_fingerprint": "21037735f252bb51fb480d21b6cda6aa25f41055caf39ca19afca2391afb0579",
+    "stages": {
+      "core": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-core",
+          "--lib",
+          "fixed_host_arena"
+        ],
+        "tests": 7,
+        "log_sha256": "c896a296a142472529373b267d3cb4abe9bd999c85336a8f185afb560edde5e5"
+      },
+      "build": {
+        "command": [
+          "cargo",
+          "build",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--example",
+          "polybench_qualification"
+        ],
+        "tests": 0,
+        "log_sha256": "89c3cde702791848775321ecde95e821c1e85f0ca923f32f81eea5f4c040d02a"
+      },
+      "focused": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "typed_transport",
+          "compact_word_transport",
+          "native_runtime_consolidation",
+          "values::dense_tests",
+          "worker_constant_owners",
+          "setup_geometry",
+          "numeric_product_epilogues",
+          "numeric_product_views",
+          "--test-threads=1"
+        ],
+        "tests": 48,
+        "log_sha256": "f6357feb9a320fb74f39ea1cf130eabc317afeb4277b2679702836429ba968da"
+      },
+      "polybench": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_polybench",
+          "--",
+          "--test-threads=1"
+        ],
+        "tests": 30,
+        "log_sha256": "7a28522e3e2d2688041108c86dcf0a84adca06518ad1f4d9bad3a1f5a22f82f3"
+      },
+      "runtime-only": {
+        "command": [
+          "cargo",
+          "check",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program-runtime"
+        ],
+        "tests": 0,
+        "log_sha256": "f4919c2942df953ee7f7503f7a1e0692a6f25d713825171b6aa35be8db6f11dd"
+      }
+    }
+  },
+  "programs_bit_and_resource_verified": 30,
+  "optimization_objects_changed": [],
+  "live_setup": {
+    "complete": true,
+    "cases": {
+      "3mm": {
+        "working": {
+          "malloc_calls": 9,
+          "malloc_requested_bytes": 1368,
+          "fixed_arena_malloc_calls": 8,
+          "fixed_requested_sizes": [
+            120,
+            80,
+            512,
+            80,
+            64,
+            80,
+            128,
+            80
+          ],
+          "host_text_instructions_until_first_jit": 5896,
+          "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+          "pid": 43157
+        },
+        "candidate": {
+          "malloc_calls": 5,
+          "malloc_requested_bytes": 1368,
+          "fixed_arena_malloc_calls": 4,
+          "fixed_requested_sizes": [
+            200,
+            592,
+            144,
+            208
+          ],
+          "host_text_instructions_until_first_jit": 5678,
+          "driver_sha256": "984b2ccaa1f7294bb6dfcdee304c9025193ba20412c5ca0e18b529199e08836c",
+          "pid": 46993
+        },
+        "malloc_calls_removed": 4,
+        "working_rust_allocation_counts": {
+          "before_generated": {
+            "alloc": 9,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          },
+          "full_checked": {
+            "alloc": 19,
+            "dealloc": 13,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        "candidate_rust_allocation_counts": {
+          "before_generated": {
+            "alloc": 5,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          },
+          "full_checked": {
+            "alloc": 15,
+            "dealloc": 9,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        }
+      },
+      "durbin": {
+        "working": {
+          "malloc_calls": 20,
+          "malloc_requested_bytes": 12632,
+          "fixed_arena_malloc_calls": 12,
+          "fixed_requested_sizes": [
+            1392,
+            80,
+            4800,
+            80,
+            600,
+            80,
+            1280,
+            80,
+            480,
+            80,
+            256,
+            80
+          ],
+          "host_text_instructions_until_first_jit": 11168,
+          "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+          "pid": 38048
+        },
+        "candidate": {
+          "malloc_calls": 14,
+          "malloc_requested_bytes": 12632,
+          "fixed_arena_malloc_calls": 6,
+          "fixed_requested_sizes": [
+            1472,
+            4880,
+            680,
+            1360,
+            560,
+            336
+          ],
+          "host_text_instructions_until_first_jit": 10884,
+          "driver_sha256": "984b2ccaa1f7294bb6dfcdee304c9025193ba20412c5ca0e18b529199e08836c",
+          "pid": 46999
+        },
+        "malloc_calls_removed": 6,
+        "working_rust_allocation_counts": {
+          "before_generated": {
+            "alloc": 20,
+            "dealloc": 0,
+            "realloc": 2,
+            "alloc_zeroed": 0
+          },
+          "full_checked": {
+            "alloc": 25,
+            "dealloc": 21,
+            "realloc": 2,
+            "alloc_zeroed": 0
+          }
+        },
+        "candidate_rust_allocation_counts": {
+          "before_generated": {
+            "alloc": 14,
+            "dealloc": 0,
+            "realloc": 2,
+            "alloc_zeroed": 0
+          },
+          "full_checked": {
+            "alloc": 19,
+            "dealloc": 15,
+            "realloc": 2,
+            "alloc_zeroed": 0
+          }
+        }
+      },
+      "doitgen": {
+        "working": {
+          "malloc_calls": 9,
+          "malloc_requested_bytes": 1032,
+          "fixed_arena_malloc_calls": 8,
+          "fixed_requested_sizes": [
+            72,
+            80,
+            256,
+            80,
+            32,
+            80,
+            128,
+            80
+          ],
+          "host_text_instructions_until_first_jit": 4891,
+          "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+          "pid": 43163
+        },
+        "candidate": {
+          "malloc_calls": 5,
+          "malloc_requested_bytes": 1032,
+          "fixed_arena_malloc_calls": 4,
+          "fixed_requested_sizes": [
+            152,
+            336,
+            112,
+            208
+          ],
+          "host_text_instructions_until_first_jit": 4673,
+          "driver_sha256": "984b2ccaa1f7294bb6dfcdee304c9025193ba20412c5ca0e18b529199e08836c",
+          "pid": 46996
+        },
+        "malloc_calls_removed": 4,
+        "working_rust_allocation_counts": {
+          "before_generated": {
+            "alloc": 9,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          },
+          "full_checked": {
+            "alloc": 14,
+            "dealloc": 10,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        "candidate_rust_allocation_counts": {
+          "before_generated": {
+            "alloc": 5,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          },
+          "full_checked": {
+            "alloc": 10,
+            "dealloc": 6,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        }
+      },
+      "correlation": {
+        "working": {
+          "malloc_calls": 14,
+          "malloc_requested_bytes": 6816,
+          "fixed_arena_malloc_calls": 8,
+          "fixed_requested_sizes": [
+            408,
+            80,
+            2240,
+            80,
+            280,
+            80,
+            192,
+            80
+          ],
+          "host_text_instructions_until_first_jit": 6864,
+          "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+          "pid": 38065
+        },
+        "candidate": {
+          "malloc_calls": 10,
+          "malloc_requested_bytes": 6816,
+          "fixed_arena_malloc_calls": 4,
+          "fixed_requested_sizes": [
+            488,
+            2320,
+            360,
+            272
+          ],
+          "host_text_instructions_until_first_jit": 6712,
+          "driver_sha256": "984b2ccaa1f7294bb6dfcdee304c9025193ba20412c5ca0e18b529199e08836c",
+          "pid": 47002
+        },
+        "malloc_calls_removed": 4,
+        "working_rust_allocation_counts": {
+          "before_generated": {
+            "alloc": 14,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          },
+          "full_checked": {
+            "alloc": 67,
+            "dealloc": 75,
+            "realloc": 0,
+            "alloc_zeroed": 14
+          }
+        },
+        "candidate_rust_allocation_counts": {
+          "before_generated": {
+            "alloc": 10,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          },
+          "full_checked": {
+            "alloc": 63,
+            "dealloc": 71,
+            "realloc": 0,
+            "alloc_zeroed": 14
+          }
+        }
+      }
+    },
+    "scope": "Direct allocations reached by the release runner after entering the checked call and before generated code. Compare actual malloc calls and requested bytes. Code-section bytes bind to the matching emitted Object.",
+    "working_trace_receipts": [
+      "training-experiments/closed-scalar-setup-qualification.json",
+      "training-experiments/closed-scalar-setup-matched-cases.json",
+      "training-experiments/checked-product-allocation-stacks.json"
+    ],
+    "holdout_observations": 0,
+    "elapsed_observations": 0
+  },
+  "retained_durbin_dot_routes": {
+    "working": {
+      "complete": true,
+      "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+      "object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+      "kernel_sha256": "249fd4f2023ead62df9097f0e642d5880e727eb31086f4f7c394e0818ac983c2",
+      "pid": 45879,
+      "verified_visits": {
+        "paired": 380,
+        "tail": 20
+      },
+      "elapsed_observations": 0,
+      "holdout_observations": 0
+    },
+    "candidate": {
+      "complete": true,
+      "driver_sha256": "984b2ccaa1f7294bb6dfcdee304c9025193ba20412c5ca0e18b529199e08836c",
+      "object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+      "kernel_sha256": "249fd4f2023ead62df9097f0e642d5880e727eb31086f4f7c394e0818ac983c2",
+      "pid": 47039,
+      "verified_visits": {
+        "paired": 380,
+        "tail": 20
+      },
+      "elapsed_observations": 0,
+      "holdout_observations": 0
+    }
+  },
+  "checked_product_boundary_allocations_in_working": {
+    "complete": true,
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "cases": {
+      "3mm": {
+        "case": "3mm",
+        "observations": [
+          {
+            "site": 2,
+            "tag": 48,
+            "alloc": 6,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0,
+            "operation": "prepare"
+          },
+          {
+            "site": 2,
+            "tag": 49,
+            "alloc": 4,
+            "dealloc": 4,
+            "realloc": 0,
+            "alloc_zeroed": 0,
+            "operation": "finish"
+          }
+        ],
+        "call_order": "prepare then finish in source order",
+        "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+        "pid": 46067
+      },
+      "correlation": {
+        "case": "correlation",
+        "observations": [
+          {
+            "site": 2,
+            "tag": 48,
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 2,
+            "operation": "prepare"
+          },
+          {
+            "site": 2,
+            "tag": 49,
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0,
+            "operation": "finish"
+          },
+          {
+            "site": 5,
+            "tag": 48,
+            "alloc": 3,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 1,
+            "operation": "prepare"
+          },
+          {
+            "site": 5,
+            "tag": 49,
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0,
+            "operation": "finish"
+          },
+          {
+            "site": 7,
+            "tag": 48,
+            "alloc": 3,
+            "dealloc": 1,
+            "realloc": 0,
+            "alloc_zeroed": 2,
+            "operation": "prepare"
+          },
+          {
+            "site": 7,
+            "tag": 49,
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0,
+            "operation": "finish"
+          },
+          {
+            "site": 31,
+            "tag": 48,
+            "alloc": 4,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0,
+            "operation": "prepare"
+          },
+          {
+            "site": 31,
+            "tag": 49,
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0,
+            "operation": "finish"
+          }
+        ],
+        "call_order": "prepare then finish in source order",
+        "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+        "pid": 46070
+      }
+    }
+  },
+  "complete_core_tests": {
+    "passed": 217,
+    "log_sha256": "4e352c882845d6a3c45b87d34018ec9dad34258803e9fe5b0584db51800afd53"
+  },
+  "retirement_with_allocator_poisoning_sha256": "da94ccb000a1c9773235e93c60b64d470e82e180eeae1cf437469190a238fd6c",
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-216-adjacent-fixed-arena-owner/qualification.tar.gz",
+    "sha256": "afffa40850f6c76495c6741a07f26b960bcf50e69adbaf8632aaefb5db3ec8a4"
+  }
+}

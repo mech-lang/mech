@@ -112,18 +112,81 @@ struct PlannedHostArenaAuthority {
     claimed: Cell<bool>,
 }
 
-// A closed fixed-slot plan needs no mutable region registry, interval map,
-// transaction table or publication graph. The owner remains the sole physical
-// authority and keeps the same full shared-account admission until destruction.
+// The fixed projection's owner, claim and typed storage share one allocation.
 struct FixedHostArenaAuthority {
-    block: HostBlock,
+    allocation: Layout,
+    payload: Layout,
+    payload_offset: usize,
     _charge: super::ManagedMemoryCharge,
     claimed: Cell<bool>,
 }
 
+struct FixedHostArena {
+    authority: NonNull<FixedHostArenaAuthority>,
+}
+
+impl FixedHostArena {
+    fn new(payload: Layout, charge: super::ManagedMemoryCharge) -> MemoryRuntimeResult<Self> {
+        let failed = || MemoryRuntimeError::AllocationFailed {
+            object: Some(MemoryObjectId::new(0)),
+            requested: payload.size() as u64,
+            alignment: payload.align() as u32,
+            space: MemorySpace::Host,
+        };
+        let (allocation, payload_offset) = Layout::new::<FixedHostArenaAuthority>()
+            .extend(payload)
+            .map_err(|_| failed())?;
+        let allocation = allocation.pad_to_align();
+        // SAFETY: the layout has room for the authority and its disjoint
+        // aligned payload. The authority records this exact layout for Drop.
+        let authority = NonNull::new(unsafe { alloc(allocation) })
+            .ok_or_else(failed)?
+            .cast::<FixedHostArenaAuthority>();
+        // SAFETY: this storage is exclusive, aligned and uninitialized.
+        unsafe {
+            authority.as_ptr().write(FixedHostArenaAuthority {
+                allocation,
+                payload,
+                payload_offset,
+                _charge: charge,
+                claimed: Cell::new(false),
+            });
+        }
+        Ok(Self { authority })
+    }
+
+    fn authority(&self) -> &FixedHostArenaAuthority {
+        // SAFETY: construction initializes the authority and this unique
+        // owner keeps it alive for the returned borrow.
+        unsafe { self.authority.as_ref() }
+    }
+
+    fn payload(&self) -> NonNull<u8> {
+        // SAFETY: the recorded offset is computed using Layout::extend. It
+        // falls within this allocation or at its end for an empty payload.
+        unsafe {
+            self.authority
+                .cast::<u8>()
+                .add(self.authority().payload_offset)
+        }
+    }
+}
+
+impl Drop for FixedHostArena {
+    fn drop(&mut self) {
+        // SAFETY: the projected Box has already dropped its initialized
+        // elements. Move out the authority so the account stays charged until
+        // after the entire allocation is returned to the global allocator.
+        let authority = unsafe { self.authority.as_ptr().read() };
+        unsafe { dealloc(self.authority.cast::<u8>().as_ptr(), authority.allocation) };
+        drop(authority);
+    }
+}
+
+
 enum PlannedHostArenaAllocatorKind {
     Arena(Rc<PlannedHostArenaAuthority>),
-    Fixed(Rc<FixedHostArenaAuthority>),
+    Fixed(FixedHostArena),
     Empty { alignment: usize },
 }
 
@@ -148,10 +211,10 @@ impl core::fmt::Debug for PlannedHostArenaAllocator {
                 .field("bytes", &0)
                 .field("alignment", alignment)
                 .finish(),
-            PlannedHostArenaAllocatorKind::Fixed(authority) => formatter
+            PlannedHostArenaAllocatorKind::Fixed(arena) => formatter
                 .debug_struct("FixedHostArenaAllocator")
-                .field("bytes", &authority.block.bytes())
-                .field("alignment", &authority.block.alignment())
+                .field("bytes", &arena.authority().payload.size())
+                .field("alignment", &arena.authority().payload.align())
                 .finish(),
         }
     }
@@ -207,23 +270,17 @@ impl PlannedHostArenaAllocator {
 unsafe impl Allocator for PlannedHostArenaAllocator {
     fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
         match &self.kind {
-            PlannedHostArenaAllocatorKind::Fixed(authority) => {
-                if layout.size() != authority.block.bytes()
-                    || layout.align() > authority.block.alignment()
+            PlannedHostArenaAllocatorKind::Fixed(arena) => {
+                let authority = arena.authority();
+                if layout.size() != authority.payload.size()
+                    || layout.align() > authority.payload.align()
                     || authority.claimed.replace(true)
                 {
                     return Err(AllocError);
                 }
-                let pointer = if layout.size() == 0 {
-                    // A zero-length physical prefix can retain a nonzero
-                    // logical claim. Its aligned sentinel is never dereferenced.
-                    NonNull::new(layout.align() as *mut u8).ok_or(AllocError)?
-                } else {
-                    authority.block.pointer().ok_or(AllocError)?
-                };
                 Ok(NonNull::slice_from_raw_parts(
-                    pointer,
-                    authority.block.bytes(),
+                    arena.payload(),
+                    authority.payload.size(),
                 ))
             }
             PlannedHostArenaAllocatorKind::Arena(authority) => {
@@ -250,16 +307,13 @@ unsafe impl Allocator for PlannedHostArenaAllocator {
 
     unsafe fn deallocate(&self, pointer: NonNull<u8>, layout: Layout) {
         match &self.kind {
-            PlannedHostArenaAllocatorKind::Fixed(authority) => {
+            PlannedHostArenaAllocatorKind::Fixed(arena) => {
                 if layout.size() != 0 {
-                    debug_assert_eq!(Some(pointer), authority.block.pointer());
-                } else {
-                    debug_assert!(authority.block.pointer().is_none());
+                    debug_assert_eq!(pointer, arena.payload());
                 }
-                debug_assert_eq!(layout.size(), authority.block.bytes());
-                debug_assert!(layout.align() <= authority.block.alignment());
-                // Elements are destroyed by the projected Box first. The sole
-                // owner then releases its HostBlock and shared budget claim.
+                debug_assert_eq!(layout.size(), arena.authority().payload.size());
+                debug_assert!(layout.align() <= arena.authority().payload.align());
+                // The allocator owns the complete block and retires it once.
             }
             PlannedHostArenaAllocatorKind::Arena(authority) => {
                 debug_assert_eq!(pointer, authority.pointer);
@@ -362,21 +416,10 @@ impl<T: PlannedArenaElement> FixedHostArenaPlan<T> {
             return PlannedArenaProjection::empty().map(|values| (values, identity));
         }
         let charge = budget.reserve(self.admission_bytes()?)?;
-        // The original plan validated Layout::array<T>(self.count), and the
-        // prefix bound above makes this product no larger than self.bytes.
-        let physical_bytes = (physical_count * core::mem::size_of::<T>()) as u64;
-        let block = HostBlock::allocate(
-            Some(MemoryObjectId::new(0)),
-            physical_bytes,
-            core::mem::align_of::<T>() as u32,
-            MemorySpace::Host,
-        )?;
+        // The checked prefix is at most the already validated full layout.
+        let payload = Layout::array::<T>(physical_count).expect("validated fixed arena prefix");
         let allocator = PlannedHostArenaAllocator {
-            kind: PlannedHostArenaAllocatorKind::Fixed(Rc::new(FixedHostArenaAuthority {
-                block,
-                _charge: charge,
-                claimed: Cell::new(false),
-            })),
+            kind: PlannedHostArenaAllocatorKind::Fixed(FixedHostArena::new(payload, charge)?),
         };
         PlannedArenaProjection::initialize(physical_count, allocator, Some(MemoryObjectId::new(0)))
             .map(|values| (values, identity))
