@@ -303,6 +303,7 @@ fn ssa_f64_homes_preserve_raw_phi_copy_spill_reload_bits_and_integral_lanes() {
     }
     module.define_function(id, &mut ctx).unwrap();
     module.finalize_definitions().unwrap();
+    // SAFETY: the finalized module owns this five-word C entry throughout the test.
     let function: unsafe extern "C" fn(*mut u64, u64, u64, u64, u64) -> u64 =
         unsafe { std::mem::transmute(module.get_finalized_function(id)) };
     let patterns = [
