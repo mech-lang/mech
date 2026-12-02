@@ -150,5 +150,33 @@ class ComponentTests(unittest.TestCase):
         self.assertTrue(result["component_retained"])
 
 
+    def test_v2_keeps_local_and_integration_decisions_separate(self):
+        cases = [f"case{i}" for i in range(15)]
+        uncertainty = {"seed": 61, "replicates": 64, "confidence": 0.95}
+        for stage, names, roles in [("local", cases[:2], C.ACTORS), ("integration", cases, ("A", "C"))]:
+            domain = {"affected": cases[:1], "controls": {cases[1]: "shared runtime"}}
+            schedule = C.v2_schedule(names, roles)
+            plan = {"campaign_id": "new-component-campaign", "component_id": "reusable-component",
+                    "stage": stage, "cases": names, "domain": domain,
+                    "schedule": schedule, "uncertainty": uncertainty}
+            observations = [{**row, "seconds": 8 if row["actor"] == "C" else 10} for row in schedule]
+            results = C.analyze_v2(plan, observations)
+            self.assertEqual(len(observations), 24 * len(names) * len(roles))
+            self.assertEqual(results["selected_for_formal"], stage == "integration")
+            self.assertFalse(results["production_promoted"])
+            if stage == "local":
+                self.assertEqual(results["disposition"], "retain_supported_component")
+                # A real local improvement may be overwhelmed by the common host.
+                for row in observations:
+                    if row["actor"] in ("B", "C"):
+                        row["seconds"] *= 2
+                result = C.analyze_v2(plan, observations)
+                self.assertEqual(result["integration"], "integration_limited")
+                self.assertEqual(result["disposition"], "retain_supported_component")
+            observations.pop()
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                C.analyze_v2(plan, observations)
+
+
 if __name__ == "__main__":
     unittest.main()

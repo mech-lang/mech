@@ -1,2511 +1,280 @@
 {
-  "schema": "mech.polybench.optimization-target-state.v2",
-  "created_at": "2026-11-28T15:12:22.997557+00:00",
-  "policy": "optimization-target-policy-v10.json",
+  "schema": "mech.polybench.optimization-target-state.v3",
+  "policy": "optimization-target-policy-v11.json",
+  "selection_policy": "performance-selection-policy-v6.json",
+  "measurement_controls": "optimization-confirmation-v2.json",
+  "holdout_used_for_target_selection": false,
+  "accepted": {
+    "history_index": 102,
+    "label": "round-102-product-registry-layout",
+    "source_commit": "e2b15bde6231536821e57a84211f26fc84f21592",
+    "compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
+    "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+    "progress": {
+      "path": "round-102-progress.json",
+      "sha256": "f8583b920aa5fe2385031db9fb324f4d75f27562e7cf9e506b722837238c9b76"
+    },
+    "optimization": {
+      "path": "round-102-optimization.json",
+      "sha256": "ff014dcb7ec032c14275973f432e2d42d5b4fec6c014fdfae5b4bab037b95221"
+    },
+    "holdout_reporting": {
+      "path": "round-102-holdout.json",
+      "sha256": "bd648182bf84f7a42a746580d1c4bf88c71cf05cf0106b2dec739e84eaea4adf"
+    },
+    "audit": {
+      "path": "round-102-audit.json",
+      "sha256": "d600733ae022a85c6f41939c95e928fe40f52e80a48372eefcba7bac6e26f354"
+    },
+    "classification": "supported_improvement",
+    "promoted": true,
+    "mech_over_c_geomean": {
+      "optimization": 5.242917560759976,
+      "holdout": 19.906120268067077
+    }
+  },
+  "integration": {
+    "receipt": {
+      "path": "round-103-integration-foundation.json",
+      "sha256": "af39545b463bfbd201e9a1169600af71f25b0fa7f1ded114c05c099a2f997cb4"
+    },
+    "history_index": 103,
+    "disposition": "retain_qualified",
+    "reason": "The invocation-owned matrix-loan compiler qualified and its Doitgen benefit repeated. The independent all-15 result was inconclusive.",
+    "qualification": {
+      "path": "training-experiments/invocation-matrix-loan-qualification.json",
+      "sha256": "5d44670b33470c52c470aa4047eef16f30e387839c5c72040c9ea5d0f1592de0"
+    },
+    "label": "round-103-invocation-matrix-loan",
+    "source_commit": "5884703e2967b00e80fac77ef6d106f63a849c75",
+    "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+    "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3"
+  },
+  "latest_formal": {
+    "history_index": 103,
+    "label": "round-103-invocation-matrix-loan",
+    "source_commit": "5884703e2967b00e80fac77ef6d106f63a849c75",
+    "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+    "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+    "progress": {
+      "path": "round-103-progress.json",
+      "sha256": "5ff814e25c07a77713f60c775569b938ac42286854223cfaeebaac37c42f5958"
+    },
+    "optimization": {
+      "path": "round-103-optimization.json",
+      "sha256": "deb4a4175717dd3a0b1b63533af2496761c22fc4805d42364d0d292f86844cf4"
+    },
+    "holdout_reporting": {
+      "path": "round-103-holdout.json",
+      "sha256": "37b81339c827075bddf8947493e134f3e6427a3ef141f5233a15b5b5f7b7f379"
+    },
+    "audit": {
+      "path": "round-103-audit.json",
+      "sha256": "29b5ae11ae52842964190b70d8530154d60ba5b6209670acefff5b21c828acca"
+    },
+    "classification": "inconclusive",
+    "promoted": false,
+    "mech_over_c_geomean": {
+      "optimization": 5.530424284767793,
+      "holdout": 19.39053506123487
+    }
+  },
+  "experiment": {
+    "result": {
+      "path": "training-experiments/r225-consumed-product-tree-result.json",
+      "sha256": "1c14b78dad6f2bce6523b3470ea4b305481e5bf542ca973bb1a31ad710b8df13"
+    },
+    "observations": 288,
+    "selected": false,
+    "kind": "component"
+  },
+  "latest_broad_screen": {
+    "result": {
+      "path": "training-experiments/consumed-tree-producers-screen.json",
+      "sha256": "82b83468cbad5ba57d3aa633140e7619964f1e2b93b97cf05af6df35cbe2f932"
+    },
+    "completed_at": "2026-12-02T13:24:27.897552+00:00",
+    "observations": 2880,
+    "selected": false
+  },
+  "latest_component": {
+    "campaign_id": "r225-consumed-product-tree",
+    "result": {
+      "path": "training-experiments/r225-consumed-product-tree-result.json",
+      "sha256": "1c14b78dad6f2bce6523b3470ea4b305481e5bf542ca973bb1a31ad710b8df13"
+    },
+    "component_id": "consumed-product-tree-validation",
+    "foundation": "round-103-integration-foundation.json",
+    "qualification": "passed",
+    "local_timing": "inconclusive",
+    "integration": "awaiting_integrated_screen",
+    "disposition": "retain_qualified_timing_unresolved",
+    "production_promoted": false
+  },
+  "component_ledger": {
+    "path": "component-retention-ledger.json",
+    "sha256": "d76b00ec0cff5b12250309955292b4096eecc83233322100b613a895810644f7"
+  },
+  "components": {
+    "r158-typed-f64-residence-component-v1": {
+      "campaign_id": "r158-typed-f64-residence-component-v1",
+      "result": {
+        "path": "training-experiments/typed-f64-residence-component-results.json",
+        "sha256": "d40f97783e6fdd4598c2d159b8fde9aa4aaea94bc745f80de54aed8c47ddd0e0"
+      },
+      "local_timing": "supported_component_improvement",
+      "integration": "retained_integration_blocked",
+      "disposition": "retain_supported_component",
+      "production_promoted": false
+    },
+    "r225-consumed-product-tree": {
+      "campaign_id": "r225-consumed-product-tree",
+      "result": {
+        "path": "training-experiments/r225-consumed-product-tree-result.json",
+        "sha256": "1c14b78dad6f2bce6523b3470ea4b305481e5bf542ca973bb1a31ad710b8df13"
+      },
+      "component_id": "consumed-product-tree-validation",
+      "foundation": "round-103-integration-foundation.json",
+      "qualification": "passed",
+      "local_timing": "inconclusive",
+      "integration": "awaiting_integrated_screen",
+      "disposition": "retain_qualified_timing_unresolved",
+      "production_promoted": false
+    }
+  },
   "accepted_history_index": 102,
-  "accepted_compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
   "accepted_source_commit": "e2b15bde6231536821e57a84211f26fc84f21592",
+  "accepted_compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
   "accepted_driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
   "accepted_optimization_receipt": "round-102-optimization.json",
   "accepted_optimization_receipt_sha256": "ff014dcb7ec032c14275973f432e2d42d5b4fec6c014fdfae5b4bab037b95221",
-  "active_target": null,
-  "maintained_parity_wins": [],
-  "holdout_used_for_target_selection": false,
-  "new_performance_observations": 2880,
-  "latest_experiment": "training-experiments/consumed-tree-producers-screen.json",
+  "working_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+  "latest_formal_audit": "round-103-audit.json",
+  "latest_experiment": "training-experiments/r225-consumed-product-tree-result.json",
   "latest_experiment_selected": false,
-  "latest_experiment_promoted": false,
-  "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
+  "new_performance_observations": 288,
   "remaining_cases_by_margin": [
     {
       "case": "durbin",
-      "mech_over_c": 15.66910925047343,
-      "mech_median_seconds": 2.4166e-05,
-      "c_median_seconds": 1.5422701835632324e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.0603740792849459
+      "mech_over_c": 15.223065549451723
     },
     {
       "case": "gramschmidt",
-      "mech_over_c": 10.695772068673605,
-      "mech_median_seconds": 4.5458e-05,
-      "c_median_seconds": 4.250090569257736e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.0999164063531173
-    },
-    {
-      "case": "atax",
-      "mech_over_c": 10.1102406026173,
-      "mech_median_seconds": 1.475e-05,
-      "c_median_seconds": 1.458916813135147e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.0932203389830508
+      "mech_over_c": 8.899263467948224
     },
     {
       "case": "mvt",
-      "mech_over_c": 9.333986672461968,
-      "mech_median_seconds": 1.4e-05,
-      "c_median_seconds": 1.4998950064182281e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.2202142857142857
+      "mech_over_c": 8.374667511342995
     },
     {
-      "case": "bicg",
-      "mech_over_c": 9.065612618822945,
-      "mech_median_seconds": 1.7e-05,
-      "c_median_seconds": 1.875218003988266e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.027
+      "case": "atax",
+      "mech_over_c": 8.28746244611434
     },
     {
       "case": "2mm",
-      "mech_over_c": 7.325757507669582,
-      "mech_median_seconds": 1.4041e-05,
-      "c_median_seconds": 1.9166618585586548e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.1395199772096005
+      "mech_over_c": 7.464671895310796
+    },
+    {
+      "case": "bicg",
+      "mech_over_c": 7.063692873746903
     },
     {
       "case": "correlation",
-      "mech_over_c": 6.454351153940077,
-      "mech_median_seconds": 3.2e-05,
-      "c_median_seconds": 4.9578957259655e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.1393437499999999
-    },
-    {
-      "case": "3mm",
-      "mech_over_c": 5.871801782804399,
-      "mech_median_seconds": 1.5167e-05,
-      "c_median_seconds": 2.5830231606960297e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.0357354783411354
-    },
-    {
-      "case": "cholesky",
-      "mech_over_c": 5.74023809843112,
-      "mech_median_seconds": 4.975e-05,
-      "c_median_seconds": 8.666887879371643e-06,
-      "raw_speedup_vs_fresh_accepted79": 0.9556180904522612
+      "mech_over_c": 6.269393653684982
     },
     {
       "case": "nussinov",
-      "mech_over_c": 5.720457997044445,
-      "mech_median_seconds": 0.000184958,
-      "c_median_seconds": 3.233272582292557e-05,
-      "raw_speedup_vs_fresh_accepted79": 1.0171228062587183
+      "mech_over_c": 5.984748340935433
     },
     {
-      "case": "covariance",
-      "mech_over_c": 4.48357464256459,
-      "mech_median_seconds": 2.2417e-05,
-      "c_median_seconds": 4.999805241823196e-06,
-      "raw_speedup_vs_fresh_accepted79": 0.9981264219119418
+      "case": "cholesky",
+      "mech_over_c": 5.6678964372005725
+    },
+    {
+      "case": "3mm",
+      "mech_over_c": 4.150061651688181
     },
     {
       "case": "doitgen",
-      "mech_over_c": 3.330195333218849,
-      "mech_median_seconds": 1.2209e-05,
-      "c_median_seconds": 3.666151314973831e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.119420099926284
-    },
-    {
-      "case": "deriche",
-      "mech_over_c": 2.8564501874180364,
-      "mech_median_seconds": 9.7833e-05,
-      "c_median_seconds": 3.424985334277153e-05,
-      "raw_speedup_vs_fresh_accepted79": 1.174624104341071
+      "mech_over_c": 3.9508080196238757
     },
     {
       "case": "gemm",
-      "mech_over_c": 2.776538021992617,
-      "mech_median_seconds": 1.2959e-05,
-      "c_median_seconds": 4.667323082685471e-06,
-      "raw_speedup_vs_fresh_accepted79": 1.106103866039046
+      "mech_over_c": 3.089016590457793
+    },
+    {
+      "case": "deriche",
+      "mech_over_c": 2.8939407179403176
+    },
+    {
+      "case": "covariance",
+      "mech_over_c": 2.7825921615287545
     },
     {
       "case": "seidel-2d",
-      "mech_over_c": 1.5953862800904377,
-      "mech_median_seconds": 0.00017875,
-      "c_median_seconds": 0.00011204183101654053,
-      "raw_speedup_vs_fresh_accepted79": 0.9972027972027971
+      "mech_over_c": 1.4458203418250275
     }
   ],
-  "target_review": "Choose any fixed O case or shared family from actual source/profile evidence. Former mandatory Durbin gate removed;aggregate O remains metric.",
-  "preserved_working_foundation": {
-    "compiler_fingerprint": "b37cd6e6e70f4ea1072c2451c2c13ee0cd2e3f550feac6af542dbc9accc624f8",
-    "source": "Preserve shared matrix result shapes, compact repeated-call storage, borrowed private rows, prepared F64 factory identity and previous matrix and recurrence improvements.",
-    "accepted_round": 89
-  },
-  "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/tree-producer-shared-executable.json",
-  "latest_diagnostic_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
-  "latest_diagnostic_official_performance_observations": 0,
-  "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
-  "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
-  "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/invocation-matrix-loan-qualification.json",
-  "latest_source_candidate_status": "Round 103 confirmation was inconclusive. Its compiler remains the working candidate after Doitgen improved in both measured runs.",
-  "working_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
-  "working_foundation_recovery_receipt": null,
-  "previous_exclusive_target": {
-    "case": "durbin",
-    "mech_over_c": 20.321357519826964,
-    "mech_median_seconds": 2.625e-05,
-    "c_median_seconds": 1.2917444109916687e-06
-  },
-  "research_focus": {
-    "status": "The same-executable diagnostic completed. Independent matched timing remains necessary to resolve small source effects.",
-    "source_plan": "training-experiments/matrix-product-cost-plan.json",
-    "cases": [
-      "2mm",
-      "3mm",
-      "atax",
-      "doitgen"
-    ],
-    "holdout_used": false,
-    "performance_observations": 800,
-    "raw_O15_speedup": 1.0248045547069933,
-    "total_runtime_ratios": {
-      "previous_mech_over_c": 3.3000316182734664,
-      "new_mech_over_c": 3.3070938759576713,
-      "speedup_percent": -0.21354875153520858
+  "working_cases_by_margin": [
+    {
+      "case": "durbin",
+      "mech_over_c": 18.059806608341347
     },
-    "training_comparison": "training-experiments/consumed-tree-producers-screen.json",
-    "equal_weight_ratios": {
-      "previous_mech_over_c": 5.54768905031317,
-      "new_mech_over_c": 5.530424284767793,
-      "speedup_percent": 0.31217795699558515
+    {
+      "case": "mvt",
+      "mech_over_c": 9.83794864921466
     },
-    "working_at_or_below_C": [],
-    "physical_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
-    "physical_observations": {
-      "checked_and_host_counter_brackets": 84,
-      "checked_control_executions": 75
+    {
+      "case": "gramschmidt",
+      "mech_over_c": 9.206153281632721
     },
-    "phase_diagnostic": "training-experiments/tree-producer-shared-executable.json",
-    "phase_hardware_brackets": 126,
-    "loss_diagnostics": [
-      "training-experiments/phase-state-borrow-doitgen-counters.json",
-      "training-experiments/phase-state-borrow-loss-counters.json"
-    ],
-    "allocation_diagnostic": "training-experiments/shared-shape-resolution-qualification.json",
-    "diagnostic_brackets": 126,
-    "retention_check": {
-      "receipt": "training-experiments/pooled-literal-owners-screen.json",
-      "directly_checked": 15,
-      "still_needing_a_direct_reference": []
+    {
+      "case": "atax",
+      "mech_over_c": 8.504683633650545
     },
-    "choice_basis": "First diagnose the largest percentage loss among cases slower against the same accepted executable in both optimization runs. With no such loss, use the largest current optimization ratio. Retain verified changes during diagnosis.",
-    "coverage": "training-experiments/shared-shape-resolution-coverage.json",
-    "retained_gains": [
-      "correlation",
-      "2mm",
-      "nussinov",
-      "deriche"
-    ],
-    "host_diagnostic": "training-experiments/streamed-products-host-costs.json",
-    "host_hardware_brackets": 280,
-    "reproduction": "training-experiments/streamed-coverage-reproduction.json",
-    "reproduction_processes": 864,
-    "reached_generated_products": {
-      "whole_ordinary_products": 3,
-      "right_products": 1,
-      "left_tiles": 4,
-      "output_tiles": 4,
-      "total_in_tiled_region": 9
+    {
+      "case": "bicg",
+      "mech_over_c": 7.809343143578499
     },
-    "retained_winner_comparison": {
-      "unresolved": [
-        "2mm",
-        "3mm",
-        "atax",
-        "bicg",
-        "cholesky",
-        "correlation",
-        "covariance",
-        "deriche",
-        "doitgen",
-        "gemm",
-        "gramschmidt",
-        "mvt",
-        "nussinov",
-        "seidel-2d"
-      ],
-      "slower": [
-        "durbin"
-      ]
+    {
+      "case": "correlation",
+      "mech_over_c": 7.140259762563609
     },
-    "measured_regression_costs": {
-      "receipt": "training-experiments/tiled-product-tree-regression-costs.json",
-      "cases": [
-        "2mm",
-        "mvt"
-      ],
-      "calibrated_brackets": 504,
-      "holdout_used": false
+    {
+      "case": "2mm",
+      "mech_over_c": 6.549283902162612
     },
-    "durbin_retained_comparison": {
-      "receipt": "training-experiments/retained-durbin-instruction-cost.json",
-      "controls": [
-        "accepted70",
-        "accepted74",
-        "working173"
-      ],
-      "calibrated_process_brackets": 50,
-      "holdout_used": false,
-      "dynamic_block_receipt": "training-experiments/retained-durbin-dynamic-blocks.json"
+    {
+      "case": "3mm",
+      "mech_over_c": 6.272834908125517
     },
-    "repeated_training_evidence": "training-experiments/matrix-product-cost-regressions.json",
-    "doitgen_reached_call_sites": {
-      "receipt": "training-experiments/shared-matrix-outputs-doitgen-cost.json",
-      "exact_callback_calls_per_executable": 7,
-      "scoped_allocation_calls": 3,
-      "fresh_counter_process_brackets": 380,
-      "exact_whole_call_traces": 5,
-      "same_generated_math_all_three": true
+    {
+      "case": "nussinov",
+      "mech_over_c": 6.217258993939905
     },
-    "repeated_median_gains": [
-      "bicg",
-      "cholesky",
-      "covariance",
-      "deriche"
-    ],
-    "reason": "Largest new Mech/C ratio in the completed optimization screen.",
-    "current_cost_receipt": "training-experiments/empty-source-activation-next-training-cost.json",
-    "current_cost_receipt_sha256": "5c9986786aa149cffaa46a1c8f4652ec0bfafe1bf74d9290e4b917cd517c0cc4",
-    "current_recurrence_blocks": {
-      "receipt": "training-experiments/empty-source-activation-current-recurrence-blocks.json",
-      "sha256": "40d0b8dfb9358118d8b5d361ad6dacb48003aaae95977ec71d2b547af7f1987b",
-      "program": "durbin",
-      "holdout_used": false
+    {
+      "case": "cholesky",
+      "mech_over_c": 5.3033310904614135
     },
-    "projection_schedule_attribution": "training-experiments/ordered-projection-tiles-same-host.json",
-    "projection_schedule_attribution_observations": 1080,
-    "projection_schedule_attribution_holdout_used": false
-  },
-  "measurement_controls": "optimization-confirmation-v1.json",
-  "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Matched optimization15 against accepted102, working103 and original strict C.",
-  "component_research": {
-    "campaign_id": "r158-typed-f64-residence-component-v1",
-    "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
-    "qualification_plan": "training-experiments/typed-f64-residence-component-qualification-plan.json",
-    "working_transaction_preserved": true,
-    "source_checkpoint": "training-experiments/typed-f64-residence-component-source-checkpoint.json",
-    "compiler_fingerprint": "f3433ee867a6eaf22f76c74423dcf83fef247f24b5db8069bfbeab7dda144603",
-    "transaction_foundation_evidence": "training-experiments/transactional-numeric-phases-established.json",
-    "source_component": "compiler-components/typed-f64-residence",
-    "qualification": "training-experiments/typed-f64-residence-component-development.json",
-    "performance_observations": 810,
-    "campaign_plan": "training-experiments/typed-f64-residence-component-plan.json",
-    "results": "training-experiments/typed-f64-residence-component-results.json",
-    "component_retained": true,
-    "selected_for_formal": false,
-    "groups": {
-      "D": {
-        "A/B": {
-          "ratio": 1.0024850610424392,
-          "interval95": [
-            0.9892854762380856,
-            1.021277712562392
-          ]
-        },
-        "B/C": {
-          "ratio": 1.2123001201589796,
-          "interval95": [
-            1.1912777352716144,
-            1.2207130286291799
-          ]
-        },
-        "A/C": {
-          "ratio": 1.215312759959331,
-          "interval95": [
-            1.1956051873198847,
-            1.2383109707058257
-          ]
-        }
-      },
-      "N": {
-        "A/B": {
-          "ratio": 0.9559235398607635,
-          "interval95": [
-            0.9452278121421017,
-            0.9789969412085059
-          ]
-        },
-        "B/C": {
-          "ratio": 1.0079142582402942,
-          "interval95": [
-            0.9913578733150019,
-            1.019960257674748
-          ]
-        },
-        "A/C": {
-          "ratio": 0.9634889656131977,
-          "interval95": [
-            0.9516181812506875,
-            0.9840593591749541
-          ]
-        }
-      },
-      "all15": {
-        "A/B": {
-          "ratio": 0.9589592218152859,
-          "interval95": [
-            0.9491918296797173,
-            0.9804916092968116
-          ]
-        },
-        "B/C": {
-          "ratio": 1.0203974380011358,
-          "interval95": [
-            1.004625326340204,
-            1.0316053906126181
-          ]
-        },
-        "A/C": {
-          "ratio": 0.9785195330878805,
-          "interval95": [
-            0.967145534951772,
-            0.9979761041134756
-          ]
-        }
-      }
+    {
+      "case": "doitgen",
+      "mech_over_c": 3.4594209928796404
+    },
+    {
+      "case": "covariance",
+      "mech_over_c": 3.100240477746479
+    },
+    {
+      "case": "deriche",
+      "mech_over_c": 2.796103302778021
+    },
+    {
+      "case": "gemm",
+      "mech_over_c": 2.729485659518776
+    },
+    {
+      "case": "seidel-2d",
+      "mech_over_c": 1.610111794599913
     }
-  },
-  "latest_diagnostic_findings": [
-    "The separate-executable 2mm regression failed replication in fresh paired timing.",
-    "All case and interaction intervals span zero. The experiment leaves the cause of the separate-executable timing difference unresolved.",
-    "The two 3mm modes emit the prior checked Objects exactly in a single executable. The other three programs use unchanged Objects in all arms."
-  ],
-  "next_source_question": "Remove a larger checked phase cost before relying on small generated-instruction changes. Compare the retained working compiler with fresh accepted and C controls.",
-  "latest_formal_audit": "round-92-audit.json",
-  "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
-  "latest_report_only_holdout": "round-103-holdout.json",
-  "working_cases_by_margin": {
-    "receipt": "round-103-progress.json",
-    "baseline": "Fresh accepted102",
-    "cases": [
-      {
-        "program": "durbin",
-        "previous_mech_over_c": 20.089480452421267,
-        "new_mech_over_c": 18.059806608341347,
-        "speedup_percent": 11.238624466457292
-      },
-      {
-        "program": "mvt",
-        "previous_mech_over_c": 8.432527413612567,
-        "new_mech_over_c": 9.83794864921466,
-        "speedup_percent": -14.285714285714269
-      },
-      {
-        "program": "gramschmidt",
-        "previous_mech_over_c": 8.904382703645794,
-        "new_mech_over_c": 9.206153281632721,
-        "speedup_percent": -3.277922588894888
-      },
-      {
-        "program": "atax",
-        "previous_mech_over_c": 7.904925130896282,
-        "new_mech_over_c": 8.504683633650545,
-        "speedup_percent": -7.052096569250321
-      },
-      {
-        "program": "bicg",
-        "previous_mech_over_c": 7.666482336766365,
-        "new_mech_over_c": 7.809343143578499,
-        "speedup_percent": -1.829357529635578
-      },
-      {
-        "program": "correlation",
-        "previous_mech_over_c": 6.37381401102653,
-        "new_mech_over_c": 7.140259762563609,
-        "speedup_percent": -10.734143813024211
-      },
-      {
-        "program": "2mm",
-        "previous_mech_over_c": 7.451481174399298,
-        "new_mech_over_c": 6.549283902162612,
-        "speedup_percent": 13.77551020408163
-      },
-      {
-        "program": "3mm",
-        "previous_mech_over_c": 5.5197528573727235,
-        "new_mech_over_c": 6.272834908125517,
-        "speedup_percent": -12.005449876853735
-      },
-      {
-        "program": "nussinov",
-        "previous_mech_over_c": 6.162949607689114,
-        "new_mech_over_c": 6.217258993939905,
-        "speedup_percent": -0.873526200271324
-      },
-      {
-        "program": "cholesky",
-        "previous_mech_over_c": 5.75131177459209,
-        "new_mech_over_c": 5.3033310904614135,
-        "speedup_percent": 8.44715663588147
-      },
-      {
-        "program": "doitgen",
-        "previous_mech_over_c": 4.333034443517533,
-        "new_mech_over_c": 3.4594209928796404,
-        "speedup_percent": 25.253169603699853
-      },
-      {
-        "program": "covariance",
-        "previous_mech_over_c": 2.940540285331831,
-        "new_mech_over_c": 3.100240477746479,
-        "speedup_percent": -5.1512195121951265
-      },
-      {
-        "program": "deriche",
-        "previous_mech_over_c": 2.8621527681168626,
-        "new_mech_over_c": 2.796103302778021,
-        "speedup_percent": 2.3621968928408066
-      },
-      {
-        "program": "gemm",
-        "previous_mech_over_c": 2.927738202075506,
-        "new_mech_over_c": 2.729485659518776,
-        "speedup_percent": 7.263366336633648
-      },
-      {
-        "program": "seidel-2d",
-        "previous_mech_over_c": 1.5999116303447483,
-        "new_mech_over_c": 1.610111794599913,
-        "speedup_percent": -0.6335065856529098
-      }
-    ]
-  },
-  "working_change_tracking": {
-    "earlier_reference": "training-experiments/phase-state-borrow-screen.json",
-    "fresh_reference": "training-experiments/shared-shape-resolution-screen.json",
-    "interpretation": "Each comparison uses its own fresh C control. Directions refer to the measured medians from that specific comparison.",
-    "previously_slower_now_faster": [
-      "bicg",
-      "atax",
-      "2mm",
-      "nussinov",
-      "3mm",
-      "doitgen"
-    ],
-    "previously_faster_now_slower": [
-      "durbin",
-      "mvt",
-      "gramschmidt",
-      "deriche",
-      "seidel-2d"
-    ],
-    "programs": [
-      {
-        "program": "durbin",
-        "previous_mech_over_c": 18.322685912413167,
-        "new_mech_over_c": 19.133424227121715,
-        "speedup_percent": -4.23728813559322,
-        "candidate_faster_blocks": 3,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "mvt",
-        "previous_mech_over_c": 13.346497702469499,
-        "new_mech_over_c": 13.9178339780313,
-        "speedup_percent": -4.105066035876204,
-        "candidate_faster_blocks": 3,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "gramschmidt",
-        "previous_mech_over_c": 12.763248425913375,
-        "new_mech_over_c": 13.12684498412295,
-        "speedup_percent": -2.7698701298701223,
-        "candidate_faster_blocks": 3,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "bicg",
-        "previous_mech_over_c": 11.976307156674828,
-        "new_mech_over_c": 10.69055989536562,
-        "speedup_percent": 12.02694034637588,
-        "candidate_faster_blocks": 4,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "atax",
-        "previous_mech_over_c": 10.06884095041996,
-        "new_mech_over_c": 9.184845602594596,
-        "speedup_percent": 9.624498724024777,
-        "candidate_faster_blocks": 4,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "correlation",
-        "previous_mech_over_c": 8.171638149654072,
-        "new_mech_over_c": 7.885916536029803,
-        "speedup_percent": 3.6231884057971175,
-        "candidate_faster_blocks": 4,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "2mm",
-        "previous_mech_over_c": 8.458424050251276,
-        "new_mech_over_c": 7.828008437424058,
-        "speedup_percent": 8.053333333333335,
-        "candidate_faster_blocks": 6,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "nussinov",
-        "previous_mech_over_c": 6.186718808967355,
-        "new_mech_over_c": 6.179267865685833,
-        "speedup_percent": 0.12057971014491908,
-        "candidate_faster_blocks": 3,
-        "tied_blocks": 1,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "3mm",
-        "previous_mech_over_c": 6.3061080672486804,
-        "new_mech_over_c": 5.792072086929525,
-        "speedup_percent": 8.874820143884898,
-        "candidate_faster_blocks": 7,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "cholesky",
-        "previous_mech_over_c": 5.601587292198507,
-        "new_mech_over_c": 5.497403455454267,
-        "speedup_percent": 1.8951462738445057,
-        "candidate_faster_blocks": 4,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "covariance",
-        "previous_mech_over_c": 4.652352365606206,
-        "new_mech_over_c": 4.834218130772072,
-        "speedup_percent": -3.762051282051271,
-        "candidate_faster_blocks": 3,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "deriche",
-        "previous_mech_over_c": 3.835065349762869,
-        "new_mech_over_c": 4.0285375737496425,
-        "speedup_percent": -4.802542372881369,
-        "candidate_faster_blocks": 0,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "doitgen",
-        "previous_mech_over_c": 4.505147776896069,
-        "new_mech_over_c": 3.7465321209520734,
-        "speedup_percent": 20.248475962651447,
-        "candidate_faster_blocks": 4,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "gemm",
-        "previous_mech_over_c": 2.931038959203006,
-        "new_mech_over_c": 3.103599067347529,
-        "speedup_percent": -5.560000000000009,
-        "candidate_faster_blocks": 3,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      },
-      {
-        "program": "seidel-2d",
-        "previous_mech_over_c": 1.5630102866199245,
-        "new_mech_over_c": 1.582663522472394,
-        "speedup_percent": -1.241782322863405,
-        "candidate_faster_blocks": 5,
-        "tied_blocks": 0,
-        "jit_bytes_identical_to_working": true
-      }
-    ]
-  },
-  "working_preservation": {
-    "source_receipt": "training-experiments/pooled-literal-owners-screen.json",
-    "code_commit": "0c3fd76f315b6197e3e978e2062c5cdbcc2663e6",
-    "working_driver_sha256": "743b65fac088437092d28fd36a0cae5bb5ae0b53ba8bb74ca0b676c4dbdcbbb6",
-    "compiler_fingerprint": "dc4da9a6e297ead2869b69f109aaf448fdd4b6c93c2bac013ca90fe3fd4a2fdc",
-    "faster_medians": 8,
-    "slower_medians": 7
-  },
-  "per_program_retained_references": {
-    "receipt": "training-experiments/shared-shape-resolution-screen.json",
-    "results": {
-      "last_direct_comparison": "training-experiments/phase-state-borrow-screen.json",
-      "cases": {
-        "durbin": {
-          "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": {
-            "previous_mech_over_c": 18.322685912413167,
-            "new_mech_over_c": 19.133424227121715,
-            "speedup_percent": -4.23728813559322,
-            "candidate_faster_blocks": 3,
-            "tied_blocks": 0
-          }
-        },
-        "mvt": {
-          "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": {
-            "previous_mech_over_c": 13.346497702469499,
-            "new_mech_over_c": 13.9178339780313,
-            "speedup_percent": -4.105066035876204,
-            "candidate_faster_blocks": 3,
-            "tied_blocks": 0
-          }
-        },
-        "gramschmidt": {
-          "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": {
-            "previous_mech_over_c": 12.763248425913375,
-            "new_mech_over_c": 13.12684498412295,
-            "speedup_percent": -2.7698701298701223,
-            "candidate_faster_blocks": 3,
-            "tied_blocks": 0
-          }
-        },
-        "bicg": {
-          "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": null
-        },
-        "atax": {
-          "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": null
-        },
-        "correlation": {
-          "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": {
-            "previous_mech_over_c": 8.171638149654072,
-            "new_mech_over_c": 7.885916536029803,
-            "speedup_percent": 3.6231884057971175,
-            "candidate_faster_blocks": 4,
-            "tied_blocks": 0
-          }
-        },
-        "2mm": {
-          "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": null
-        },
-        "nussinov": {
-          "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": null
-        },
-        "3mm": {
-          "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": null
-        },
-        "cholesky": {
-          "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": {
-            "previous_mech_over_c": 5.601587292198507,
-            "new_mech_over_c": 5.497403455454267,
-            "speedup_percent": 1.8951462738445057,
-            "candidate_faster_blocks": 4,
-            "tied_blocks": 0
-          }
-        },
-        "covariance": {
-          "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": null
-        },
-        "deriche": {
-          "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": {
-            "previous_mech_over_c": 3.835065349762869,
-            "new_mech_over_c": 4.0285375737496425,
-            "speedup_percent": -4.802542372881369,
-            "candidate_faster_blocks": 0,
-            "tied_blocks": 0
-          }
-        },
-        "doitgen": {
-          "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": null
-        },
-        "gemm": {
-          "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": null
-        },
-        "seidel-2d": {
-          "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-          "previously_tied": false,
-          "current_candidate_against_that_driver": {
-            "previous_mech_over_c": 1.5630102866199245,
-            "new_mech_over_c": 1.582663522472394,
-            "speedup_percent": -1.241782322863405,
-            "candidate_faster_blocks": 5,
-            "tied_blocks": 0
-          }
-        }
-      },
-      "meaning": "Retain the executable that had the faster median in the preceding optimization comparison. The current measurement is shown only when it directly included that executable. A null comparison leaves cumulative recovery open. No ratios from separate campaigns are chained.",
-      "used_for_selection_or_veto": false
-    },
-    "follow_up": "All 15 prior working and formal winners were directly remeasured with fresh C in this campaign. Keep the binaries and remeasure them before making a future cumulative recovery claim.",
-    "formal_references": {
-      "receipt": "round-89-optimization.json",
-      "cases": {
-        "durbin": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 6.037407928494587
-        },
-        "gramschmidt": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 9.991640635311727
-        },
-        "atax": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 9.322033898305083
-        },
-        "mvt": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 22.02142857142857
-        },
-        "bicg": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 2.6999999999999913
-        },
-        "2mm": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 13.95199772096003
-        },
-        "correlation": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 13.93437500000001
-        },
-        "3mm": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 3.573547834113544
-        },
-        "cholesky": {
-          "history_index_of_faster_median": 79,
-          "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-          "speedup_percent_in_round_89": -4.43819095477388
-        },
-        "nussinov": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 1.7122806258718315
-        },
-        "covariance": {
-          "history_index_of_faster_median": 79,
-          "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-          "speedup_percent_in_round_89": -0.18735780880584363
-        },
-        "doitgen": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 11.942009992628378
-        },
-        "deriche": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 17.4624104341071
-        },
-        "gemm": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 10.610386603904631
-        },
-        "seidel-2d": {
-          "history_index_of_faster_median": 79,
-          "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-          "speedup_percent_in_round_89": -0.2797202797202858
-        }
-      }
-    },
-    "across_all_freshly_measured_binaries": {
-      "receipt": "training-experiments/matrix-product-cost-screen.json",
-      "cases": {
-        "2mm": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working190",
-              "driver_sha256": "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 1.937383785843849e-06
-        },
-        "3mm": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "candidate",
-              "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 2.854038029909134e-06
-        },
-        "atax": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "candidate",
-              "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 1.4579854905605316e-06
-        },
-        "bicg": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "candidate",
-              "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 1.666136085987091e-06
-        },
-        "cholesky": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "prototype184",
-              "driver_sha256": "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 8.791452273726463e-06
-        },
-        "correlation": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working190",
-              "driver_sha256": "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 4.416797310113907e-06
-        },
-        "covariance": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working196",
-              "driver_sha256": "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 4.937639459967613e-06
-        },
-        "deriche": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working192",
-              "driver_sha256": "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 3.743753768503666e-05
-        },
-        "doitgen": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working193",
-              "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 3.437511622905731e-06
-        },
-        "durbin": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "candidate",
-              "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 1.5827827155590057e-06
-        },
-        "gemm": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working196",
-              "driver_sha256": "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 4.583969712257385e-06
-        },
-        "gramschmidt": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working191",
-              "driver_sha256": "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 3.7918798625469208e-06
-        },
-        "mvt": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working192",
-              "driver_sha256": "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 1.334119588136673e-06
-        },
-        "nussinov": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working172",
-              "driver_sha256": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 3.5020289942622185e-05
-        },
-        "seidel-2d": {
-          "fastest_actors_in_this_screen": [
-            {
-              "actor": "working191",
-              "driver_sha256": "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc"
-            }
-          ],
-          "same_case_fresh_c_median_seconds": 0.00011037499643862247
-        }
-      },
-      "scope": "Fresh per-program comparison over every previously recorded winning executable for that program plus accepted89 and working196 / round91 and working195."
-    },
-    "direct_remeasurement": {
-      "receipt": "training-experiments/pooled-literal-owners-screen.json",
-      "cases": {
-        "2mm": {
-          "prior_screen_fastest": [
-            {
-              "control": "prototype184",
-              "driver_sha256": "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092",
-              "program": "2mm",
-              "previous_mech_over_c": 7.403349653977414,
-              "new_mech_over_c": 7.702037457980179,
-              "speedup_percent": -3.8780362421282577,
-              "candidate_faster_blocks": 9,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "working181",
-            "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-            "program": "2mm",
-            "previous_mech_over_c": 7.310551040471998,
-            "new_mech_over_c": 7.702037457980179,
-            "speedup_percent": -5.082894229533464,
-            "candidate_faster_blocks": 10,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "working73",
-            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-            "program": "2mm",
-            "previous_mech_over_c": 7.980680761465775,
-            "new_mech_over_c": 7.702037457980179,
-            "speedup_percent": 3.617786916848753,
-            "candidate_faster_blocks": 14,
-            "tied_blocks": 0
-          }
-        },
-        "3mm": {
-          "prior_screen_fastest": [
-            {
-              "control": "working183",
-              "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
-              "program": "3mm",
-              "previous_mech_over_c": 5.306691726347528,
-              "new_mech_over_c": 6.0076284269225,
-              "speedup_percent": -11.667444301878005,
-              "candidate_faster_blocks": 7,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "accepted74",
-            "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
-            "program": "3mm",
-            "previous_mech_over_c": 5.876060453382933,
-            "new_mech_over_c": 6.0076284269225,
-            "speedup_percent": -2.1900151638866494,
-            "candidate_faster_blocks": 12,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "working73",
-            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-            "program": "3mm",
-            "previous_mech_over_c": 5.825080053516071,
-            "new_mech_over_c": 6.0076284269225,
-            "speedup_percent": -3.0386095882421693,
-            "candidate_faster_blocks": 11,
-            "tied_blocks": 0
-          }
-        },
-        "atax": {
-          "prior_screen_fastest": [
-            {
-              "control": "prototype184",
-              "driver_sha256": "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092",
-              "program": "atax",
-              "previous_mech_over_c": 9.67362164528649,
-              "new_mech_over_c": 10.431173765764292,
-              "speedup_percent": -7.262386165631063,
-              "candidate_faster_blocks": 8,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "working181",
-            "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-            "program": "atax",
-            "previous_mech_over_c": 10.288511166344298,
-            "new_mech_over_c": 10.431173765764292,
-            "speedup_percent": -1.3676562448630802,
-            "candidate_faster_blocks": 15,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "working73",
-            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-            "program": "atax",
-            "previous_mech_over_c": 11.416780281949539,
-            "new_mech_over_c": 10.431173765764292,
-            "speedup_percent": 9.448663576289595,
-            "candidate_faster_blocks": 19,
-            "tied_blocks": 0
-          }
-        },
-        "bicg": {
-          "prior_screen_fastest": [
-            {
-              "control": "working183",
-              "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
-              "program": "bicg",
-              "previous_mech_over_c": 8.96034552849162,
-              "new_mech_over_c": 9.272570455526257,
-              "speedup_percent": -3.367188510803465,
-              "candidate_faster_blocks": 11,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "working181",
-            "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-            "program": "bicg",
-            "previous_mech_over_c": 9.535307281734077,
-            "new_mech_over_c": 9.272570455526257,
-            "speedup_percent": 2.833484279984466,
-            "candidate_faster_blocks": 14,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "working73",
-            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-            "program": "bicg",
-            "previous_mech_over_c": 11.272189656813406,
-            "new_mech_over_c": 9.272570455526257,
-            "speedup_percent": 21.564885496183184,
-            "candidate_faster_blocks": 23,
-            "tied_blocks": 0
-          }
-        },
-        "cholesky": {
-          "prior_screen_fastest": [
-            {
-              "control": "prototype184",
-              "driver_sha256": "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092",
-              "program": "cholesky",
-              "previous_mech_over_c": 5.363674119522742,
-              "new_mech_over_c": 5.363674119522742,
-              "speedup_percent": 0.0,
-              "candidate_faster_blocks": 11,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "accepted74",
-            "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
-            "program": "cholesky",
-            "previous_mech_over_c": 5.291449834898974,
-            "new_mech_over_c": 5.363674119522742,
-            "speedup_percent": -1.346544980443276,
-            "candidate_faster_blocks": 11,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "phase169",
-            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-            "program": "cholesky",
-            "previous_mech_over_c": 5.195840770280832,
-            "new_mech_over_c": 5.363674119522742,
-            "speedup_percent": -3.1290743155149903,
-            "candidate_faster_blocks": 11,
-            "tied_blocks": 0
-          }
-        },
-        "correlation": {
-          "prior_screen_fastest": [
-            {
-              "control": "working186",
-              "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
-              "program": "correlation",
-              "previous_mech_over_c": 7.715956080289147,
-              "new_mech_over_c": 7.8328305167884675,
-              "speedup_percent": -1.4921098605263805,
-              "candidate_faster_blocks": 11,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "accepted74",
-            "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
-            "program": "correlation",
-            "previous_mech_over_c": 7.758017417800898,
-            "new_mech_over_c": 7.8328305167884675,
-            "speedup_percent": -0.9551221468052873,
-            "candidate_faster_blocks": 13,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "phase169",
-            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-            "program": "correlation",
-            "previous_mech_over_c": 8.253331728339289,
-            "new_mech_over_c": 7.8328305167884675,
-            "speedup_percent": 5.368445169974523,
-            "candidate_faster_blocks": 21,
-            "tied_blocks": 0
-          }
-        },
-        "covariance": {
-          "prior_screen_fastest": [
-            {
-              "control": "working178",
-              "driver_sha256": "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
-              "program": "covariance",
-              "previous_mech_over_c": 4.233337484923659,
-              "new_mech_over_c": 4.250219578386815,
-              "speedup_percent": -0.3972052067381382,
-              "candidate_faster_blocks": 15,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "accepted74",
-            "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
-            "program": "covariance",
-            "previous_mech_over_c": 4.322222724000758,
-            "new_mech_over_c": 4.250219578386815,
-            "speedup_percent": 1.6941041347626529,
-            "candidate_faster_blocks": 14,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "working73",
-            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-            "program": "covariance",
-            "previous_mech_over_c": 4.3984972426595945,
-            "new_mech_over_c": 4.250219578386815,
-            "speedup_percent": 3.4887059724349134,
-            "candidate_faster_blocks": 19,
-            "tied_blocks": 0
-          }
-        },
-        "deriche": {
-          "prior_screen_fastest": [
-            {
-              "control": "phase169",
-              "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-              "program": "deriche",
-              "previous_mech_over_c": 3.124601110189917,
-              "new_mech_over_c": 3.213442159430687,
-              "speedup_percent": -2.7646693120037313,
-              "candidate_faster_blocks": 4,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "accepted74",
-            "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
-            "program": "deriche",
-            "previous_mech_over_c": 3.248074883576312,
-            "new_mech_over_c": 3.213442159430687,
-            "speedup_percent": 1.0777453717032426,
-            "candidate_faster_blocks": 19,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "phase169",
-            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-            "program": "deriche",
-            "previous_mech_over_c": 3.124601110189917,
-            "new_mech_over_c": 3.213442159430687,
-            "speedup_percent": -2.7646693120037313,
-            "candidate_faster_blocks": 4,
-            "tied_blocks": 0
-          }
-        },
-        "doitgen": {
-          "prior_screen_fastest": [
-            {
-              "control": "working183",
-              "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
-              "program": "doitgen",
-              "previous_mech_over_c": 3.8968675405751214,
-              "new_mech_over_c": 3.7401717762757136,
-              "speedup_percent": 4.189533895029762,
-              "candidate_faster_blocks": 13,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "working181",
-            "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-            "program": "doitgen",
-            "previous_mech_over_c": 3.909010016775444,
-            "new_mech_over_c": 3.7401717762757136,
-            "speedup_percent": 4.514184123057885,
-            "candidate_faster_blocks": 15,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "working73",
-            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-            "program": "doitgen",
-            "previous_mech_over_c": 4.234110361710286,
-            "new_mech_over_c": 3.7401717762757136,
-            "speedup_percent": 13.206307490144553,
-            "candidate_faster_blocks": 17,
-            "tied_blocks": 0
-          }
-        },
-        "durbin": {
-          "prior_screen_fastest": [
-            {
-              "control": "working185",
-              "driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
-              "program": "durbin",
-              "previous_mech_over_c": 16.411083303836445,
-              "new_mech_over_c": 16.490046520780115,
-              "speedup_percent": -0.4788538155072186,
-              "candidate_faster_blocks": 11,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "accepted74",
-            "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
-            "program": "durbin",
-            "previous_mech_over_c": 19.095832679921163,
-            "new_mech_over_c": 16.490046520780115,
-            "speedup_percent": 15.802175911737649,
-            "candidate_faster_blocks": 23,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "phase169",
-            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-            "program": "durbin",
-            "previous_mech_over_c": 17.279994543084573,
-            "new_mech_over_c": 16.490046520780115,
-            "speedup_percent": 4.790453570334052,
-            "candidate_faster_blocks": 17,
-            "tied_blocks": 0
-          }
-        },
-        "gemm": {
-          "prior_screen_fastest": [
-            {
-              "control": "working183",
-              "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
-              "program": "gemm",
-              "previous_mech_over_c": 2.9290005264862278,
-              "new_mech_over_c": 2.9914747264255492,
-              "speedup_percent": -2.0884080813870165,
-              "candidate_faster_blocks": 11,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "working181",
-            "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-            "program": "gemm",
-            "previous_mech_over_c": 3.152214520437525,
-            "new_mech_over_c": 2.9914747264255492,
-            "speedup_percent": 5.37326264507807,
-            "candidate_faster_blocks": 18,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "working73",
-            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-            "program": "gemm",
-            "previous_mech_over_c": 3.2907722228758485,
-            "new_mech_over_c": 2.9914747264255492,
-            "speedup_percent": 10.005015045135401,
-            "candidate_faster_blocks": 19,
-            "tied_blocks": 0
-          }
-        },
-        "gramschmidt": {
-          "prior_screen_fastest": [
-            {
-              "control": "working177",
-              "driver_sha256": "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4",
-              "program": "gramschmidt",
-              "previous_mech_over_c": 13.466906490230226,
-              "new_mech_over_c": 13.683441535825159,
-              "speedup_percent": -1.5824604141291054,
-              "candidate_faster_blocks": 7,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "accepted74",
-            "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
-            "program": "gramschmidt",
-            "previous_mech_over_c": 13.216771178939528,
-            "new_mech_over_c": 13.683441535825159,
-            "speedup_percent": -3.410475030450655,
-            "candidate_faster_blocks": 4,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "phase169",
-            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-            "program": "gramschmidt",
-            "previous_mech_over_c": 13.172370827841549,
-            "new_mech_over_c": 13.683441535825159,
-            "speedup_percent": -3.7349573690621307,
-            "candidate_faster_blocks": 8,
-            "tied_blocks": 0
-          }
-        },
-        "mvt": {
-          "prior_screen_fastest": [
-            {
-              "control": "working183",
-              "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
-              "program": "mvt",
-              "previous_mech_over_c": 10.652318972661812,
-              "new_mech_over_c": 11.137457530906012,
-              "speedup_percent": -4.355918367346945,
-              "candidate_faster_blocks": 8,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "working181",
-            "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-            "program": "mvt",
-            "previous_mech_over_c": 11.031628954857238,
-            "new_mech_over_c": 11.137457530906012,
-            "speedup_percent": -0.9502040816326662,
-            "candidate_faster_blocks": 11,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "phase169",
-            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-            "program": "mvt",
-            "previous_mech_over_c": 13.077284419717527,
-            "new_mech_over_c": 11.137457530906012,
-            "speedup_percent": 17.417142857142842,
-            "candidate_faster_blocks": 23,
-            "tied_blocks": 0
-          }
-        },
-        "nussinov": {
-          "prior_screen_fastest": [
-            {
-              "control": "working180",
-              "driver_sha256": "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd",
-              "program": "nussinov",
-              "previous_mech_over_c": 5.968023915479552,
-              "new_mech_over_c": 6.169578327158095,
-              "speedup_percent": -3.2669074123155672,
-              "candidate_faster_blocks": 9,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "accepted74",
-            "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
-            "program": "nussinov",
-            "previous_mech_over_c": 6.219264308639233,
-            "new_mech_over_c": 6.169578327158095,
-            "speedup_percent": 0.8053383691138727,
-            "candidate_faster_blocks": 17,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "working73",
-            "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
-            "program": "nussinov",
-            "previous_mech_over_c": 6.0815675399407345,
-            "new_mech_over_c": 6.169578327158095,
-            "speedup_percent": -1.426528403569205,
-            "candidate_faster_blocks": 13,
-            "tied_blocks": 0
-          }
-        },
-        "seidel-2d": {
-          "prior_screen_fastest": [
-            {
-              "control": "working176",
-              "driver_sha256": "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571",
-              "program": "seidel-2d",
-              "previous_mech_over_c": 1.5813083889933663,
-              "new_mech_over_c": 1.5548697739220705,
-              "speedup_percent": 1.7003748812098873,
-              "candidate_faster_blocks": 17,
-              "tied_blocks": 0
-            }
-          ],
-          "last_formal_faster": {
-            "control": "working181",
-            "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-            "program": "seidel-2d",
-            "previous_mech_over_c": 1.5525989448202844,
-            "new_mech_over_c": 1.5548697739220705,
-            "speedup_percent": -0.146046256726573,
-            "candidate_faster_blocks": 13,
-            "tied_blocks": 0
-          },
-          "earlier_working_faster": {
-            "control": "phase169",
-            "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
-            "program": "seidel-2d",
-            "previous_mech_over_c": 1.5599734736598176,
-            "new_mech_over_c": 1.5548697739220705,
-            "speedup_percent": 0.32823969076674064,
-            "candidate_faster_blocks": 15,
-            "tied_blocks": 0
-          }
-        }
-      },
-      "measurement": "All retained historical winners were remeasured. The duplicate labels for working181, working183, working186 and the R187 candidate are pooled for their medians."
-    },
-    "repeated_build_check": {
-      "receipt": "training-experiments/streamed-coverage-reproduction.json",
-      "comparators": "Two same-file accepted74 labels, two same-file working172 labels, working171, C. Separate from the full optimization screen.",
-      "cases": {
-        "3mm": {
-          "previous_mech_over_c": 5.697012665229791,
-          "new_mech_over_c": 6.553938419129468,
-          "speedup_percent": -13.07497414681993
-        },
-        "doitgen": {
-          "previous_mech_over_c": 3.9084594101299914,
-          "new_mech_over_c": 4.110509843418182,
-          "speedup_percent": -4.915459176231318
-        },
-        "atax": {
-          "previous_mech_over_c": 10.17255249176238,
-          "new_mech_over_c": 10.182492359334645,
-          "speedup_percent": -0.09761723575617554
-        },
-        "2mm": {
-          "previous_mech_over_c": 7.280513713890998,
-          "new_mech_over_c": 7.760313876448936,
-          "speedup_percent": -6.1827417060286605
-        }
-      }
-    },
-    "paired_retention": {
-      "receipt": "training-experiments/matrix-product-cost-screen.json",
-      "families": {
-        "unresolved": [
-          "2mm",
-          "3mm",
-          "atax",
-          "bicg",
-          "cholesky",
-          "correlation",
-          "covariance",
-          "deriche",
-          "doitgen",
-          "durbin",
-          "gramschmidt",
-          "mvt",
-          "nussinov",
-          "seidel-2d"
-        ],
-        "slower": [
-          "gemm"
-        ]
-      },
-      "selection_gate": false
-    },
-    "historical_screen_winner_identities": {
-      "2mm": {
-        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379": [
-          "training-experiments/division-placement-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/immutable-reduction-views-screen.json"
-        ],
-        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad": [
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1": [
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986": [
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/private-product-stage-liveness-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json",
-          "training-experiments/transaction-funding-screen.json"
-        ],
-        "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092": [
-          "training-experiments/reduction-broadcasts-screen.json"
-        ],
-        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
-          "training-experiments/source-axis-witnesses-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json"
-        ],
-        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c": [
-          "training-experiments/paired-affine-rows-screen.json"
-        ],
-        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1": [
-          "training-experiments/selected-leaf-matrix-factories-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ],
-        "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579": [
-          "training-experiments/repeated-call-storage-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/empty-source-activation-screen.json"
-        ]
-      },
-      "3mm": {
-        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/division-placement-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986": [
-          "training-experiments/immutable-reduction-views-screen.json"
-        ],
-        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571": [
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad": [
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f": [
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/private-product-stage-liveness-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json",
-          "training-experiments/paired-affine-rows-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json",
-          "training-experiments/repeated-call-storage-screen.json",
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/empty-source-activation-screen.json"
-        ],
-        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
-          "training-experiments/source-axis-witnesses-screen.json"
-        ],
-        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c": [
-          "training-experiments/selected-leaf-matrix-factories-screen.json"
-        ],
-        "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4": [
-          "training-experiments/transaction-funding-screen.json"
-        ],
-        "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2": [
-          "training-experiments/matrix-product-cost-screen.json"
-        ]
-      },
-      "atax": {
-        "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/division-placement-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/shared-matrix-outputs-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json"
-        ],
-        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25": [
-          "training-experiments/immutable-reduction-views-screen.json"
-        ],
-        "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd": [
-          "training-experiments/shared-matrix-register-tile-screen.json",
-          "training-experiments/repeated-call-storage-screen.json"
-        ],
-        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571": [
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4": [
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/private-product-stage-liveness-screen.json"
-        ],
-        "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092": [
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json"
-        ],
-        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
-          "training-experiments/source-axis-witnesses-screen.json"
-        ],
-        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c": [
-          "training-experiments/paired-affine-rows-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json",
-          "training-experiments/empty-source-activation-screen.json"
-        ],
-        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1": [
-          "training-experiments/selected-leaf-matrix-factories-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/empty-source-activation-screen.json"
-        ],
-        "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4": [
-          "training-experiments/transaction-funding-screen.json"
-        ],
-        "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2": [
-          "training-experiments/matrix-product-cost-screen.json"
-        ]
-      },
-      "bicg": {
-        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25": [
-          "training-experiments/tiled-product-tree-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/shared-matrix-outputs-screen.json",
-          "training-experiments/division-placement-screen.json",
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986": [
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad": [
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd": [
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/private-product-stage-liveness-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json",
-          "training-experiments/selected-leaf-matrix-factories-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json",
-          "training-experiments/repeated-call-storage-screen.json",
-          "training-experiments/transaction-funding-screen.json"
-        ],
-        "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462": [
-          "training-experiments/pooled-literal-owners-screen.json"
-        ],
-        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c": [
-          "training-experiments/paired-affine-rows-screen.json",
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/empty-source-activation-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/matrix-result-shapes-screen.json"
-        ],
-        "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2": [
-          "training-experiments/matrix-product-cost-screen.json"
-        ]
-      },
-      "cholesky": {
-        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/division-placement-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/shared-matrix-outputs-screen.json",
-          "training-experiments/matrix-result-shapes-screen.json"
-        ],
-        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379": [
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25": [
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad": [
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f": [
-          "training-experiments/private-product-stage-liveness-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json",
-          "training-experiments/repeated-call-storage-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/product-fallback-capacity-screen.json"
-        ],
-        "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092": [
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ],
-        "ee2965b14fccb9305ba2ab576eb3c5e54f1def2b346c1bbee04194cda02b9cad": [
-          "training-experiments/pooled-literal-owners-screen.json",
-          "training-experiments/paired-affine-rows-screen.json",
-          "training-experiments/product-scalar-operands-screen.json"
-        ],
-        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1": [
-          "training-experiments/selected-leaf-matrix-factories-screen.json",
-          "training-experiments/empty-source-activation-screen.json",
-          "training-experiments/transaction-funding-screen.json"
-        ]
-      },
-      "correlation": {
-        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/division-placement-screen.json"
-        ],
-        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379": [
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986": [
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad": [
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891": [
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4": [
-          "training-experiments/private-product-stage-liveness-screen.json"
-        ],
-        "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092": [
-          "training-experiments/product-fallback-capacity-screen.json"
-        ],
-        "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23": [
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json"
-        ],
-        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
-          "training-experiments/source-axis-witnesses-screen.json"
-        ],
-        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c": [
-          "training-experiments/paired-affine-rows-screen.json"
-        ],
-        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1": [
-          "training-experiments/selected-leaf-matrix-factories-screen.json",
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/transaction-funding-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ],
-        "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc": [
-          "training-experiments/borrowed-generator-rows-screen.json",
-          "training-experiments/repeated-call-storage-screen.json",
-          "training-experiments/product-scalar-operands-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/empty-source-activation-screen.json"
-        ]
-      },
-      "covariance": {
-        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f": [
-          "training-experiments/tiled-product-tree-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/shared-matrix-outputs-screen.json",
-          "training-experiments/division-placement-screen.json"
-        ],
-        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986": [
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/shared-matrix-register-tile-screen.json",
-          "training-experiments/private-product-stage-liveness-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json"
-        ],
-        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379": [
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891": [
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json"
-        ],
-        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c": [
-          "training-experiments/paired-affine-rows-screen.json",
-          "training-experiments/selected-leaf-matrix-factories-screen.json",
-          "training-experiments/matrix-result-shapes-screen.json"
-        ],
-        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1": [
-          "training-experiments/borrowed-generator-rows-screen.json",
-          "training-experiments/repeated-call-storage-screen.json"
-        ],
-        "fd0f99220d2b0ca582ccb1c84aab84e3d4c278b14b9e8a7a1ce3a5a584d14377": [
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/empty-source-activation-screen.json"
-        ],
-        "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4": [
-          "training-experiments/transaction-funding-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ]
-      },
-      "deriche": {
-        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/whole-private-product-schedule-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json",
-          "training-experiments/selected-leaf-matrix-factories-screen.json"
-        ],
-        "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7": [
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e": [
-          "training-experiments/division-placement-screen.json",
-          "training-experiments/post-write-recurrence-screen.json",
-          "training-experiments/private-product-stage-liveness-screen.json"
-        ],
-        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f": [
-          "training-experiments/shared-matrix-register-tile-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/paired-affine-rows-screen.json"
-        ],
-        "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc": [
-          "training-experiments/borrowed-generator-rows-screen.json"
-        ],
-        "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579": [
-          "training-experiments/repeated-call-storage-screen.json",
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/transaction-funding-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/empty-source-activation-screen.json"
-        ]
-      },
-      "doitgen": {
-        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/division-placement-screen.json",
-          "training-experiments/post-write-recurrence-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json"
-        ],
-        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06": [
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986": [
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/private-product-stage-liveness-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json",
-          "training-experiments/paired-affine-rows-screen.json",
-          "training-experiments/selected-leaf-matrix-factories-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json",
-          "training-experiments/repeated-call-storage-screen.json",
-          "training-experiments/empty-source-activation-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ],
-        "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4": [
-          "training-experiments/transaction-funding-screen.json"
-        ]
-      },
-      "durbin": {
-        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379": [
-          "training-experiments/division-placement-screen.json"
-        ],
-        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571": [
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25": [
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891": [
-          "training-experiments/post-write-recurrence-screen.json",
-          "training-experiments/private-product-stage-liveness-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json"
-        ],
-        "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462": [
-          "training-experiments/reduction-broadcasts-screen.json"
-        ],
-        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
-          "training-experiments/paired-affine-rows-screen.json"
-        ],
-        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1": [
-          "training-experiments/selected-leaf-matrix-factories-screen.json"
-        ],
-        "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc": [
-          "training-experiments/borrowed-generator-rows-screen.json",
-          "training-experiments/matrix-result-shapes-screen.json"
-        ],
-        "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579": [
-          "training-experiments/repeated-call-storage-screen.json"
-        ],
-        "fd0f99220d2b0ca582ccb1c84aab84e3d4c278b14b9e8a7a1ce3a5a584d14377": [
-          "training-experiments/product-scalar-operands-screen.json"
-        ],
-        "065ee6dba1a46ff277d76aaac0490b4cf6b1960cf005f22b1352664513cc881f": [
-          "training-experiments/empty-source-activation-screen.json",
-          "training-experiments/transaction-funding-screen.json"
-        ],
-        "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2": [
-          "training-experiments/matrix-product-cost-screen.json"
-        ]
-      },
-      "gemm": {
-        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/whole-private-product-schedule-screen.json",
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06": [
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/division-placement-screen.json"
-        ],
-        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571": [
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/private-product-stage-liveness-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json",
-          "training-experiments/paired-affine-rows-screen.json",
-          "training-experiments/selected-leaf-matrix-factories-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json",
-          "training-experiments/repeated-call-storage-screen.json"
-        ],
-        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
-          "training-experiments/source-axis-witnesses-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/empty-source-activation-screen.json",
-          "training-experiments/transaction-funding-screen.json"
-        ],
-        "fd0f99220d2b0ca582ccb1c84aab84e3d4c278b14b9e8a7a1ce3a5a584d14377": [
-          "training-experiments/product-scalar-operands-screen.json"
-        ],
-        "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4": [
-          "training-experiments/matrix-product-cost-screen.json"
-        ]
-      },
-      "gramschmidt": {
-        "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/division-placement-screen.json",
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/post-write-recurrence-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json"
-        ],
-        "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e": [
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4": [
-          "training-experiments/shared-matrix-register-tile-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json"
-        ],
-        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f": [
-          "training-experiments/whole-private-product-schedule-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json"
-        ],
-        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25": [
-          "training-experiments/private-product-stage-liveness-screen.json"
-        ],
-        "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891": [
-          "training-experiments/product-fallback-capacity-screen.json"
-        ],
-        "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c": [
-          "training-experiments/paired-affine-rows-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json"
-        ],
-        "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1": [
-          "training-experiments/selected-leaf-matrix-factories-screen.json"
-        ],
-        "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc": [
-          "training-experiments/repeated-call-storage-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/empty-source-activation-screen.json",
-          "training-experiments/transaction-funding-screen.json"
-        ]
-      },
-      "mvt": {
-        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f": [
-          "training-experiments/tiled-product-tree-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571": [
-          "training-experiments/division-placement-screen.json"
-        ],
-        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4": [
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1": [
-          "training-experiments/whole-private-product-schedule-screen.json"
-        ],
-        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad": [
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006": [
-          "training-experiments/private-product-stage-liveness-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json",
-          "training-experiments/paired-affine-rows-screen.json",
-          "training-experiments/selected-leaf-matrix-factories-screen.json",
-          "training-experiments/repeated-call-storage-screen.json",
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/transaction-funding-screen.json"
-        ],
-        "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462": [
-          "training-experiments/pooled-literal-owners-screen.json"
-        ],
-        "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc": [
-          "training-experiments/borrowed-generator-rows-screen.json"
-        ],
-        "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579": [
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/empty-source-activation-screen.json"
-        ]
-      },
-      "nussinov": {
-        "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/immutable-reduction-views-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ],
-        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379": [
-          "training-experiments/shared-matrix-outputs-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json",
-          "training-experiments/selected-leaf-matrix-factories-screen.json"
-        ],
-        "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f": [
-          "training-experiments/division-placement-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json"
-        ],
-        "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e": [
-          "training-experiments/shared-matrix-register-tile-screen.json"
-        ],
-        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571": [
-          "training-experiments/whole-private-product-schedule-screen.json",
-          "training-experiments/post-write-recurrence-screen.json",
-          "training-experiments/private-product-stage-liveness-screen.json"
-        ],
-        "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd": [
-          "training-experiments/reduction-broadcasts-screen.json",
-          "training-experiments/pooled-literal-owners-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json"
-        ],
-        "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52": [
-          "training-experiments/paired-affine-rows-screen.json"
-        ],
-        "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc": [
-          "training-experiments/repeated-call-storage-screen.json",
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/product-scalar-operands-screen.json",
-          "training-experiments/transaction-funding-screen.json"
-        ],
-        "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257": [
-          "training-experiments/empty-source-activation-screen.json"
-        ]
-      },
-      "seidel-2d": {
-        "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f": [
-          "training-experiments/tiled-product-tree-screen.json",
-          "training-experiments/division-placement-screen.json",
-          "training-experiments/product-fallback-capacity-screen.json",
-          "training-experiments/paired-affine-rows-screen.json"
-        ],
-        "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7": [
-          "training-experiments/shared-matrix-outputs-screen.json"
-        ],
-        "290e87c282c59b04f9eecf33b49144522b6ec3550ef1820055405d8c06f62db4": [
-          "training-experiments/immutable-reduction-views-screen.json"
-        ],
-        "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973": [
-          "training-experiments/shared-matrix-register-tile-screen.json",
-          "training-experiments/borrowed-generator-rows-screen.json"
-        ],
-        "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379": [
-          "training-experiments/whole-private-product-schedule-screen.json",
-          "training-experiments/source-axis-witnesses-screen.json"
-        ],
-        "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1": [
-          "training-experiments/post-write-recurrence-screen.json"
-        ],
-        "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986": [
-          "training-experiments/private-product-stage-liveness-screen.json",
-          "training-experiments/selected-leaf-matrix-factories-screen.json"
-        ],
-        "2bc5b95f74ba3ebe547ab5e9233debef825304a83adeb537833ed96bdaf74571": [
-          "training-experiments/reduction-broadcasts-screen.json"
-        ],
-        "ebb76a1fe1e587be954a4834fd2588c9a230959bed673953161ca88fc0db61ad": [
-          "training-experiments/pooled-literal-owners-screen.json"
-        ],
-        "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc": [
-          "training-experiments/repeated-call-storage-screen.json",
-          "training-experiments/matrix-result-shapes-screen.json",
-          "training-experiments/empty-source-activation-screen.json",
-          "training-experiments/transaction-funding-screen.json",
-          "training-experiments/matrix-product-cost-screen.json"
-        ],
-        "0e129e86a86bc3b3d9c769eef855f25b402213d6ef37ad3b900922e1dfdcb579": [
-          "training-experiments/product-scalar-operands-screen.json"
-        ]
-      }
-    },
-    "previous_formal_references": {
-      "receipt": "round-89-optimization.json",
-      "cases": {
-        "durbin": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 6.037407928494587
-        },
-        "gramschmidt": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 9.991640635311727
-        },
-        "atax": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 9.322033898305083
-        },
-        "mvt": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 22.02142857142857
-        },
-        "bicg": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 2.6999999999999913
-        },
-        "2mm": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 13.95199772096003
-        },
-        "correlation": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 13.93437500000001
-        },
-        "3mm": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 3.573547834113544
-        },
-        "cholesky": {
-          "history_index_of_faster_median": 79,
-          "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-          "speedup_percent_in_round_89": -4.43819095477388
-        },
-        "nussinov": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 1.7122806258718315
-        },
-        "covariance": {
-          "history_index_of_faster_median": 79,
-          "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-          "speedup_percent_in_round_89": -0.18735780880584363
-        },
-        "doitgen": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 11.942009992628378
-        },
-        "deriche": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 17.4624104341071
-        },
-        "gemm": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_89": 10.610386603904631
-        },
-        "seidel-2d": {
-          "history_index_of_faster_median": 79,
-          "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
-          "speedup_percent_in_round_89": -0.2797202797202858
-        }
-      }
-    },
-    "last_formal_working_comparison": {
-      "receipt": "round-92-optimization.json",
-      "cases": {
-        "durbin": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_92": -0.1795646651775895
-        },
-        "mvt": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_92": -4.739960500329154
-        },
-        "gramschmidt": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_92": -2.7247611616086798
-        },
-        "atax": {
-          "history_index_of_faster_median": 92,
-          "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
-          "speedup_percent_in_round_92": 8.852691218130303
-        },
-        "bicg": {
-          "history_index_of_faster_median": 92,
-          "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
-          "speedup_percent_in_round_92": 12.504787437763309
-        },
-        "2mm": {
-          "history_index_of_faster_median": 92,
-          "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
-          "speedup_percent_in_round_92": 1.6437635610493828
-        },
-        "correlation": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_92": -9.529959372561681
-        },
-        "3mm": {
-          "history_index_of_faster_median": 92,
-          "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
-          "speedup_percent_in_round_92": 3.917647058823537
-        },
-        "cholesky": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_92": -0.50420507028619
-        },
-        "nussinov": {
-          "history_index_of_faster_median": 92,
-          "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
-          "speedup_percent_in_round_92": 1.4304493628437553
-        },
-        "covariance": {
-          "history_index_of_faster_median": 92,
-          "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
-          "speedup_percent_in_round_92": 5.553846153846154
-        },
-        "doitgen": {
-          "history_index_of_faster_median": 92,
-          "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
-          "speedup_percent_in_round_92": 11.35824175824176
-        },
-        "gemm": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_92": -13.974193548387104
-        },
-        "deriche": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_92": -2.068707007466397
-        },
-        "seidel-2d": {
-          "history_index_of_faster_median": 89,
-          "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
-          "speedup_percent_in_round_92": -0.28409090909089496
-        }
-      }
-    },
-    "repeated_training_outcomes": {
-      "receipt": "training-experiments/matrix-product-cost-regressions.json",
-      "repeated_losses": [
-        "gemm",
-        "mvt",
-        "gramschmidt",
-        "deriche",
-        "seidel-2d"
-      ],
-      "repeated_gains": [
-        "atax",
-        "bicg",
-        "3mm",
-        "nussinov",
-        "covariance"
-      ],
-      "mixed": [
-        "durbin",
-        "2mm",
-        "correlation",
-        "cholesky",
-        "doitgen"
-      ]
-    },
-    "previous_fresh_winner_receipt": "training-experiments/transaction-funding-screen.json"
-  },
-  "immediate_working_comparison": {
-    "receipt": "training-experiments/invocation-matrix-loan-screen.json",
-    "baseline": "Fresh accepted102",
-    "comparison": {
-      "previous_mech_over_c": 5.3489081795034314,
-      "new_mech_over_c": 5.309527593837349,
-      "speedup_percent": 0.7416966004996528,
-      "programs": [
-        {
-          "program": "durbin",
-          "previous_mech_over_c": 15.255094563925862,
-          "new_mech_over_c": 16.110865849955868,
-          "speedup_percent": -5.311764705882338
-        },
-        {
-          "program": "gramschmidt",
-          "previous_mech_over_c": 9.79331713392074,
-          "new_mech_over_c": 9.968356843708756,
-          "speedup_percent": -1.755953488949269
-        },
-        {
-          "program": "atax",
-          "previous_mech_over_c": 8.298024716875396,
-          "new_mech_over_c": 8.540958601840206,
-          "speedup_percent": -2.8443398017696464
-        },
-        {
-          "program": "mvt",
-          "previous_mech_over_c": 8.320249048499223,
-          "new_mech_over_c": 7.8895522348984795,
-          "speedup_percent": 5.4590780411543305
-        },
-        {
-          "program": "bicg",
-          "previous_mech_over_c": 7.655749947849592,
-          "new_mech_over_c": 7.338893709323161,
-          "speedup_percent": 4.317493222771485
-        },
-        {
-          "program": "2mm",
-          "previous_mech_over_c": 7.6531264312018825,
-          "new_mech_over_c": 7.074316426782117,
-          "speedup_percent": 8.181850648191148
-        },
-        {
-          "program": "correlation",
-          "previous_mech_over_c": 7.181098459541458,
-          "new_mech_over_c": 7.066924102737201,
-          "speedup_percent": 1.615616004140108
-        },
-        {
-          "program": "3mm",
-          "previous_mech_over_c": 5.065056184349855,
-          "new_mech_over_c": 5.4855789783945585,
-          "speedup_percent": -7.66596918394522
-        },
-        {
-          "program": "cholesky",
-          "previous_mech_over_c": 5.5408920431243045,
-          "new_mech_over_c": 5.370180275818284,
-          "speedup_percent": 3.178883362160656
-        },
-        {
-          "program": "nussinov",
-          "previous_mech_over_c": 4.838204597344984,
-          "new_mech_over_c": 4.864954601698029,
-          "speedup_percent": -0.5498510580902116
-        },
-        {
-          "program": "doitgen",
-          "previous_mech_over_c": 3.9210079396876685,
-          "new_mech_over_c": 3.6560417626020465,
-          "speedup_percent": 7.247350941009012
-        },
-        {
-          "program": "covariance",
-          "previous_mech_over_c": 3.2470655444314653,
-          "new_mech_over_c": 3.2001857292297156,
-          "speedup_percent": 1.4649092011616904
-        },
-        {
-          "program": "deriche",
-          "previous_mech_over_c": 2.776144840130625,
-          "new_mech_over_c": 2.769476715252887,
-          "speedup_percent": 0.24077201447527674
-        },
-        {
-          "program": "gemm",
-          "previous_mech_over_c": 2.7001737598049176,
-          "new_mech_over_c": 2.7366124683210726,
-          "speedup_percent": -1.3315260723967381
-        },
-        {
-          "program": "seidel-2d",
-          "previous_mech_over_c": 1.4925643472888817,
-          "new_mech_over_c": 1.4890312599441788,
-          "speedup_percent": 0.23727422249248953
-        }
-      ]
-    }
-  },
-  "latest_training_diagnostic_sha256": "985bbbf18fc12ea52848e28340c41e0325e748d5295217bf2a49c47fe7796810",
-  "latest_geometry_trace": "training-experiments/source-axis-witnesses-executed.json"
+  ]
 }

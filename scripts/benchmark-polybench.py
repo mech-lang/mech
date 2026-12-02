@@ -25,9 +25,15 @@ CONTROL_SPEC = importlib.util.spec_from_file_location("polybench_confirmation", 
 CONTROLS = importlib.util.module_from_spec(CONTROL_SPEC)
 CONTROL_SPEC.loader.exec_module(CONTROLS)
 CONFIRMATION_PROTOCOL = FIXTURE / "optimization-confirmation-v1.json"
+CONFIRMATION_PROTOCOL_V2 = FIXTURE / "optimization-confirmation-v2.json"
+FIRST_CONTROLLED_RUNNER_SHA256 = "5ba02e3287e0f5ef95977676c46f96a1f071db903defba62dea3273d645019a2"
+HISTORICAL_CONTROL_SHA256 = "5ea873322c578b6a29be6d22f5b2caccbe1b03c5519bf91b2f0ee1ac007fb874"
 SELECTION_POLICY = FIXTURE / "performance-selection-policy-v5.json"
 REPORTING_PROTOCOL = FIXTURE / "fresh-baseline-reporting-v1.json"
 FRESH_SCHEMA = "mech.polybench.frozen-candidate.v3"
+PROSPECTIVE_SCHEMA = "mech.polybench.frozen-candidate.v4"
+SELECTION_POLICY_V2 = FIXTURE / "performance-selection-policy-v6.json"
+FRESH_SCHEMAS = (FRESH_SCHEMA, PROSPECTIVE_SCHEMA)
 
 
 def incumbent_snapshot(driver):
@@ -44,13 +50,41 @@ def incumbent_snapshot(driver):
         "label", "compiler_fingerprint", "driver_sha256")}}
 
 
-def control_freeze_fields(driver, working_baseline=None):
+def confirmation_files(frozen):
+    if frozen["schema"] == PROSPECTIVE_SCHEMA:
+        return CONFIRMATION_PROTOCOL_V2, SELECTION_POLICY_V2
+    return CONFIRMATION_PROTOCOL, SELECTION_POLICY
+
+
+def run_environment():
+    return {key: value for key, value in os.environ.items()
+            if key.startswith(("MECH_", "DYLD_", "LD_"))}
+
+
+def control_freeze_fields(driver, working_baseline=None, schema=FRESH_SCHEMA):
     incumbent = ({"label": working_baseline, "driver_sha256": digest(driver)}
                  if working_baseline else incumbent_snapshot(driver))
+    protocol_file, policy_file = confirmation_files({"schema": schema})
     return {"incumbent": incumbent,
             "control_module_sha256": digest(CONTROL_MODULE),
-            "confirmation_protocol_sha256": digest(CONFIRMATION_PROTOCOL),
-            "selection_policy_sha256": digest(SELECTION_POLICY)}
+            "confirmation_protocol_sha256": digest(protocol_file),
+            "selection_policy_sha256": digest(policy_file)}
+
+
+def prospective_schedule(frozen, spec):
+    if frozen["schema"] != PROSPECTIVE_SCHEMA:
+        return None
+    policy = read(SELECTION_POLICY_V2)
+    rules = read(CONFIRMATION_PROTOCOL_V2)
+    if (frozen["confirmation_protocol_sha256"] != policy["confirmation_protocol_sha256"]
+            or frozen["confirmation_protocol_sha256"] != digest(CONFIRMATION_PROTOCOL_V2)
+            or frozen["control_module_sha256"] != policy["control_module_sha256"]
+            or frozen["selection_policy_sha256"] != digest(SELECTION_POLICY_V2)):
+        raise ValueError("prospective confirmation provenance differs from the adopted policy")
+    for key, value in CONTROLS.frozen_schedule(spec, rules).items():
+        if frozen[key] != value:
+            raise ValueError(f"prospective confirmation schedule differs: {key}")
+    return rules
 
 
 def read(path):
@@ -103,7 +137,7 @@ def protocol():
 
 
 def freeze(args):
-    protocol()
+    spec, _ = protocol()
     if args.output.exists():
         raise ValueError("a frozen candidate cannot be overwritten")
     incumbent_driver = getattr(args, "incumbent_driver", None)
@@ -113,7 +147,14 @@ def freeze(args):
     working_baseline = getattr(args, "working_baseline_label", None)
     if working_baseline and not report_only:
         raise ValueError("a working baseline requires a report-only freeze")
-    control_fields = control_freeze_fields(incumbent_driver, working_baseline)
+    prospective = (not report_only and len(read(FIXTURE / "performance-history.json")["entries"])
+                   >= read(SELECTION_POLICY_V2)["effective_from_history_index"])
+    schema = PROSPECTIVE_SCHEMA if prospective else FRESH_SCHEMA
+    control_fields = control_freeze_fields(incumbent_driver, working_baseline, schema)
+    if prospective:
+        control_fields.update(CONTROLS.frozen_schedule(spec, read(CONFIRMATION_PROTOCOL_V2)),
+                              confirmation_environment=run_environment())
+        prospective_schedule({"schema": schema, **control_fields}, spec)
     component_fields = {}
     component_receipt = getattr(args, "component_selection_receipt", None)
     compiler_worktree = getattr(args, "compiler_worktree", None)
@@ -123,17 +164,28 @@ def freeze(args):
     if compiler_worktree is not None:
         component_fields["compiler_worktree"] = str(compiler_worktree.resolve())
     if component_receipt is not None:
-        if "MECH_NATIVE_GENERATOR_F64_HOMES" in os.environ:
-            raise ValueError("component formal candidate uses the normal absent-setting Typed default")
-        component_spec = importlib.util.spec_from_file_location(
-            "polybench_component", Path(__file__).with_name("polybench_component.py"))
-        component = importlib.util.module_from_spec(component_spec)
-        component_spec.loader.exec_module(component)
-        component_fields["component_selection"] = component.verify_selection(
-            component_receipt, fingerprint, digest(args.driver),
-            control_fields["incumbent"]["driver_sha256"], FIXTURE)
+        receipt = read(component_receipt)
+        if receipt["schema"] == "mech.polybench.component-result.v2":
+            if not prospective:
+                raise ValueError("an integrated component requires prospective confirmation")
+            selector_spec = importlib.util.spec_from_file_location(
+                "component_runner", Path(__file__).with_name("probe-polybench-component.py"))
+            selector = importlib.util.module_from_spec(selector_spec)
+            selector_spec.loader.exec_module(selector)
+            component_fields["component_selection"] = selector.verify_v2_selection(
+                component_receipt, fingerprint, digest(args.driver))
+        else:
+            if "MECH_NATIVE_GENERATOR_F64_HOMES" in os.environ:
+                raise ValueError("component formal candidate uses the normal absent-setting Typed default")
+            component_spec = importlib.util.spec_from_file_location(
+                "polybench_component", Path(__file__).with_name("polybench_component.py"))
+            component = importlib.util.module_from_spec(component_spec)
+            component_spec.loader.exec_module(component)
+            component_fields["component_selection"] = component.verify_selection(
+                component_receipt, fingerprint, digest(args.driver),
+                control_fields["incumbent"]["driver_sha256"], FIXTURE)
     write(args.output, {
-        "schema": FRESH_SCHEMA,
+        "schema": schema,
         "reporting_protocol_sha256": digest(REPORTING_PROTOCOL),
         "report_only": report_only,
         "working_baseline_label": working_baseline,
@@ -191,17 +243,21 @@ def samples_summary(values):
 def run(args):
     spec, cases = protocol()
     frozen = read(args.freeze)
-    fresh_baseline = frozen["schema"] == FRESH_SCHEMA
+    fresh_baseline = frozen["schema"] in FRESH_SCHEMAS
+    prospective = prospective_schedule(frozen, spec)
     controlled = fresh_baseline or frozen["schema"] == "mech.polybench.frozen-candidate.v2"
     controls = {}
     if controlled:
         incumbent_driver = getattr(args, "incumbent_driver", None)
-        if incumbent_driver is None or args.reference_driver is None or args.samples != 5:
-            raise ValueError("controlled formal evaluation requires both controls and exactly five blocks")
+        reporting_count = prospective["reporting_blocks_per_case"] if prospective else 5
+        if incumbent_driver is None or args.reference_driver is None or args.samples != reporting_count:
+            raise ValueError("controlled formal evaluation requires both controls and the frozen reporting budget")
+        if prospective and frozen["confirmation_environment"] != run_environment():
+            raise ValueError("prospective confirmation environment changed after freeze")
         working_baseline = frozen.get("working_baseline_label")
         if working_baseline and not frozen.get("report_only"):
             raise ValueError("a working baseline requires a report-only freeze")
-        controls = control_freeze_fields(incumbent_driver, working_baseline)
+        controls = control_freeze_fields(incumbent_driver, working_baseline, frozen["schema"])
         if fresh_baseline:
             controls["reporting_protocol_sha256"] = digest(REPORTING_PROTOCOL)
     for key, value in {
@@ -220,15 +276,23 @@ def run(args):
             raise ValueError(f"candidate changed after freeze: {key}")
     if "component_selection" in frozen:
         selected = frozen["component_selection"]
-        if "MECH_NATIVE_GENERATOR_F64_HOMES" in os.environ:
-            raise ValueError("component formal candidate must keep its absent-setting Typed default")
         if digest(selected["receipt_path"]) != selected["receipt_sha256"]:
             raise ValueError("component selection receipt changed after freeze")
-        for key, path in (("statistics_module_sha256", Path(__file__).with_name("polybench_component.py")),
-                          ("component_policy_sha256", FIXTURE / "component-retention-policy-v1.json"),
-                          ("target_policy_sha256", FIXTURE / "optimization-target-policy-v10.json")):
-            if digest(path) != selected[key]:
-                raise ValueError("component handoff changed after freeze: " + key)
+        if selected.get("schema") == "mech.polybench.component-result.v2":
+            if (run_environment() != selected["environment"]
+                    or digest(FIXTURE / selected["archive"]["path"]) != selected["archive"]["sha256"]):
+                raise ValueError("assembled component screen environment or evidence changed")
+            for path, sha in selected["assembler"].get("external_runtime_files", {}).items():
+                if digest(path) != sha:
+                    raise ValueError("assembled component runtime library changed")
+        else:
+            if "MECH_NATIVE_GENERATOR_F64_HOMES" in os.environ:
+                raise ValueError("component formal candidate must keep its absent-setting Typed default")
+            for key, path in (("statistics_module_sha256", Path(__file__).with_name("polybench_component.py")),
+                              ("component_policy_sha256", FIXTURE / "component-retention-policy-v1.json"),
+                              ("target_policy_sha256", FIXTURE / "optimization-target-policy-v10.json")):
+                if digest(path) != selected[key]:
+                    raise ValueError("component handoff changed after freeze: " + key)
     if args.samples < 5:
         raise ValueError("qualification requires at least five samples")
     if args.output.exists():
@@ -241,6 +305,9 @@ def run(args):
                "timing_boundaries": baseline["timing_boundaries"],
                "validation_boundary": baseline["validation_boundary"],
                "baseline_replay": bool(args.reference_driver), "runs": {}, "complete": False}
+    if prospective:
+        receipt["schema"] = "mech.polybench.partition-timings.v2"
+        receipt["observation_counts"] = prospective["observations"][args.partition]
     if args.reference_driver and digest(args.reference_driver) != baseline["driver_sha256"]:
         raise ValueError("reference executable is not the pinned baseline driver")
     write(args.output, receipt)
@@ -260,23 +327,24 @@ def run(args):
                                     "c_binary_sha256": c_hash,
                                     "input_sha256": digest(inputs),
                                     "observations": observations, "comparisons": comparisons}
-            for mode in ("kernel", "fresh"):
-                actors = ["mech", "c"] + (["reference"] if args.reference_driver else [])
-                if controlled and mode == "kernel" and (fresh_baseline or args.partition == "optimization"):
-                    actors.append("incumbent")
-                for pair in range(args.samples):
-                    order = CONTROLS.actor_order(actors, pair, case_index)
-                    for actor in order:
-                        argv = ([binary, "1"] + (["fresh"] if mode == "fresh" else [])
-                                if actor == "c" else
-                                [{"mech": args.driver, "reference": args.reference_driver,
-                                  "incumbent": getattr(args, "incumbent_driver", None)}[actor],
-                                 source, inputs, "1"])
-                        observation = {"actor": actor, "mode": mode, "pair": pair,
-                                       **execute(argv, case["expected"])}
-                        observations.append(observation)
-                        # Preserve every completed observation even if a later actor fails.
-                        write(args.output, receipt)
+            measure = {mode: ["mech", "c"] + (["reference"] if args.reference_driver else [])
+                       for mode in ("kernel", "fresh")}
+            if controlled and (fresh_baseline or args.partition == "optimization"):
+                measure["kernel"].append("incumbent")
+            cells = (CONTROLS.case_schedule(args.partition, case_index, prospective) if prospective else
+                     [(mode, pair, actor) for mode, actors in measure.items() for pair in range(args.samples)
+                      for actor in CONTROLS.actor_order(actors, pair, case_index)])
+            for mode, pair, actor in cells:
+                argv = ([binary, "1"] + (["fresh"] if mode == "fresh" else [])
+                        if actor == "c" else
+                        [{"mech": args.driver, "reference": args.reference_driver,
+                          "incumbent": getattr(args, "incumbent_driver", None)}[actor],
+                         source, inputs, "1"])
+                observation = {"actor": actor, "mode": mode, "pair": pair, **execute(argv, case["expected"])}
+                observations.append(observation)
+                # Preserve every completed observation even if a later actor fails.
+                write(args.output, receipt)
+            for mode, actors in measure.items():
                 comparison = {
                     actor: samples_summary([row["seconds"] for row in observations
                                             if row["actor"] == actor and row["mode"] == mode])
@@ -343,15 +411,25 @@ def ratio_change(previous, current):
             "speedup_percent": 100 * (previous / current - 1)}
 
 
-def partition_comparison(receipt, names):
+def partition_comparison(receipt, names, prospective=None):
     """Derive both columns from the exact same complete set of fresh blocks."""
     frozen = receipt["candidate"]
-    if not receipt["complete"] or frozen["schema"] != FRESH_SCHEMA:
+    if not receipt["complete"] or frozen["schema"] not in FRESH_SCHEMAS:
         raise ValueError("a completed fresh-baseline campaign is required")
     if frozen["reporting_protocol_sha256"] != digest(REPORTING_PROTOCOL):
         raise ValueError("fresh-baseline rules changed after freeze")
     rules = read(REPORTING_PROTOCOL)
     count = rules["samples_per_actor_case"]
+    if frozen["schema"] == PROSPECTIVE_SCHEMA:
+        if prospective is None:
+            split, _ = protocol()
+            prospective = prospective_schedule(frozen, split)
+        counts = prospective["observations"][receipt["partition"]]
+        if (receipt["schema"] != "mech.polybench.partition-timings.v2"
+                or receipt["observation_counts"] != counts
+                or sum(len(run["observations"]) for run in receipt["runs"].values()) != counts["total"]):
+            raise ValueError("partition observation counts differ from its frozen budget")
+        count = prospective["reporting_blocks_per_case"]
     if (receipt["samples_per_comparison"] != count or len(names) != 15
             or set(receipt["runs"]) != set(names) or len(set(names)) != len(names)):
         raise ValueError("paired reporting requires all fifteen programs and all five blocks")
@@ -360,16 +438,13 @@ def partition_comparison(receipt, names):
     for index, name in enumerate(names):
         run = receipt["runs"][name]
         observations = run["observations"]
-        expected = [(mode, pair, actor) for mode in ("kernel", "fresh") for pair in range(count)
-                    for actor in CONTROLS.actor_order(rules[mode + "_actors"], pair, index)]
-        actual = [(row["mode"], row["pair"], row["actor"]) for row in observations]
-        if actual != expected:
-            raise ValueError(f"incomplete or reordered fresh-baseline blocks: {name}")
+        expected = (CONTROLS.case_schedule(receipt["partition"], index, prospective) if prospective else
+                    [(mode, pair, actor) for mode in ("kernel", "fresh") for pair in range(count)
+                     for actor in CONTROLS.actor_order(rules[mode + "_actors"], pair, index)])
+        CONTROLS.check_observations(name, observations, expected)
         for mode in ("kernel", "fresh"):
             for actor in rules[mode + "_actors"]:
                 values = [row["seconds"] for row in observations if row["mode"] == mode and row["actor"] == actor]
-                if not all(math.isfinite(value) and value > 0 for value in values):
-                    raise ValueError(f"invalid fresh-baseline observation: {name}")
                 if run["comparisons"][mode][actor] != samples_summary(values):
                     raise ValueError(f"sample summary differs from fresh observations: {name}")
                 if mode == "kernel" and actor in totals:
@@ -421,9 +496,12 @@ def goal_score(aggregates, frozen_objective_sha256=None):
 
 
 def summarize(args):
-    spec, _ = protocol()
+    spec, cases = protocol()
     left, right = read(args.optimization), read(args.holdout)
-    fresh_baseline = left["candidate"]["schema"] == FRESH_SCHEMA
+    replay_path = getattr(args, "replay", None)
+    recorded = read(replay_path) if replay_path else None
+    fresh_baseline = left["candidate"]["schema"] in FRESH_SCHEMAS
+    prospective = prospective_schedule(left["candidate"], spec)
     if left["candidate"].get("report_only"):
         raise ValueError("a report-only measurement cannot enter formal confirmation")
     baseline = None if fresh_baseline else read(FIXTURE / "baseline-m3-mini.json")
@@ -436,35 +514,65 @@ def summarize(args):
         assert receipt["candidate"]["baseline_sha256"] == digest(FIXTURE / "baseline-m3-mini.json")
     assert set(left["runs"]) == set(spec["optimization"])
     assert set(right["runs"]) == set(spec["holdout"])
+    if prospective:
+        pinned = read(FIXTURE / "baseline-m3-mini.json")
+        for receipt in (left, right):
+            for name, case in receipt["runs"].items():
+                input_data = (json.dumps(cases[name]["inputs"], indent=2, allow_nan=False) + "\n").encode()
+                if (case["source_sha256"] != digest(FIXTURE / f"{name}.mec")
+                        or case["input_sha256"] != hashlib.sha256(input_data).hexdigest()
+                        or case["c_binary_sha256"] != pinned["runs"][f"{name}-mini"]["c_binary_sha256"]):
+                    raise ValueError(f"prospective measurement uses changed inputs or C reference: {name}")
     runs = left["runs"] | right["runs"]
     groups = {key: spec[key] for key in ("optimization", "holdout")}
     groups["all"] = sorted(runs)
-    result = {"schema": "mech.polybench.performance-progress.v1", "created_at": utc(),
+    result = {"schema": "mech.polybench.performance-progress.v1",
+              "created_at": recorded["created_at"] if recorded else utc(),
               "candidate": left["candidate"], "freeze_sha256": left["freeze_sha256"],
               "optimization_receipt_sha256": digest(args.optimization),
               "holdout_receipt_sha256": digest(args.holdout),
               "aggregates": {key: aggregate(names, runs, baseline) for key, names in groups.items()}}
+    if left["candidate"]["schema"] == "mech.polybench.frozen-candidate.v2":
+        # The first two controlled campaigns used a different aggregate layout.
+        for partition, values in result["aggregates"].items():
+            leading = {"count": values.pop("count")}
+            total = values.pop("total_mech_over_c_kernel")
+            if left["candidate"]["runner_sha256"] != FIRST_CONTROLLED_RUNNER_SHA256:
+                leading["total_mech_over_c_kernel"] = total
+            leading["geomean_speedup_from_recorded_baseline"] = values.pop("geomean_speedup_from_recorded_baseline")
+            result["aggregates"][partition] = leading | values
     if fresh_baseline:
         result["matched_comparisons"] = {
-            receipt["partition"]: partition_comparison(receipt, spec[receipt["partition"]])
+            receipt["partition"]: partition_comparison(receipt, spec[receipt["partition"]], prospective)
             for receipt in (left, right)
         }
     if fresh_baseline or result["candidate"]["schema"] == "mech.polybench.frozen-candidate.v2":
         frozen = result["candidate"]
-        for key, path in (("control_module_sha256", CONTROL_MODULE),
-                          ("confirmation_protocol_sha256", CONFIRMATION_PROTOCOL),
-                          ("selection_policy_sha256", SELECTION_POLICY)):
+        protocol_file, policy_file = confirmation_files(frozen)
+        for key, path in (("confirmation_protocol_sha256", protocol_file), ("selection_policy_sha256", policy_file)):
             if frozen[key] != digest(path):
                 raise ValueError(f"confirmation rules changed after freeze: {key}")
+        if not prospective and frozen["control_module_sha256"] not in (
+                HISTORICAL_CONTROL_SHA256, digest(CONTROL_MODULE)):
+            raise ValueError("unrecognized historical confirmation analyzer")
         if not fresh_baseline and any(row["actor"] == "incumbent" for run in right["runs"].values()
                for row in run["observations"]):
             raise ValueError("the incumbent control must never enter holdout evaluation")
-        confirmation = CONTROLS.analyze(spec["optimization"], left["runs"], read(CONFIRMATION_PROTOCOL))
+        confirmation = CONTROLS.analyze(spec["optimization"], left["runs"], read(protocol_file))
         confirmation.update(incumbent=frozen["incumbent"],
                             confirmation_protocol_sha256=frozen["confirmation_protocol_sha256"],
                             selection_policy_sha256=frozen["selection_policy_sha256"])
         result["confirmation"] = confirmation
     result["goal"] = goal_score(result["aggregates"], result["candidate"].get("objective_sha256"))
+    if recorded:
+        if args.history or result != recorded:
+            raise ValueError("replayed performance receipt differs from the recorded campaign")
+        if (json.dumps(result, indent=2, allow_nan=False) + "\n").encode() != replay_path.read_bytes():
+            raise ValueError("replay did not reproduce the original receipt bytes")
+        print(json.dumps({"replayed": result["candidate"]["label"], "exact_bytes": True}))
+        return
+    if args.output is None:
+        raise ValueError("a new campaign summary requires an output path")
     write(args.output, result)
     if args.history:
         history = read(args.history) if args.history.exists() else {
@@ -472,6 +580,8 @@ def summarize(args):
         label = result["candidate"]["label"]
         if any(row["candidate"]["label"] == label for row in history["entries"]):
             raise ValueError(f"history already contains {label}")
+        if len(history["entries"]) >= read(SELECTION_POLICY_V2)["effective_from_history_index"] and not prospective:
+            raise ValueError("the next formal history entry requires prospective confirmation")
         history["entries"].append(result)
         write(args.history, history)
     print(json.dumps({"goal": result["goal"], "aggregates": result["aggregates"]}, indent=2))
@@ -498,7 +608,7 @@ def main():
     runner.add_argument("--incumbent-driver", type=Path)
     runner.add_argument("--c-build", type=Path, required=True)
     runner.add_argument("--freeze", type=Path, required=True)
-    runner.add_argument("--samples", type=int, default=5)
+    runner.add_argument("--samples", type=int, default=5, help="reporting blocks for a controlled campaign")
     runner.add_argument("--output", type=Path, required=True)
     runner.set_defaults(action=run)
     report = modes.add_parser("compare", help="report paired Mech/C ratios from one fresh partition")
@@ -508,7 +618,9 @@ def main():
     summary = modes.add_parser("summarize")
     summary.add_argument("--optimization", type=Path, required=True)
     summary.add_argument("--holdout", type=Path, required=True)
-    summary.add_argument("--output", type=Path, required=True)
+    destination = summary.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--output", type=Path)
+    destination.add_argument("--replay", type=Path, help="verify an existing summary without rewriting it")
     summary.add_argument("--history", type=Path)
     summary.set_defaults(action=summarize)
     args = parser.parse_args()

@@ -117,6 +117,12 @@ class ConfirmationTests(unittest.TestCase):
                     C.require_supported_confirmation(result, 70, candidate, PROTOCOL)
 
     def test_fresh_controls_cover_both_partitions_and_only_optimization_confirms(self):
+        self.check_runner(prospective=False)
+
+    def test_prospective_1620_observations_and_exact_replay(self):
+        self.check_runner(prospective=True)
+
+    def check_runner(self, prospective):
         # These are synthetic clocks from a mocked execute(), never a performance run.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -144,6 +150,8 @@ class ConfirmationTests(unittest.TestCase):
             B.write(fixture / "optimization-objective.json", B.read(B.FIXTURE / "optimization-objective.json"))
             history = {"entries": [{"candidate": {"label": "accepted", "compiler_fingerprint": "accepted-fp",
                                                     "driver_sha256": B.digest(incumbent)}}]}
+            if prospective:
+                history["entries"] *= B.read(B.SELECTION_POLICY_V2)["effective_from_history_index"]
             B.write(fixture / "performance-history.json", history)
             B.write(fixture / "performance-acceptance.json", {"accepted_history_index": 0,
                      "history_sha256": B.digest(fixture / "performance-history.json")})
@@ -165,10 +173,11 @@ class ConfirmationTests(unittest.TestCase):
                                            freeze=frozen, samples=5, c_build=c_build,
                                            partition=partition, output=root / (partition + ".json"))
                     B.run(args)
-                self.assertEqual(len(calls), 1050)
+                self.assertEqual(len(calls), 1620 if prospective else 1050)
                 optimization = B.read(root / "optimization.json")
                 holdout = B.read(root / "holdout.json")
-                self.assertEqual(sum(len(run["observations"]) for run in optimization["runs"].values()), 525)
+                self.assertEqual(sum(len(run["observations"]) for run in optimization["runs"].values()),
+                                 1095 if prospective else 525)
                 self.assertEqual(sum(len(run["observations"]) for run in holdout["runs"].values()), 525)
                 self.assertEqual(sum(row["actor"] == "incumbent" for run in holdout["runs"].values()
                                      for row in run["observations"]), 75)
@@ -178,6 +187,36 @@ class ConfirmationTests(unittest.TestCase):
                 self.assertEqual(summary["confirmation"]["classification"], "supported_improvement")
                 self.assertAlmostEqual(summary["confirmation"]["geomean_incumbent_over_candidate_kernel"], 2)
                 self.assertFalse(summary["confirmation"]["holdout_used"])
+                if prospective:
+                    counts = summary["candidate"]["confirmation_observations"]
+                    self.assertEqual(counts["total"], {"decision": 720, "reporting": 900, "total": 1620})
+                    self.assertEqual(summary["confirmation"]["decision_observations"], 720)
+                    self.assertEqual(summary["confirmation"]["reporting_observations"], 375)
+                    for run in optimization["runs"].values():
+                        kernel = run["comparisons"]["kernel"]
+                        self.assertEqual(len(kernel["mech"]["samples_seconds"]), 24)
+                        self.assertEqual(len(kernel["incumbent"]["samples_seconds"]), 24)
+                        self.assertEqual(len(kernel["reference"]["samples_seconds"]), 5)
+                        self.assertEqual(len(kernel["c"]["samples_seconds"]), 5)
+                        self.assertEqual([row["pair"] for row in run["observations"]
+                                          if row["mode"] == "kernel" and row["actor"] == "c"], [2, 7, 12, 17, 22])
+                        pairs = [row["actor"] for row in run["observations"]
+                                 if row["mode"] == "kernel" and row["actor"] in ("mech", "incumbent")]
+                        self.assertEqual(pairs[::2].count("mech"), 12)
+                        self.assertEqual(pairs[::2].count("incumbent"), 12)
+                    self.assertEqual(summary["candidate"]["schema"], B.PROSPECTIVE_SCHEMA)
+                    self.assertTrue(C.require_supported_confirmation(summary["confirmation"], 0,
+                                      history["entries"][0]["candidate"], B.read(B.CONFIRMATION_PROTOCOL_V2)))
+                    changed = copy.deepcopy(optimization)
+                    changed["observation_counts"]["decision"] = 150
+                    with self.assertRaisesRegex(ValueError, "observation counts"):
+                        B.partition_comparison(changed, spec["optimization"])
+                    changed = copy.deepcopy(optimization)
+                    changed["candidate"]["confirmation_schedule_sha256"] = "bad schedule"
+                    with self.assertRaisesRegex(ValueError, "schedule differs"):
+                        B.partition_comparison(changed, spec["optimization"])
+                B.summarize(SimpleNamespace(optimization=root / "optimization.json", holdout=root / "holdout.json",
+                                            replay=root / "summary.json", history=None))
                 for partition in ("optimization", "holdout"):
                     report = summary["matched_comparisons"][partition]
                     self.assertEqual(report["total_runtime"], B.ratio_change(2, 1))
@@ -189,7 +228,7 @@ class ConfirmationTests(unittest.TestCase):
                                  summary["matched_comparisons"]["holdout"])
                 missing = copy.deepcopy(holdout)
                 missing["runs"]["h0"]["observations"].pop(0)
-                with self.assertRaisesRegex(ValueError, "incomplete"):
+                with self.assertRaisesRegex(ValueError, "incomplete|observation counts"):
                     B.partition_comparison(missing, spec["holdout"])
                 altered = copy.deepcopy(holdout)
                 altered["runs"]["h0"]["comparisons"]["kernel"]["incumbent"]["median_seconds"] = 100

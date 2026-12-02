@@ -1,5 +1,5 @@
 {
-  "schema": "mech.polybench.component-retention-ledger.v1",
+  "schema": "mech.polybench.component-retention-ledger.v2",
   "append_only": true,
   "production_ledger_separate": true,
   "entries": [
@@ -289,6 +289,36 @@
         "integration": "retained_integration_blocked",
         "production_promoted": false
       }
+    },
+    {
+      "campaign_id": "r225-consumed-product-tree",
+      "component_id": "consumed-product-tree-validation",
+      "stage": "local",
+      "previous_ledger_sha256": "5db0ac19706985c5ffe7f29e1fa392f3f61d8de44637cada90a6d65b5d6047e7",
+      "result": {
+        "path": "training-experiments/r225-consumed-product-tree-result.json",
+        "sha256": "1c14b78dad6f2bce6523b3470ea4b305481e5bf542ca973bb1a31ad710b8df13"
+      },
+      "foundation": "round-103-integration-foundation.json",
+      "source": {
+        "compiler_fingerprint": "26a936de057b5e73f84ef6f1987bbae60d011a1608fc1ad011450391644b23cb",
+        "driver_sha256": "8b361f6d3dbfdde4c05d07f24a0e0c1dab04d7005bec91a663fe8f292ecd1f14",
+        "qualification": {
+          "path": "training-experiments/r225-consumed-product-tree-qualification.json",
+          "sha256": "12425dad5bf6ce66c9cae2ab586ec1a6c8040d372f9c1a1edbff84e68a1d8e82"
+        },
+        "implementations": {
+          "disabled": "Emit the existing checked kernel for each private producer and the final product.",
+          "enabled": "Emit ordinary ordered product kernels for the two proved private producers, validate the final product and replay on failure. The permanent implementation is preserved as consumed-tree-producers.patch in the listed qualification archive."
+        }
+      },
+      "qualification": "passed",
+      "local_timing": "inconclusive",
+      "integration": "awaiting_integrated_screen",
+      "disposition": "retain_qualified_timing_unresolved",
+      "production_promoted": false,
+      "performance_observations": 288,
+      "holdout_observations": 0
     }
   ]
 }

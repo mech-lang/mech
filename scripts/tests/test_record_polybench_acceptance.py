@@ -1,3 +1,4 @@
+import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -123,6 +124,41 @@ class PolybenchAcceptanceTests(unittest.TestCase):
                                    ACCEPTANCE.FIXTURE / "performance-acceptance.json", check=True)
         self.assertEqual(ledger["accepted_history_index"], ledger["entries"][-1]["accepted_index_after_run"])
         self.assertEqual(ledger["entries"][:ACCEPTANCE.FIRST_MATCHED], prior["entries"])
+
+
+    def test_prospective_promotion_uses_only_the_720_decision_observations(self):
+        fixture = ACCEPTANCE.FIXTURE
+        history = json.loads((fixture / "performance-history.json").read_text())["entries"]
+        past = history[:ACCEPTANCE.FIRST_PROSPECTIVE]
+        candidate = copy.deepcopy(past[-1])
+        protocol = ACCEPTANCE.PROSPECTIVE_PROTOCOL
+        amendment = ACCEPTANCE.PROSPECTIVE_AMENDMENT
+        split = json.loads((fixture / "optimization-protocol.json").read_text())
+        frozen = candidate["candidate"]
+        frozen.update(ACCEPTANCE.CONTROLS.frozen_schedule(split, protocol))
+        frozen.update(schema="mech.polybench.frozen-candidate.v4", label="synthetic-24-block-campaign",
+                      control_module_sha256=amendment["control_module_sha256"],
+                      selection_policy_sha256=ACCEPTANCE.hashlib.sha256(
+                          ACCEPTANCE.PROSPECTIVE_AMENDMENT_PATH.read_bytes()).hexdigest(),
+                      confirmation_protocol_sha256=amendment["confirmation_protocol_sha256"])
+        confirmation = candidate["confirmation"]
+        del confirmation["samples_per_actor_case"]
+        confirmation.update(schema=ACCEPTANCE.CONTROLS.CONFIRMATION_V2,
+                            decision_observations=720, reporting_observations=375,
+                            decision_blocks_per_case=24, reporting_blocks_per_case=5,
+                            optimization_observations=1095, uncertainty=protocol["uncertainty"],
+                            interval=[1.001, 1.04], classification="supported_improvement",
+                            selection_policy_sha256=frozen["selection_policy_sha256"],
+                            confirmation_protocol_sha256=frozen["confirmation_protocol_sha256"])
+        self.assertLess(candidate["matched_comparisons"]["holdout"]["equal_weight_geometric_mean"]["speedup_percent"], 0)
+        decision = ACCEPTANCE.classify(past + [candidate])[-1]
+        self.assertEqual(decision["performance_gate"], "accepted")
+        self.assertEqual(decision["selection_policy"], "matched-confirmation-v6")
+        self.assertEqual(decision["confirmation_observations"]["total"],
+                         {"decision": 720, "reporting": 900, "total": 1620})
+        confirmation["decision_observations"] = 150
+        with self.assertRaisesRegex(ValueError, "predeclared fixed campaign"):
+            ACCEPTANCE.classify(past + [candidate])
 
 
 if __name__ == "__main__":

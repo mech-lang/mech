@@ -35,6 +35,11 @@ CONTROL_SPEC = importlib.util.spec_from_file_location("polybench_confirmation", 
 CONTROLS = importlib.util.module_from_spec(CONTROL_SPEC)
 CONTROL_SPEC.loader.exec_module(CONTROLS)
 CONFIRMATION_PROTOCOL = json.loads((FIXTURE / MATCHED_AMENDMENT["confirmation_protocol"]).read_text())
+PROSPECTIVE_AMENDMENT_PATH = FIXTURE / "performance-selection-policy-v6.json"
+PROSPECTIVE_AMENDMENT = json.loads(PROSPECTIVE_AMENDMENT_PATH.read_text())
+PROSPECTIVE_PROTOCOL_PATH = FIXTURE / PROSPECTIVE_AMENDMENT["confirmation_protocol"]
+PROSPECTIVE_PROTOCOL = json.loads(PROSPECTIVE_PROTOCOL_PATH.read_text())
+FIRST_PROSPECTIVE = PROSPECTIVE_AMENDMENT["effective_from_history_index"]
 FIRST_OPTIMIZATION_ONLY = AMENDMENT["effective_from_history_index"]
 assert FIRST_OPTIMIZATION_ONLY == 47
 
@@ -115,12 +120,26 @@ def classify(entries):
             else comparison(current, accepted) == "improved_both"
         )
         matched = index >= FIRST_MATCHED
+        prospective = index >= FIRST_PROSPECTIVE
         confirmation = entry.get("confirmation")
+        candidate = entry["candidate"]
+        control_protocol = PROSPECTIVE_PROTOCOL if prospective else CONFIRMATION_PROTOCOL
+        amendment = PROSPECTIVE_AMENDMENT if prospective else MATCHED_AMENDMENT
+        amendment_path = PROSPECTIVE_AMENDMENT_PATH if prospective else MATCHED_AMENDMENT_PATH
+        if prospective:
+            spec = json.loads((FIXTURE / "optimization-protocol.json").read_text())
+            schedule = CONTROLS.frozen_schedule(spec, control_protocol)
+            if (candidate.get("schema") != "mech.polybench.frozen-candidate.v4"
+                    or candidate.get("control_module_sha256") != amendment["control_module_sha256"]
+                    or hashlib.sha256(PROSPECTIVE_PROTOCOL_PATH.read_bytes()).hexdigest()
+                    != amendment["confirmation_protocol_sha256"]
+                    or any(candidate.get(key) != value for key, value in schedule.items())):
+                raise ValueError("candidate did not freeze the prospective matched schedule")
         if matched:
-            if (entry["candidate"].get("selection_policy_sha256")
-                    != hashlib.sha256(MATCHED_AMENDMENT_PATH.read_bytes()).hexdigest()
-                    or entry["candidate"].get("confirmation_protocol_sha256")
-                    != MATCHED_AMENDMENT["confirmation_protocol_sha256"]):
+            if (candidate.get("selection_policy_sha256")
+                    != hashlib.sha256(amendment_path.read_bytes()).hexdigest()
+                    or candidate.get("confirmation_protocol_sha256")
+                    != amendment["confirmation_protocol_sha256"]):
                 raise ValueError("candidate did not freeze the prospective confirmation policy")
             if confirmation is not None and (
                     confirmation.get("selection_policy_sha256") != entry["candidate"]["selection_policy_sha256"]
@@ -128,7 +147,7 @@ def classify(entries):
                     != entry["candidate"]["confirmation_protocol_sha256"]):
                 raise ValueError("confirmation policy differs from the frozen candidate")
             promoted = CONTROLS.require_supported_confirmation(
-                confirmation, accepted_index, entries[accepted_index]["candidate"], CONFIRMATION_PROTOCOL)
+                confirmation, accepted_index, entries[accepted_index]["candidate"], control_protocol)
         decision = {
             "history_index": index,
             "label": label,
@@ -150,11 +169,13 @@ def classify(entries):
             )
         if matched:
             decision.update(
-                selection_policy="matched-confirmation-v5",
+                selection_policy="matched-confirmation-v6" if prospective else "matched-confirmation-v5",
                 selection_outcome=confirmation["classification"],
                 geomean_incumbent_over_candidate_kernel=confirmation["geomean_incumbent_over_candidate_kernel"],
                 matched_effect_interval=confirmation["interval"],
             )
+        if prospective:
+            decision["confirmation_observations"] = candidate["confirmation_observations"]
         if index >= FIRST_FRESH_REPORT:
             previous_totals, new_totals, multipliers = fresh_scores(entry, confirmation)
             decision.update(
@@ -224,6 +245,9 @@ def record(history_path, output_path, check=False):
         "entries": decisions,
         "accepted_history_index": decisions[-1]["accepted_index_after_run"],
     })
+    if len(decisions) > FIRST_PROSPECTIVE:
+        ledger["latest_confirmation_policy"] = {"path": PROSPECTIVE_AMENDMENT_PATH.name,
+            "sha256": hashlib.sha256(PROSPECTIVE_AMENDMENT_PATH.read_bytes()).hexdigest()}
     if check:
         if ledger != existing:
             raise ValueError("acceptance ledger is missing or stale; record the new run first")

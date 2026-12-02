@@ -281,6 +281,7 @@ def verify_v2_manifest(plan, archived_tools=None):
                     or result["statistics"]["disposition"] not in (
                         "retain_supported_component", "retain_qualified_timing_unresolved")):
                 raise ValueError("retained component was not qualified on this assembly foundation")
+            replay_component(result, FIXTURE / result["archive"]["path"])
     return cases
 
 
@@ -475,6 +476,9 @@ def read_archive(path, receipt):
 
 def replay_component(receipt, archive_path):
     plan, campaign, raw = read_archive(archive_path, receipt)
+    canonical = FIXTURE / "training-experiments" / (plan["campaign_id"] + "-plan.json")
+    if component.digest(canonical) != receipt["plan_sha256"]:
+        raise ValueError("archived component manifest differs from its preregistration")
     cases = verify_v2_manifest(plan, archived_tools=raw)
     for name in plan["cases"]:
         if json.loads(raw[f"raw/{name}-inputs.json"]) != cases[name]["inputs"]:

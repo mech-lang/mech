@@ -3241,3 +3241,52 @@ Source-closed ordinary product input coverage: formal round70
 Positive current ordinary product geometry proves every immutable input cell contributes to a reached output. A completed-accumulator NaN guard replaces the separate full host input NaN scan;any output NaN cancels the sealed private loan and replays original source before publication. Infinity remains allowed;uncovered empty geometry retains the old scan. Physical traces verify scan calls4to0 forATAX and2to0 forBiCG,covering3272and1634cells,coverage markers,and complete same-PID native code binding. Source sites/helper boundaries,allocator requests/bytes and all finite O counters remain exactaccepted68. Original ordered arithmetic,fees/replay,caps,shape/owner/error semantics,scalar ABI and exact Seidel16392B/288B remain.
 Qualification=978 broad and 14 focused checks;four feature configurations and all30original/decoded/restored finite C. Untimed structural diagnostics are not latency evidence.
 Sole210O probe=1.0322761258808713x. Frozen/pushed formal70 ran900observations once,29482finite C liveouts. O=6.111697492022005x/H=20.78059423155467x. Promotion=True solely O;H report-only. Raw controls={"holdout": {"c_runtime_multiplier": 1.0124501991626298, "original_reference_runtime_multiplier": 1.0017733340146375, "raw_mech_speedup": 0.9573120582235608, "raw_regressions_over_five_percent_vs_accepted68": 6, "reference_adjusted_speedup": 0.9590096922590313}, "optimization": {"c_runtime_multiplier": 1.0731896469809135, "original_reference_runtime_multiplier": 1.0195761193629844, "raw_mech_speedup": 0.9987951887541056, "raw_regressions_over_five_percent_vs_accepted68": 4, "reference_adjusted_speedup": 1.0183477225883306}}. Accepted70 solely by strict O15 Mech/C gate;H independently reported.
+
+## Component selection and integrated confirmation
+
+Use the fixed optimization split for research. The accepted compiler for formal
+confirmation and the qualified integration compiler can be different. Record
+the integration choice in a dated, immutable integration-foundation receipt.
+The generated target state reads those receipts, the formal history and the
+component ledger.
+
+The component runner accepts a qualification with schema
+mech.polybench.component-qualification.v2. The round 225 qualification is a
+complete local example. Include the affected source, type, geometry and effect
+proofs, the physical witness and its evidence files, implementation choices,
+shared runtime and exact actor identities. Justify each unaffected control.
+Freeze the local compile-time or runtime selector with the two modes of the same
+executable.
+
+1. Run probe-polybench-component.py freeze with --worktree, --qualification,
+   --campaign-output and --output. Commit the resulting manifest under
+   training-experiments/<campaign-id>-plan.json before timing.
+2. Run the committed manifest with run --plan --output --no-owned-jobs.
+   Keep each fresh process result. The four epochs contain all six actor orders
+   once per case. A/B measures the host effect, B/C the component and A/C the
+   net effect against the integration compiler.
+3. Run analyze --plan --campaign --output with --archive and
+   --archive-repository-path. The latter names the archive relative to this
+   fixture directory. Commit the result and archive. The replay --result
+   command verifies the raw results and recomputes the statistics.
+4. Use record --result --output to generate the next component ledger. Copy it
+   to component-retention-ledger.json. Run record-polybench-state.py to
+   regenerate the current pointers. Both the timing verdict and disposition
+   remain in the ledger.
+
+An integrated screen uses the same v2 commands with stage integration and the
+qualified retained local results listed in local_results. Actor A is the exact
+integration baseline and C is the actual assembled default driver. The runner
+requires all 15 optimization cases. An assembled candidate with a supported
+aggregate effect can supply that result via --component-selection-receipt to
+benchmark-polybench.py freeze. This handoff pins the exact driver used in the
+integration screen.
+
+Prospective formal confirmation freezes 24 paired optimization kernel blocks
+per case, with five distributed C, reference and fresh reporting blocks. The
+holdout reporting schedule has five blocks per case. The manifest records 720
+decision observations and 900 reporting observations across both partitions.
+Run the frozen partitions and use summarize --replay to verify a committed
+performance receipt from its timing receipts. Historical campaigns retain
+their original budgets and statistical results. Formal promotion still uses
+only the independent paired optimization effect.

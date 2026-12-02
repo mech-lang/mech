@@ -1,0 +1,11 @@
+{
+  "schema": "mech.polybench.selection-policy-amendment.v3",
+  "effective_from_history_index": 104,
+  "supersedes": "performance-selection-policy-v5.json",
+  "confirmation_protocol": "optimization-confirmation-v2.json",
+  "confirmation_protocol_sha256": "9ef6155cfb88d71c82c2b3468d474a89b8132ea53f00c5ad788ab3bfd647be16",
+  "control_module_sha256": "8a6af7b567dbdfca0d06962bf20f3652b620262f0a31bf7029b52984d802293c",
+  "decision": "One independent paired optimization15 confirmation, supported improvement only. Holdout and C are reporting only. All previous results and decisions retain their original policy.",
+  "historical_receipts_changed": false,
+  "measurement_boundary_changes": false
+}
