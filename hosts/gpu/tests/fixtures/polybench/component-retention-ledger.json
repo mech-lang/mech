@@ -439,6 +439,36 @@
       "production_promoted": false,
       "performance_observations": 288,
       "holdout_observations": 0
+    },
+    {
+      "campaign_id": "r231-pack-and-matvec",
+      "component_id": "packed-product-host-and-tiles",
+      "stage": "integration",
+      "previous_ledger_sha256": "6015dadaa76260a6ef88d11ee48f8414b5d8b1270f7b0a58446fae027cd65316",
+      "result": {
+        "path": "training-experiments/r231-pack-and-matvec-result.json",
+        "sha256": "0866e02d12d3c5df9a774ecadc4020d32d8696eac612701be5a4a9063916e632"
+      },
+      "foundation": "round-103-integration-foundation.json",
+      "source": {
+        "compiler_fingerprint": "c6fb809cac3c5f27e5c71226c56d9a82def3f1394acb8055c023efdb9b0e5d6f",
+        "driver_sha256": "6d84570550068c2ad700ccc25bea6d8db8588ec57a8f764315d47f92eecbe25d",
+        "qualification": {
+          "path": "training-experiments/r231-pack-and-matvec-qualification.json",
+          "sha256": "e161237d9b96ee7e274422efeada75e90f3431c7fd2e8896b94401dbac52763a"
+        },
+        "implementations": {
+          "disabled": "Working round 103. Derives the combined pack source bound per call and accumulates transposed output in row groups.",
+          "enabled": "Default executable combines the exact pack-bound observation with eight-column tiles and bounded tails."
+        }
+      },
+      "qualification": "passed",
+      "local_timing": null,
+      "integration": "selected_for_independent_confirmation",
+      "disposition": "advance_assembly",
+      "production_promoted": false,
+      "performance_observations": 720,
+      "holdout_observations": 0
     }
   ]
 }

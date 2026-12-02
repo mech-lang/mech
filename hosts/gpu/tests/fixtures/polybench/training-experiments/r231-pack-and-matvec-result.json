@@ -1,0 +1,313 @@
+{
+  "schema": "mech.polybench.component-result.v2",
+  "campaign_id": "r231-pack-and-matvec",
+  "created_at": "2026-12-02T15:14:04.845041+00:00",
+  "foundation": "round-103-integration-foundation.json",
+  "qualification": {
+    "path": "training-experiments/r231-pack-and-matvec-qualification.json",
+    "sha256": "e161237d9b96ee7e274422efeada75e90f3431c7fd2e8896b94401dbac52763a"
+  },
+  "plan_sha256": "a4bac1658f94d10ee68cf64ded1948619f7343c3e77deb0dc706ca58d4231e4b",
+  "campaign_sha256": "7338bc8c2ee69d737e4894d5708dabd919a4cedd5efd4a064bfa6f4bc52b07e2",
+  "compiler_fingerprint": "c6fb809cac3c5f27e5c71226c56d9a82def3f1394acb8055c023efdb9b0e5d6f",
+  "driver_sha256": "6d84570550068c2ad700ccc25bea6d8db8588ec57a8f764315d47f92eecbe25d",
+  "statistics": {
+    "schema": "mech.polybench.component-statistics.v2",
+    "campaign_id": "r231-pack-and-matvec",
+    "component_id": "packed-product-host-and-tiles",
+    "stage": "integration",
+    "performance_observations": 720,
+    "holdout_observations": 0,
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142225,
+      "confidence": 0.95,
+      "resampling": "Within each of four epochs resample six complete actor blocks. The same block indices are used across all cases in each draw."
+    },
+    "groups": {
+      "affected": {
+        "A/C": {
+          "ratio": 1.0573817589244414,
+          "interval95": [
+            1.017539800724931,
+            1.1211328126179743
+          ],
+          "classification": "supported_improvement"
+        }
+      },
+      "controls": {
+        "A/C": {
+          "ratio": 0.9961887029366397,
+          "interval95": [
+            0.9701107433791109,
+            1.0402105820594365
+          ],
+          "classification": "inconclusive"
+        }
+      },
+      "all15": {
+        "A/C": {
+          "ratio": 1.0185019784143667,
+          "interval95": [
+            1.0039085220234898,
+            1.0385192576679725
+          ],
+          "classification": "supported_improvement"
+        }
+      }
+    },
+    "individual": {
+      "2mm": {
+        "median_seconds": {
+          "A": 1.2875000000000001e-05,
+          "C": 1.25625e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 1.0248756218905473,
+            "interval95": [
+              0.9803921568627452,
+              1.0436834462729914
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "3mm": {
+        "median_seconds": {
+          "A": 1.35005e-05,
+          "C": 1.2458e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 1.0836811687269226,
+            "interval95": [
+              0.9803109437784239,
+              1.1894585758711425
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "atax": {
+        "median_seconds": {
+          "A": 1.29585e-05,
+          "C": 1.1917000000000001e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 1.0873961567508599,
+            "interval95": [
+              1.0138807592608077,
+              1.1574505494505494
+            ],
+            "classification": "supported_improvement"
+          }
+        }
+      },
+      "bicg": {
+        "median_seconds": {
+          "A": 1.2479e-05,
+          "C": 1.1854e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 1.0527248186266238,
+            "interval95": [
+              0.9949064830284015,
+              1.1839114392976322
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "cholesky": {
+        "median_seconds": {
+          "A": 4.5646e-05,
+          "C": 4.7625e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 0.9584461942257219,
+            "interval95": [
+              0.9095778133939258,
+              1.038691904751967
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "correlation": {
+        "median_seconds": {
+          "A": 3.06665e-05,
+          "C": 3.17705e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 0.9652507829590344,
+            "interval95": [
+              0.9340776189183683,
+              1.0278520499108734
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "covariance": {
+        "median_seconds": {
+          "A": 1.4395500000000001e-05,
+          "C": 1.45835e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 0.9871087187575,
+            "interval95": [
+              0.9514176980834504,
+              1.0415949314785482
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "deriche": {
+        "median_seconds": {
+          "A": 0.0001055835,
+          "C": 0.0001029795
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 1.0252865861652076,
+            "interval95": [
+              1.0167237057131338,
+              1.0609013398294762
+            ],
+            "classification": "supported_improvement"
+          }
+        }
+      },
+      "doitgen": {
+        "median_seconds": {
+          "A": 1.2125e-05,
+          "C": 1.08335e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 1.1192135505607606,
+            "interval95": [
+              1.047823825573821,
+              1.1926330284252977
+            ],
+            "classification": "supported_improvement"
+          }
+        }
+      },
+      "durbin": {
+        "median_seconds": {
+          "A": 2.4937999999999997e-05,
+          "C": 2.56455e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 0.972412314051198,
+            "interval95": [
+              0.8959453248336363,
+              1.0482263932528526
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "gemm": {
+        "median_seconds": {
+          "A": 1.1646e-05,
+          "C": 1.1584e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 1.0053522099447514,
+            "interval95": [
+              0.963958908839779,
+              1.0682838397790055
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "gramschmidt": {
+        "median_seconds": {
+          "A": 4.0645499999999996e-05,
+          "C": 4.0958e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 0.9923702329215291,
+            "interval95": [
+              0.9752728946826427,
+              1.0234737079439837
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "mvt": {
+        "median_seconds": {
+          "A": 1.2125e-05,
+          "C": 1.14165e-05
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 1.0620593001357683,
+            "interval95": [
+              1.005586592178771,
+              1.0903777177522915
+            ],
+            "classification": "supported_improvement"
+          }
+        }
+      },
+      "nussinov": {
+        "median_seconds": {
+          "A": 0.0001754375,
+          "C": 0.0001792915
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 0.9785042793439734,
+            "interval95": [
+              0.9579264578419949,
+              1.0162409717477114
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "seidel-2d": {
+        "median_seconds": {
+          "A": 0.00016925000000000002,
+          "C": 0.0001726875
+        },
+        "effects": {
+          "A/C": {
+            "ratio": 0.9800941006152735,
+            "interval95": [
+              0.9500990472596924,
+              1.0219302203851777
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      }
+    },
+    "qualification": "passed",
+    "local_timing": null,
+    "integration": "selected_for_independent_confirmation",
+    "disposition": "advance_assembly",
+    "selected_for_formal": true,
+    "production_promoted": false
+  },
+  "archive": {
+    "path": "qualification/round-231-pack-and-matvec/component-campaign.tar.gz",
+    "sha256": "b403e618c8b8ad3a729f99e530a6ed6d30d228b27cd5a1d9fc4baad795f107c7"
+  }
+}

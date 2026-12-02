@@ -81,11 +81,11 @@
   },
   "experiment": {
     "result": {
-      "path": "training-experiments/r230-packed-product-admission-result.json",
-      "sha256": "40c43ef928fe7d7e4a27602a7e2a82a1167d713ed48f4c6e0f50faecf27671d7"
+      "path": "training-experiments/r231-pack-and-matvec-result.json",
+      "sha256": "0866e02d12d3c5df9a774ecadc4020d32d8696eac612701be5a4a9063916e632"
     },
-    "observations": 288,
-    "selected": false,
+    "observations": 720,
+    "selected": true,
     "kind": "component"
   },
   "latest_broad_screen": {
@@ -98,22 +98,22 @@
     "selected": false
   },
   "latest_component": {
-    "campaign_id": "r230-packed-product-admission",
+    "campaign_id": "r231-pack-and-matvec",
     "result": {
-      "path": "training-experiments/r230-packed-product-admission-result.json",
-      "sha256": "40c43ef928fe7d7e4a27602a7e2a82a1167d713ed48f4c6e0f50faecf27671d7"
+      "path": "training-experiments/r231-pack-and-matvec-result.json",
+      "sha256": "0866e02d12d3c5df9a774ecadc4020d32d8696eac612701be5a4a9063916e632"
     },
-    "component_id": "packed-product-admission",
+    "component_id": "packed-product-host-and-tiles",
     "foundation": "round-103-integration-foundation.json",
     "qualification": "passed",
-    "local_timing": "supported_improvement",
-    "integration": "integration_limited",
-    "disposition": "retain_supported_component",
+    "local_timing": null,
+    "integration": "selected_for_independent_confirmation",
+    "disposition": "advance_assembly",
     "production_promoted": false
   },
   "component_ledger": {
     "path": "component-retention-ledger.json",
-    "sha256": "6015dadaa76260a6ef88d11ee48f8414b5d8b1270f7b0a58446fae027cd65316"
+    "sha256": "d1c9bcc3100af4112bbf0fa50f8e71da514e81fcee10eb5cc1afcb9679b2f720"
   },
   "components": {
     "r158-typed-f64-residence-component-v1": {
@@ -196,6 +196,20 @@
       "integration": "integration_limited",
       "disposition": "retain_supported_component",
       "production_promoted": false
+    },
+    "r231-pack-and-matvec": {
+      "campaign_id": "r231-pack-and-matvec",
+      "result": {
+        "path": "training-experiments/r231-pack-and-matvec-result.json",
+        "sha256": "0866e02d12d3c5df9a774ecadc4020d32d8696eac612701be5a4a9063916e632"
+      },
+      "component_id": "packed-product-host-and-tiles",
+      "foundation": "round-103-integration-foundation.json",
+      "qualification": "passed",
+      "local_timing": null,
+      "integration": "selected_for_independent_confirmation",
+      "disposition": "advance_assembly",
+      "production_promoted": false
     }
   },
   "accepted_history_index": 102,
@@ -206,9 +220,9 @@
   "accepted_optimization_receipt_sha256": "ff014dcb7ec032c14275973f432e2d42d5b4fec6c014fdfae5b4bab037b95221",
   "working_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "latest_formal_audit": "round-103-audit.json",
-  "latest_experiment": "training-experiments/r230-packed-product-admission-result.json",
-  "latest_experiment_selected": false,
-  "new_performance_observations": 288,
+  "latest_experiment": "training-experiments/r231-pack-and-matvec-result.json",
+  "latest_experiment_selected": true,
+  "new_performance_observations": 720,
   "remaining_cases_by_margin": [
     {
       "case": "durbin",
