@@ -35,7 +35,8 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
     NativeControlLoop as Loop, NativeIterationAction as Action, NativeIterationTerminator as Term,
-    NativeMatchAction as Scalar, NativeScalarAggregateAction as Aggregate,
+    NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
+    NativeScalarAggregateAction as Aggregate,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -678,6 +679,15 @@ fn define_entry<M: Module>(
             .copied()
             .filter(|p| owns_source(p.header) && p.destinations().iter().all(|&s| cfg_reachable[s]))
             .collect::<Vec<_>>();
+        let product_views = if phases.is_empty() {
+            super::numeric_matrices::product_views(prepared, actions, |site| {
+                owns_source(site) && cfg_reachable[site]
+            })
+        } else {
+            // Independently emitted phases cannot consume the private
+            // layout of a view created in the ordinary source CFG.
+            BTreeMap::new()
+        };
         let packs = packs
             .iter()
             .filter(|p| {
@@ -950,16 +960,16 @@ fn define_entry<M: Module>(
             let collections = if let Some(unit) = unit {
                 Collections::new_scoped(
                     &mut b,
-                    plan,
+                    prepared,
                     zero,
                     |id| unit.owns_iteration(id),
                     |id| unit.owns_collection(id),
                 )?
             } else {
-                Collections::new(&mut b, plan, zero)?
+                Collections::new(&mut b, prepared, zero)?
             };
             #[cfg(not(feature = "early-region-emission"))]
-            let collections = Collections::new(&mut b, plan, zero)?;
+            let collections = Collections::new(&mut b, prepared, zero)?;
             #[cfg(feature = "early-region-emission")]
             let region_packets = unit
                 .filter(|u| !u.helper && !share_source_packets)
@@ -1397,6 +1407,7 @@ fn define_entry<M: Module>(
                         &layout,
                         operands,
                         *output,
+                        product_views.get(&site).copied(),
                         error,
                     )?,
                     Recipe::F64Power { operands, output } => {
@@ -1906,6 +1917,24 @@ fn define_entry<M: Module>(
                                 plan,
                                 target(exit),
                                 error,
+                            )?;
+                        }
+                        if let Some(region) = prepared.metadata().numeric_maps.at_header(site)
+                            && region.range
+                            && let Some(reduction) = &region.reduction
+                            && let Term::Scalar(Branch::Jump(next)) =
+                                plan.blocks()[reduction.select as usize].terminator()
+                            && owns_source(next as usize)
+                            && region.sites.iter()
+                                .chain(&reduction.finish_path)
+                                .chain(&reduction.continuation)
+                                .all(|&at| owns_source(at as usize))
+                            && let Some(after) = blocks[source_routes[next as usize]]
+                        {
+                            let retire = owner_flow.retire_bypass(site, next as usize, &[]);
+                            collections.ordered_fold(
+                                &mut b, &words, layout, arrays.as_ref().unwrap(), plan,
+                                region, &retire, after, error,
                             )?;
                         }
                         collections.header(

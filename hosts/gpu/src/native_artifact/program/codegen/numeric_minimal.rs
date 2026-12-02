@@ -100,6 +100,65 @@ fn constants(code: CodePlan<'_>) -> Result<BTreeMap<usize, u64>, NativeCompileEr
     }
     Ok(result)
 }
+/// Supplement the canonical phase bank with the immutable scalar values
+/// that the exact complete tagged body reads directly from its ancestor.
+pub(in crate::native_artifact) fn compact_scalar_captures(
+    code: CodePlan<'_>,
+    region: &Region,
+) -> Result<Vec<usize>, NativeCompileError> {
+    let (Some(proof), CodePlan::Program(prepared)) = (&region.numeric, code) else {
+        return Ok(Vec::new());
+    };
+    if proof
+        .tagged
+        .as_ref()
+        .is_none_or(|variant| variant.prefix.is_none())
+    {
+        return Ok(Vec::new());
+    }
+    let shadow = region
+        .shadow
+        .ok_or_else(|| backend("numeric phase lacks its private bank"))?;
+    let constants = constants(code)?;
+    let known = input_words(proof, region.tail.carrier().get())?
+        .into_iter()
+        .map(|word| shadow + word)
+        .chain(constants.keys().copied())
+        .collect();
+    let result = output_words(proof, false)?;
+    let required = liveness::required(
+        code,
+        proof,
+        shadow,
+        region.tail.header() as usize,
+        region.tail.exit() as usize,
+        &result,
+        &BTreeMap::new(),
+    )?;
+    let plan = prepared.plan();
+    let mut captures = Vec::new();
+    for &word in required.difference(&known) {
+        if plan
+            .values()
+            .get(word)
+            .and_then(|value| value.scalar_kind())
+            .is_none()
+        {
+            return Err(backend(
+                "compact phase requires an unsupported capture lane",
+            ));
+        }
+        crate::native_artifact::program::prepare::captured_numeric::immutable_source_id(
+            plan,
+            &region.tail,
+            word as u32,
+        )
+        .map_err(backend)?;
+        captures.push(word);
+    }
+    Ok(captures)
+}
+
 pub(in crate::native_artifact) struct Boundary<'a> {
     storage: Option<&'a crate::native_artifact::program::compact::arrays::Arrays>,
     owners: Vec<Option<cranelift_frontend::Variable>>,
@@ -109,6 +168,7 @@ pub(in crate::native_artifact) struct Boundary<'a> {
     pub input: Value,
     pub output: Value,
     pub entry: Vec<usize>,
+    captures: Vec<usize>,
     pub result: Vec<usize>,
     pub shadow: usize,
     pub exit: usize,
@@ -120,6 +180,7 @@ impl<'a> Boundary<'a> {
         b: &mut FunctionBuilder<'_>,
         input: Value,
         output: Value,
+        code: CodePlan<'_>,
         region: &Region,
         storage: Option<&'a crate::native_artifact::program::compact::arrays::Arrays>,
         private: Option<&crate::native_artifact::program::compact::PrivatePhase>,
@@ -144,6 +205,12 @@ impl<'a> Boundary<'a> {
             ));
         }
         let entry = input_words(proof, region.tail.carrier().get())?;
+        let captures = if storage.is_some() {
+            compact_scalar_captures(code, region)?
+        } else {
+            Vec::new()
+        };
+        let owner_offset = entry.len() + captures.len();
         // This transport is selected only for the same checked private
         // fixed-view phase. Its caller keeps every owner and capacity.
         let compact_packet = private.is_some_and(|contract| contract.compact_packet());
@@ -161,7 +228,7 @@ impl<'a> Boundary<'a> {
                         types::I64,
                         MemFlags::new(),
                         input,
-                        offset(entry.len() + ordinal)?,
+                        offset(owner_offset + ordinal)?,
                     );
                     ordinal += 1;
                     b.def_var(owner, value);
@@ -190,7 +257,7 @@ impl<'a> Boundary<'a> {
                     types::I64,
                     MemFlags::new(),
                     input,
-                    offset(entry.len() + ordinal + fixed)?,
+                    offset(owner_offset + ordinal + fixed)?,
                 );
                 fixed += 1;
                 Ok(Some(value))
@@ -204,7 +271,8 @@ impl<'a> Boundary<'a> {
             error_origin_base: 0,
             input,
             output,
-            entry: input_words(proof, region.tail.carrier().get())?,
+            entry,
+            captures,
             result: output_words(proof, compact_packet)?,
             shadow: region
                 .shadow
@@ -244,6 +312,7 @@ impl<'a> Boundary<'a> {
             .keys()
             .copied()
             .chain(inputs.iter().copied())
+            .chain(self.captures.iter().copied())
             .collect();
         let required = liveness::required(
             code,
@@ -273,6 +342,13 @@ impl<'a> Boundary<'a> {
                 {
                     b.ins()
                         .load(types::I64, MemFlags::new(), self.input, offset(at)?)
+                } else if let Some(at) = self.captures.iter().position(|&word| word == slot) {
+                    b.ins().load(
+                        types::I64,
+                        MemFlags::new(),
+                        self.input,
+                        offset(self.entry.len() + at)?,
+                    )
                 } else if let Some(&value) = constants.get(&slot) {
                     b.ins().iconst(types::I64, value as i64)
                 } else if proof.writes()

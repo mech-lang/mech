@@ -2,6 +2,11 @@ PolyBench/C native MINI regressions
 
 Execution target correction (2026-12-02)
 --------------------------------------
+Current implementation instructions are in
+docs/design/polybench-compact-next-implementation.md (reviewed through r242).
+The compact whole-call improvements remain valid; caller-workspace execution
+and broader numerical state-bank composition are the next targets.
+
 The primary C-parity target is now a complete unmanaged numerical kernel with
 caller-owned inputs, outputs, and workspace. See unmanaged-kernel-protocol-v1.json
 and docs/design/polybench-unmanaged-kernels.md. This explicitly supersedes the

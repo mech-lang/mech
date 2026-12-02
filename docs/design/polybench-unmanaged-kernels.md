@@ -1,5 +1,7 @@
 # PolyBench unmanaged whole-kernel execution
 
+**Current implementation handoff:** [polybench-compact-next-implementation.md](polybench-compact-next-implementation.md), reviewed through `e6828f716e47eed9869983d4c2df3c37f65764db` (r242). Follow that brief for the next work. The r233 evidence and milestones below record the original boundary correction; capacity planning, direct rectangles, elementary ordered folds, identity masks, transpose views, vector reshapes, uniform fills, and restricted tagged-phase execution have since landed.
+
 ## Decision and current status
 
 The primary objective is C parity for complete unmanaged numerical kernels with caller-owned storage. The user's December 2, 2026 correction supersedes the managed-only primary timing boundary. Keep the fixed thirty programs, fifteen optimization cases, fifteen holdouts, inputs, strict floating-point settings, and correctness oracles.

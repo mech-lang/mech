@@ -197,7 +197,7 @@ mod tests {
             let a = b.block_params(entry).to_vec();
             let done = b.create_block();
             super::super::emit(
-                &mut b, a[0], a[1], a[2], a[3], a[4], a[5], paired, quartets, done,
+                &mut b, a[0], a[1], a[2], a[3], a[4], a[5], paired, quartets, false, done,
             );
             b.switch_to_block(done);
             let one = b.ins().iconst(types::I64, 1);
