@@ -159,7 +159,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
         materialize_shape: bool,
     ) -> Option<ProductGeometry> {
         let m = self;
-        let reduction_axis = recipe.reduction_axis();
+        let reduction = recipe.reduction();
         let broadcast = recipe.reduction_broadcast();
         let product_index = recipe.product_index();
         let chain = recipe.chain_roots();
@@ -233,7 +233,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                 }
                 Kind::Elementwise(op)
                     if (product_index.is_some_and(|p| index > p)
-                        || reduction_axis.is_some()
+                        || reduction.is_some()
                         || broadcast.is_some()
                         || pointwise)
                         && call.template().f64_matrix_binary_op() == Some(op) =>
@@ -282,8 +282,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                     (r, c, 0)
                 }
                 Kind::Sum { axis, .. }
-                    if ((reduction_axis == Some(axis) && index + 1 == recipe.nodes.len())
-                        || (index == 0 && broadcast.is_some()))
+                    if (reduction == Some((index, axis)) || (index == 0 && broadcast.is_some()))
                         && call.template().f64_matrix_sum_axis() == Some(axis) =>
                 {
                     let [r, c, input_count, k] = call.f64_matrix_sum_geometry(inputs[0])?;
@@ -357,34 +356,32 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                     .checked_add(demand.persistent_bytes.checked_mul(4)?.checked_add(128)?)?;
             }
         }
-        if reduction_axis.is_some()
+        if reduction.is_some()
             || pointwise
             || recipe
                 .nodes
                 .iter()
                 .any(|n| matches!(n.kind, Kind::Unary(_)))
         {
-            let domain = if reduction_axis.is_some() {
-                domain_axes
-            } else {
-                [
-                    usize::try_from(product_axes[0]).ok()?,
-                    usize::try_from(product_axes[1]).ok()?,
-                ]
-            };
-            // A plain cell expression never expands/repeats a produced
-            // bank. Unary nodes in any consumer likewise retain exactly
-            // their original cell domain; external binary operands may
-            // still use the source's ordinary scalar/row/column broadcast.
-            if pointwise && node_dims.iter().any(|&axes| axes != domain) {
-                return None;
-            }
+            let result_domain = [
+                usize::try_from(product_axes[0]).ok()?,
+                usize::try_from(product_axes[1]).ok()?,
+            ];
             for (index, node) in recipe.nodes.iter().enumerate() {
                 let unary = matches!(node.kind, Kind::Unary(_));
                 if !unary && !matches!(node.kind, Kind::Elementwise(_)) {
                     continue;
                 }
-                if unary {
+                // Pre-reduction terms use the source domain. The suffix
+                // runs once per completed sum, with no broadcast of a
+                // previously produced value into a wider output.
+                let domain = if reduction.is_some_and(|(sum, _)| index < sum) {
+                    domain_axes
+                } else {
+                    result_domain
+                };
+                let suffix = reduction.is_some_and(|(sum, _)| index > sum);
+                if unary || pointwise || suffix {
                     if node_dims[index] != domain {
                         return None;
                     }
@@ -498,15 +495,24 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             // most one normalization for each retained scalar.
             let sums = u64::try_from(domain_axes[1 - route.axis]).ok()?;
             sums.checked_mul(inner)?.checked_add(count)?.checked_add(sums)?
-        } else if reduction_axis.is_some() {
+        } else if reduction.is_some() {
             count.checked_mul(inner)?
         } else {
             count
         };
-        compute =
-            compute.checked_add(physical_cells.checked_mul(native_steps.checked_mul(128)?)?)?;
-        comparison = comparison
-            .checked_add(physical_cells.checked_mul(native_steps.checked_mul(4)?)?)?;
+        let physical_steps = if let Some((sum, _)) = reduction
+            && sum + 1 < recipe.nodes.len()
+        {
+            let terms = (sum + 1 + recipe.external.len()) as u64;
+            let suffix = (recipe.nodes.len() - sum + recipe.scalars.len()) as u64;
+            physical_cells
+                .checked_mul(terms)?
+                .checked_add(count.checked_mul(suffix)?)?
+        } else {
+            physical_cells.checked_mul(native_steps)?
+        };
+        compute = compute.checked_add(physical_steps.checked_mul(128)?)?;
+        comparison = comparison.checked_add(physical_steps.checked_mul(4)?)?;
         let credit = compute
             .checked_mul(COMPUTE_CREDIT)?
             .checked_add(replay.checked_mul(2)?)?;

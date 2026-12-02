@@ -111,6 +111,81 @@ fn numeric_reduction_producers_source_closures_and_actual_objects() {
     }
 }
 #[test]
+fn numeric_reduction_producers_finish_scalar_epilogues_before_publication() {
+    for (axis, term, sum_node) in [
+        ("row", "a<[f64]> * a", 1),
+        ("column", "a<[f64]> * a", 1),
+        ("row", "a<[f64]>", 0),
+    ] {
+        let source = format!(
+            "+> stats\n+> math\nmath/sqrt(stats/sum/{axis}({term}) / denominator<f64>)\n"
+        );
+        let catalog = mech_stdlib::source_catalog();
+        for artifact in artifacts(&source) {
+            let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let reference = JitProgramArtifact::compile_for_test(
+                &artifact,
+                &catalog,
+                OptimizationPass::ReductionProducers,
+            )
+            .unwrap();
+            let [recipe] = recipes(&native).try_into().unwrap();
+            let axis_index = usize::from(axis == "column");
+            assert_eq!(recipe.reduction(), Some((sum_node, axis_index)));
+            assert_eq!(recipe.nodes.len(), sum_node + 3);
+            let low = [1.0f64.to_bits(), 3.0f64.to_bits(), 0, (-0.0f64).to_bits()];
+            let high = [f64::MAX.to_bits()];
+            for (shape, denominator, words, cancels) in [
+                ([3, 5], 2.0, low.as_slice(), false),
+                ([0, 5], 2.0, low.as_slice(), false),
+                ([3, 0], 2.0, low.as_slice(), false),
+                ([3, 5], -2.0, low.as_slice(), true),
+                ([3, 5], 2.0, high.as_slice(), true),
+            ] {
+                let mode = NativeProgramLimitMode::NoLimits;
+                let memory = mode.memory_budget();
+                let args = numeric_maps::typed_arguments(
+                    &artifact,
+                    &memory,
+                    &[
+                        ("a", matrix(words, shape), &shape),
+                        ("denominator", Data::F64(F64Bits::from_f64(denominator)), &[]),
+                    ],
+                );
+                let before = contents(&args);
+                let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
+                let mut ordinary = vec![None; artifact.outputs().len()];
+                reference
+                    .evaluate_into(&args, &mut ordinary, mode.execution(), &memory)
+                    .unwrap();
+                let mut output = vec![None; artifact.outputs().len()];
+                let (report, counts) = observe::run_restored(
+                    &native,
+                    &args,
+                    &mut output,
+                    mode.execution(),
+                    &memory,
+                );
+                report.unwrap();
+                assert_eq!(data(&output), data(&ordinary), "{source} {shape:?} {denominator}");
+                let count = shape[1 - axis_index] as usize;
+                assert_eq!(
+                    counts.product_epilogues,
+                    vec![(recipe.entry as usize, recipe.nodes.len(), count, false)]
+                );
+                assert_eq!(counts.product_cancellations.contains(&(recipe.entry as usize)), cancels);
+                assert_eq!(contents(&args), before);
+                drop((ordinary, output));
+                assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), baseline);
+                drop(args);
+                assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
+            }
+        }
+    }
+}
+
+
+#[test]
 fn numeric_reduction_producers_decline_escaping_or_nonpointwise_closures() {
     for source in [
         "+> stats\np := a<[f64]> * a\n(p,stats/sum/row(p))\n",

@@ -1,6 +1,6 @@
 //! Fuse original pointwise expressions into product epilogues or sum terms.
 //! All operation selection is compile time. No native operation dispatch/table.
-use super::{hooks::Hooks, numeric_binary::address};
+use super::{hooks::Hooks, numeric_binary::address, numeric_sum::{Input, Terms}};
 use crate::native_artifact::program::{
     prepare::{
         numeric_binary::Kind,
@@ -244,15 +244,40 @@ impl<'a> Epilogue<'a> {
         index: Value,
         vector: bool,
     ) -> Value {
-        self.expression(
-            b,
-            Vec::new(),
-            self.recipe.nodes.len() - usize::from(self.recipe.reduction_axis().is_some()),
-            row,
-            column,
-            index,
-            vector,
-        )
+        let end = self.recipe.reduction().map_or(self.recipe.nodes.len(), |(sum, _)| sum);
+        if end == 0 {
+            let Source::External(at) = self.recipe.nodes[0].inputs[0] else {
+                unreachable!("a leading sum reads an external matrix");
+            };
+            return Input(self.leaves[at].pointer).emit(b, row, column, index, vector);
+        }
+        self.expression(b, Vec::new(), end, row, column, index, vector)
+    }
+
+    pub(super) fn finish_sum(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        sum: Value,
+        index: Value,
+        vector: bool,
+    ) -> Value {
+        let (node, axis) = self.recipe.reduction().expect("selected ordered sum");
+        if node + 1 == self.recipe.nodes.len() {
+            return sum;
+        }
+        // A nonfinite intermediate belongs to the ordinary source path.
+        finite(b, sum, vector, self.cancelled);
+        let mut values = vec![None; node];
+        values.push(Some(sum));
+        let zero = b.ins().iconst(types::I64, 0);
+        let (row, column) = if axis == 0 { (zero, index) } else { (index, zero) };
+        let result = self.expression(
+            b, values, self.recipe.nodes.len(), row, column, index, vector,
+        );
+        if matches!(self.recipe.nodes.last().unwrap().kind, Kind::Elementwise(_)) {
+            not_nan(b, result, vector, self.cancelled);
+        }
+        result
     }
 }
 fn get(b: &mut FunctionBuilder<'_>, frame: Value, offset: usize) -> Value {

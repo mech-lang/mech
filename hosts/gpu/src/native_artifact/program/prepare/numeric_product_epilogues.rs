@@ -265,7 +265,6 @@ impl Candidate {
     /// so smaller producers are never recomputed across a larger broadcast.
     pub fn pointwise(&self) -> bool {
         self.product_index().is_none()
-            && self.reduction_axis().is_none()
             && self
                 .nodes
                 .last()
@@ -275,11 +274,30 @@ impl Candidate {
                 .iter()
                 .all(|n| matches!(n.kind, Kind::Elementwise(_) | Kind::Unary(_)))
     }
+    /// An ordered axis sum may feed scalar arithmetic on its completed
+    /// accumulator. No suffix operand may read a pre-reduction node or
+    /// another matrix whose iteration domain would require a second traversal.
+    pub fn reduction(&self) -> Option<(usize, usize)> {
+        let (sum, axis) = self.nodes.iter().enumerate().find_map(|(at, node)| {
+            match node.kind {
+                Kind::Sum { axis, .. } => Some((at, axis)),
+                _ => None,
+            }
+        })?;
+        self.nodes[sum + 1..]
+            .iter()
+            .all(|node| {
+                matches!(node.kind, Kind::Unary(_) | Kind::Elementwise(_))
+                    && node.operands().iter().all(|source| match *source {
+                        Source::Node(at) => at >= sum,
+                        Source::External(at) => self.scalars.iter().any(|&(index, _)| index == at),
+                    })
+            })
+            .then_some((sum, axis))
+    }
+    #[cfg(feature = "canonical-native-program")]
     pub fn reduction_axis(&self) -> Option<usize> {
-        match self.nodes.last()?.kind {
-            Kind::Sum { axis, .. } => Some(axis),
-            _ => None,
-        }
+        self.reduction().map(|(_, axis)| axis)
     }
 }
 /// Inventory condition for an already closed product DAG. This is descriptive
@@ -426,7 +444,6 @@ fn discover(
     view: bool,
 ) -> Option<Candidate> {
     let first = operators.at(entry as usize)?.kind;
-    let starts_with_sum = matches!(first, Kind::Sum { .. });
     if if view {
         !matches!(first, Kind::Transpose { .. })
     } else {
@@ -447,6 +464,7 @@ fn discover(
     let mut prefix_steps = 0;
     let mut independent_product = false;
     let mut has_scalar_operand = false;
+    let mut has_sum = false;
 
     loop {
         let block = plan.blocks().get(at as usize)?;
@@ -474,10 +492,7 @@ fn discover(
                 if nodes.len() == MAX_NODES + usize::from(view)
                     || !typed(plan, *output)
                     || operands.len() != if unary { 1 } else { 2 }
-                    || (!starts_with_sum
-                        && nodes.last().is_some_and(|n| matches!(n.kind, Kind::Sum { .. })))
-                    || (starts_with_sum && !nodes.is_empty()
-                        && (nodes.len() == 3 || !matches!(op.kind, Kind::Elementwise(_))))
+                    || (has_sum && sum)
                     || (nodes.is_empty() && op.kind != first)
                     || (!nodes.is_empty()
                         && product
@@ -550,6 +565,7 @@ fn discover(
                     break;
                 }
                 let node = nodes.len();
+                has_sum |= sum;
                 if view && node == 1 {
                     prefix_steps = steps.len();
                 }
@@ -650,11 +666,7 @@ fn discover(
         };
         sites.insert(at);
         steps.push(step);
-        if (product
-            || starts_with_sum
-            || nodes
-                .last()
-                .is_some_and(|n| matches!(n.kind, Kind::Sum { .. } | Kind::Unary(_))))
+        if (product || has_sum || nodes.last().is_some_and(|n| matches!(n.kind, Kind::Unary(_))))
             && let Some(output) = output(facts, &bindings, &sites, &nodes)
         {
             let candidate = Candidate {
@@ -682,7 +694,10 @@ fn discover(
                     .filter(|&v| v != output.get())
                     .collect(),
             };
-            if (!starts_with_sum || candidate.reduction_broadcast().is_some())
+            if (product
+                || candidate.reduction().is_some()
+                || candidate.reduction_broadcast().is_some()
+                || candidate.pointwise())
                 && (!independent_product
                     || candidate.chain_roots().is_some()
                     || candidate.product_tree_roots().is_some())
