@@ -618,7 +618,7 @@ impl<'a> NativeValueArena<'a> {
     /// Same admitted read and debit as an owned copy. A synchronous native
     /// loan may use the immutable payload while its arena slot stays pinned.
     #[cfg(feature = "canonical-native-program-runtime")]
-    #[inline]
+    #[inline(always)]
     pub(in crate::native_artifact) fn borrow_current(
         &self,
         slot: u32,
