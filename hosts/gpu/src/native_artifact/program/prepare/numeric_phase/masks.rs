@@ -1,9 +1,11 @@
 //! Source-only masks for same-cell identity alternatives in numeric maps.
 //! These facts grant no loan, mutable owner, admission, or publication authority.
 use super::{matrix_maps::Replacement, reductions::constant};
+use super::super::numeric_maps::Region;
 use mech_engine::native_artifact::{
-    NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
-    NativeIterationTerminator as Term, NativeMatchAction as Scalar,
+    NativeCollectionPrimitive as Primitive, NativeCollectionSource as Source,
+    NativeControlLoop as Loop, NativeIterationAction as Action, NativeIterationTerminator as Term,
+    NativeMatchAction as Scalar,
     NativeMatchTerminator as Branch, NativeProgramArtifactPlan as Plan, NativeScalarKind,
     NativeScalarOp as Op,
 };
@@ -148,8 +150,42 @@ impl Mask {
         proof: &crate::native_artifact::program::prepare::readonly_numeric::Proof,
         replacement: &Replacement,
     ) -> Option<Self> {
-        let ([rows, columns], rectangular, mut tags) = source_tags(plan, proof, replacement)?;
-        let region = &replacement.source.region;
+        let (extents, rectangular, tags) = source_tags(plan, proof, replacement)?;
+        Self::from_tags(plan, &replacement.source.region, &replacement.arrays, extents, rectangular, tags)
+    }
+
+    /// Compact construction has its own private output and retains all the
+    /// original inputs. Here a base names a matrix capture, not a phase bank.
+    pub fn derive_compact_rectangle(plan: &Plan, region: &Region) -> Option<Self> {
+        let [_, _, rows] = region.rectangle.as_ref()?.fixed()?;
+        let Loop::Collection(outer) = plan.iterations().get(region.iteration as usize)? else {
+            return None;
+        };
+        let Source::U64Range(range) = outer.source() else {
+            return None;
+        };
+        let [Some(1), Some(last)] = range.operands().map(|value| constant(plan, value.get())) else {
+            return None;
+        };
+        let columns = match range.template().primitive() {
+            Primitive::RangeInclusive => last,
+            Primitive::RangeExclusive => last.checked_sub(1)?,
+            _ => return None,
+        };
+        let extents = [rows, columns];
+        let (rectangular, tags) = map_tags(plan, region, columns, extents)?;
+        let bases = (0..region.matrices.len()).collect::<Vec<_>>();
+        Self::from_tags(plan, region, &bases, extents, rectangular, tags)
+    }
+
+    fn from_tags(
+        plan: &Plan,
+        region: &Region,
+        bases: &[usize],
+        [rows, columns]: [u64; 2],
+        rectangular: bool,
+        mut tags: Tags,
+    ) -> Option<Self> {
         let mut at = *region.body.first()?;
         let mut visited = BTreeSet::new();
         while region.body.contains(&at) && visited.insert(at) {
@@ -167,7 +203,8 @@ impl Mask {
                         apply_assumption(&mut state, predicate, truth);
                         if let Some(base) = identity_tail(
                             plan,
-                            replacement,
+                            region,
+                            bases,
                             identity,
                             state,
                             (predicate, truth),
@@ -205,11 +242,7 @@ fn source_tags(
     let source = &replacement.source;
     let region = &source.region;
     let [rows, columns] = source.extents;
-    if !region.range
-        || region.reduction.is_some()
-        || rows == 0
-        || columns == 0
-        || rows.checked_mul(columns)? != source.elements
+    if rows.checked_mul(columns)? != source.elements
         || replacement.arrays.len() != region.matrices.len()
         || constant(plan, source.first) != Some(1)
     {
@@ -220,6 +253,20 @@ fn source_tags(
             return None;
         }
     }
+    let (rectangular, tags) = map_tags(plan, region, source.count, source.extents)?;
+    Some((source.extents, rectangular, tags))
+}
+
+fn map_tags(
+    plan: &Plan,
+    region: &Region,
+    count: u64,
+    [rows, columns]: [u64; 2],
+) -> Option<(bool, Tags)> {
+    if !region.range || region.reduction.is_some() || rows == 0 || columns == 0 {
+        return None;
+    }
+    let elements = rows.checked_mul(columns)?;
     let mut tags = Tags::new();
     for &id in &region.captures {
         if plan.values().get(id as usize)?.scalar_kind() == Some(NativeScalarKind::U64) {
@@ -233,7 +280,7 @@ fn source_tags(
     }
     let rectangular = if let Some(rectangle) = &region.rectangle {
         let [first, _, inner_rows] = rectangle.fixed()?;
-        if first != 1 || inner_rows != rows || source.count != columns || region.transpose.is_some()
+        if first != 1 || inner_rows != rows || count != columns || region.transpose.is_some()
         {
             return None;
         }
@@ -241,7 +288,7 @@ fn source_tags(
         tags.insert(region.element, Tag::Axis(Axis::Column));
         true
     } else {
-        if source.count != source.elements {
+        if count != elements {
             return None;
         }
         let axis = if columns == 1 {
@@ -254,7 +301,7 @@ fn source_tags(
         tags.insert(region.element, Tag::Axis(axis));
         false
     };
-    Some(([rows, columns], rectangular, tags))
+    Some((rectangular, tags))
 }
 fn normalize(tag: Tag, assumption: Option<(Predicate, bool)>) -> Tag {
     match (tag, assumption) {
@@ -369,13 +416,13 @@ fn axis_index(plan: &Plan, tags: &Tags, value: u32, axis: Axis, extents: [u64; 2
 
 fn identity_tail(
     plan: &Plan,
-    replacement: &Replacement,
+    region: &Region,
+    bases: &[usize],
     mut at: u32,
     mut tags: Tags,
     assumption: (Predicate, bool),
     extents: [u64; 2],
 ) -> Option<usize> {
-    let region = &replacement.source.region;
     let iteration = region
         .rectangle
         .as_ref()
@@ -409,7 +456,7 @@ fn identity_tail(
                 let Some(matrix) = region.matrices.get(read.matrix) else {
                     return None;
                 };
-                let array = *replacement.arrays.get(read.matrix)?;
+                let array = *bases.get(read.matrix)?;
                 if base.is_some_and(|base| base != array) || matrix.width != region.output_width {
                     return None;
                 }

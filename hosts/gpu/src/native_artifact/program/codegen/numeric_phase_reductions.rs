@@ -645,6 +645,7 @@ fn emit_from_views_inner(
 
 /// Emit a checked compact range map or ordered scalar fold. The caller
 /// retains the captured owners and handles publication, release and replay.
+/// A masked destination already holds a complete copy of its identity input.
 pub(in crate::native_artifact) fn emit_compact_range_map(
     b: &mut FunctionBuilder<'_>,
     region: &crate::native_artifact::program::prepare::numeric_maps::Region,
@@ -654,11 +655,15 @@ pub(in crate::native_artifact) fn emit_compact_range_map(
     matrices: &[[Value; 4]],
     captures: &BTreeMap<u32, Value>,
     output: Option<(Value, Value)>,
+    mask: Option<&crate::native_artifact::program::prepare::numeric_phase::masks::Mask>,
     miss: Block,
 ) -> Result<Option<Value>, NativeCompileError> {
+    let selection = mask
+        .map(|mask| super::numeric_map::selection::Selection::new(b, mask, captures))
+        .transpose()?;
     let frame = emit_region_with_selection(
         b, region, plan, first, count, FoldViews { words: matrices, admitted: &[] },
-        captures, true, true, true, output, None, None, miss,
+        captures, true, true, true, output, selection.as_ref(), None, miss,
     )?;
     Ok(region.reduction.as_ref().map(|_| {
         b.ins().load(types::I64, MemFlags::new(), frame, offset_of!(Frame, fold) as i32)

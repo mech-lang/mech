@@ -11,7 +11,7 @@ use super::{
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
     codegen::{numeric_phase_reductions::emit_compact_range_map, numeric_transpose},
-    prepare::{PreparedNativeProgram, numeric_maps::Region},
+    prepare::{PreparedNativeProgram, numeric_maps::Region, numeric_phase::masks::Mask},
 };
 use crate::native_artifact::{
     NativeCompileError,
@@ -34,10 +34,11 @@ const INVALID: u64 = 0x19403;
 // native cursor keeps only its endpoints.
 const MAX_RANGE_LENGTH: u64 =
     (isize::MAX as usize / std::mem::size_of::<mech_core::snapshot::ValueDataDraft>() - 2) as u64;
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct RectangularMap {
     rows: u64,
     row_major: Variable,
+    mask: Option<Mask>,
 }
 #[derive(Clone)]
 struct Cursor {
@@ -216,6 +217,7 @@ impl Collections {
                 rectangles[region.collection as usize] = Some(RectangularMap {
                     rows,
                     row_major: variable(b, zero),
+                    mask: Mask::derive_compact_rectangle(plan, region),
                 });
             }
         }
@@ -333,7 +335,7 @@ impl Collections {
                     known,
                 );
                 self.set(b, *collection, &[zero, zero, zero, rows, zero, zero]);
-                if let Some(rectangle) = self.rectangles[*collection as usize] {
+                if let Some(rectangle) = &self.rectangles[*collection as usize] {
                     b.def_var(rectangle.row_major, zero);
                 }
                 arrays.release(b, previous, error);
@@ -555,7 +557,7 @@ impl Collections {
                         // canonical row-major cells, including non-square
                         // matrices and nested blocks with different widths.
                         let mut transpose = needs_transpose(b, view[3], view[4]);
-                        if let Some(rectangle) = self.rectangles[*collection as usize] {
+                        if let Some(rectangle) = &self.rectangles[*collection as usize] {
                             let row_major = b.use_var(rectangle.row_major);
                             let staged = b.ins().icmp_imm(IntCC::Equal, row_major, 0);
                             transpose = b.ins().band(transpose, staged);
@@ -618,7 +620,7 @@ impl Collections {
         // The accumulator stays private through every checked source term.
         // The eliminated map and sum each have only the proved next consumer.
         let value = emit_compact_range_map(
-            b, region, plan, first, count, &views, &captures, None, ordinary,
+            b, region, plan, first, count, &views, &captures, None, None, ordinary,
         )?.ok_or_else(|| backend("compact ordered fold lost its scalar result"))?;
         words.write(b, layout.slot(reduction.scalar), value);
         b.def_var(cursor.index, count);
@@ -636,7 +638,7 @@ impl Collections {
         arrays: &Arrays,
         plan: &Plan,
         region: &Region,
-        rectangle: RectangularMap,
+        rectangle: &RectangularMap,
         cursor: &Cursor,
         exit: Block,
         error: Block,
@@ -673,12 +675,40 @@ impl Collections {
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let cells = b.ins().imul(rows, columns);
         let bytes = b.ins().imul_imm(cells, 8);
+        let identity = rectangle.mask.as_ref().map(|mask| {
+            let [input, length, input_rows, input_columns] = views[mask.base()];
+            let mut valid = b.ins().icmp_imm(IntCC::Equal, first, 1);
+            let same_count = b.ins().icmp_imm(IntCC::Equal, columns, mask.columns() as i64);
+            valid = b.ins().band(valid, same_count);
+            for (actual, expected) in [(length, cells), (input_rows, rows), (input_columns, columns)] {
+                let same = b.ins().icmp(IntCC::Equal, actual, expected);
+                valid = b.ins().band(valid, same);
+            }
+            let present = b.ins().icmp_imm(IntCC::NotEqual, input, 0);
+            let low = b.ins().band_imm(input, 7);
+            let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
+            let (_, overflow) = b.ins().uadd_overflow(input, bytes);
+            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            let span = b.ins().band(present, aligned);
+            let span = b.ins().band(span, fits);
+            let good = b.ins().band(valid, span);
+            let next = b.create_block();
+            b.ins().brif(good, next, &[], ordinary, &[]);
+            b.switch_to_block(next);
+            input
+        });
         let element = layout.ty(region.output).element()?;
         let mut view = arrays.allocate(b, cells, element, false, declined)?;
-        // Capture reads are synchronous. Only the exact source finish can
-        // publish the output, after every cell has been checked and stored.
+        if let Some(input) = identity {
+            // The new owner is private. Preserve every unchanged cell bit
+            // and leave all captured owners immutable during evaluation.
+            arrays.copy(b, view[0], input, bytes);
+        }
+        // The exact source finish publishes only after the selected checks
+        // and stores succeed. Failure releases the buffer before replay.
         emit_compact_range_map(
-            b, region, plan, first, columns, &views, &captures, Some((view[0], bytes)), failed,
+            b, region, plan, first, columns, &views, &captures, Some((view[0], bytes)),
+            rectangle.mask.as_ref(), failed,
         )?;
         view[1] = cells;
         view[3] = rows;
@@ -845,7 +875,7 @@ impl Collections {
                 return Err(backend("compact loop header has no collection cursor"));
             };
             if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize)
-                && let Some(rectangle) = self.rectangles[region.collection as usize]
+                && let Some(rectangle) = &self.rectangles[region.collection as usize]
             {
                 self.rectangular_map(b, words, layout, arrays, plan, region, rectangle, cursor, exit, error)?;
             }
