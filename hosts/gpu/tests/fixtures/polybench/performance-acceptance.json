@@ -13,8 +13,8 @@
     "controls": "Retain Mech/C distance to C and raw/reference/C drift; promote using the contemporaneous incumbent, not a historical clock.",
     "historical_decisions": "All decisions through70 remain exact under their original declared policies."
   },
-  "history_sha256": "26355bb42457b2b49254dce75f9af3061d670b976fc9804ccdb56314d3d2a673",
-  "history_entries": 97,
+  "history_sha256": "8065939a99786713a911ef779b5c7ea181b047b6e93baa6f8aaf3306f2fe4c26",
+  "history_entries": 98,
   "entries": [
     {
       "history_index": 0,
@@ -2252,6 +2252,37 @@
       "matched_effect_interval": [
         1.022815045574981,
         1.1094982985043302
+      ],
+      "run_outcome_metric": "total_mech_over_c_kernel",
+      "comparison_basis": "incumbent and candidate measured in the same campaign",
+      "reporting_protocol_sha256": "f00c178ed06cb4f4a4b77723d19f0ee14fd65a47a1ef46f8c0d142777cf6c0e2",
+      "accepted_index_after_run": 96
+    },
+    {
+      "history_index": 97,
+      "label": "round-97-borrowed-product-pack",
+      "source_commit": "26c25e22f46e5b5242e2f028d27c955969c0f2d3",
+      "history_entry_sha256": "a6e8be26306d53d4552a24bec3f4f9a6c18a1161519aeffe8b0f77ddc698e1b2",
+      "scores": {
+        "optimization": 5.70381546426481,
+        "holdout": 19.9611635743208
+      },
+      "previous_measured_index": 96,
+      "run_outcome": "mixed_or_tied",
+      "compared_to_accepted_index": 96,
+      "multipliers_vs_accepted": {
+        "optimization": 1.0058518227097097,
+        "holdout": 1.0192107805965631
+      },
+      "performance_gate": "not_promoted",
+      "selection_partition": "optimization",
+      "selection_outcome": "inconclusive",
+      "holdout_use": "reported_only",
+      "selection_policy": "matched-confirmation-v5",
+      "geomean_incumbent_over_candidate_kernel": 0.9941822218963174,
+      "matched_effect_interval": [
+        0.9589399013383145,
+        1.0315783409635026
       ],
       "run_outcome_metric": "total_mech_over_c_kernel",
       "comparison_basis": "incumbent and candidate measured in the same campaign",
