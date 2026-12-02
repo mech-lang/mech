@@ -612,12 +612,23 @@ impl<'a> NativeValueArena<'a> {
         slot: u32,
         work: &mut NativeWorkMeter,
     ) -> Result<Value, NativeValueError> {
+        self.borrow_current(slot, work).cloned()
+    }
+
+    /// Same admitted read and debit as an owned copy. A synchronous native
+    /// loan may use the immutable payload while its arena slot stays pinned.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    #[inline]
+    pub(in crate::native_artifact) fn borrow_current(
+        &self,
+        slot: u32,
+        work: &mut NativeWorkMeter,
+    ) -> Result<&Value, NativeValueError> {
         self.check_work(work)?;
         work.charge(NativeExecutionPhase::Setup, 32)?;
         self.current(slot)
             .ok()
             .flatten()
-            .cloned()
             .ok_or(NativeValueError::StaleHandle)
     }
 

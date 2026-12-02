@@ -5,10 +5,13 @@ use super::numeric_product_epilogues::Loan as Pending;
 use super::{Error, Invocation, invalid};
 use crate::native_artifact::iteration_abi::Progress;
 use crate::native_artifact::program::{
-    prepare::numeric_product_epilogues::{InputValidation, MAX_INPUTS},
+    prepare::{
+        numeric_product_epilogues::{InputValidation, MAX_INPUTS},
+        numeric_product_packs::MAX_OUTPUTS,
+    },
     protocol::{
         GlobalHelper,
-        abi::{NumericBinaryFrame, NumericProductFrame},
+        abi::{NumericBinaryFrame, NumericProductFrame, NumericProductLeaf},
     },
 };
 use mech_core::{
@@ -18,17 +21,18 @@ use mech_core::{
 use mech_engine::native_artifact::NativeScalarKind;
 
 pub(in crate::native_artifact::program::runtime) struct Loan {
-    frames: Box<[NumericProductFrame]>,
-    issued: Box<[NumericProductFrame]>,
+    // The issued frames form the first half. The sealed copy starts
+    // immediately after them in the same admitted allocation.
+    frames: Vec<NumericProductFrame>,
     site: usize,
     output: u32,
     epoch: u64,
-    _inputs: Vec<Option<Value>>,
     cells: Vec<Vec<F64Bits>>,
     constructor: F64MatrixPackConstructor,
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
 }
+#[derive(Clone, Copy, Default)]
 struct Field {
     axes: [u64; 3],
     count: u64,
@@ -119,8 +123,11 @@ impl Invocation<'_, '_, '_> {
             external_dims[at] = axes;
             external_bytes[at] = bytes;
         }
+        let mut field_storage = [Field::default(); MAX_OUTPUTS];
+        let fields = field_storage
+            .get_mut(..recipe.fields.len())
+            .ok_or_else(|| invalid("numeric output exceeds admitted field count"))?;
         let admitted = (|| {
-            let mut fields = Vec::with_capacity(recipe.fields.len());
             let mut compute = 0u64;
             let mut comparison = 0u64;
             let mut temporary = 0u64;
@@ -165,12 +172,12 @@ impl Invocation<'_, '_, '_> {
                         .filter(|v| m.plan.values()[v.get() as usize].scalar_kind().is_none())
                         .count() as u64,
                 )?;
-                fields.push(Field {
+                fields[field_index] = Field {
                     axes,
                     count,
                     modes,
                     retained_bound: out,
-                });
+                };
             }
             let normalization = call.canonical_numeric_pack_normalization()?;
             let inputs = fields.iter().try_fold(0u64, |sum, field| {
@@ -205,22 +212,22 @@ impl Invocation<'_, '_, '_> {
             // Preserve the original canonical field puts/retirements. The
             // source-derived persistent envelope dominates each cached owner.
             let mut omitted = 0u64;
-            for (field, plan) in recipe.fields.iter().zip(&fields) {
+            for (field, plan) in recipe.fields.iter().zip(fields.iter()) {
                 omitted =
                     omitted.checked_add(plan.retained_bound.checked_mul(4)?.checked_add(128)?)?;
                 if field.entry != recipe.entry {
                     omitted = omitted.checked_add(m.visits[field.entry as usize].work)?;
                 }
             }
-            // Actual unique input retains below pay32 each. Keep every source
-            // field retain and every old constructor-child retain logically.
-            let actual_copies = recipe
+            // Unique input reads below still debit 32 each. Keep every
+            // source field retain and old constructor-child retain logically.
+            let paid_inputs = recipe
                 .external
                 .iter()
                 .filter(|v| m.plan.values()[v.get() as usize].scalar_kind().is_none())
                 .count() as u64;
             omitted =
-                omitted.checked_add(old_copies.checked_sub(actual_copies)?.checked_mul(32)?)?;
+                omitted.checked_add(old_copies.checked_sub(paid_inputs)?.checked_mul(32)?)?;
             for &at in &recipe.sites {
                 if !recipe
                     .fields
@@ -247,8 +254,13 @@ impl Invocation<'_, '_, '_> {
             // Include the actual alternative loan, both sealed frame arrays,
             // all final private banks and aggregate coexistence. Retain the
             // larger full source peak even though publication owners vanish.
+            // Retain the original owner-list and separate frame-bank
+            // metadata claim even though the physical loan shares both lanes.
+            let frame_and_owner_headers = 2 * size_of::<Box<[NumericProductFrame]>>()
+                + size_of::<Vec<Option<Value>>>()
+                - size_of::<Vec<NumericProductFrame>>();
             let metadata = (core::mem::size_of::<Pending>() as u64)
-                .checked_add(core::mem::size_of::<Loan>() as u64)?
+                .checked_add((size_of::<Loan>() + frame_and_owner_headers) as u64)?
                 .checked_add((fields.len() as u64).checked_mul(
                     (2 * core::mem::size_of::<NumericProductFrame>()
                         + core::mem::size_of::<Vec<F64Bits>>()
@@ -278,7 +290,6 @@ impl Invocation<'_, '_, '_> {
                     Some((m.types[field.output.get() as usize].schema, [rows, columns]))
                 })?;
             Some((
-                fields,
                 constructor,
                 compute,
                 comparison,
@@ -292,7 +303,6 @@ impl Invocation<'_, '_, '_> {
             ))
         })();
         let Some((
-            fields,
             constructor,
             compute,
             comparison,
@@ -373,37 +383,46 @@ impl Invocation<'_, '_, '_> {
                 origin: m.plan.blocks()[site].origin(),
                 error,
             })?;
-        let mut inputs = Vec::with_capacity(recipe.external.len());
-        let guarded = recipe.fields.iter().zip(&fields).all(|(field, plan)| {
+        let mut inputs = [NumericProductLeaf::default(); MAX_INPUTS];
+        let guarded = recipe.fields.iter().zip(fields.iter()).all(|(field, plan)| {
             field.input_validation != InputValidation::Scan && plan.axes.iter().all(|&n| n != 0)
         });
-        for &id in &recipe.external {
+        for (at, &id) in recipe.external.iter().enumerate() {
             if m.plan.values()[id.get() as usize].scalar_kind() == Some(NativeScalarKind::F64) {
-                inputs.push(None);
+                inputs[at].scalar = words[at];
                 continue;
             }
+            // The invocation owns the original arena values throughout this
+            // synchronous loan. Both visit and helper reject interleaving
+            // before any slot changes. Finish consumes the loan before
+            // publishing, and no borrowed input address escapes the frames.
             let value = self
                 .state
                 .arena
-                .copy_current(id.get(), &mut self.state.control.work)?;
+                .borrow_current(id.get(), &mut self.state.control.work)?;
             if value.validate_against(&m.schemas).is_err() {
                 return Ok(Some(0));
             }
-            let Some(bank) = cells(&value) else {
+            let Some(bank) = cells(value) else {
                 return Ok(Some(0));
             };
             if !guarded && bank.iter().any(|v| v.to_f64().is_nan()) {
                 return Ok(Some(0));
             }
-            inputs.push(Some(value));
+            inputs[at] = NumericProductLeaf {
+                pointer: bank.as_ptr() as u64,
+                mode: 1,
+                scalar: bank.first().map_or(0, |v| v.to_f64().to_bits()),
+            };
         }
-        let mut frames = vec![NumericProductFrame::default(); fields.len()].into_boxed_slice();
+        let mut frames = Vec::with_capacity(fields.len() * 2);
+        frames.resize(fields.len(), NumericProductFrame::default());
         let mut banks = Vec::with_capacity(fields.len());
         for (index, ((field, indexes), plan)) in recipe
             .fields
             .iter()
             .zip(&recipe.field_inputs)
-            .zip(&fields)
+            .zip(fields.iter())
             .enumerate()
         {
             let bank = vec![
@@ -413,16 +432,11 @@ impl Invocation<'_, '_, '_> {
             ];
             let frame = &mut frames[index];
             for (local, &global) in indexes.iter().enumerate() {
-                if let Some(value) = inputs[global].as_ref() {
-                    let words =
-                        cells(value).ok_or_else(|| invalid("numeric output input bank changed"))?;
-                    frame.leaves[local].pointer = words.as_ptr() as u64;
-                    frame.leaves[local].mode = plan.modes[local];
-                    frame.leaves[local].scalar = words.first().map_or(0, |v| v.to_f64().to_bits());
-                } else {
-                    frame.leaves[local].scalar = words[global];
-                    frame.leaves[local].mode = 0;
+                let mut input = inputs[global];
+                if input.mode != 0 {
+                    input.mode = plan.modes[local];
                 }
+                frame.leaves[local] = input;
             }
             let [left, right] = field
                 .physical_roots()
@@ -459,11 +473,9 @@ impl Invocation<'_, '_, '_> {
         }
         let mut loan = Box::new(Loan {
             frames,
-            issued: Box::default(),
             site,
             output: recipe.output.get(),
             epoch: self.state.control.visits,
-            _inputs: inputs,
             cells: banks,
             constructor,
             reservation,
@@ -473,7 +485,7 @@ impl Invocation<'_, '_, '_> {
         for (frame, bank) in loan.frames.iter_mut().zip(&mut loan.cells) {
             frame.product.output = bank.as_mut_ptr() as u64;
         }
-        loan.issued = loan.frames.clone();
+        loan.frames.extend_from_within(..);
         let pointer = loan.frames.as_ptr() as u64;
         self.numeric_product = Some(Box::new(Pending::Pack(loan)));
         Ok(Some(pointer))
@@ -495,22 +507,21 @@ impl Invocation<'_, '_, '_> {
             .numeric_binary
             .pack(site)
             .ok_or_else(|| invalid("numeric output finish lost source proof"))?;
+        let (frames, sealed) = loan.frames.split_at(loan.frames.len() / 2);
         if site != loan.site
             || self.state.control.previous != Some(site as u32)
             || self.state.consumed
             || self.state.control.visits != loan.epoch
             || self.state.control.current != recipe.parent
             || loan.output != recipe.output.get()
-            || args[0] != loan.frames.as_ptr() as u64
-            || args[1] != loan.frames.len() as u64
+            || args[0] != frames.as_ptr() as u64
+            || args[1] != frames.len() as u64
             || args[2] > 1
-            || loan.frames != loan.issued
-            || loan.frames.len() != recipe.fields.len()
-            || loan.frames.len() != loan.cells.len()
-            || loan._inputs.len() != recipe.external.len()
+            || frames != sealed
+            || frames.len() != recipe.fields.len()
+            || frames.len() != loan.cells.len()
             || loan.reservation.budget() != self.state.library.memory_budget()
-            || loan
-                .frames
+            || frames
                 .iter()
                 .zip(&mut loan.cells)
                 .any(|(frame, bank)| {

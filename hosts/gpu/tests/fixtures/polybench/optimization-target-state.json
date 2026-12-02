@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1080,
+  "new_performance_observations": 0,
   "latest_experiment": "training-experiments/ordered-projection-tiles-screen.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
@@ -130,15 +130,15 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/ordered-projection-tiles-same-host.json",
-  "latest_diagnostic_compiler_fingerprint": "577c9e073ee7004d8f267afc74010f3040b7afe56b731e2f282d6ca05e5c2909",
+  "latest_diagnostic": "training-experiments/borrowed-product-pack-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "c384ad473bd95d3a2f780097e42b50688ebaa57b727a5f519f09ada4abb6cb67",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/ordered-projection-tiles-qualification.json",
-  "latest_source_candidate_status": "The fixed-row projection schedule had no aggregate gain in the fresh optimization screen. The accepted baseline remains round 96.",
-  "working_compiler_fingerprint": "803a326024098ace71c689843dfe8b8e445998b2fc78af8ca22c3ab075d655d9",
+  "latest_source_candidate": "training-experiments/borrowed-product-pack-qualification.json",
+  "latest_source_candidate_status": "Product pack prepares and settles its borrowed inputs and shared frame allocation. All exact output and resource checks passed.",
+  "working_compiler_fingerprint": "c384ad473bd95d3a2f780097e42b50688ebaa57b727a5f519f09ada4abb6cb67",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,13 +147,14 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "The fixed-row projection schedule had no aggregate gain in the fresh optimization screen. The accepted baseline remains round 96.",
+    "status": "Product pack prepares and settles its borrowed inputs and shared frame allocation. All exact output and resource checks passed.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
-      "gramschmidt"
+      "bicg",
+      "mvt"
     ],
     "holdout_used": false,
-    "performance_observations": 1080,
+    "performance_observations": 0,
     "raw_O15_speedup": 0.9816889385043923,
     "total_runtime_ratios": {
       "previous_mech_over_c": 3.3000316182734664,
@@ -172,7 +173,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/ordered-projection-tiles-qualification.json",
+    "phase_diagnostic": "training-experiments/borrowed-product-pack-qualification.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -275,7 +276,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Optimization-only matched screen.",
+  "new_performance_observations_scope": "Untimed source and resource checks.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -364,11 +365,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "The shared-host projection diagnostic measured Gram\u2013Schmidt 10.452778\u00d7 to 10.143644\u00d7 strict C.",
-    "The optimization geometric mean in the same measurement was 5.835722\u00d7 to 5.784400\u00d7 strict C.",
-    "All 30 optimization arm Objects matched the corresponding release Objects. The shared-host diagnostic makes no promotion decision."
+    "The accepted Durbin startup trace executed 17,212 local text instructions before the JIT. Scalar-constant installation accounted for 4,150 of them.",
+    "Matrix-product helpers accounted for about 44% of checked samples in BiCG and MVT.",
+    "Borrowing the current inputs and combining frame storage removed three reached allocations per pack, with identical generated Objects."
   ],
-  "next_source_question": "Use the reached Durbin recurrence and the checked-call profile to find a shared setup or execution-boundary cost.",
+  "next_source_question": "Measure freshly interleaved optimization timings against the accepted and working builds and strict C.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-96-holdout.json",
