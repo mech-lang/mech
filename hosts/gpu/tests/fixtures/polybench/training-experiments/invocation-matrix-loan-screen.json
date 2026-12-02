@@ -1,0 +1,348 @@
+{
+  "plan_sha256": "943584b8b37a46bb77d10b5935da888c315f7e026d988ced816bf0ae9955a7bc",
+  "raw_observations": 2160,
+  "complete": {
+    "processes": 2160,
+    "started_at": "2026-12-02T12:15:05.304885+00:00",
+    "completed_at": "2026-12-02T12:18:14.346279+00:00",
+    "events_sha256": "d5ec003fff5467662c6811acb2d0f5e5700ffa07c0f14d203f7003a9c7235393"
+  },
+  "aggregate_ratios": {
+    "accepted": 5.3489081795034314,
+    "candidate": 5.309527593837349
+  },
+  "cases": {
+    "2mm": {
+      "accepted": 7.6531264312018825,
+      "candidate": 7.074316426782117,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.005487421903408,
+        "candidate": 1.0104548394050443,
+        "C": 1.0213890891612594
+      }
+    },
+    "3mm": {
+      "accepted": 5.065056184349855,
+      "candidate": 5.4855789783945585,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9729996931783316,
+        "candidate": 0.992115554434212,
+        "C": 0.9857895577199425
+      }
+    },
+    "atax": {
+      "accepted": 8.298024716875396,
+      "candidate": 8.540958601840206,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0313142495650798,
+        "candidate": 0.998443018266054,
+        "C": 1.0140888208269525
+      }
+    },
+    "bicg": {
+      "accepted": 7.655749947849592,
+      "candidate": 7.338893709323161,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0389605329800913,
+        "candidate": 1.015049965886744,
+        "C": 0.9526343799893561
+      }
+    },
+    "cholesky": {
+      "accepted": 5.5408920431243045,
+      "candidate": 5.370180275818284,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9735076923076923,
+        "candidate": 1.0116608344549125,
+        "C": 1.0120937263794407
+      }
+    },
+    "correlation": {
+      "accepted": 7.181098459541458,
+      "candidate": 7.066924102737201,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9667688841604607,
+        "candidate": 1.0135354717103766,
+        "C": 0.971796088354684
+      }
+    },
+    "covariance": {
+      "accepted": 3.2470655444314653,
+      "candidate": 3.2001857292297156,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9960471828334796,
+        "candidate": 1.021344,
+        "C": 1.0348428655084911
+      }
+    },
+    "deriche": {
+      "accepted": 2.776144840130625,
+      "candidate": 2.769476715252887,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9886546650163203,
+        "candidate": 1.004628958532649,
+        "C": 1.001101403823178
+      }
+    },
+    "doitgen": {
+      "accepted": 3.9210079396876685,
+      "candidate": 3.6560417626020465,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0736510134225608,
+        "candidate": 0.9902191845392412,
+        "C": 1.0001346438669718
+      }
+    },
+    "durbin": {
+      "accepted": 15.255094563925862,
+      "candidate": 16.110865849955868,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.989699429348386,
+        "candidate": 0.9350878859857481,
+        "C": 1.0274924471299094
+      }
+    },
+    "gemm": {
+      "accepted": 2.7001737598049176,
+      "candidate": 2.7366124683210726,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0290371462505632,
+        "candidate": 0.9706848030018761,
+        "C": 1.023073753605274
+      }
+    },
+    "gramschmidt": {
+      "accepted": 9.79331713392074,
+      "candidate": 9.968356843708756,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0169629563646083,
+        "candidate": 1.0062272704628108,
+        "C": 0.9948418156808804
+      }
+    },
+    "mvt": {
+      "accepted": 8.320249048499223,
+      "candidate": 7.8895522348984795,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.089823834196891,
+        "candidate": 0.9448965260853402,
+        "C": 0.9728984841525035
+      }
+    },
+    "nussinov": {
+      "accepted": 4.838204597344984,
+      "candidate": 4.864954601698029,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9953226238209413,
+        "candidate": 1.0021551724137931,
+        "C": 0.9389571393052271
+      }
+    },
+    "seidel-2d": {
+      "accepted": 1.4925643472888817,
+      "candidate": 1.4890312599441788,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9867848982120045,
+        "candidate": 1.0264714156505326,
+        "C": 0.9838372472039579
+      }
+    }
+  },
+  "comparisons": {
+    "candidate": {
+      "accepted": {
+        "previous_mech_over_c": 5.3489081795034314,
+        "new_mech_over_c": 5.309527593837349,
+        "speedup_percent": 0.7416966004996528,
+        "programs": [
+          {
+            "program": "durbin",
+            "previous_mech_over_c": 15.255094563925862,
+            "new_mech_over_c": 16.110865849955868,
+            "speedup_percent": -5.311764705882338
+          },
+          {
+            "program": "gramschmidt",
+            "previous_mech_over_c": 9.79331713392074,
+            "new_mech_over_c": 9.968356843708756,
+            "speedup_percent": -1.755953488949269
+          },
+          {
+            "program": "atax",
+            "previous_mech_over_c": 8.298024716875396,
+            "new_mech_over_c": 8.540958601840206,
+            "speedup_percent": -2.8443398017696464
+          },
+          {
+            "program": "mvt",
+            "previous_mech_over_c": 8.320249048499223,
+            "new_mech_over_c": 7.8895522348984795,
+            "speedup_percent": 5.4590780411543305
+          },
+          {
+            "program": "bicg",
+            "previous_mech_over_c": 7.655749947849592,
+            "new_mech_over_c": 7.338893709323161,
+            "speedup_percent": 4.317493222771485
+          },
+          {
+            "program": "2mm",
+            "previous_mech_over_c": 7.6531264312018825,
+            "new_mech_over_c": 7.074316426782117,
+            "speedup_percent": 8.181850648191148
+          },
+          {
+            "program": "correlation",
+            "previous_mech_over_c": 7.181098459541458,
+            "new_mech_over_c": 7.066924102737201,
+            "speedup_percent": 1.615616004140108
+          },
+          {
+            "program": "3mm",
+            "previous_mech_over_c": 5.065056184349855,
+            "new_mech_over_c": 5.4855789783945585,
+            "speedup_percent": -7.66596918394522
+          },
+          {
+            "program": "cholesky",
+            "previous_mech_over_c": 5.5408920431243045,
+            "new_mech_over_c": 5.370180275818284,
+            "speedup_percent": 3.178883362160656
+          },
+          {
+            "program": "nussinov",
+            "previous_mech_over_c": 4.838204597344984,
+            "new_mech_over_c": 4.864954601698029,
+            "speedup_percent": -0.5498510580902116
+          },
+          {
+            "program": "doitgen",
+            "previous_mech_over_c": 3.9210079396876685,
+            "new_mech_over_c": 3.6560417626020465,
+            "speedup_percent": 7.247350941009012
+          },
+          {
+            "program": "covariance",
+            "previous_mech_over_c": 3.2470655444314653,
+            "new_mech_over_c": 3.2001857292297156,
+            "speedup_percent": 1.4649092011616904
+          },
+          {
+            "program": "deriche",
+            "previous_mech_over_c": 2.776144840130625,
+            "new_mech_over_c": 2.769476715252887,
+            "speedup_percent": 0.24077201447527674
+          },
+          {
+            "program": "gemm",
+            "previous_mech_over_c": 2.7001737598049176,
+            "new_mech_over_c": 2.7366124683210726,
+            "speedup_percent": -1.3315260723967381
+          },
+          {
+            "program": "seidel-2d",
+            "previous_mech_over_c": 1.4925643472888817,
+            "new_mech_over_c": 1.4890312599441788,
+            "speedup_percent": 0.23727422249248953
+          }
+        ]
+      }
+    }
+  },
+  "selected_optimization_arm": "candidate",
+  "holdout_observations": 0,
+  "schema": "mech.polybench.invocation-matrix-loan-screen.v1",
+  "source_commit": "135243af84a371752e0b5602ca6b48d7d349cfe5",
+  "holdout_used_for_selection": false,
+  "selected_executable": {
+    "path": "/private/tmp/mech-polybench-optimization/round-220/invocation-matrix-loan/invocation-loan-driver",
+    "sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+    "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+    "source_head": "4b6be76b82c6b9fb209083b079696c1f192bd16c",
+    "source_patch_sha256": "cde45f6f21e5cda2e744be7039e40bc6c8e40c6f02996d32fd944de4e920f29c",
+    "build_log_sha256": "f3ce1e49a4a86576bf9b8464420c8088a47e462efb5da4af50b9ac2fc97a0556"
+  },
+  "qualification": "training-experiments/invocation-matrix-loan-qualification.json",
+  "paired_block_bootstrap": {
+    "schema": "mech.polybench.paired-block-bootstrap.v1",
+    "complete": true,
+    "observations": 2160,
+    "holdout_observations": 0,
+    "blocks": 24,
+    "bootstrap_resamples": 4000,
+    "events_sha256": "d5ec003fff5467662c6811acb2d0f5e5700ffa07c0f14d203f7003a9c7235393",
+    "method": "Resample complete interleaved blocks with replacement. Each case pools two labels per executable. The same resampled blocks are used across all 15 optimization cases. Report descriptive percentile intervals for Mech speedup and the equal-weight geometric mean.",
+    "speedup_percent_interval_95": {
+      "accepted": {
+        "aggregate": [
+          -0.6850255910055215,
+          2.273789956954068
+        ],
+        "2mm": [
+          3.143029527365433,
+          14.346279052161393
+        ],
+        "3mm": [
+          -11.34150812697566,
+          -2.245378151260502
+        ],
+        "atax": [
+          -8.378457485730994,
+          3.523076923076917
+        ],
+        "bicg": [
+          -2.6820231958762935,
+          8.084952429031892
+        ],
+        "cholesky": [
+          -0.693798522560636,
+          6.345357069064894
+        ],
+        "correlation": [
+          -2.4048096192384683,
+          5.985927124971102
+        ],
+        "covariance": [
+          -4.702822947018825,
+          5.0883934045258155
+        ],
+        "deriche": [
+          -1.541364612620133,
+          1.6007737149995902
+        ],
+        "doitgen": [
+          0.47777203217395037,
+          14.387382226415822
+        ],
+        "durbin": [
+          -11.374518547211089,
+          1.8325414649009415
+        ],
+        "gemm": [
+          -4.679927106354931,
+          8.426373626373618
+        ],
+        "gramschmidt": [
+          -3.7294121975447903,
+          0.3144654088050425
+        ],
+        "mvt": [
+          -1.3753564616609109,
+          14.915342991796132
+        ],
+        "nussinov": [
+          -1.604597701149424,
+          0.5604093823469602
+        ],
+        "seidel-2d": [
+          -1.7081330835572728,
+          1.7147719082066493
+        ]
+      }
+    }
+  },
+  "archive": {
+    "path": "qualification/round-220-invocation-matrix-loan/observations.tar.gz",
+    "sha256": "3abd411dfbb0f8dacdc55b8c31717fc3ee28c8a14b9dbdf46384ba135a9942f9"
+  }
+}
