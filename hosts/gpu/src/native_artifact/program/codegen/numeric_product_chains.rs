@@ -108,18 +108,49 @@ impl Chain {
         result
     }
     fn accumulate(
-        &self,
         b: &mut FunctionBuilder<'_>,
-        index: Value,
+        dest: Value,
+        offset: i32,
         coefficient: Value,
         produced: Value,
         vector: bool,
     ) {
-        let dest = address(b, self.output, index);
-        let old = b.ins().load(lane_type(vector), MemFlags::new(), dest, 0);
+        let old = b.ins().load(lane_type(vector), MemFlags::new(), dest, offset);
         let term = f64_arithmetic(b, NativeScalarOp::F64Mul, coefficient, produced);
         let next = f64_arithmetic(b, NativeScalarOp::F64Add, old, term);
-        b.ins().store(MemFlags::new(), next, dest, 0);
+        b.ins().store(MemFlags::new(), next, dest, offset);
+    }
+
+    fn column_updates(&self, b: &mut FunctionBuilder<'_>, view: Value, dot: Value) {
+        let produced = broadcast(b, dot, true);
+        let complete_groups = b.ins().ushr_imm(self.rows, 3);
+        let coefficient_base = b.declare_var(types::I64);
+        let output_base = b.declare_var(types::I64);
+        b.def_var(coefficient_base, view);
+        b.def_var(output_base, self.output);
+        // All eight cells in a complete group are valid and independent.
+        // Carry both bank addresses so each pair uses a fixed displacement.
+        indices(b, complete_groups, |b, _| {
+            let coefficients = b.use_var(coefficient_base);
+            let output = b.use_var(output_base);
+            for offset in [0, 16, 32, 48] {
+                let pair = b.ins().load(lane_type(true), MemFlags::new(), coefficients, offset);
+                Self::accumulate(b, output, offset, pair, produced, true);
+            }
+            let next_coefficients = b.ins().iadd_imm(coefficients, 64);
+            let next_output = b.ins().iadd_imm(output, 64);
+            b.def_var(coefficient_base, next_coefficients);
+            b.def_var(output_base, next_output);
+        });
+        let coefficients = b.use_var(coefficient_base);
+        let output = b.use_var(output_base);
+        let remaining = b.ins().band_imm(self.rows, 7);
+        pairs_and_tail(b, remaining, |b, tail, vector| {
+            let cell = address(b, coefficients, tail);
+            let output = address(b, output, tail);
+            let coefficient = b.ins().load(lane_type(vector), MemFlags::new(), cell, 0);
+            Self::accumulate(b, output, 0, coefficient, if vector { produced } else { dot }, vector);
+        });
     }
     fn rows(&self, b: &mut FunctionBuilder<'_>, one_column: bool) {
         indices(b, self.shared, |b, shared| {
@@ -130,12 +161,7 @@ impl Chain {
             if one_column {
                 let zero = b.ins().iconst(types::I64, 0);
                 let dot = self.dot(b, lhs, zero, false);
-                pairs_and_tail(b, self.rows, |b, row, vector| {
-                    let cell = address(b, view, row);
-                    let x = b.ins().load(lane_type(vector), MemFlags::new(), cell, 0);
-                    let produced = broadcast(b, dot, vector);
-                    self.accumulate(b, row, x, produced, vector);
-                });
+                self.column_updates(b, view, dot);
             } else {
                 pairs_and_tail(b, self.columns, |b, column, vector| {
                     let produced = self.dot(b, lhs, column, vector);
@@ -145,7 +171,8 @@ impl Chain {
                         let x = broadcast(b, scalar, vector);
                         let start = b.ins().imul(row, self.columns);
                         let index = b.ins().iadd(start, column);
-                        self.accumulate(b, index, x, produced, vector);
+                        let output = address(b, self.output, index);
+                        Self::accumulate(b, output, 0, x, produced, vector);
                     });
                 });
             }

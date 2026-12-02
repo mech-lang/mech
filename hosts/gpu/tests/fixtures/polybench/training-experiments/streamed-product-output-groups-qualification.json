@@ -1,0 +1,183 @@
+{
+  "schema": "mech.polybench.streamed-product-output-groups-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "6c4ef5d1faac64f4f051ad2da54527466f8811d1f42412abf34a3d8c5ffaba6a",
+  "driver_sha256": "b2214c01f47c926a0b3c6d052b059b187ffc1ce536b91eceacaf53201c38ba7b",
+  "tests": {
+    "compiler_fingerprint": "6c4ef5d1faac64f4f051ad2da54527466f8811d1f42412abf34a3d8c5ffaba6a",
+    "passed": 62,
+    "failed": 0,
+    "commands": [
+      [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "numeric_product_epilogues",
+        "numeric_product_views",
+        "numeric_product_chains",
+        "numeric_product_tiles",
+        "numeric_product_input_coverage",
+        "numeric_output_regions",
+        "numeric_reduction_producers",
+        "--test-threads=1"
+      ],
+      [
+        "cargo",
+        "check",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program-runtime"
+      ]
+    ],
+    "logs": {
+      "focused-tests.log": "d9bb8bd203853393e3ee06679fa830f094ffa66adeb33eac0be2a8a62ec86218",
+      "runtime-only.log": "8aadee8812020450a69d57531aaaa43c05eea5ec4ff611efc5910d40f5f92b5c"
+    }
+  },
+  "programs_bit_and_resource_verified": 30,
+  "optimization_objects_changed": [
+    "atax"
+  ],
+  "live_checked_output_groups": {
+    "complete": true,
+    "holdout_observations": 0,
+    "elapsed_observations": 0,
+    "program": "atax",
+    "input_shape": [
+      38,
+      42
+    ],
+    "reached": {
+      "working_pair": 798,
+      "grouped_group": 190,
+      "grouped_tail": 38
+    },
+    "issued_vector_pairs_both": 798,
+    "previous_update_body_visits": 798,
+    "grouped_update_body_visits": 228,
+    "sites": {
+      "working_pair": {
+        "offset": 1136,
+        "word": "63dc656e",
+        "instruction": "fmul.2d\tv3, v3, v5",
+        "context": [
+          "ldr\tq3, [x11, x9, lsl #4]",
+          "ldr\tq4, [x0, x9, lsl #4]",
+          "dup.2d\tv5, v22[0]",
+          "fmul.2d\tv3, v3, v5",
+          "fadd.2d\tv3, v4, v3",
+          "str\tq3, [x0, x9, lsl #4]",
+          "add\tx9, x9, #1"
+        ],
+        "expected": 798
+      },
+      "grouped_group": {
+        "offset": 1188,
+        "word": "21dc606e",
+        "instruction": "fmul.2d\tv1, v1, v0",
+        "context": [
+          "ldr\tq1, [x8]",
+          "ldr\tq2, [x7]",
+          "dup.2d\tv0, v22[0]",
+          "fmul.2d\tv1, v1, v0",
+          "fadd.2d\tv1, v2, v1",
+          "str\tq1, [x7]",
+          "ldr\tq1, [x8, #16]"
+        ],
+        "expected": 190
+      },
+      "grouped_tail": {
+        "offset": 1156,
+        "word": "ffdf616e",
+        "instruction": "fmul.2d\tv31, v31, v1",
+        "context": [
+          "ldr\tq31, [x8, x9, lsl #4]",
+          "ldr\tq0, [x7, x9, lsl #4]",
+          "dup.2d\tv1, v22[0]",
+          "fmul.2d\tv31, v31, v1",
+          "fadd.2d\tv31, v0, v31",
+          "str\tq31, [x7, x9, lsl #4]",
+          "add\tx9, x9, #1"
+        ],
+        "expected": 38
+      }
+    },
+    "trace_sha256": "b20573ec5e300251223f97e0ec53e549d7c2f68cf91430ea6216e35ee55a6c3a",
+    "executed_straight_line_body_instructions": {
+      "previous": 7980,
+      "grouped": 5054,
+      "scope": "Reached vector update bodies through their back edge. Excludes loop headers, scalar/producer paths, and checked helper spans.",
+      "blocks": {
+        "working_pair": [
+          "mul\tx11, x8, x7",
+          "add\tx11, x5, x11, lsl #3",
+          "ldr\tq3, [x11, x9, lsl #4]",
+          "ldr\tq4, [x0, x9, lsl #4]",
+          "dup.2d\tv5, v22[0]",
+          "fmul.2d\tv3, v3, v5",
+          "fadd.2d\tv3, v4, v3",
+          "str\tq3, [x0, x9, lsl #4]",
+          "add\tx9, x9, #1",
+          "b\t0x428 <_mech_canonical_program_entry_v1+0x428>"
+        ],
+        "grouped_group": [
+          "ldr\tq1, [x8]",
+          "ldr\tq2, [x7]",
+          "dup.2d\tv0, v22[0]",
+          "fmul.2d\tv1, v1, v0",
+          "fadd.2d\tv1, v2, v1",
+          "str\tq1, [x7]",
+          "ldr\tq1, [x8, #16]",
+          "ldr\tq2, [x7, #16]",
+          "fmul.2d\tv1, v1, v0",
+          "fadd.2d\tv1, v2, v1",
+          "str\tq1, [x7, #16]",
+          "ldr\tq1, [x8, #32]",
+          "ldr\tq2, [x7, #32]",
+          "fmul.2d\tv1, v1, v0",
+          "fadd.2d\tv1, v2, v1",
+          "str\tq1, [x7, #32]",
+          "ldr\tq1, [x8, #48]",
+          "ldr\tq2, [x7, #48]",
+          "fmul.2d\tv0, v1, v0",
+          "fadd.2d\tv0, v2, v0",
+          "str\tq0, [x7, #48]",
+          "add\tx9, x9, #1",
+          "add\tx8, x8, #64",
+          "add\tx7, x7, #64",
+          "b\t0x434 <_mech_canonical_program_entry_v1+0x434>"
+        ],
+        "grouped_tail": [
+          "ldr\tq31, [x8, x9, lsl #4]",
+          "ldr\tq0, [x7, x9, lsl #4]",
+          "dup.2d\tv1, v22[0]",
+          "fmul.2d\tv31, v31, v1",
+          "fadd.2d\tv31, v0, v31",
+          "str\tq31, [x7, x9, lsl #4]",
+          "add\tx9, x9, #1",
+          "b\t0x448 <_mech_canonical_program_entry_v1+0x448>"
+        ]
+      }
+    }
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-211-streamed-product-output-groups/qualification.tar.gz",
+    "sha256": "5b6a7af2a81d6f83a0c2e83ecfd304097225ebe2feb9a2c4c40c8bca3deaeab9"
+  }
+}

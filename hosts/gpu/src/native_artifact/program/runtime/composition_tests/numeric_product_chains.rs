@@ -297,6 +297,10 @@ fn numeric_product_chains_ordered_banks_fees_empty_axes_aliases_and_restored_hel
         for (rows, columns, inner, outputs) in [
             (3, 5, 4, 3),
             (5, 3, 7, 1),
+            (5, 8, 7, 1),
+            (5, 9, 7, 1),
+            (5, 15, 7, 1),
+            (5, 16, 7, 1),
             (1, 1, 1, 1),
             (2, 4, 3, 6),
             (0, 3, 4, 5),

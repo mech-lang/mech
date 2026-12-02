@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 768,
+  "new_performance_observations": 0,
   "latest_experiment": "training-experiments/borrowed-product-operands-screen.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
@@ -130,15 +130,15 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/borrowed-product-operands-regression-diagnostic.json",
-  "latest_diagnostic_compiler_fingerprint": "ea65c1a5d1777e7e2b9e0867334996d39b7efd03f95b8fc9dfdb79b6ad3da7c2",
+  "latest_diagnostic": "training-experiments/streamed-product-output-groups-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "6c4ef5d1faac64f4f051ad2da54527466f8811d1f42412abf34a3d8c5ffaba6a",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/borrowed-product-operands-qualification.json",
-  "latest_source_candidate_status": "Borrowed-product candidate archived after the fresh screen and rerun. The verified shared phase-owner working source has been restored. The full optimization aggregate slowed and the repeated 3mm interval included zero.",
-  "working_compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
+  "latest_source_candidate": "training-experiments/streamed-product-output-groups-qualification.json",
+  "latest_source_candidate_status": "Grouped streamed-product outputs passed bit and resource comparison and the group/tail witnesses.",
+  "working_compiler_fingerprint": "6c4ef5d1faac64f4f051ad2da54527466f8811d1f42412abf34a3d8c5ffaba6a",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,15 +147,13 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "The borrowed product-operand candidate missed the accepted optimization aggregate in the fresh screen.",
+    "status": "Grouped streamed-product outputs passed bit and resource comparison and the group/tail witnesses.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
-      "atax",
-      "2mm",
-      "3mm"
+      "atax"
     ],
     "holdout_used": false,
-    "performance_observations": 1920,
+    "performance_observations": 0,
     "raw_O15_speedup": 0.9658114792209299,
     "total_runtime_ratios": {
       "previous_mech_over_c": 3.3000316182734664,
@@ -174,7 +172,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/borrowed-product-operands-qualification.json",
+    "phase_diagnostic": "training-experiments/streamed-product-output-groups-qualification.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -277,7 +275,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Four-case diagnostic with fresh controls, measured only on the optimization set.",
+  "new_performance_observations_scope": "Untimed source and resource checks.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -366,13 +364,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "3mm reached the modified single-product routine 2 times in both builds.",
-    "correlation reached the modified single-product routine 8 times in both builds.",
-    "doitgen reached the modified single-product routine 0 times in both builds.",
-    "3mm retains the same source route and emitted Object, with less measured host work in both product callbacks.",
-    "Doitgen bypassed the modified helper. Correlation reached it eight times. The repeat 3mm result was +0.65% with a 95% interval of -2.85% to +5.59%."
+    "The generated streamed producer feeds four contiguous output pairs per reached full group.",
+    "ATAX executes 798 to 228 paired output update bodies with the same number of ordered output updates.",
+    "The lowered complete groups carry current pointers with fixed-offset input and output instructions."
   ],
-  "next_source_question": "Group streamed transposed-product output updates using contiguous independent columns.",
+  "next_source_question": "Measure freshly interleaved optimization timings against the accepted and working builds and strict C.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-98-holdout.json",
