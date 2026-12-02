@@ -11,8 +11,8 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 2880,
-  "latest_experiment": "training-experiments/numerical-region-setup-screen.json",
+  "new_performance_observations": 1050,
+  "latest_experiment": "training-experiments/numerical-region-setup-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -137,8 +137,8 @@
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
   "latest_source_candidate": "training-experiments/immutable-reduction-views-qualification.json",
-  "latest_source_candidate_status": "Setup-only selected for independent confirmation against the last accepted compiler. All three arms trailed the newest working executable in the same timing blocks.",
-  "working_compiler_fingerprint": "04c6ae7c8071dd4177c7f8c6be5af6255f83df9341155cdf5958289378f4ea1c",
+  "latest_source_candidate_status": "Setup-only confirmation classified inconclusive.",
+  "working_compiler_fingerprint": "dfbf0dc916783a77b9c466b6a668ad95e6c14270cc5483de27e5003de0d49512",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,7 +147,7 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Setup-only selected for independent confirmation against the last accepted compiler. All three arms trailed the newest working executable in the same timing blocks.",
+    "status": "Setup-only confirmation classified inconclusive.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
       "durbin",
@@ -163,9 +163,9 @@
     },
     "training_comparison": "training-experiments/numerical-region-setup-screen.json",
     "equal_weight_ratios": {
-      "previous_mech_over_c": 5.826758011030518,
-      "new_mech_over_c": 5.7974035725126605,
-      "speedup_percent": 0.5063376760078508
+      "previous_mech_over_c": 5.941755193756314,
+      "new_mech_over_c": 5.9640617700241485,
+      "speedup_percent": -0.37401651974748873
     },
     "working_at_or_below_C": [],
     "physical_diagnostic": "training-experiments/immutable-reduction-views-executed.json",
@@ -273,7 +273,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Optimization-set factorial with fresh working, accepted and C controls.",
+  "new_performance_observations_scope": "525 optimization and 525 reporting-only holdout observations.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -369,100 +369,100 @@
   "next_source_question": "Can the preserved bank facts eliminate projection materialization across two consumers and move Durbin to direct ordered native pairs while setup is isolated in its own confirmation?",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
-  "latest_report_only_holdout": "round-92-holdout.json",
+  "latest_report_only_holdout": "round-93-holdout.json",
   "working_cases_by_margin": {
-    "receipt": "round-92-optimization.json",
-    "baseline": "Fresh accepted89 from this formal campaign",
+    "receipt": "round-93-progress.json",
+    "baseline": "Fresh accepted89",
     "cases": [
       {
         "program": "durbin",
-        "previous_mech_over_c": 15.195730302768085,
-        "new_mech_over_c": 15.223065549451723,
-        "speedup_percent": -0.1795646651775895
-      },
-      {
-        "program": "mvt",
-        "previous_mech_over_c": 11.232828532768979,
-        "new_mech_over_c": 11.791752965636542,
-        "speedup_percent": -4.739960500329154
+        "previous_mech_over_c": 20.096379366913517,
+        "new_mech_over_c": 19.12538626727524,
+        "speedup_percent": 5.076985562899239
       },
       {
         "program": "gramschmidt",
-        "previous_mech_over_c": 11.071049878618533,
-        "new_mech_over_c": 11.381159286600647,
-        "speedup_percent": -2.7247611616086798
+        "previous_mech_over_c": 11.828838543736572,
+        "new_mech_over_c": 12.23737917764884,
+        "speedup_percent": -3.3384651074509053
       },
       {
-        "program": "atax",
-        "previous_mech_over_c": 9.76212333315281,
-        "new_mech_over_c": 8.968196581920473,
-        "speedup_percent": 8.852691218130303
+        "program": "mvt",
+        "previous_mech_over_c": 10.394223703180376,
+        "new_mech_over_c": 12.104773448773448,
+        "speedup_percent": -14.131199999999989
       },
       {
         "program": "bicg",
-        "previous_mech_over_c": 10.071686880255456,
-        "new_mech_over_c": 8.952229598075572,
-        "speedup_percent": 12.504787437763309
+        "previous_mech_over_c": 10.188710548605256,
+        "new_mech_over_c": 9.83717441534763,
+        "speedup_percent": 3.573547834113544
       },
       {
-        "program": "2mm",
-        "previous_mech_over_c": 8.434438443707316,
-        "new_mech_over_c": 8.298038313626016,
-        "speedup_percent": 1.6437635610493828
+        "program": "atax",
+        "previous_mech_over_c": 9.339438587935312,
+        "new_mech_over_c": 9.050244965240811,
+        "speedup_percent": 3.1954231493755536
       },
       {
         "program": "correlation",
-        "previous_mech_over_c": 7.270352161095449,
-        "new_mech_over_c": 8.036198625172775,
-        "speedup_percent": -9.529959372561681
+        "previous_mech_over_c": 7.444745853421913,
+        "new_mech_over_c": 7.6145879641463665,
+        "speedup_percent": -2.2304832713754608
       },
       {
-        "program": "3mm",
-        "previous_mech_over_c": 5.970639931628581,
-        "new_mech_over_c": 5.74554957758892,
-        "speedup_percent": 3.917647058823537
-      },
-      {
-        "program": "cholesky",
-        "previous_mech_over_c": 5.192971462515759,
-        "new_mech_over_c": 5.219287374088721,
-        "speedup_percent": -0.50420507028619
+        "program": "2mm",
+        "previous_mech_over_c": 6.079577086626732,
+        "new_mech_over_c": 7.259877106839517,
+        "speedup_percent": -16.257851239669417
       },
       {
         "program": "nussinov",
-        "previous_mech_over_c": 5.2329585230550935,
-        "new_mech_over_c": 5.159159360849725,
-        "speedup_percent": 1.4304493628437553
+        "previous_mech_over_c": 5.994618064122349,
+        "new_mech_over_c": 6.058309260518251,
+        "speedup_percent": -1.0513031550068663
       },
       {
-        "program": "covariance",
-        "previous_mech_over_c": 3.9206719821522085,
-        "new_mech_over_c": 3.714380977115487,
-        "speedup_percent": 5.553846153846154
+        "program": "3mm",
+        "previous_mech_over_c": 6.0545351543899715,
+        "new_mech_over_c": 5.351681043951065,
+        "speedup_percent": 13.13333333333333
+      },
+      {
+        "program": "cholesky",
+        "previous_mech_over_c": 5.042231662101893,
+        "new_mech_over_c": 5.323920581772391,
+        "speedup_percent": -5.2910052910053125
       },
       {
         "program": "doitgen",
-        "previous_mech_over_c": 3.6192356797786056,
-        "new_mech_over_c": 3.2500833549760513,
-        "speedup_percent": 11.35824175824176
+        "previous_mech_over_c": 3.743317435482148,
+        "new_mech_over_c": 3.6338654207162713,
+        "speedup_percent": 3.0119996778610103
+      },
+      {
+        "program": "covariance",
+        "previous_mech_over_c": 3.951526021990005,
+        "new_mech_over_c": 3.2685462157201273,
+        "speedup_percent": 20.895522388059717
       },
       {
         "program": "gemm",
-        "previous_mech_over_c": 2.759158504763153,
-        "new_mech_over_c": 3.2073613937174796,
-        "speedup_percent": -13.974193548387104
+        "previous_mech_over_c": 3.094312725824487,
+        "new_mech_over_c": 3.180576157210288,
+        "speedup_percent": -2.712195121951222
       },
       {
         "program": "deriche",
-        "previous_mech_over_c": 2.572089875989245,
-        "new_mech_over_c": 2.626422869945508,
-        "speedup_percent": -2.068707007466397
+        "previous_mech_over_c": 2.874805846145408,
+        "new_mech_over_c": 2.9877073121031184,
+        "speedup_percent": -3.778866340097975
       },
       {
         "program": "seidel-2d",
-        "previous_mech_over_c": 1.6275068131329054,
-        "new_mech_over_c": 1.6321435846802923,
-        "speedup_percent": -0.28409090909089496
+        "previous_mech_over_c": 1.585063799139046,
+        "new_mech_over_c": 1.5817205726458565,
+        "speedup_percent": 0.21136644177277564
       }
     ]
   },
