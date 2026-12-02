@@ -14,6 +14,8 @@ use std::collections::BTreeSet;
 pub(super) struct AdmittedProjection {
     pub q: Value,
     pub a: Value,
+    /// Separate private destination when the compact caller defers publication.
+    pub a_output: Option<Value>,
     pub r: Value,
     pub pivot: Value,
     pub norm: Value,
@@ -50,6 +52,10 @@ impl AdmittedProjection {
         rollback: Block,
     ) {
         let a_column = Self::advance(b, self.a, column);
+        let write_column = self
+            .a_output
+            .map(|dst| Self::advance(b, dst, column))
+            .unwrap_or(a_column);
         let upper = Self::advance(b, r_row, column);
         let kind = if vector { types::F64X2 } else { types::F64 };
         let mut sum = b.ins().f64const(0.0);
@@ -88,7 +94,8 @@ impl AdmittedProjection {
             let updated = f64_arithmetic(b, F64Sub, old, scaled);
             let invalid = nonfinite_mask(b, updated, vector);
             bad = b.ins().bor(bad, invalid);
-            b.ins().store(MemFlags::new(), updated, a_column, offset);
+            b.ins()
+                .store(MemFlags::new(), updated, write_column, offset);
         }
         require_finite_mask(b, bad, vector, rollback);
     }
@@ -129,6 +136,7 @@ impl AdmittedProjection {
         let upper = Self::advance(b, r_row, column);
         b.ins().store(MemFlags::new(), coefficient, upper, 0);
 
+        let displacement = self.a_output.map(|dst| b.ins().isub(dst, self.a));
         let first = b.ins().iconst(types::I64, 0);
         let head = b.create_block();
         let body = b.create_block();
@@ -155,7 +163,8 @@ impl AdmittedProjection {
         let product = f64_arithmetic(b, F64Mul, factor, coefficient);
         let updated = f64_arithmetic(b, F64Sub, old, product);
         finite(b, updated, pair, rollback);
-        b.ins().store(MemFlags::new(), updated, cell, 0);
+        let target = displacement.map(|d| b.ins().iadd(cell, d)).unwrap_or(cell);
+        b.ins().store(MemFlags::new(), updated, target, 0);
         let next = b.ins().iadd_imm(row, 1);
         let next_cell = b.ins().iadd_imm(cell, width);
         let next_unit = b.ins().iadd_imm(unit, 8);

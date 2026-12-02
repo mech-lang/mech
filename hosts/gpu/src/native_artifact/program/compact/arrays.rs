@@ -44,7 +44,7 @@ pub(in crate::native_artifact) struct Arrays {
     register_backing: bool,
 }
 
-fn declare_import<M: Module>(
+pub(super) fn declare_import<M: Module>(
     module: &mut M,
     name: &str,
     parameters: usize,

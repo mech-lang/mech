@@ -190,6 +190,7 @@ fn refusals(bindings: &Bindings) {
     println!("refusal alias {} {}", overlap.status, overlap.origin);
 }
 
+#[cfg(not(gram_controls))]
 pub(super) fn run() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let actor = args.first().unwrap().as_str();
@@ -258,3 +259,10 @@ pub(super) fn run() {
 #[cfg(durbin_controls)]
 #[path = "durbin.rs"]
 pub(super) mod durbin;
+
+#[cfg(gram_controls)]
+#[path = "gramschmidt.rs"]
+mod gram;
+
+#[cfg(gram_controls)]
+pub(super) fn run() { gram::run(); }

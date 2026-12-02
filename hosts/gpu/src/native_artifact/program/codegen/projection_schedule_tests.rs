@@ -3,12 +3,13 @@ use cranelift_codegen::ir::{AbiParam, Function};
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{Linkage, Module, default_libcall_names};
 
-type Kernel = unsafe extern "C" fn(*const f64, *mut f64, *mut f64, u64, f64) -> u64;
+type Kernel = unsafe extern "C" fn(*const f64, *mut f64, *mut f64, u64, f64, *mut f64) -> u64;
 
-fn compile(rows: usize, columns: usize) -> (cranelift_jit::JITModule, Kernel) {
+fn compile(rows: usize, columns: usize, separate: bool) -> (cranelift_jit::JITModule, Kernel) {
     let mut function = Function::new();
     function.signature.params = vec![AbiParam::new(types::I64); 4];
     function.signature.params.push(AbiParam::new(types::F64));
+    function.signature.params.push(AbiParam::new(types::I64));
     function.signature.returns.push(AbiParam::new(types::I64));
     let mut ctx = FunctionBuilderContext::new();
     {
@@ -17,10 +18,11 @@ fn compile(rows: usize, columns: usize) -> (cranelift_jit::JITModule, Kernel) {
         let rollback = b.create_block();
         b.append_block_params_for_function_params(entry);
         b.switch_to_block(entry);
-        let [q, a, r, pivot, norm] = <[Value; 5]>::try_from(b.block_params(entry)).unwrap();
+        let [q, a, r, pivot, norm, output] = <[Value; 6]>::try_from(b.block_params(entry)).unwrap();
         AdmittedProjection {
             q,
             a,
+            a_output: separate.then_some(output),
             r,
             pivot,
             norm,
@@ -63,7 +65,7 @@ fn checked_projection_fixed_and_streamed_rows_preserve_order_and_abort_before_co
     let bits = |values: &[f64]| values.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
     let sentinel = -42.25;
     for rows in [4, 25] {
-        let (_module, kernel) = compile(rows, columns);
+        let (_module, kernel) = compile(rows, columns, false);
         let source = [1.0e16, 1.0, -1.0e16, -0.0, 0.0, 4.0];
         let initial = (0..rows * columns + 2)
             .map(|i| {
@@ -114,6 +116,7 @@ fn checked_projection_fixed_and_streamed_rows_preserve_order_and_abort_before_co
                     r.as_mut_ptr().add(1),
                     pivot as u64,
                     norm,
+                    core::ptr::null_mut(),
                 )
             };
             assert_eq!(status, 1);
@@ -143,6 +146,7 @@ fn checked_projection_fixed_and_streamed_rows_preserve_order_and_abort_before_co
                     r.as_mut_ptr().add(1),
                     1,
                     3.5,
+                    core::ptr::null_mut(),
                 )
             };
             assert_eq!(status, 0);
@@ -150,6 +154,75 @@ fn checked_projection_fixed_and_streamed_rows_preserve_order_and_abort_before_co
             assert_eq!(a[rows * columns + 1], sentinel);
             assert_eq!(r[0], sentinel);
             assert_eq!(r[columns * columns + 1], sentinel);
+        }
+    }
+}
+
+#[test]
+fn staged_projection_reads_frozen_inputs_and_writes_only_selected_cells() {
+    let columns = 7;
+    let poison = f64::from_bits(0x7ff800000000aa55);
+    for rows in [4, 25] {
+        let (_old, ordinary) = compile(rows, columns, false);
+        let (_new, staged) = compile(rows, columns, true);
+        for fail in [false, true] {
+            let pivot = 2;
+            let mut source: Vec<_> = (0..rows * columns).map(|i| i as f64 - 1.25).collect();
+            if fail {
+                source[columns - 1] = f64::INFINITY;
+            }
+            let initial: Vec<_> = source.iter().map(|x| x.to_bits()).collect();
+            let q = vec![0.25f64; rows];
+            let mut expected = source.clone();
+            let mut expected_r = vec![poison; columns * columns];
+            let mut scratch = vec![poison; rows * columns + 2];
+            let mut r = vec![poison; columns * columns];
+            // SAFETY: the two entries see full live loans. The staged entry's
+            // destination is between canaries and disjoint from its frozen input.
+            let old = unsafe {
+                ordinary(
+                    q.as_ptr(),
+                    expected.as_mut_ptr(),
+                    expected_r.as_mut_ptr(),
+                    pivot as u64,
+                    2.5,
+                    std::ptr::null_mut(),
+                )
+            };
+            let new = unsafe {
+                staged(
+                    q.as_ptr(),
+                    source.as_mut_ptr(),
+                    r.as_mut_ptr(),
+                    pivot as u64,
+                    2.5,
+                    scratch.as_mut_ptr().add(1),
+                )
+            };
+            assert_eq!((old, new), (u64::from(!fail), u64::from(!fail)));
+            assert!(
+                source
+                    .iter()
+                    .zip(&initial)
+                    .all(|(x, &raw)| x.to_bits() == raw)
+            );
+            assert_eq!(scratch[0].to_bits(), poison.to_bits());
+            assert_eq!(scratch.last().unwrap().to_bits(), poison.to_bits());
+            if !fail {
+                assert!(
+                    r.iter()
+                        .zip(&expected_r)
+                        .all(|(x, y)| x.to_bits() == y.to_bits())
+                );
+                for (index, &reference) in expected.iter().enumerate() {
+                    let value = if index % columns < pivot {
+                        poison
+                    } else {
+                        reference
+                    };
+                    assert_eq!(scratch[1 + index].to_bits(), value.to_bits());
+                }
+            }
         }
     }
 }

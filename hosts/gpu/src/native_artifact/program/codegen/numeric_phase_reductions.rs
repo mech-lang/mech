@@ -649,6 +649,8 @@ pub(in crate::native_artifact) struct CompactMapOutput {
     /// When the old owner can be reused, the map wrote to separate scratch.
     /// Publish the selected cells into this old backing only after success.
     pub write_back: Option<(Value, Value)>,
+    /// A larger transaction publishes selected cells only after all its maps succeed.
+    pub deferred: bool,
 }
 
 /// Emit a checked compact range map or ordered scalar fold. The caller
@@ -670,7 +672,13 @@ pub(in crate::native_artifact) fn emit_compact_range_map(
         .map(|mask| super::numeric_map::selection::Selection::new(b, mask, captures))
         .transpose()?;
     let whole_output_initialized = output.as_ref().and_then(|output| {
-        output.write_back.map(|(reuse, _)| b.ins().icmp_imm(IntCC::Equal, reuse, 0))
+        if output.deferred {
+            Some(b.ins().iconst(types::I8, 0))
+        } else {
+            output
+                .write_back
+                .map(|(reuse, _)| b.ins().icmp_imm(IntCC::Equal, reuse, 0))
+        }
     });
     let frame = emit_region_with_selection(
         b,

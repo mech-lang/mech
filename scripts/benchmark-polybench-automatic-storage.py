@@ -119,6 +119,19 @@ def setup(args):
             "strict controls or qualification changed")
     require(all(c["calls"][name]["cells"]==n and c["calls"][name]["status"]==0 for name in ("warm","actual")),
             "missing complete C live-outs")
+    if case_name=="gramschmidt":
+        require(args.lane=="whole" and c["whole_timer_segments"]==["kernel_gramschmidt"]
+                and c["upstream_scratch"]==[] and c["upstream_mutated_inputs"]==["A","R","Q"]
+                and c["visible_shapes"]==[case["inputs"][name]["shape"] for name in ("A","R","Q")],
+                "Gram–Schmidt requires complete ordinary calls and three native live-outs")
+        for folder in (prev,cand):
+            evidence=read(folder/"qualification.json")
+            require(evidence["changed_control"]=={"receipt_sha256":sha(control/"qualification.json"),
+                    "raw_sha256":sha(control/"changed.stdout")},"changed Gram–Schmidt oracle differs")
+            for form in ("original","decoded"):
+                require(sha(folder/form/"gram_oracle.rs")==evidence["forms"][form]["changed_oracle_source_sha256"]
+                        and evidence["forms"][form]["actors"]["whole"]["actual"]["liveout_sha256"]==c["calls"]["actual"]["liveout_sha256"],
+                        "Gram–Schmidt input oracle or output bits differ")
     if case_name=="durbin":
         require(c["upstream_mutated_inputs"]==[] and c["visible_shape"]==case["inputs"]["y"]["shape"]
                 and c["changed_oracle"]["raw_sha256"]==sha(control/"changed.stdout"),
@@ -202,10 +215,12 @@ def main():
     p.add_argument("action",choices=("plan","run"))
     for key in ("repo","previous","candidate","control","strict-kernel","out"):
         p.add_argument("--"+key,type=lambda arg:Path(arg).resolve(),required=True)
-    p.add_argument("--case",choices=("3mm","doitgen","gemm","durbin"),default="3mm")
+    p.add_argument("--case",choices=("3mm","doitgen","gemm","durbin","gramschmidt"),default="3mm")
     p.add_argument("--lane",choices=("whole","kernel","prepared"),required=True)
     p.add_argument("--phase",choices=("screen","confirm"),required=True)
     args=p.parse_args()
+    if args.case=="gramschmidt" and args.lane!="whole":
+        p.error("Gram–Schmidt is qualified for --lane whole")
     if args.lane=="prepared" and args.case!="durbin":
         p.error("the prepared ordinary-entry lane currently has a complete Durbin control")
     workers,fingerprints,expected,values,validation=setup(args)
@@ -278,6 +293,8 @@ def main():
             tar.add(folder/"original/score",arcname=role+"/original/score")
             if args.lane=="prepared":
                 tar.add(folder/"original/score-prepared",arcname=role+"/original/score-prepared")
+            if args.case=="gramschmidt":
+                tar.add(folder/"original/gram_oracle.rs",arcname=role+"/original/gram_oracle.rs")
             if args.case=="durbin":
                 tar.add(folder/"original/durbin_oracle.rs",arcname=role+"/original/durbin_oracle.rs")
         if args.lane=="kernel":

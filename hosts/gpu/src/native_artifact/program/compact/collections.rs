@@ -298,7 +298,7 @@ impl Collections {
             .as_ref()
             .ok_or_else(|| backend("compact collection cursor is not a source generator"))
     }
-    fn view(&self, b: &mut FunctionBuilder<'_>, id: u32) -> Vec<Value> {
+    pub(super) fn view(&self, b: &mut FunctionBuilder<'_>, id: u32) -> Vec<Value> {
         self.builders[id as usize]
             .iter()
             .map(|&v| b.use_var(v))
@@ -821,7 +821,12 @@ impl Collections {
             columns,
             &views,
             &captures,
-            Some(CompactMapOutput { data, bytes, write_back }),
+            Some(CompactMapOutput {
+                data,
+                bytes,
+                write_back,
+                deferred: false,
+            }),
             rectangle.mask.as_ref(),
             failed,
         )?;

@@ -18,6 +18,10 @@ SUPPORT = {
 }
 
 SCOPE = {
+    "gramschmidt": {"header":"cdd62972c51689f2c0408da9aa5fd331e8883453ab4b29b653630f94edbba0c5",
+        "visible":"A, R, Q (caller-owned inputs/outputs, in that order)", "mutable_inputs":["A","R","Q"],
+        "c_scratch":[], "included":["call published kernel_gramschmidt on all three current matrices, including its scalar locals and return"],
+        "prepared":"A, R and Q are caller-owned initialized matrices. Restore all three snapshots before cache preparation"},
     "3mm": {"header":"93158ef7ccd8f9558029303299d000548f888eb77bf52b8b42d618c12d669804",
         "visible":"G", "mutable_inputs":[], "c_scratch":["E","F"],
         "included":["allocate E, F, G using the published declarations; execute all three matrix products","free G, F and E"],
@@ -93,7 +97,8 @@ def main():
     mats=case["inputs"]
     shape=([mats["A"]["shape"][0],mats["D"]["shape"][1]] if name=="3mm"
            else mats["y"]["shape"] if name=="durbin" else mats[scope["mutable_inputs"][0]]["shape"])
-    assert all(c["shapes"]==[shape] for c in calls.values())
+    visible_shapes=([mats[k]["shape"] for k in ("A","R","Q")] if name=="gramschmidt" else [shape])
+    assert all(c["shapes"]==visible_shapes for c in calls.values())
     # Verify every live-out against the fixture in Python as well as in the C call.
     for segment in check.stdout.decode().split("call ")[1:]:
         actual=[struct.unpack(">d",bytes.fromhex(line[5:]))[0] for line in segment.splitlines() if line.startswith("word ")]
@@ -128,7 +133,27 @@ def main():
                        "outside":"all published buffers, initialization, snapshot restoration, matched warm-up/cache and output inspection",
                        "command":[str(kernel),"1"]}}
     receipt["matrix_shapes"]={k:v["shape"] for k,v in mats.items() if isinstance(v,dict) and "shape" in v}
-    receipt["visible_shape"]=shape
+    if name=="gramschmidt":
+        receipt["visible_shapes"]=visible_shapes
+        receipt["whole_timer_segments"]=["kernel_gramschmidt"]
+        receipt["excluded"]=[scope["prepared"],"warm-up and cache preparation",
+                             "inspect all three arrays and free caller backing after the timer"]
+        changed=subprocess.run([str(target),"changed"],cwd=out,env=env,capture_output=True,check=True)
+        (out/"changed.stdout").write_bytes(changed.stdout)
+        table=[line.split() for line in changed.stdout.decode().splitlines()]
+        names=["A","R","Q"]
+        wanted=[(key,struct.pack(">d",2*value if key=="A" else -(index+1)*0.125 if key=="R" else (index+1)*0.25).hex())
+                for key in names for index,value in enumerate(mats[key]["values"])]
+        assert [(key,bits) for key,bits,_ in table]==wanted
+        assert all(math.isfinite(struct.unpack(">d",bytes.fromhex(bits))[0]) for _,_,bits in table)
+        retained=sum(1 for j,(_,a,b) in enumerate([r for r in table if r[0]=="R"])
+                     if j%visible_shapes[1][1]<j//visible_shapes[1][1] and a==b)
+        assert retained==visible_shapes[1][0]*(visible_shapes[1][0]-1)//2
+        receipt["changed_oracle"]={"method":"published strict kernel on 2*A, distinct nonzero initialized Q and R",
+                                   "raw_sha256":sha(out/"changed.stdout"),"rows":len(table),
+                                   "unchanged_strict_lower_R_words":retained}
+    else:
+        receipt["visible_shape"]=shape
     if name=="durbin":
         changed=subprocess.run([str(target),"changed"],cwd=out,env=env,capture_output=True,check=True)
         (out/"changed.stdout").write_bytes(changed.stdout)

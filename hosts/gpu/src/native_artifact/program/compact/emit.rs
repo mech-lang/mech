@@ -705,6 +705,17 @@ fn define_entry<M: Module>(
             prepared, actions, &layout, &owner_flow, &phases,
             |site| owns_source(site) && cfg_reachable[site],
         );
+        // The single-entry transition captures canonical source views. Every
+        // skipped source site, its continuation and all hidden builders belong
+        // to this unit. Independent view and phase bodies retain their routes.
+        let projections = if worker.is_none() && memory && !partitioned {
+            super::projection_transition::Transition::derive_all(prepared, &flow, layout, &owner_flow)
+                .into_iter().filter(|p| cfg_reachable[p.exit]
+                    && p.sites.iter().all(|&site| owns_source(site) && cfg_reachable[site] && !product_views.contains_key(&site))
+                    && phases.iter().all(|phase| !p.sites.contains(&phase.header)
+                        && phase.destinations().iter().all(|site| !p.sites.contains(site))))
+                .collect::<Vec<_>>()
+        } else { Vec::new() };
         let packs = packs
             .iter()
             .filter(|p| {
@@ -1185,6 +1196,9 @@ fn define_entry<M: Module>(
                     required.insert(phase.header);
                     required.extend(phase.destinations());
                 }
+                for transition in &projections {
+                    required.extend([transition.entry, transition.exit]);
+                }
                 for pack in &packs {
                     required.extend([pack.first, pack.next as usize]);
                 }
@@ -1250,6 +1264,9 @@ fn define_entry<M: Module>(
                 for destination in phase.destinations() {
                     remaining[destination] += 1;
                 }
+            }
+            for transition in &projections {
+                remaining[transition.exit] += 1;
             }
             for pack in &packs {
                 remaining[pack.next as usize] += 1;
@@ -1769,6 +1786,14 @@ fn define_entry<M: Module>(
                         if remaining[destination] == 0 {
                             b.seal_block(blocks[destination].unwrap());
                         }
+                    }
+                }
+                if let Some(transition) = projections.iter().find(|p| p.entry == site) {
+                    transition.emit(module, &mut b, input, &words, layout, arrays.as_ref().expect("concrete storage"),
+                        &collections, plan, blocks[transition.exit].expect("transition exit"), error)?;
+                    remaining[transition.exit] -= 1;
+                    if remaining[transition.exit] == 0 {
+                        b.seal_block(blocks[transition.exit].unwrap());
                     }
                 }
                 if let Some(reduction) = reductions.get(&site) {
@@ -2845,6 +2870,9 @@ fn define_entry<M: Module>(
                 }
             }
             report["transpose_product_views"] = serde_json::json!(view_decisions);
+            if !projections.is_empty() {
+                report["projection_transitions"] = serde_json::json!(projections.iter().map(|p|p.summary()).collect::<Vec<_>>());
+            }
             report["bit_counts"] = serde_json::json!(bit_counts);
             report["native_string_classes"] = serde_json::json!(
                 shared

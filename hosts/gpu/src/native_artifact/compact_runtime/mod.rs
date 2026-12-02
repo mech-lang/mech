@@ -609,6 +609,33 @@ pub unsafe extern "C" fn mech_compact_allocate_backing(
         )
         .into()
 }
+/// Test a current compact F64 bank without changing any owner or reserving
+/// storage. The compiler additionally proves last use and checks for raw
+/// borrowed spans that carry no counted owner.
+///
+/// # Safety
+/// A nonzero owner token is from a live compact view, as for writable().
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_exclusive_f64(
+    heap: &Heap<'_>,
+    owner: *mut Owner,
+    data: *const u8,
+    cells: usize,
+) -> u64 {
+    if owner.is_null() {
+        return 0;
+    }
+    let record = unsafe { &*owner };
+    u64::from(
+        heap.owner_at(record.slot) == Some(owner)
+            && record.references == 1
+            && record.data.cast_const() == data
+            && record.capacity == cells
+            && record.stride == 8
+            && record.alignment() == 8,
+    )
+}
+
 /// A successful writable view keeps the source's length, rows, and columns,
 /// whether its backing was reused or copied.
 ///
@@ -871,6 +898,31 @@ mod tests {
         assert_eq!(heap.counters.requested_payload_bytes, 11);
         assert_eq!(heap.counters.payload_requests, 2);
         assert!(heap.registry.is_none());
+    }
+
+    #[test]
+    fn projection_loan_checks_heap_backing_shape_and_live_reference() {
+        let mut heap = Heap::new();
+        let other = Heap::new();
+        let view = heap.allocate(4, 8, 8, false).unwrap();
+        let owner = view[5] as *mut Owner;
+        let data = view[0] as *const u8;
+        // SAFETY: all queries use this still-live owner and never dereference data.
+        unsafe {
+            assert_eq!(mech_compact_exclusive_f64(&heap, owner, data, 4), 0);
+            (*owner).references = 1;
+            assert_eq!(mech_compact_exclusive_f64(&heap, owner, data, 4), 1);
+            assert_eq!(mech_compact_exclusive_f64(&other, owner, data, 4), 0);
+            assert_eq!(
+                mech_compact_exclusive_f64(&heap, owner, data.wrapping_add(8), 4),
+                0
+            );
+            assert_eq!(mech_compact_exclusive_f64(&heap, owner, data, 3), 0);
+            (*owner).references = 2;
+            assert_eq!(mech_compact_exclusive_f64(&heap, owner, data, 4), 0);
+            (*owner).references = 0;
+            heap.release(owner).unwrap();
+        }
     }
 
     #[test]

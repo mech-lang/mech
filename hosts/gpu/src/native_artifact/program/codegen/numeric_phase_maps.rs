@@ -8,7 +8,7 @@ use crate::native_artifact::program::prepare::{
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
-    Block, InstBuilder, MemFlags, StackSlotData, StackSlotKind, condcodes::IntCC, types,
+    Block, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types,
 };
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
@@ -976,16 +976,17 @@ pub(super) fn emit_projection_consumers(
     }
     let norm = words.read(b, group.norm as usize);
     let norm = b.ins().bitcast(types::F64, MemFlags::new(), norm);
-    loops.extend(super::projection_schedule::AdmittedProjection {
+    loops.extend(admitted_projection(
+        b,
+        group,
         q,
-        a: a.destination,
-        r: r.destination,
+        a.destination,
+        None,
+        r.destination,
         pivot,
         norm,
-        rows: group.rows,
-        columns: group.columns,
-        q_is_left_operand: group.normalized_is_left_operand,
-    }.emit(b, miss));
+        miss,
+    ));
     for (root, pointer) in [(group.data, a.destination), (group.upper, r.destination)] {
         words.write(b, shadow + proof.view(root), pointer);
         words.write(b, shadow + proof.private_flag(root), one);
@@ -997,4 +998,60 @@ pub(super) fn emit_projection_consumers(
         compound: None,
         loop_bounds: loops,
     })
+}
+
+// Both the metered whole-root transaction and the compact source interval
+// supply initialized private destinations. Checked arithmetic can touch these
+// banks before returning to ordinary source without exposing any mutation.
+fn admitted_projection(
+    b: &mut FunctionBuilder<'_>,
+    group: &crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers,
+    q: Value,
+    a: Value,
+    a_output: Option<Value>,
+    r: Value,
+    pivot: Value,
+    norm: Value,
+    miss: Block,
+) -> Vec<super::numeric_transaction::LoopBound> {
+    super::projection_schedule::AdmittedProjection {
+        q,
+        a,
+        a_output,
+        r,
+        pivot,
+        norm,
+        rows: group.rows,
+        columns: group.columns,
+        q_is_left_operand: group.normalized_is_left_operand,
+    }
+    .emit(b, miss)
+}
+
+pub(in crate::native_artifact::program) fn emit_compact_projection_consumers(
+    b: &mut FunctionBuilder<'_>,
+    group: &crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers,
+    q: Value,
+    a: Value,
+    a_output: Value,
+    r: Value,
+    pivot: Value,
+    norm: Value,
+    miss: Block,
+) {
+    admitted_projection(b, group, q, a, Some(a_output), r, pivot, norm, miss);
+}
+
+/// Publish only source-proved identity-mask changes from a completed compact
+/// transaction. The previous owner is both exclusive and dead on this edge.
+pub(in crate::native_artifact::program) fn publish_compact_mask(
+    b: &mut FunctionBuilder<'_>,
+    mask: &crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
+    captures: &BTreeMap<u32, Value>,
+    scratch: Value,
+    old: Value,
+) -> Result<Value, NativeCompileError> {
+    let selected = super::numeric_map::selection::Selection::new(b, mask, captures)?;
+    publish_compact_selected_rows(b, &selected, scratch, old, mask.columns());
+    Ok(selected.count())
 }
