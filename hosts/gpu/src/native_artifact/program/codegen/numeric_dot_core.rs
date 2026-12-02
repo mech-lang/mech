@@ -201,8 +201,21 @@ fn emit_inner(
     (sums, loops)
 }
 
+/// Symmetric ordered products share one physical reduction stride.
+/// Carry each address through the steady loop, with one RHS load per term.
+pub(super) fn emit_symmetric_rows(
+    b: &mut FunctionBuilder<'_>,
+    first: Stream,
+    row_pitch: Value,
+    rows: usize,
+    right: Stream,
+    count: Value,
+    vector: bool,
+) -> Vec<Value> {
+    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true)
+}
+
 /// Traverse the common reduction dimension once for a bounded output tile.
-/// Each accumulator keeps the original order and holds one scalar or pair.
 pub(super) fn emit_register_tile(
     b: &mut FunctionBuilder<'_>,
     left: Stream,
@@ -212,9 +225,85 @@ pub(super) fn emit_register_tile(
     packs: usize,
     count: Value,
 ) -> Vec<Value> {
+    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false)
+}
+
+/// Shared ordered term for a tile of independent outputs. Each operand view is
+/// fully admitted by the caller. A stream stride may be signed or zero.
+struct RowTile {
+    left: Stream,
+    row_pitch: Value,
+    height: usize,
+    right: Stream,
+    packs: usize,
+    vector: bool,
+}
+impl RowTile {
+    fn term(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        lhs: Value,
+        rhs: Value,
+        previous: &[Value],
+        stream_rows: bool,
+    ) -> Vec<Value> {
+        if stream_rows {
+            // The common RHS is available before the row loads. Keep each
+            // scalar load with its broadcast, multiply, and independent sum.
+            let right = self.right.load_at(b, rhs, self.vector);
+            let mut pointer = lhs;
+            return previous
+                .iter()
+                .enumerate()
+                .map(|(row, &sum)| {
+                    if row > 0 {
+                        pointer = b.ins().iadd(pointer, self.row_pitch);
+                    }
+                    let left = self.left.load_at(b, pointer, self.vector);
+                    let term = f64_arithmetic(b, NativeScalarOp::F64Mul, left, right);
+                    f64_arithmetic(b, NativeScalarOp::F64Add, sum, term)
+                })
+                .collect();
+        }
+        let mut left_row = lhs;
+        let factors = (0..self.height)
+            .map(|row| {
+                if row > 0 {
+                    left_row = b.ins().iadd(left_row, self.row_pitch);
+                }
+                self.left.load_at(b, left_row, self.vector)
+            })
+            .collect::<Vec<_>>();
+        let mut sums = Vec::with_capacity(self.height * self.packs);
+        for (pack, group) in previous.chunks_exact(self.height).enumerate() {
+            let right_at = b.ins().iadd_imm(rhs, 16 * pack as i64);
+            let right_term = self.right.load_at(b, right_at, self.vector);
+            for (&left_term, &sum) in factors.iter().zip(group) {
+                let term = f64_arithmetic(b, NativeScalarOp::F64Mul, left_term, right_term);
+                let sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
+                sums.push(sum);
+            }
+        }
+        sums
+    }
+}
+
+/// Traverse the common reduction dimension once for a bounded output tile.
+/// Each accumulator keeps the original order and holds one scalar or pair.
+fn emit_address_tile(
+    b: &mut FunctionBuilder<'_>,
+    left: Stream,
+    row_pitch: Value,
+    height: usize,
+    right: Stream,
+    packs: usize,
+    count: Value,
+    vector: bool,
+    stream_rows: bool,
+) -> Vec<Value> {
     debug_assert!((1..=4).contains(&height));
-    debug_assert!(packs == 1 || (packs == 2 && right.vector));
-    let vector = right.vector;
+    debug_assert!(!stream_rows || packs == 1);
+    debug_assert!(packs == 1 || (packs == 2 && right.vector && vector));
     let kind = if vector { types::F64X2 } else { types::F64 };
     let zero = b.ins().f64const(0.0);
     let identity = if vector {
@@ -238,25 +327,19 @@ pub(super) fn emit_register_tile(
     b.switch_to_block(body);
     let params = b.block_params(body).to_vec();
     let [lhs, rhs, remaining] = [params[0], params[1], params[2]];
-    let mut left_row = lhs;
-    let factors = (0..height)
-        .map(|row| {
-            if row > 0 {
-                left_row = b.ins().iadd(left_row, row_pitch);
-            }
-            left.load_at(b, left_row, vector)
-        })
-        .collect::<Vec<_>>();
-    let mut sums = Vec::with_capacity(height * packs);
-    for (pack, group) in params[3..].chunks_exact(height).enumerate() {
-        let right_at = b.ins().iadd_imm(rhs, 16 * pack as i64);
-        let right_term = right.load_at(b, right_at, vector);
-        for (&left_term, &sum) in factors.iter().zip(group) {
-            let term = f64_arithmetic(b, NativeScalarOp::F64Mul, left_term, right_term);
-            let sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
-            sums.push(sum.into());
-        }
-    }
+    let tile = RowTile {
+        left,
+        row_pitch,
+        height,
+        right,
+        packs,
+        vector,
+    };
+    let sums: Vec<_> = tile
+        .term(b, lhs, rhs, &params[3..], stream_rows)
+        .into_iter()
+        .map(Into::into)
+        .collect();
     let next = b.ins().iadd_imm(remaining, -1);
     let lhs = b.ins().iadd(lhs, left.step);
     let rhs = b.ins().iadd(rhs, right.step);
