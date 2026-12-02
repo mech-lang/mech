@@ -6,6 +6,10 @@ use cranelift_module::{Linkage, Module, default_libcall_names};
 type Kernel = unsafe extern "C" fn(*const f64, *mut f64, *mut f64, u64, f64, *mut f64) -> u64;
 
 fn compile(rows: usize, columns: usize, separate: bool) -> (cranelift_jit::JITModule, Kernel) {
+    compile_mode(rows, columns, separate, false)
+}
+
+fn compile_mode(rows: usize, columns: usize, separate: bool, journal: bool) -> (cranelift_jit::JITModule, Kernel) {
     let mut function = Function::new();
     function.signature.params = vec![AbiParam::new(types::I64); 4];
     function.signature.params.push(AbiParam::new(types::F64));
@@ -19,7 +23,7 @@ fn compile(rows: usize, columns: usize, separate: bool) -> (cranelift_jit::JITMo
         b.append_block_params_for_function_params(entry);
         b.switch_to_block(entry);
         let [q, a, r, pivot, norm, output] = <[Value; 6]>::try_from(b.block_params(entry)).unwrap();
-        AdmittedProjection {
+        let region = AdmittedProjection {
             q,
             a,
             a_output: separate.then_some(output),
@@ -29,8 +33,12 @@ fn compile(rows: usize, columns: usize, separate: bool) -> (cranelift_jit::JITMo
             rows: rows as u64,
             columns: columns as u64,
             q_is_left_operand: true,
+        };
+        if journal {
+            assert!(region.emit_exclusive(&mut b, rollback, |_, _, _| {}));
+        } else {
+            region.emit(&mut b, rollback);
         }
-        .emit(&mut b, rollback);
         let ok = b.ins().iconst(types::I64, 1);
         b.ins().return_(&[ok]);
         b.switch_to_block(rollback);
@@ -223,6 +231,50 @@ fn staged_projection_reads_frozen_inputs_and_writes_only_selected_cells() {
                     assert_eq!(scratch[1 + index].to_bits(), value.to_bits());
                 }
             }
+        }
+    }
+}
+
+
+#[test]
+fn exclusive_projection_restores_completed_pairs_and_the_scalar_tail_before_replay() {
+    let (rows, columns) = (4, 8);
+    let (_module, kernel) = compile_mode(rows, columns, true, true);
+    let (_reference_module, reference) = compile(rows, columns, false);
+    let poison = f64::from_bits(0x7ff800000000f123);
+    let q: [f64; 4] = [4.0, 0.0, -0.0, 0.0];
+    let raw = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    for (pivot, bad_column, value, fails) in [
+        (1, 0, 1.0, false),
+        (1, 1, f64::INFINITY, true),       // no column has changed
+        (1, 4, f64::MAX / 8.0, true),     // overflow after current pair's stores
+        (1, 7, f64::INFINITY, true),       // dot miss after preceding pairs
+        (1, 7, f64::MAX / 8.0, true),     // overflow after the scalar tail's store
+        (8, 0, 1.0, false),                // empty suffix
+    ] {
+        let mut initial = (0..rows*columns).map(|i| i as f64 - 3.25).collect::<Vec<_>>();
+        initial[columns] = -0.0;
+        initial[bad_column] = value;
+        let mut a = initial.clone();
+        let mut r = vec![poison;columns*columns];
+        let mut backup = vec![poison;rows*columns+2];
+        // SAFETY: all input, destination and backup spans are disjoint, live,
+        // aligned and have the exact fixed dimensions of the generated entry.
+        let status = unsafe { kernel(q.as_ptr(), a.as_mut_ptr(), r.as_mut_ptr(), pivot as u64,
+            5.0, backup.as_mut_ptr().add(1)) };
+        assert_eq!(status, u64::from(!fails));
+        assert_eq!(backup[0].to_bits(),poison.to_bits());
+        assert_eq!(backup.last().unwrap().to_bits(),poison.to_bits());
+        if fails {
+            assert_eq!(raw(&a),raw(&initial));
+        } else {
+            let mut expected = initial;
+            let mut expected_r = vec![poison;columns*columns];
+            // SAFETY: ordinary private in-place mode uses the two complete output spans.
+            assert_eq!(unsafe { reference(q.as_ptr(), expected.as_mut_ptr(),
+                expected_r.as_mut_ptr(), pivot as u64, 5.0, std::ptr::null_mut()) },1);
+            assert_eq!(raw(&a),raw(&expected));
+            assert_eq!(raw(&r),raw(&expected_r));
         }
     }
 }

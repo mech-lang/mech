@@ -1,6 +1,6 @@
 //! One contiguous projection and its proved consumers, inside an ordinary
 //! source transition. Enclosing tags, reductions and terminal exits stay on
-//! their own source paths. Checks write only to compiler-owned stack scratch.
+//! their own source paths. Failed speculative updates restore exclusive data banks before replay.
 use super::{
     arrays::{self, Arrays, work_events},
     collections::Collections,
@@ -401,7 +401,7 @@ impl<'a> Transition<'a> {
             "covered_source_sites":self.sites, "projection":self.group.producer,
             "private_output_maps": self.outputs.iter().map(|o| o.map.source.entry).collect::<Vec<_>>(),
             "register_projection_consumers":[self.group.row_store,self.group.column_update],
-            "rollback":self.entry, "publication":"selected cells after all checks into exclusive registered last-use banks; other entries replay ordinary source without writes or allocations",
+            "rollback":self.entry, "publication":"exclusive fixed-row residual writes retain original bits until all arithmetic checks succeed; on failure restore touched cells before replay; staged siblings publish after all checks",
             "private_stack_bytes":self.scratch_bytes,
             "private_bank_offsets":self.outputs.iter().map(|o| (o.map.source.entry,o.offset,o.map.source.elements*8)).collect::<Vec<_>>(),
         })
@@ -521,8 +521,8 @@ impl<'a> Transition<'a> {
             let dst = b.ins().stack_addr(types::I64, scratch, out.offset as i32);
             private.push((dst, owner, cells));
         }
-        // Nothing beyond this point touches a heap bank until every sibling
-        // map and ordered projection has finished all geometry/arithmetic checks.
+        // Siblings read their original views before the projection touches A.
+        // On an exclusive update, its emitter restores A before any source replay.
         let mut evaluated = Vec::new();
         let mut data = None;
         let mut upper = None;
@@ -574,7 +574,7 @@ impl<'a> Transition<'a> {
         let norm = words.read(b, layout.slot(self.group.norm));
         let norm = b.ins().bitcast(types::F64, MemFlags::new(), norm);
         let (old_a, new_a) = data.expect("proved update");
-        emit_compact_projection_consumers(
+        let direct = emit_compact_projection_consumers(
             b,
             &self.group,
             q,
@@ -584,6 +584,16 @@ impl<'a> Transition<'a> {
             pivot,
             norm,
             ordinary,
+            |b, end, restored| {
+                arrays.source(self.entry);
+                arrays.work(b, work_events::COPY, |b| {
+                    let columns = b.ins().isub(end, pivot);
+                    let bytes = (self.group.rows * 8) as i64;
+                    // Every overwritten cell was saved; a failed attempt also
+                    // read the saved bits and restored its registered bank.
+                    b.ins().imul_imm(columns, if restored { bytes * 2 } else { bytes })
+                });
+            },
         );
         arrays.source(self.entry);
         arrays.work(b, work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
@@ -611,7 +621,10 @@ impl<'a> Transition<'a> {
             let source = &out.map.source;
             let [rows, cols] = source.extents.map(|n| b.ins().iconst(types::I64, n as i64));
             arrays.source(source.entry as usize);
-            if let Some(mask) = &out.publish {
+            if direct && out.map.target == self.group.data {
+                // No scratch-to-owner traversal: the complete update is already
+                // in its exclusive bank and all remaining publications are copies.
+            } else if let Some(mask) = &out.publish {
                 let captures = source
                     .region
                     .captures

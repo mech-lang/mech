@@ -816,8 +816,21 @@ pub(super) fn publish_compact_selected_rows(
     base: cranelift_codegen::ir::Value,
     columns: u64,
 ) {
+    let windows = selection.windows(b);
+    copy_rectangles(b, scratch, base, columns, windows);
+}
+
+/// Copy exactly the initialized row windows. Either an empty row range or
+/// an empty column range must issue no loads and no stores.
+pub(super) fn copy_rectangles(
+    b: &mut FunctionBuilder<'_>,
+    scratch: Value,
+    base: Value,
+    columns: u64,
+    windows: impl IntoIterator<Item = ([Value; 2], [Value; 2])>,
+) {
     let row_stride = columns as i64 * 8;
-    for ([first_column, first_row], [column_count, row_count]) in selection.windows(b) {
+    for ([first_column, first_row], [column_count, row_count]) in windows {
         let row_offset = b.ins().imul_imm(first_row, row_stride);
         let column_offset = b.ins().imul_imm(first_column, 8);
         let first = b.ins().iadd(row_offset, column_offset);
@@ -977,7 +990,6 @@ pub(super) fn emit_projection_consumers(
     let norm = words.read(b, group.norm as usize);
     let norm = b.ins().bitcast(types::F64, MemFlags::new(), norm);
     loops.extend(admitted_projection(
-        b,
         group,
         q,
         a.destination,
@@ -985,8 +997,7 @@ pub(super) fn emit_projection_consumers(
         r.destination,
         pivot,
         norm,
-        miss,
-    ));
+    ).emit(b, miss));
     for (root, pointer) in [(group.data, a.destination), (group.upper, r.destination)] {
         words.write(b, shadow + proof.view(root), pointer);
         words.write(b, shadow + proof.private_flag(root), one);
@@ -1004,7 +1015,6 @@ pub(super) fn emit_projection_consumers(
 // supply initialized private destinations. Checked arithmetic can touch these
 // banks before returning to ordinary source without exposing any mutation.
 fn admitted_projection(
-    b: &mut FunctionBuilder<'_>,
     group: &crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers,
     q: Value,
     a: Value,
@@ -1012,8 +1022,7 @@ fn admitted_projection(
     r: Value,
     pivot: Value,
     norm: Value,
-    miss: Block,
-) -> Vec<super::numeric_transaction::LoopBound> {
+) -> super::projection_schedule::AdmittedProjection {
     super::projection_schedule::AdmittedProjection {
         q,
         a,
@@ -1025,7 +1034,6 @@ fn admitted_projection(
         columns: group.columns,
         q_is_left_operand: group.normalized_is_left_operand,
     }
-    .emit(b, miss)
 }
 
 pub(in crate::native_artifact::program) fn emit_compact_projection_consumers(
@@ -1038,8 +1046,10 @@ pub(in crate::native_artifact::program) fn emit_compact_projection_consumers(
     pivot: Value,
     norm: Value,
     miss: Block,
-) {
-    admitted_projection(b, group, q, a, Some(a_output), r, pivot, norm, miss);
+    record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
+) -> bool {
+    admitted_projection(group, q, a, Some(a_output), r, pivot, norm)
+        .emit_exclusive(b, miss, record)
 }
 
 /// Publish only source-proved identity-mask changes from a completed compact

@@ -4,7 +4,7 @@ use super::numeric_product_epilogues::{finite, nonfinite_mask, require_finite_ma
 use super::numeric_transaction::LoopBound;
 use crate::native_artifact::compiler::f64_arithmetic;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
-use cranelift_frontend::FunctionBuilder;
+use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul, F64Sub};
 use std::collections::BTreeSet;
 
@@ -22,6 +22,14 @@ pub(super) struct AdmittedProjection {
     pub rows: u64,
     pub columns: u64,
     pub q_is_left_operand: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Journal {
+    bits: Value,
+    /// Exclusive end of the completed columns. This value is live only on
+    /// failure edges and needs no generated mutable state on the hot path.
+    through: Variable,
 }
 
 impl AdmittedProjection {
@@ -49,6 +57,7 @@ impl AdmittedProjection {
         r_row: Value,
         vector: bool,
         factors: &[Value],
+        journal: Option<Journal>,
         rollback: Block,
     ) {
         let a_column = Self::advance(b, self.a, column);
@@ -56,6 +65,7 @@ impl AdmittedProjection {
             .a_output
             .map(|dst| Self::advance(b, dst, column))
             .unwrap_or(a_column);
+        let old_bits = journal.map(|j| Self::advance(b, j.bits, column));
         let upper = Self::advance(b, r_row, column);
         let kind = if vector { types::F64X2 } else { types::F64 };
         let mut sum = b.ins().f64const(0.0);
@@ -90,12 +100,22 @@ impl AdmittedProjection {
         for (row, q) in factors.into_iter().enumerate() {
             let offset = (row as u64 * self.columns * 8) as i32;
             let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
+            if let Some(log) = old_bits {
+                // All previous columns are independent of this tile. Log the
+                // raw word already loaded for subtraction before overwriting it.
+                b.ins().store(MemFlags::new(), old, log, offset);
+            }
             let scaled = f64_arithmetic(b, F64Mul, q, sum);
             let updated = f64_arithmetic(b, F64Sub, old, scaled);
             let invalid = nonfinite_mask(b, updated, vector);
             bad = b.ins().bor(bad, invalid);
             b.ins()
                 .store(MemFlags::new(), updated, write_column, offset);
+        }
+        if let Some(journal) = journal {
+            // No checked operation can branch out halfway through these stores.
+            let end = b.ins().iadd_imm(column, if vector { 2 } else { 1 });
+            b.def_var(journal.through, end);
         }
         require_finite_mask(b, bad, vector, rollback);
     }
@@ -180,6 +200,36 @@ impl AdmittedProjection {
     }
 
     pub(super) fn emit(&self, b: &mut FunctionBuilder<'_>, rollback: Block) -> Vec<LoopBound> {
+        self.emit_with_journal(b, rollback, None, |_, _, _| {})
+    }
+
+    /// Fixed-row updates have one check before any cell of a tile changes and
+    /// one after its last store. Streamed rows retain their staged destination.
+    pub(super) fn emit_exclusive(
+        mut self,
+        b: &mut FunctionBuilder<'_>,
+        fallback: Block,
+        record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
+    ) -> bool {
+        if !self.use_fixed_rows() {
+            self.emit(b, fallback);
+            return false;
+        }
+        let bits = self.a_output.take().expect("exclusive update has backup storage");
+        let through = b.declare_var(types::I64);
+        b.def_var(through, self.pivot);
+        self.emit_with_journal(b, fallback, Some(Journal { bits, through }), record);
+        true
+    }
+
+    fn emit_with_journal(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        fallback: Block,
+        journal: Option<Journal>,
+        mut record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
+    ) -> Vec<LoopBound> {
+        let rollback = journal.map_or(fallback, |_| b.create_block());
         // The one-based pivot was checked against both output axes. The
         // first changed A column has zero-based index pivot.
         let diagonal = b.ins().iadd_imm(self.pivot, -1);
@@ -225,7 +275,7 @@ impl AdmittedProjection {
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
         if let Some(factors) = &factors {
-            self.fixed_group(b, column, r_row, true, factors, rollback);
+            self.fixed_group(b, column, r_row, true, factors, journal, rollback);
         } else {
             self.group(b, column, r_row, true, rollback, &mut loops);
         }
@@ -239,7 +289,7 @@ impl AdmittedProjection {
         b.ins().brif(odd, tail, &[], done, &[]);
         b.switch_to_block(tail);
         if let Some(factors) = &factors {
-            self.fixed_group(b, column, r_row, false, factors, rollback);
+            self.fixed_group(b, column, r_row, false, factors, journal, rollback);
         } else {
             self.group(b, column, r_row, false, rollback, &mut loops);
         }
@@ -250,6 +300,26 @@ impl AdmittedProjection {
             latches: BTreeSet::from([latch]),
             maximum: self.columns / 2,
         });
+        if let Some(journal) = journal {
+            let success = b.create_block();
+            b.ins().jump(success, &[]);
+            b.switch_to_block(rollback);
+            // A dot miss precedes the current tile's writes. A residual miss
+            // follows all of them, including the last scalar tile when present.
+            let end = b.use_var(journal.through);
+            let written_columns = b.ins().isub(end, self.pivot);
+            let zero = b.ins().iconst(types::I64, 0);
+            let rows = b.ins().iconst(types::I64, self.rows as i64);
+            super::numeric_phase_maps::copy_rectangles(
+                b, journal.bits, self.a, self.columns,
+                [([self.pivot, zero], [written_columns, rows])],
+            );
+            record(b, end, true);
+            b.ins().jump(fallback, &[]);
+            b.switch_to_block(success);
+            let end = b.ins().iconst(types::I64, self.columns as i64);
+            record(b, end, false);
+        }
         loops
     }
 }
