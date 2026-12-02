@@ -1,0 +1,18 @@
+{
+  "source_commit": "e7659044134f6ffd8bebf4f2b6cbf9bea010cddb",
+  "compiler_sha256": "e95e7da1ea522d070b91b56866fb57c36a287caa0b9c3a8ca62484a81cea6eee",
+  "binary_bytes": 279568208,
+  "build_log": "   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 1m 02s\n",
+  "build_log_sha256": "ab4e5db9fbdf6ac097b5dcb155fa9f472aa4c9c32b61e493fa067e8bcc802d62",
+  "native_files_changed_from_baseline": {
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "ebb7654e1993222eab7139038b377ed70d0ea6e33b1c6766135308fbbe45a820",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_windows.rs": "5392aaeec4d6d8e19b83f0221eb833d5169937390f83c86985437429c6b0da46",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_compact.rs": "0e7e81c7442d7f541a8eca51b109f4b1d91bec6b704f15fd2c6aa7b5dfe3ebc2",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs": "67b3c16f3c160a1980471a787b2374e3677017c585f8b82c2cac637a3a2e056d",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_row_dots.rs": "32cb0f7b20ca89b7053d194278929a06757def3f02980a9606e8ebde9a0caaa2",
+    "hosts/gpu/src/native_artifact/program/compact/phase_function.rs": "f666a61ad830d3c129e7f91bc068806fc96871e1ce79f464922c43e7556b96b5",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "8af12262cbf0749503703f09a5d1c9ab0a17047a786023d41cb43d56bfd272d0",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/compact_ordered_phases.rs": "d7d7bb38aaf904f7a3e065c851b354985182803ec6b344616b5b0aa00ab32281"
+  },
+  "component_actor_equivalence_sha256": "57bfaacac2c85d2f0db7e38f49e08659cf4df12ecede6753341d5027da47482c"
+}
