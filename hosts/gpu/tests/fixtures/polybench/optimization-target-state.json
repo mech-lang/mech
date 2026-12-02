@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 768,
+  "new_performance_observations": 0,
   "latest_experiment": "training-experiments/shared-phase-owners-screen.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
@@ -130,15 +130,15 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/shared-phase-owners-atax-reached-cost.json",
-  "latest_diagnostic_compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
+  "latest_diagnostic": "training-experiments/borrowed-product-operands-qualification.json",
+  "latest_diagnostic_compiler_fingerprint": "ea65c1a5d1777e7e2b9e0867334996d39b7efd03f95b8fc9dfdb79b6ad3da7c2",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
-  "latest_source_candidate": "training-experiments/shared-phase-owners-qualification.json",
-  "latest_source_candidate_status": "Working change retained with a Durbin gain and optimization-wide screen regression.",
-  "working_compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
+  "latest_source_candidate": "training-experiments/borrowed-product-operands-qualification.json",
+  "latest_source_candidate_status": "Borrowed product operands passed whole-suite bit, accounting, and loan validation checks.",
+  "working_compiler_fingerprint": "ea65c1a5d1777e7e2b9e0867334996d39b7efd03f95b8fc9dfdb79b6ad3da7c2",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
     "case": "durbin",
@@ -147,15 +147,15 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "The shared phase-owner candidate missed the accepted optimization aggregate in the fresh screen.",
+    "status": "Borrowed product operands passed whole-suite bit, accounting, and loan validation checks.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
-      "durbin",
-      "gramschmidt",
-      "cholesky"
+      "atax",
+      "2mm",
+      "3mm"
     ],
     "holdout_used": false,
-    "performance_observations": 1920,
+    "performance_observations": 0,
     "raw_O15_speedup": 0.9849795107127359,
     "total_runtime_ratios": {
       "previous_mech_over_c": 3.3000316182734664,
@@ -174,7 +174,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/shared-phase-owners-qualification.json",
+    "phase_diagnostic": "training-experiments/borrowed-product-operands-qualification.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -277,7 +277,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Four-case diagnostic against fresh controls, measured only on the optimization set.",
+  "new_performance_observations_scope": "Untimed source and resource checks.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -366,10 +366,13 @@
     }
   },
   "latest_diagnostic_findings": [
-    "Across the traced ATAX spans, the candidate reached 15672 host instructions versus 15838 previously. Admission and runtime callbacks account for +2 instructions and used the same observed system requests. The fixed spans did not explain the repeat ATAX timing loss. Both release layouts remain different.",
-    "The isolated packed dot and the current Durbin improvement remain on the working branch."
+    "The existing synchronous arena owner supplies each checked single-product leaf.",
+    "Finish moves the final shape and bank out of the sealed loan without copying its frames.",
+    "atax executed 7635 to 7417 host instructions in product prepare and finish.",
+    "2mm executed 16092 to 15522 host instructions in product prepare and finish.",
+    "3mm executed 9747 to 9336 host instructions in product prepare and finish."
   ],
-  "next_source_question": "Use a same-host numeric phase ablation to distinguish call-path differences from separate release executable placement.",
+  "next_source_question": "Measure freshly interleaved optimization timings against the accepted and working builds and strict C.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-98-holdout.json",
