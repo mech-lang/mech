@@ -1,5 +1,6 @@
 //! Admitted element transport and collection construction, not body execution.
 //! Generated blocks own every generator, filter, arithmetic op and backedge.
+use crate::native_artifact::program::prepare::ProgramMetadata;
 use crate::native_artifact::program::runtime::invocation::CollectionExecution;
 use crate::native_artifact::program::runtime::{NativeProgramExecutionError as Error, invalid};
 use crate::native_artifact::{
@@ -281,25 +282,34 @@ impl State {
     pub(in crate::native_artifact::program::runtime) fn metadata_bytes(
         descriptor: &NativeProgramDescriptor,
     ) -> Result<u64, Error> {
-        let plan = &descriptor.metadata().plan;
+        let metadata = descriptor.metadata();
+        match metadata.setup_geometry {
+            Some(geometry) => Ok(geometry.collection_bytes),
+            None => Self::derive_metadata_bytes(metadata),
+        }
+    }
+
+    pub(in crate::native_artifact::program::runtime) fn derive_metadata_bytes(
+        metadata: &ProgramMetadata,
+    ) -> Result<u64, Error> {
+        let plan = &metadata.plan;
         if plan.collections().is_empty() {
             return Ok(0);
         }
         add(
-            (if descriptor.metadata().utf8_reads.regions.is_empty() {
+            (if metadata.utf8_reads.regions.is_empty() {
                 0
             } else {
                 size_of::<Option<Box<utf8_read::Loan>>>()
-            } + if descriptor.metadata().uniform_word_collections.is_empty() {
+            } + if metadata.uniform_word_collections.is_empty() {
                 0
             } else {
                 size_of::<Option<Box<uniform_words::Loan>>>()
-            } + if descriptor.metadata().numeric_maps.regions.is_empty() {
+            } + if metadata.numeric_maps.regions.is_empty() {
                 0
             } else {
                 size_of::<Option<Box<numeric_map::Loan>>>()
-            } + if descriptor
-                .metadata()
+            } + if metadata
                 .numeric_maps
                 .regions
                 .iter()
@@ -311,7 +321,7 @@ impl State {
             } + size_of::<[u64; 6]>()
                 + size_of::<Vec<Option<string_span::Lane>>>()
                 + size_of::<Vec<Option<string_map_entry::Lane>>>()) as u64
-                + if descriptor.metadata().window_regions.is_empty() {
+                + if metadata.window_regions.is_empty() {
                     0
                 } else {
                     ascii_facts::Cache::metadata_bytes()

@@ -6,6 +6,7 @@ use crate::native_artifact::program::protocol::abi::{
     PHASE_ACTIVATION, PHASE_CAPTURE_TAIL, PHASE_PREFIX, PHASE_TURN, PHASE_WORKER, STATUS_ACTIVATED,
     STATUS_INPUT_PENDING, STATUS_INPUT_SCANNED, STATUS_WORKER_RESULT,
 };
+use crate::native_artifact::program::prepare::ProgramMetadata;
 use crate::native_artifact::program::runtime::*;
 
 mod call_cache_allocation;
@@ -17,6 +18,8 @@ mod scalar_constant_owners;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod argument_bank_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
+mod setup_geometry_tests;
 
 mod capture;
 #[cfg(feature = "canonical-native-program-host-runtime")]
@@ -432,12 +435,103 @@ fn phase_entry_work(
         .ok_or_else(|| invalid("native phase work overflow"))
 }
 
-struct SetupGeometry {
+/// Fixed geometry for the exact prepared descriptor. The execution limits,
+/// backing allocation and charges are applied at the original invocation sites.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact) struct SetupGeometry {
     locals: usize,
     progress: usize,
     words: usize,
     logical_words: usize,
     bytes: u64,
+    pub(in crate::native_artifact::program::runtime) collection_bytes: u64,
+}
+
+impl SetupGeometry {
+    pub(in crate::native_artifact) fn derive(
+        metadata: &ProgramMetadata,
+    ) -> Result<SetupGeometry, NativeProgramExecutionError> {
+        let plan = &metadata.plan;
+        let locals = metadata.local_words().map_err(invalid)?;
+        let progress = plan
+            .iterations()
+            .len()
+            .checked_mul(2)
+            .ok_or_else(|| invalid("progress count overflow"))?;
+        let words = plan
+            .transport_input_count()
+            .checked_add(locals)
+            .and_then(|n| n.checked_add(progress))
+            .and_then(|n| n.checked_add(plan.transport_output_count()))
+            .and_then(|n| n.checked_add(1))
+            .and_then(|n| n.checked_add(metadata.max_library_inputs.max(1)))
+            .and_then(|n| n.checked_add(metadata.retirements.words().len()))
+            .ok_or_else(|| invalid("transport count overflow"))?;
+        let tails = &metadata.closed_tails;
+        let saved = tails
+            .logical_words
+            .checked_sub(tails.words)
+            .ok_or_else(|| invalid("numeric physical words exceed logical envelope"))?;
+        let logical_words = words
+            .checked_add(saved)
+            .ok_or_else(|| invalid("logical transport count overflow"))?;
+        // Keep the original combined transport threshold and setup price;
+        // physical planned storage below allocates only the compact bank.
+        let word_and_frame_bytes = transport_bytes(logical_words)?
+            .checked_add(super::buffer_frames::BufferFrames::raw_bytes(
+                &metadata.buffer_frames,
+            )?)
+            .ok_or_else(|| invalid("private frame transport overflow"))?;
+        let word_and_frame_bytes = word_and_frame_bytes
+            .checked_add(super::buffer_frames::BufferFrames::metadata_bytes(
+                &metadata.buffer_frames,
+            ))
+            .ok_or_else(|| invalid("private frame metadata overflow"))?;
+        let combined = || invalid("combined transport overflow");
+        let bytes = word_and_frame_bytes
+            .checked_add(amount(
+                metadata.types.len(),
+                (core::mem::size_of::<Option<Value>>() + 8) as u64,
+                0,
+            )?)
+            .and_then(|n| {
+                n.checked_add(
+                    amount(
+                        metadata.max_library_inputs,
+                        core::mem::size_of::<Option<Value>>() as u64,
+                        0,
+                    )
+                    .ok()?,
+                )
+            })
+            .ok_or_else(combined)?;
+        let collection_bytes =
+            collections::State::derive_metadata_bytes(metadata).map_err(|_| combined())?;
+        let bytes = bytes
+            .checked_add(collection_bytes)
+            .and_then(|n| {
+                n.checked_add(
+                    CallCacheLane::metadata_bytes(metadata.call_cache.len()).ok()?,
+                )
+            })
+            .and_then(|n| {
+                n.checked_add(
+                    crate::native_artifact::program::runtime::lines::State::metadata_bytes(
+                        metadata.line_matrices.regions.len(),
+                    )
+                    .ok()?,
+                )
+            })
+            .ok_or_else(combined)?;
+        Ok(SetupGeometry {
+            locals,
+            progress,
+            words,
+            logical_words,
+            bytes,
+            collection_bytes,
+        })
+    }
 }
 
 impl<'a> Prepared<'a> {
@@ -531,87 +625,11 @@ impl<'a> Prepared<'a> {
     fn setup_geometry(
         descriptor: &NativeProgramDescriptor,
     ) -> Result<SetupGeometry, NativeProgramExecutionError> {
-        let plan = &descriptor.metadata().plan;
-        let locals = descriptor.metadata().local_words().map_err(invalid)?;
-        let progress = plan
-            .iterations()
-            .len()
-            .checked_mul(2)
-            .ok_or_else(|| invalid("progress count overflow"))?;
-        let words = plan
-            .transport_input_count()
-            .checked_add(locals)
-            .and_then(|n| n.checked_add(progress))
-            .and_then(|n| n.checked_add(plan.transport_output_count()))
-            .and_then(|n| n.checked_add(1))
-            .and_then(|n| n.checked_add(descriptor.metadata().max_library_inputs.max(1)))
-            .and_then(|n| n.checked_add(descriptor.metadata().retirements.words().len()))
-            .ok_or_else(|| invalid("transport count overflow"))?;
-        let tails = &descriptor.metadata().closed_tails;
-        let saved = tails
-            .logical_words
-            .checked_sub(tails.words)
-            .ok_or_else(|| invalid("numeric physical words exceed logical envelope"))?;
-        let logical_words = words
-            .checked_add(saved)
-            .ok_or_else(|| invalid("logical transport count overflow"))?;
-        // Keep the original combined transport threshold and setup price;
-        // physical planned storage below allocates only the compact bank.
-        let word_and_frame_bytes = transport_bytes(logical_words)?
-            .checked_add(super::buffer_frames::BufferFrames::raw_bytes(
-                &descriptor.metadata().buffer_frames,
-            )?)
-            .ok_or_else(|| invalid("private frame transport overflow"))?;
-        let word_and_frame_bytes = word_and_frame_bytes
-            .checked_add(super::buffer_frames::BufferFrames::metadata_bytes(
-                &descriptor.metadata().buffer_frames,
-            ))
-            .ok_or_else(|| invalid("private frame metadata overflow"))?;
-        let bytes = word_and_frame_bytes
-            .checked_add(amount(
-                descriptor.metadata().types.len(),
-                (core::mem::size_of::<Option<Value>>() + 8) as u64,
-                0,
-            )?)
-            .and_then(|n| {
-                n.checked_add(
-                    amount(
-                        descriptor.metadata().max_library_inputs,
-                        core::mem::size_of::<Option<Value>>() as u64,
-                        0,
-                    )
-                    .ok()?,
-                )
-            })
-            .and_then(|n| {
-                n.checked_add(
-                    crate::native_artifact::program::runtime::collections::State::metadata_bytes(
-                        descriptor,
-                    )
-                    .ok()?,
-                )
-            })
-            .and_then(|n| {
-                n.checked_add(
-                    CallCacheLane::metadata_bytes(descriptor.metadata().call_cache.len()).ok()?,
-                )
-            })
-            .and_then(|n| {
-                n.checked_add(
-                    crate::native_artifact::program::runtime::lines::State::metadata_bytes(
-                        descriptor.metadata().line_matrices.regions.len(),
-                    )
-                    .ok()?,
-                )
-            })
-            .ok_or_else(|| invalid("combined transport overflow"))?;
-        Ok(SetupGeometry {
-            locals,
-            progress,
-            words,
-            logical_words,
-            bytes,
-        })
+        let metadata = descriptor.metadata();
+        match metadata.setup_geometry {
+            Some(geometry) => Ok(geometry),
+            None => SetupGeometry::derive(metadata),
+        }
     }
 
     #[cfg(any(test, feature = "canonical-native-program-host-runtime"))]
@@ -716,6 +734,7 @@ impl<'a> Prepared<'a> {
             words,
             logical_words,
             bytes,
+            ..
         } = Self::setup_geometry(descriptor)?;
         if bytes > limits.execution.max_transport_bytes {
             return Err(NativeExecutionError::TransportLimit {

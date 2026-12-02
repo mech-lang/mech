@@ -254,6 +254,9 @@ pub(in crate::native_artifact) struct Report {
     pub transactional_post_write_recurrence: Option<(usize, usize)>,
     /// Compiler-only reason the optional route was declined or held closed.
     pub transactional_phase_decline: Option<String>,
+    /// Child factory, private root and geometry emitted on a certified path.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transactional_bank_views: Vec<(u32, usize, [u64; 3])>,
     pub transactional_phase_prices: Vec<TransactionPartReport>,
     /// Source site, target, outer count, fixed axes and bank bytes. Diagnostic
     /// only; ephemeral first-use evidence is never descriptor/image authority.
@@ -986,6 +989,12 @@ pub(in crate::native_artifact) fn emit_entry(
         .as_ref()
         .and(prefix_recipe.as_ref())
         .map(|(p, _)| post_write_bank::WorkingBank::new(b, *p));
+    let transaction_bank_views = (transaction.is_some()
+        && controls.enabled(OptimizationPass::TransactionalBankViews))
+        .then(|| super::numeric_phase_reductions::BankViews::derive(
+            proof,
+            prefix_recipe.as_ref().map(|(post, _)| post),
+        ));
     let mut bank_controls = BTreeSet::new();
     let mut scalar_failure_entries = BTreeMap::new();
     let mut first_write_debits = None;
@@ -1051,6 +1060,7 @@ pub(in crate::native_artifact) fn emit_entry(
         transactional_post_write_recurrence: None,
         transactional_phase_decline: transaction_decline.map(str::to_owned),
         transactional_phase_prices: Vec::new(),
+        transactional_bank_views: Vec::new(),
         transactional_map_first_use_facts: Vec::new(),
         fixed_template_instructions: 0,
         scalar_input_loads: proof.scalar_inputs.len() + proof.scalar_captures.len(),
@@ -1229,6 +1239,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 );
             }
         }
+        let bank_views = if transactional { transaction_bank_views.as_ref() } else { None };
         let source_slots = (transaction.is_some() && version.is_none())
             .then(|| transaction_slots.source(site, transactional));
         let complete_pack = |pack: &super::numeric_read_packs::Pack| {
@@ -1817,6 +1828,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         miss,
                         source_slots.as_ref(),
                         working_bank.as_ref().map(|_| &movable_captures),
+                        bank_views,
                     )?;
                     transaction_loops.extend(loops);
                 } else {
@@ -1900,6 +1912,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         controls.enabled(OptimizationPass::TypedMapFolds),
                         controls.enabled(OptimizationPass::OrderedMapDots),
                         controls.enabled(OptimizationPass::AffineMapCells),
+                        bank_views,
                         reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?,
                         source_slots.as_ref(),
                     )?
@@ -1930,6 +1943,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         controls.enabled(OptimizationPass::OrderedMapDots),
                         controls.enabled(OptimizationPass::AffineMapCells),
                         transaction.is_some() && version.is_none(),
+                        bank_views,
                         reduction_miss
                             .ok_or_else(|| backend("phase map lost its original cold edge"))?,
                         source_slots.as_ref(),
@@ -3188,6 +3202,9 @@ pub(in crate::native_artifact) fn emit_entry(
                 if let Some(gate) = gate_inst {
                     b.func.dfg.replace(gate).iconst(types::I8, 1);
                     report.transactional_phase_certified = true;
+                    if let Some(banks) = &transaction_bank_views {
+                        report.transactional_bank_views = banks.selected();
+                    }
                     if entry_covers_debits {
                         let phase = proof.phase.as_ref().unwrap();
                         report

@@ -90,6 +90,9 @@ pub(in crate::native_artifact) struct ProgramMetadata {
     pub(in crate::native_artifact) types: Box<[NativeValueSlot]>,
     pub(in crate::native_artifact) visits: Box<[NativeIterationVisit]>,
     pub(in crate::native_artifact) empty_activation_words: Option<Box<[(usize, u64)]>>,
+    // Nonserialized. If the fixed envelope overflows, the invocation computes
+    // the original error at the same point in its validation sequence.
+    pub(in crate::native_artifact) setup_geometry: Option<super::runtime::SetupGeometry>,
     pub(in crate::native_artifact) retirements: RetirementTables,
     // Zero only for constants with no all-path semantic runtime reader.
     // Independent image loading rederives the complete ownership inventory.
@@ -592,6 +595,7 @@ impl PreparedNativeProgram {
             types,
             visits,
             empty_activation_words: None,
+            setup_geometry: None,
             retirements,
             constant_bytes,
             constant_scalar_claims,
@@ -635,6 +639,7 @@ impl PreparedNativeProgram {
             prefix,
         };
         metadata.derive_empty_activation();
+        metadata.setup_geometry = super::runtime::SetupGeometry::derive(&metadata).ok();
         metadata.fixed_product_geometries = super::runtime::FixedProductGeometries::derive(&metadata);
         utf8_reads::derive_replay_facts(&mut metadata).map_err(str::to_owned)?;
         metadata.worker_value_slots = worker_values::derive(&metadata)?;

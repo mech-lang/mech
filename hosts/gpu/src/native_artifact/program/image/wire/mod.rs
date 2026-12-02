@@ -938,6 +938,7 @@ fn decode_inner<
             types,
             visits,
             empty_activation_words: None,
+            setup_geometry: None,
             retirements: w.retirements,
             constant_admission_bytes:
                 crate::native_artifact::program::prepare::constant_admission_total(
@@ -990,6 +991,8 @@ fn decode_inner<
         identity: w.identity,
     };
     descriptor.metadata.derive_empty_activation();
+    descriptor.metadata.setup_geometry =
+        native::program::runtime::SetupGeometry::derive(&descriptor.metadata).ok();
     descriptor.metadata.fixed_product_geometries =
         native::program::runtime::FixedProductGeometries::derive(&descriptor.metadata);
     native::program::prepare::utf8_reads::derive_replay_facts(&mut descriptor.metadata)

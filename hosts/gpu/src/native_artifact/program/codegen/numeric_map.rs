@@ -233,7 +233,7 @@ pub(super) fn emit_with_selection(
     affine_cells: bool,
     selection: Option<&selection::Selection>,
     whole_output_initialized: Option<Value>,
-    captured: &[super::numeric_phase_reductions::CapturedView],
+    admitted: &[super::numeric_phase_reductions::AdmittedView],
     complete: Block,
     miss: Block,
     malformed: Block,
@@ -254,7 +254,7 @@ pub(super) fn emit_with_selection(
         None,
         &mut loops,
         None,
-        captured,
+        admitted,
         complete,
         miss,
         malformed,
@@ -273,7 +273,7 @@ pub(super) fn emit_recorded(
     whole_output_initialized: Option<Value>,
     maximum: u64,
     slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
-    captured: &[super::numeric_phase_reductions::CapturedView],
+    admitted: &[super::numeric_phase_reductions::AdmittedView],
     complete: Block,
     miss: Block,
     malformed: Block,
@@ -294,7 +294,7 @@ pub(super) fn emit_recorded(
         Some(maximum),
         &mut loops,
         slots,
-        captured,
+        admitted,
         complete,
         miss,
         malformed,
@@ -314,6 +314,7 @@ pub(super) fn emit_transactional(
     whole_output_initialized: Option<Value>,
     same_cell: &super::numeric_map_dots::cells::SameCell<'_>,
     slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
+    admitted: &[super::numeric_phase_reductions::AdmittedView],
     complete: Block,
     miss: Block,
     malformed: Block,
@@ -334,7 +335,7 @@ pub(super) fn emit_transactional(
         None,
         &mut loops,
         slots,
-        &[],
+        admitted,
         complete,
         miss,
         malformed,
@@ -356,7 +357,7 @@ fn emit_selected(
     recorded: Option<u64>,
     loop_bounds: &mut Vec<super::numeric_transaction::LoopBound>,
     slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
-    captured: &[super::numeric_phase_reductions::CapturedView],
+    admitted: &[super::numeric_phase_reductions::AdmittedView],
     complete: Block,
     miss: Block,
     malformed: Block,
@@ -495,8 +496,8 @@ fn emit_selected(
     // source is genuinely pinned through the exact same synchronous loan.
     let mut matrices = Vec::new();
     for (at, matrix) in region.matrices.iter().enumerate() {
-        if let Some(view) = captured.iter().find(|v| v.index == at) {
-            matrices.push(view.words(b));
+        if let Some(view) = admitted.iter().find(|v| v.index == at) {
+            matrices.push(view.words());
             continue;
         }
         let base = offset_of!(Frame, matrices) + at * std::mem::size_of::<MatrixView>();
@@ -743,6 +744,20 @@ fn emit_selected(
                     [input, count, rows, columns]
                 })
                 .collect::<Vec<_>>();
+            let child_admitted = child
+                .matrices
+                .iter()
+                .enumerate()
+                .filter_map(|(index, &parent)| {
+                    admitted.iter().find(|view| view.index == parent)?.for_nested(
+                        &region.matrices[parent], &child.source.region.matrices[index], index,
+                    )
+                })
+                .collect::<Vec<_>>();
+            let views = super::numeric_phase_reductions::FoldViews {
+                words: &views,
+                admitted: &child_admitted,
+            };
             let value = if recorded.is_some() {
                 let (value, notes) = super::numeric_phase_reductions::emit_from_views_recorded(
                     b,
@@ -750,7 +765,7 @@ fn emit_selected(
                     plan,
                     first,
                     last,
-                    &views,
+                    views,
                     &captures,
                     typed_folds,
                     ordered_dots,
@@ -767,7 +782,7 @@ fn emit_selected(
                     plan,
                     first,
                     last,
-                    &views,
+                    views,
                     &captures,
                     typed_folds,
                     ordered_dots,
