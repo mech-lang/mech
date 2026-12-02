@@ -665,7 +665,7 @@ pub(in crate::native_artifact) fn emit_compact_range_map(
     output: Option<CompactMapOutput>,
     mask: Option<&crate::native_artifact::program::prepare::numeric_phase::masks::Mask>,
     miss: Block,
-) -> Result<Option<Value>, NativeCompileError> {
+) -> Result<(Option<Value>, Option<Value>), NativeCompileError> {
     let selection = mask
         .map(|mask| super::numeric_map::selection::Selection::new(b, mask, captures))
         .transpose()?;
@@ -708,9 +708,10 @@ pub(in crate::native_artifact) fn emit_compact_range_map(
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
     }
-    Ok(region.reduction.as_ref().map(|_| {
+    let fold = region.reduction.as_ref().map(|_| {
         b.ins().load(types::I64, MemFlags::new(), frame, offset_of!(Frame, fold) as i32)
-    }))
+    });
+    Ok((fold, selection.as_ref().map(|selection| selection.count())))
 }
 
 /// Shared checked map DAG emission from current admitted views. The optional

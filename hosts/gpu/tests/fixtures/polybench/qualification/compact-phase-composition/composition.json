@@ -1,0 +1,112 @@
+{
+  "before-emit-compact": {
+    "phases": [
+      5
+    ],
+    "allocations": 2,
+    "decisions": [
+      {
+        "consumer": 43,
+        "producer": 42,
+        "selected": true
+      }
+    ]
+  },
+  "before-emit-compact-decoded": {
+    "phases": [
+      5
+    ],
+    "allocations": 2,
+    "decisions": [
+      {
+        "consumer": 43,
+        "producer": 42,
+        "selected": true
+      }
+    ]
+  },
+  "disjoint-emit-compact": {
+    "phases": [
+      7
+    ],
+    "allocations": 2,
+    "decisions": [
+      {
+        "consumer": 3,
+        "producer": 2,
+        "selected": true
+      }
+    ]
+  },
+  "disjoint-emit-compact-decoded": {
+    "phases": [
+      7
+    ],
+    "allocations": 2,
+    "decisions": [
+      {
+        "consumer": 3,
+        "producer": 2,
+        "selected": true
+      }
+    ]
+  },
+  "escaping-emit-compact": {
+    "phases": [
+      7
+    ],
+    "allocations": 3,
+    "decisions": []
+  },
+  "escaping-emit-compact-decoded": {
+    "phases": [
+      7
+    ],
+    "allocations": 3,
+    "decisions": []
+  },
+  "shared-emit-compact": {
+    "phases": [
+      7
+    ],
+    "allocations": 3,
+    "decisions": [
+      {
+        "consumer": 3,
+        "phase_header": 7,
+        "producer": 2,
+        "reason": "shared_writable_owner",
+        "selected": false
+      }
+    ]
+  },
+  "shared-emit-compact-decoded": {
+    "phases": [
+      7
+    ],
+    "allocations": 3,
+    "decisions": [
+      {
+        "consumer": 3,
+        "phase_header": 7,
+        "producer": 2,
+        "reason": "shared_writable_owner",
+        "selected": false
+      }
+    ]
+  },
+  "phase-consumes-alias-emit-compact": {
+    "phases": [
+      7
+    ],
+    "allocations": 2,
+    "decisions": []
+  },
+  "phase-consumes-alias-emit-compact-decoded": {
+    "phases": [
+      7
+    ],
+    "allocations": 2,
+    "decisions": []
+  }
+}

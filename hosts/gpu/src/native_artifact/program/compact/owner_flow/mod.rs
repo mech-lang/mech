@@ -340,6 +340,14 @@ impl OwnerFlow {
             })
             .collect()
     }
+    /// Known copy/buffer connectivity is a conservative reason to decline an
+    /// optimization. Absence of an edge never grants exclusive access.
+    pub(super) fn connected_owners(&self, first: usize, second: usize) -> bool {
+        match (self.ids.get(&first), self.ids.get(&second)) {
+            (Some(&first), Some(&second)) => self.alias_families[first] == self.alias_families[second],
+            _ => true,
+        }
+    }
     pub fn live_at_entry(&self, site: usize, slot: usize) -> bool {
         contains(&self.live_in[site], self.ids[&slot])
     }

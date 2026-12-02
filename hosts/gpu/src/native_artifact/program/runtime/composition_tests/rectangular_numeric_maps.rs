@@ -1168,6 +1168,15 @@ fn rectangular_numeric_maps_pay_each_original_row_transpose_comparison_fee() {
 
 #[test]
 fn compact_masked_maps_keep_live_aliases_and_simultaneous_reads_in_linked_objects() {
+    run_linked_masked_map(false);
+}
+
+#[test]
+fn compact_source_work_reports_masked_cells_copy_bytes_and_phase_decisions() {
+    run_linked_masked_map(true);
+}
+
+fn run_linked_masked_map(work: bool) {
     use crate::native_artifact::{
         NativeCompilerConfiguration, emit_compact_closed_object_with_configuration_for_diagnostic,
     };
@@ -1178,13 +1187,23 @@ fn compact_masked_maps_keep_live_aliases_and_simultaneous_reads_in_linked_object
         "/tests/fixtures/native/compact-masked-map-alias.mec"
     ));
     let host = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/compact_masked_map_alias.rs");
-    let config = NativeCompilerConfiguration::capture([]);
+    let config = NativeCompilerConfiguration::capture(
+        work.then(|| ("MECH_COMPACT_SOURCE_WORK".into(), "1".into())),
+    );
     let catalog = mech_stdlib::source_catalog();
     let mut first_error = None;
     for artifact in artifacts(source) {
         let (object, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
-            &artifact, &catalog, &config, false, None,
+            &artifact, &catalog, &config, work, None,
         ).unwrap();
+        if work {
+            let rows = metadata["compact_phase_admission"].as_array().unwrap();
+            assert!(!rows.is_empty());
+            assert!(rows.iter().all(|r| r["header"].is_u64() &&
+                (r["selected"] == true || r["rejection"].is_string())));
+        } else {
+            assert!(metadata.get("source_work").is_none());
+        }
         assert_eq!(metadata["symbol"], "mech_compact_closed_v2");
         assert_eq!(metadata["input_words"], 9);
         assert_eq!(metadata["output_words"], 12);
@@ -1201,6 +1220,7 @@ fn compact_masked_maps_keep_live_aliases_and_simultaneous_reads_in_linked_object
         let worker = temp.path().join(format!("worker{}", std::env::consts::EXE_SUFFIX));
         let linked = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
             .current_dir(temp.path())
+            .args(if work { &["--cfg", "source_work"][..] } else { &[] })
             .args(["--edition=2024", "-C", "link-arg=entry.o", "-o"])
             .arg(&worker).arg(&host).output().unwrap();
         assert!(linked.status.success(), "{}", String::from_utf8_lossy(&linked.stderr));

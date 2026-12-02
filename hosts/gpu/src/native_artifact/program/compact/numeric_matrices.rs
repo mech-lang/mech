@@ -1,7 +1,9 @@
 //! Dense F64 operations over the compact path's borrowed and private array views.
 use super::{
     arrays::{self, Arrays},
-    layout::{Layout, LayoutKind},
+    layout::{ARRAY_OWNER, Layout, LayoutKind},
+    owner_flow::OwnerFlow,
+    phases::Phase,
     recipes::Recipe,
 };
 use crate::native_artifact::{
@@ -13,7 +15,7 @@ use crate::native_artifact::{
         codegen::{
             numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum, numeric_transpose,
         },
-        prepare::{PreparedNativeProgram, numeric_product_epilogues::Source as ProductSource},
+        prepare::{PreparedNativeProgram, numeric_product_epilogues::{Source as ProductSource, Step as ProductStep}},
     },
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
@@ -36,9 +38,13 @@ pub(super) enum ProductView {
 pub(super) fn product_views(
     prepared: &PreparedNativeProgram,
     actions: &[Recipe],
+    layout: &Layout,
+    owners: &OwnerFlow,
+    phases: &[&Phase],
     owns_site: impl Fn(usize) -> bool,
-) -> BTreeMap<usize, ProductView> {
+) -> (BTreeMap<usize, ProductView>, Vec<serde_json::Value>) {
     let mut views = BTreeMap::new();
+    let mut decisions = Vec::new();
     for entry in 0..actions.len() {
         let Some(proof) = prepared.metadata().numeric_binary.transpose_epilogue(entry) else {
             continue;
@@ -68,11 +74,38 @@ pub(super) fn product_views(
             && !views.contains_key(&producer)
             && !views.contains_key(&consumer)
         {
+            if !phases.is_empty() {
+                let Some(last) = proof.steps.iter().position(|step| step.site() as usize == consumer) else {
+                    continue;
+                };
+                // Discovery certifies a linear single-entry sequence and
+                // excludes all escaping intermediate and alias reads. The
+                // producer dominates the consumer in the original CFG.
+                let prefix = &proof.steps[..=last];
+                let lifetime: Vec<_> = prefix.iter().map(|step| step.site() as usize).collect();
+                let ProductSource::External(root) = view.inputs[0] else { continue };
+                let backing = layout.slot(proof.external[root].get()) + ARRAY_OWNER;
+                let owned = |value| layout.slot(value) + ARRAY_OWNER;
+                let mut private = vec![owned(view.output.get())];
+                private.extend(proof.steps.iter().filter_map(|step| match step {
+                    ProductStep::Alias { source: ProductSource::Node(0), output, .. } => Some(owned(output.get())),
+                    _ => None,
+                }));
+                if let Some((header, reason)) = phases.iter().find_map(|phase|
+                    phase.view_conflict(prepared.plan(), &lifetime, &private, backing, owners)
+                        .map(|reason| (phase.header, reason)))
+                {
+                    decisions.push(serde_json::json!({"producer":producer,"consumer":consumer,
+                        "selected":false,"phase_header":header,"reason":reason}));
+                    continue;
+                }
+            }
+            decisions.push(serde_json::json!({"producer":producer,"consumer":consumer,"selected":true}));
             views.insert(producer, ProductView::BorrowedTranspose);
             views.insert(consumer, ProductView::TransposedLeftOperand);
         }
     }
-    views
+    (views, decisions)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -559,6 +592,7 @@ pub(super) fn emit(
         }
     }
     b.switch_to_block(done);
+    arrays.work(b, arrays::work_events::CELLS, |_| count);
     result[1] = count;
     result[3] = rows;
     result[4] = columns;

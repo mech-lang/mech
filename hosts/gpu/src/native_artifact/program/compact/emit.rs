@@ -168,6 +168,10 @@ fn define_with_pool<M: Module>(
     } else {
         super::immutable_arrays::LiteralViews::default()
     };
+    let mut decisions = (observe && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some()).then(BTreeMap::new);
+    if decisions.is_some() && !prepared.metadata().parallel.regions.is_empty() {
+        return Err(backend("compact source-work attribution currently requires a serial program"));
+    }
     let phases = phases::define(
         module,
         compiler_inputs,
@@ -177,6 +181,7 @@ fn define_with_pool<M: Module>(
         observe,
         share_phase_bodies,
         pool,
+        decisions.as_mut(),
     )?;
     let kernels = word_collections::define(module, prepared, &layout, observe)?;
     let initial = constants::prepare(module, plan, &layout)?;
@@ -243,6 +248,23 @@ fn define_with_pool<M: Module>(
         &workers,
         direct_literals,
     )?;
+    if let Some(mut rows) = decisions {
+        phases::complete_phase_diagnostics(prepared, &mut rows);
+        report["source_work"] = serde_json::json!({
+            "observer":"mech_compact_phase_observe","execution":"serial diagnostic only",
+            "site_key":"canonical plan block index; null is unscoped entry or exit work",
+            "storage":"logical successful payload requests, bytes, heap-helper copies, zeroed bytes; independent of system allocator calls",
+            "copies":"explicit compact array copies and committed masked write-back, in addition to heap-helper copies",
+            "materialized_cells":"completed compact F64 matrix-operator kernels, rectangular maps (selected cells), and uniform fills; excludes borrowed reshapes, partial failed maps, source fallback scalar appends and in-place writes inside phase bodies",
+            "peak_while_active":"whole heap live payload high-water within each source operation, not retained size per value",
+            "phase_calls":"actual dispatched compact numeric bodies, attributed to source header",
+            "source_actions":plan.blocks().iter().map(|block| match block.action() {
+                Action::LibraryCall{template,..} => format!("{:?}", template.primitive()),
+                action => format!("{action:?}").split([' ', '{']).next().unwrap_or("").to_owned(),
+            }).collect::<Vec<_>>(),
+        });
+        report["compact_phase_admission"] = serde_json::json!(rows.into_values().collect::<Vec<_>>());
+    }
     report["native_worker_entries"] =
         serde_json::json!(workers.iter().map(|w| &w.report).collect::<Vec<_>>());
     Ok(report)
@@ -679,15 +701,10 @@ fn define_entry<M: Module>(
             .copied()
             .filter(|p| owns_source(p.header) && p.destinations().iter().all(|&s| cfg_reachable[s]))
             .collect::<Vec<_>>();
-        let product_views = if phases.is_empty() {
-            super::numeric_matrices::product_views(prepared, actions, |site| {
-                owns_source(site) && cfg_reachable[site]
-            })
-        } else {
-            // Independently emitted phases cannot consume the private
-            // layout of a view created in the ordinary source CFG.
-            BTreeMap::new()
-        };
+        let (product_views, view_decisions) = super::numeric_matrices::product_views(
+            prepared, actions, &layout, &owner_flow, &phases,
+            |site| owns_source(site) && cfg_reachable[site],
+        );
         let packs = packs
             .iter()
             .filter(|p| {
@@ -1250,6 +1267,7 @@ fn define_entry<M: Module>(
                                    error: Block,
                                    private: Option<&super::private_chains::Admitted<'_>>|
              -> Result<(), NativeCompileError> {
+                if let Some(arrays) = &arrays { arrays.source(site); }
                 let block = &plan.blocks()[site];
                 if flow.skip_action[site] {
                     return Ok(());
@@ -1626,6 +1644,7 @@ fn define_entry<M: Module>(
                     continue;
                 }
                 b.switch_to_block(native);
+                if let Some(arrays) = &arrays { arrays.source(site); }
                 #[cfg(feature = "early-region-emission")]
                 if let Some(unit) = unit {
                     if unit.is_call(site) {
@@ -2801,6 +2820,7 @@ fn define_entry<M: Module>(
                         serde_json::json!(true);
                 }
             }
+            report["transpose_product_views"] = serde_json::json!(view_decisions);
             report["bit_counts"] = serde_json::json!(bit_counts);
             report["native_string_classes"] = serde_json::json!(
                 shared

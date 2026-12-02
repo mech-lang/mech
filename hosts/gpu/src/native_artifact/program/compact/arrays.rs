@@ -38,6 +38,8 @@ pub(in crate::native_artifact) struct Arrays {
     indexed_stores: Option<IndexedStores>,
     pub(super) pack_le_stores: Option<super::le_scalar_stores::Packing>,
     retirement_observer: Option<FuncRef>,
+    work_observer: Option<FuncRef>,
+    source_site: std::cell::Cell<Option<u32>>,
     forward_view_geometry: bool,
     register_backing: bool,
 }
@@ -221,7 +223,28 @@ impl ArrayImports {
     }
 }
 
+#[path = "../../compact_runtime/work_events.rs"]
+pub(super) mod work_events;
+
 impl Arrays {
+    pub(super) fn source(&self, site: usize) {
+        self.source_site.set(Some(u32::try_from(site).expect("canonical source site")));
+    }
+    pub(super) fn work(
+        &self, b: &mut FunctionBuilder<'_>, kind: u8,
+        amount: impl FnOnce(&mut FunctionBuilder<'_>) -> Value,
+    ) {
+        if let Some(callback) = self.work_observer {
+            let event = work_events::encode(kind, self.source_site.get());
+            let event = b.ins().iconst(types::I64, event as i64);
+            let amount = amount(b);
+            b.ins().call(callback, &[self.heap, event, amount]);
+        }
+    }
+    fn observe_backing(&self, b: &mut FunctionBuilder<'_>) {
+        self.work(b, work_events::BACKING, |b| b.ins().iconst(types::I64, 0));
+    }
+
     pub fn new<M: Module>(
         compiler_inputs: &CompilationInputs,
         module: &mut M,
@@ -260,6 +283,10 @@ impl Arrays {
             pack_le_stores: None,
             forward_view_geometry: imports.forward_view_geometry,
             register_backing: imports.register_backing,
+            source_site: std::cell::Cell::new(None),
+            work_observer: imports.retirement_observer
+                .filter(|_| compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some())
+                .map(|id| module.declare_func_in_func(id, b.func)),
             retirement_observer: imports
                 .retirement_observer
                 .map(|id| module.declare_func_in_func(id, b.func)),
@@ -323,6 +350,7 @@ impl Arrays {
         let done = b.create_block();
         b.ins().brif(owner, present, &[], done, &[]);
         b.switch_to_block(present);
+        self.observe_backing(b);
         let call = b.ins().call(self.free, &[self.heap, owner]);
         let status = b.inst_results(call)[0];
         success(b, status, error);
@@ -340,6 +368,7 @@ impl Arrays {
         b.ins().store(MemFlags::new(), refs, owner, 0);
         b.ins().brif(refs, done, &[], deallocate, &[]);
         b.switch_to_block(deallocate);
+        self.observe_backing(b);
         let call = b.ins().call(self.free, &[self.heap, owner]);
         let status = b.inst_results(call)[0];
         success(b, status, error);
@@ -419,6 +448,7 @@ impl Arrays {
             .ok_or_else(|| backend("compact allocator requires a fixed element stride"))?;
         let stride = b.ins().iconst(types::I64, stride as i64);
         let align = b.ins().iconst(types::I64, element.packed_align as i64);
+        self.observe_backing(b);
         let zeroed = b.ins().iconst(types::I64, i64::from(zeroed));
         if self.register_backing {
             let call = b
@@ -551,6 +581,7 @@ impl Arrays {
                 && element.packed_align == stride
                 && matches!(stride, 1 | 2 | 4 | 8)
         });
+        self.observe_backing(b);
         let call = if let Some(store) = indexed {
             debug_assert!(
                 consume && minimum == view[2] && self.register_backing && scalar.is_some()
@@ -677,6 +708,7 @@ impl Arrays {
         b.ins().brif(bytes, yes, &[], done, &[]);
         b.switch_to_block(yes);
         b.ins().call(self.memmove, &[destination, source, bytes]);
+        self.work(b, work_events::COPY, |_| bytes);
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
     }

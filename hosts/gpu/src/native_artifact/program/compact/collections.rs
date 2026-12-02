@@ -683,9 +683,10 @@ impl Collections {
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         // The accumulator stays private through every checked source term.
         // The eliminated map and sum each have only the proved next consumer.
-        let value = emit_compact_range_map(
+        let (value, _) = emit_compact_range_map(
             b, region, plan, first, count, &views, &captures, None, None, ordinary,
-        )?.ok_or_else(|| backend("compact ordered fold lost its scalar result"))?;
+        )?;
+        let value = value.ok_or_else(|| backend("compact ordered fold lost its scalar result"))?;
         words.write(b, layout.slot(reduction.scalar), value);
         b.def_var(cursor.index, count);
         arrays.retire(b, words, retire, error);
@@ -812,7 +813,7 @@ impl Collections {
         };
         // Every reached cell observes the old views. The reusable result
         // publishes its checked cells from scratch only after they all succeed.
-        emit_compact_range_map(
+        let (_, selected) = emit_compact_range_map(
             b,
             region,
             plan,
@@ -824,6 +825,15 @@ impl Collections {
             rectangle.mask.as_ref(),
             failed,
         )?;
+        let evaluated = selected.unwrap_or(cells);
+        arrays.work(b, arrays::work_events::CELLS, |_| evaluated);
+        if let Some((reuse, _)) = write_back {
+            arrays.work(b, arrays::work_events::COPY, |b| {
+                let bytes = b.ins().imul_imm(evaluated, 8);
+                let zero = b.ins().iconst(types::I64, 0);
+                b.ins().select(reuse, bytes, zero)
+            });
+        }
         let result = write_back.map_or(data, |(reuse, original)| {
             b.ins().select(reuse, original, data)
         });
@@ -917,6 +927,7 @@ impl Collections {
         }
         view[1] = count;
         view[4] = count;
+        arrays.work(b, arrays::work_events::CELLS, |_| count);
         self.replace(b, arrays, proof.collection(), &view, error);
         b.def_var(cursor.index, actual);
         b.ins().jump(exit, &[]);

@@ -2,6 +2,9 @@
 #![allow(dead_code, unused_imports)]
 #[path = "../../src/native_artifact/compact_runtime/mod.rs"]
 mod compact_runtime;
+#[cfg(source_work)]
+#[path = "../../src/native_artifact/compact_runtime/work_diagnostic.rs"]
+mod work_diagnostic;
 use compact_runtime::{Heap, NativeStatus, OwnerStorage, View};
 use std::ffi::c_void;
 
@@ -29,9 +32,19 @@ fn main() {
         let mut output = [0xfeed_beef; 12];
         // SAFETY: the linked entry takes this heap and these complete word packets.
         // The input payload, heap and owner storage outlive every result inspection.
-        let status = unsafe {
-            mech_compact_closed_v2((&mut heap as *mut Heap).cast(), inputs.as_ptr(), output.as_mut_ptr())
+        let invoke = |heap: &mut Heap<'_>| unsafe {
+            mech_compact_closed_v2((heap as *mut Heap).cast(), inputs.as_ptr(), output.as_mut_ptr())
         };
+        #[cfg(source_work)]
+        let (status, rows) = work_diagnostic::collect(&mut heap, invoke);
+        #[cfg(not(source_work))]
+        let status = { let mut invoke = invoke; invoke(&mut heap) };
+        #[cfg(source_work)]
+        if !failure {
+            assert_eq!(rows.values().map(|r| r.payload_requests).sum::<u64>(), heap.counters.payload_requests - before);
+            assert!(rows.iter().any(|(site,r)| site.is_some() && r.materialized_cells == 27 && r.emitted_copy_bytes >= 144));
+            assert!(rows.iter().any(|(site,r)| site.is_some() && r.peak_while_active >= 192));
+        }
         if failure {
             assert_eq!(status.status, 0x19401); // compact bounds error
             assert_eq!(output, [0xfeed_beef; 12]);

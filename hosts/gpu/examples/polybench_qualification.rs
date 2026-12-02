@@ -103,7 +103,7 @@ fn run() -> Result<Json, String> {
     let args: Vec<_> = std::env::args().collect();
     if !(3..=5).contains(&args.len()) {
         return Err(
-            "usage: polybench_qualification SOURCE.mec INPUTS.json [SAMPLES] [resident-reference|emit-object=PATH|compact-layout|emit-compact=PATH|emit-compact-decoded=PATH]"
+            "usage: polybench_qualification SOURCE.mec INPUTS.json [SAMPLES] [resident-reference|emit-object=PATH|compact-layout|emit-compact=PATH|emit-compact-decoded=PATH|emit-compact-work=PATH|emit-compact-work-decoded=PATH]"
                 .into(),
         );
     }
@@ -114,6 +114,8 @@ fn run() -> Result<Json, String> {
                 && !mode.starts_with("emit-object=")
                 && !mode.starts_with("emit-compact=")
                 && !mode.starts_with("emit-compact-decoded=")
+                && !mode.starts_with("emit-compact-work=")
+                && !mode.starts_with("emit-compact-work-decoded=")
         })
     {
         return Err("unknown PolyBench qualification mode".into());
@@ -154,10 +156,12 @@ fn run() -> Result<Json, String> {
     }
     let compact = args.get(4).and_then(|mode| {
         mode.strip_prefix("emit-compact=")
-            .map(|path| (path, false))
-            .or_else(|| mode.strip_prefix("emit-compact-decoded=").map(|path| (path, true)))
+            .map(|path| (path, false, false))
+            .or_else(|| mode.strip_prefix("emit-compact-decoded=").map(|path| (path, true, false)))
+            .or_else(|| mode.strip_prefix("emit-compact-work=").map(|path| (path, false, true)))
+            .or_else(|| mode.strip_prefix("emit-compact-work-decoded=").map(|path| (path, true, true)))
     });
-    if let Some((path, decoded)) = compact {
+    if let Some((path, decoded, work)) = compact {
         if path.is_empty() {
             return Err("compact Object output path is empty".into());
         }
@@ -173,15 +177,26 @@ fn run() -> Result<Json, String> {
         // Validate the input's exact source schema and extents before linking.
         let memory = ManagedMemoryBudget::new(2 * 1024 * 1024 * 1024);
         let _validated = inputs(artifact, &config, &memory)?;
-        let (bytes, metadata) =
+        let (bytes, mut metadata) = if work {
+            let environment = std::env::vars_os().filter(|(name,_)| name != "MECH_COMPACT_SOURCE_WORK");
+            let config = mech_gpu::native_artifact::NativeCompilerConfiguration::capture(
+                environment.chain([("MECH_COMPACT_SOURCE_WORK".into(), "1".into())]),
+            );
+            mech_gpu::native_artifact::emit_compact_closed_object_with_configuration_for_diagnostic(
+                artifact, &catalog, &config, true, None,
+            )
+        } else {
             mech_gpu::native_artifact::emit_compact_closed_object_for_diagnostic(artifact, &catalog)
-                .map_err(err)?;
+        }.map_err(err)?;
+        use sha2::{Digest, Sha256};
+        let fingerprint = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        metadata["object_sha256"] = fingerprint.into();
         let path = std::path::Path::new(path);
         std::fs::write(path, bytes).map_err(err)?;
         let metadata_path = path.with_extension("metadata.json");
         std::fs::write(&metadata_path, serde_json::to_vec_pretty(&metadata).map_err(err)?)
             .map_err(err)?;
-        return Ok(json!({"status":"ok","mode":"emit-compact","path":path,"metadata":metadata_path}));
+        return Ok(json!({"status":"ok","mode":if work {"emit-compact-work"} else {"emit-compact"},"path":path,"metadata":metadata_path}));
     }
     if let Some(path) = args
         .get(4)
