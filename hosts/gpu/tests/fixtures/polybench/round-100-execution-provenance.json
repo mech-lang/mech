@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-02T10:26:37.772540+00:00",
+  "freeze_sha256": "5c7389317b657046b4072b6a1b14d2e4d8e148fbf9545430e7cf45eafb5cf708",
+  "selection": "training-experiments/adjacent-fixed-arena-owner-screen.json",
+  "selection_sha256": "9420237cc3bbd5e987861b367f72ae08fea7bfd773ab41ecb4703d6ed34e4245",
+  "qualification": "training-experiments/adjacent-fixed-arena-owner-qualification.json",
+  "qualification_sha256": "d5284a75450f1c0762b73ac874f393df6ae986377ac36b9fbc824b76a0222d90",
+  "adapter_sha256": "40175a270604c787e7c1431deaf3157dce05a3c3da56f69a54fe67ad7db5ca70",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}
