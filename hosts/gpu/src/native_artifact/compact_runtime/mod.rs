@@ -71,8 +71,11 @@ mod gap_kernel;
 mod owner_registry;
 mod owner_storage;
 mod small_scratch;
+mod workspace;
 use owner_registry::OwnerRegistry;
+pub use owner_registry::WorkspaceSlot;
 pub use owner_storage::OwnerStorage;
+pub use workspace::{Workspace, WorkspaceRequirements};
 
 #[derive(Default)]
 pub struct Heap<'storage> {
@@ -80,7 +83,9 @@ pub struct Heap<'storage> {
     pub parallel_batches: u64,
     // Slot zero is inline. The vectors use zero-based indices for slots one and up.
     first_owner: *mut Owner,
-    owner_storage: Option<NonNull<Owner>>,
+    // A single provenance-preserving tagged pointer keeps the offsets already
+    // embedded in retained compact Objects. Its lifetime is the exclusive loan.
+    storage: Option<NonNull<()>>,
     owner_loan: PhantomData<&'storage mut OwnerStorage>,
     registry: Option<Box<OwnerRegistry>>,
     pub counters: Counters,
@@ -99,11 +104,63 @@ impl<'storage> Heap<'storage> {
     /// owner token exposed to generated code keep their existing representation.
     pub fn with_owner_storage(storage: &'storage mut OwnerStorage) -> Self {
         let mut heap = Self::default();
-        heap.owner_storage = Some(NonNull::from(&mut storage.records).cast());
+        heap.storage = Some(NonNull::from(&mut storage.records).cast());
         heap
     }
 
+    /// Start a serial invocation over prepared caller backing. The exclusive
+    /// borrow prevents moving or reusing that backing during the invocation.
+    pub fn with_workspace(workspace: &'storage mut Workspace<'_>) -> Result<Self, u64> {
+        workspace.registry.reset()?;
+        let mut heap = Self::default();
+        let address = NonNull::from(&mut workspace.registry).cast();
+        heap.storage = Some(address.map_addr(|a| a | 1));
+
+        Ok(heap)
+    }
+
+    /// Rewind cumulative reservations for the next invocation after the caller
+    /// has released every output and the entry has discarded private scratch.
+    pub fn reset_workspace(&mut self) -> Result<(), u64> {
+        self.workspace_mut().ok_or(INVALID)?.reset()
+    }
+
+    fn owner_storage(&self) -> Option<NonNull<Owner>> {
+        self.storage
+            .filter(|p| p.addr().get() & 1 == 0)
+            .map(NonNull::cast)
+    }
+
+    fn workspace_ptr(&self) -> Option<NonNull<owner_registry::WorkspaceRegistry>> {
+        // Both concrete storage types are word aligned. Clear the discriminator
+        // with map_addr so the pointer retains its original allocation provenance.
+        const {
+            assert!(
+                align_of::<OwnerStorage>() > 1
+                    && align_of::<owner_registry::WorkspaceRegistry>() > 1
+            )
+        };
+        let p = self.storage.filter(|p| p.addr().get() & 1 != 0)?;
+        Some(
+            p.map_addr(|a| std::num::NonZeroUsize::new(a.get() & !1).unwrap())
+                .cast(),
+        )
+    }
+
+    fn workspace(&self) -> Option<&owner_registry::WorkspaceRegistry> {
+        // SAFETY: with_workspace installed this pointer under the Heap's loan.
+        self.workspace_ptr().map(|p| unsafe { p.as_ref() })
+    }
+
+    fn workspace_mut(&mut self) -> Option<&mut owner_registry::WorkspaceRegistry> {
+        // SAFETY: the Heap owns the only active mutable borrow of this context.
+        self.workspace_ptr().map(|mut p| unsafe { p.as_mut() })
+    }
+
     fn owner_at(&self, slot: usize) -> Option<*mut Owner> {
+        if let Some(registry) = self.workspace() {
+            return registry.get(slot);
+        }
         if slot == 0 {
             Some(self.first_owner)
         } else {
@@ -138,6 +195,20 @@ impl<'storage> Heap<'storage> {
     }
 
     pub fn discard_private(&mut self) {
+        if let Some(workspace) = self.workspace() {
+            // Output inspection must precede explicit discard or heap drop.
+            for slot in 0..workspace.issued() {
+                if let Some(owner) = self.owner_at(slot) {
+                    // SAFETY: the bounded registry lent this exact live token.
+                    unsafe {
+                        (*owner).references = 0;
+                        self.release(owner).expect("registered workspace owner");
+                    }
+                }
+            }
+            debug_assert_eq!(self.counters.live_payload_bytes, 0);
+            return;
+        }
         if !self.first_owner.is_null() {
             let owner = self.first_owner;
             unsafe {
@@ -181,6 +252,11 @@ impl<'storage> Heap<'storage> {
         if bytes == 0 {
             return Ok([alignment as u64, 0, 0, 1, 0, 0]);
         }
+        if let Some(workspace) = self.workspace_mut() {
+            let view = workspace.allocate(layout, capacity, stride, zeroed)?;
+            self.account_allocation(bytes, zeroed);
+            return Ok(view);
+        }
         debug_assert_eq!(alignment & Owner::MAPPED, 0);
         // Fresh page mappings provide the same initialized zero words.
         // Byte outputs keep their original allocator for direct Vec transfer.
@@ -188,7 +264,7 @@ impl<'storage> Heap<'storage> {
         // caller. Only the final invocation heap borrows owner storage.
         let small = if stride != 1
             && !self.first_owner.is_null()
-            && self.owner_storage.is_some()
+            && self.owner_storage().is_some()
             && (owner_storage::RECORDS == 1 || self.counters.live_payload_bytes <= 2 * 1024 * 1024)
         {
             self.registry().scratch.acquire(layout)
@@ -258,7 +334,7 @@ impl<'storage> Heap<'storage> {
             unsafe { header.as_ptr().write(owner) };
             header.as_ptr()
         } else if owner_storage::RECORDS > 1
-            && let Some(storage) = self.owner_storage
+            && let Some(storage) = self.owner_storage()
         {
             let vacant = if self.first_owner.is_null() {
                 0
@@ -274,7 +350,7 @@ impl<'storage> Heap<'storage> {
                 Err(record) => Box::into_raw(Box::new(record)),
             }
         } else if self.first_owner.is_null()
-            && let Some(storage) = self.owner_storage
+            && let Some(storage) = self.owner_storage()
         {
             // SAFETY: the exclusive storage loan outlives this heap. A vacant
             // first slot means no live owner token points into its record.
@@ -285,6 +361,16 @@ impl<'storage> Heap<'storage> {
         };
         // SAFETY: this fresh owner is transferred to the scope of this heap.
         unsafe { self.register(owner) };
+        self.account_allocation(bytes, zeroed);
+        #[cfg(test)]
+        if mapped {
+            self.counters.mapped_payload_requests += 1;
+            self.counters.mapped_payload_bytes += bytes as u64;
+            self.counters.live_mapped_payload_bytes += bytes as u64;
+        }
+        Ok([data as u64, 0, capacity as u64, 1, 0, owner as u64])
+    }
+    fn account_allocation(&mut self, bytes: usize, zeroed: bool) {
         self.counters.payload_requests += 1;
         self.counters.requested_payload_bytes += bytes as u64;
         self.counters.live_payload_bytes += bytes as u64;
@@ -295,13 +381,6 @@ impl<'storage> Heap<'storage> {
         if zeroed {
             self.counters.zeroed_bytes += bytes as u64
         }
-        #[cfg(test)]
-        if mapped {
-            self.counters.mapped_payload_requests += 1;
-            self.counters.mapped_payload_bytes += bytes as u64;
-            self.counters.live_mapped_payload_bytes += bytes as u64;
-        }
-        Ok([data as u64, 0, capacity as u64, 1, 0, owner as u64])
     }
     unsafe fn release(&mut self, owner: *mut Owner) -> Result<(), u64> {
         if owner.is_null() {
@@ -314,6 +393,11 @@ impl<'storage> Heap<'storage> {
             return Err(INVALID);
         }
         let bytes = record.capacity.checked_mul(record.stride).ok_or(INVALID)?;
+        if let Some(workspace) = self.workspace_mut() {
+            workspace.retire(record.slot);
+            self.counters.live_payload_bytes -= bytes as u64;
+            return Ok(());
+        }
         let layout = Layout::from_size_align(bytes, record.alignment()).map_err(|_| INVALID)?;
         let slot = record.slot;
         let data = record.data;
@@ -361,7 +445,7 @@ impl<'storage> Heap<'storage> {
     }
     unsafe fn retire_record(&self, owner: *mut Owner) {
         if owner_storage::RECORDS > 1
-            && let Some(storage) = self.owner_storage
+            && let Some(storage) = self.owner_storage()
             // SAFETY: release/take_u8 validated this registered owner; retire
             // checks that the record lies inside this exclusive storage loan.
             && unsafe { OwnerStorage::retire(storage.as_ptr().cast(), owner) }
@@ -369,7 +453,7 @@ impl<'storage> Heap<'storage> {
             return;
         }
         if self
-            .owner_storage
+            .owner_storage()
             .is_some_and(|storage| storage.as_ptr() == owner)
         {
             // SAFETY: this registered record was initialized in the loan. End
@@ -735,6 +819,131 @@ pub unsafe extern "C" fn mech_compact_release_four(
 mod tests {
     use super::*;
     #[test]
+    fn workspace_plan_tracks_cumulative_geometry_alignment_and_overflow() {
+        let mut plan = WorkspaceRequirements::default();
+        let e = plan.require_f64_product([2, 3], [3, 5]).unwrap();
+        let f = plan.require_f64_product([5, 4], [4, 7]).unwrap();
+        assert_eq!(plan.require_f64_product(e, f), Ok([2, 7]));
+        assert_eq!(
+            (plan.payload_words(), plan.owner_slots()),
+            (10 + 35 + 14, 3)
+        );
+        assert_eq!(plan.owner_bytes(), 3 * size_of::<WorkspaceSlot>());
+        let before = plan;
+        assert_eq!(plan.require_f64_product([2, 4], [3, 2]), Err(INVALID));
+        assert_eq!(plan.require_f64_matrix(usize::MAX, 2), Err(INVALID));
+        assert_eq!(plan.require_f64_matrix(usize::MAX, 1), Err(INVALID));
+        assert_eq!(plan.require_allocation(1, 8, 3), Err(INVALID));
+        assert_eq!(plan.require_allocation(1, 0, 1), Err(INVALID));
+        plan.require_f64_matrix(0, 10).unwrap();
+        assert_eq!(plan, before);
+        let mut plan = WorkspaceRequirements::default();
+        plan.require_allocation(3, 1, 1).unwrap();
+        plan.require_f64_matrix(1, 1).unwrap();
+        assert_eq!((plan.payload_bytes(), plan.payload_words()), (16, 2));
+        let mut words = [MaybeUninit::new(u64::MAX); 2];
+        let mut slots = [WorkspaceSlot::default(), WorkspaceSlot::default()];
+        assert!(matches!(
+            Workspace::new(plan, &mut words[..1], &mut slots),
+            Err(ALLOCATION)
+        ));
+        assert!(matches!(
+            Workspace::new(plan, &mut words, &mut slots[..1]),
+            Err(ALLOCATION)
+        ));
+        let mut workspace = Workspace::new(plan, &mut words, &mut slots).unwrap();
+        let mut heap = Heap::with_workspace(&mut workspace).unwrap();
+        let bytes = heap.allocate(3, 1, 1, false).unwrap();
+        unsafe {
+            std::ptr::write_bytes(bytes[0] as *mut u8, 6, 3);
+        }
+        unsafe {
+            heap.release(bytes[5] as *mut Owner).unwrap();
+        }
+        // The first issued record is retired; its payload cannot be reused yet.
+        assert_eq!(heap.allocate(2, 8, 8, true), Err(ALLOCATION));
+        let aligned = heap.allocate(1, 8, 8, true).unwrap();
+        assert_eq!(aligned[0], bytes[0] + 8);
+        assert_eq!(unsafe { (aligned[0] as *const u64).read() }, 0);
+        assert_eq!(heap.counters.live_payload_bytes, 8);
+        assert_eq!(heap.counters.requested_payload_bytes, 11);
+        assert_eq!(heap.counters.payload_requests, 2);
+        assert!(heap.registry.is_none());
+    }
+
+    #[test]
+    fn workspace_outputs_live_until_release_and_returned_bytes_cannot_transfer() {
+        let mut plan = WorkspaceRequirements::default();
+        for _ in 0..2 {
+            plan.require_allocation(8, 1, 1).unwrap();
+        }
+        let mut backing = [MaybeUninit::new(0xa5a5_a5a5_a5a5_a5a5u64); 2];
+        let mut slots = [WorkspaceSlot::default(), WorkspaceSlot::default()];
+        let mut workspace = Workspace::new(plan, &mut backing, &mut slots).unwrap();
+        let source = [1u8, 2, 3];
+        let mut heap = Heap::with_workspace(&mut workspace).unwrap();
+        let mut first = heap
+            .writable([source.as_ptr() as u64, 3, 3, 1, 3, 0], true, 8, 1, 1)
+            .unwrap();
+        assert_ne!(first[0], source.as_ptr() as u64);
+        assert_ne!(first[5], 0);
+        unsafe {
+            (*(first[5] as *mut Owner)).references = 2;
+        }
+        let second = heap.writable(first, true, 8, 1, 1).unwrap();
+        assert_ne!((first[0], first[5]), (second[0], second[5]));
+        unsafe {
+            (second[0] as *mut u8).write(42);
+            (*(second[5] as *mut Owner)).references = 1;
+            assert_eq!((first[0] as *const u8).read(), 1);
+            assert_eq!((first[0] as *const u8).add(7).read(), 0xa5);
+            assert_eq!(
+                mech_compact_release_owner(&mut heap, first[5] as *mut Owner),
+                0
+            );
+            assert_eq!(heap.take_u8(first), Err(INVALID));
+        }
+        assert_eq!(heap.reset_workspace(), Err(INVALID));
+        assert_eq!(heap.allocate(1, 1, 1, false), Err(ALLOCATION));
+        assert_eq!(heap.counters.live_payload_bytes, 16);
+        unsafe {
+            assert_eq!(
+                mech_compact_release_owner(&mut heap, first[5] as *mut Owner),
+                0
+            );
+            assert_eq!((second[0] as *const u8).read(), 42);
+            assert_eq!(heap.counters.live_payload_bytes, 8);
+            assert_eq!(
+                mech_compact_release_owner(&mut heap, second[5] as *mut Owner),
+                0
+            );
+        }
+        heap.reset_workspace().unwrap();
+        first = heap.allocate(8, 1, 1, true).unwrap();
+        assert_eq!(unsafe { (first[0] as *const u8).read() }, 0);
+        assert_eq!(source, [1, 2, 3]);
+        drop(heap); // An unexported result can be reclaimed after a failed invocation.
+        let mut second_call = Heap::with_workspace(&mut workspace).unwrap();
+        assert!(second_call.allocate(8, 1, 1, true).is_ok());
+    }
+
+    #[test]
+    fn workspace_rejects_parallel_entry_before_starting_workers() {
+        let mut workspace =
+            Workspace::new(WorkspaceRequirements::default(), &mut [], &mut []).unwrap();
+        let mut heap = Heap::with_workspace(&mut workspace).unwrap();
+        let input = [1u64];
+        let mut output = [u64::MAX];
+        // The serial context must reject before looking through a worker address.
+        let result = unsafe {
+            mech_compact_parallel(&mut heap, 1, input.as_ptr(), 1, 1, 1, output.as_mut_ptr())
+        };
+        assert_eq!(result.status, INVALID);
+        assert_eq!(output, [u64::MAX]);
+        assert_eq!(heap.parallel_batches, 0);
+    }
+
+    #[test]
     fn shared_retirement_keeps_the_live_alias_until_its_final_release() {
         let mut heap = Heap::new();
         let view = heap.allocate(12, 1, 1, true).unwrap();
@@ -975,6 +1184,9 @@ impl Heap<'_> {
     /// The view must originate from this heap in the exact generated entry.
     #[inline]
     pub unsafe fn take_u8(&mut self, view: View) -> Result<Vec<u8>, u64> {
+        if self.workspace().is_some() {
+            return Err(INVALID);
+        }
         let [pointer, length, capacity, rows, columns, owner] = view;
         if rows != 1 || columns != length || length > capacity || owner == 0 {
             return Err(INVALID);
@@ -1130,10 +1342,7 @@ struct Completed {
 }
 impl Heap<'_> {
     fn adopt(&mut self, other: &mut Heap<'static>) {
-        debug_assert!(
-            other.owner_storage.is_none(),
-            "workers use owned descriptors"
-        );
+        debug_assert!(other.storage.is_none(), "workers use owned descriptors");
         let secondary = other.registry.iter().flat_map(|registry| registry.owners());
         for owner in std::iter::once(other.first_owner).chain(secondary) {
             if owner.is_null() {
@@ -1187,6 +1396,11 @@ pub unsafe extern "C" fn mech_compact_parallel(
         || input_words == 0
         || output_words == 0
     {
+        return invalid;
+    }
+    // Serial workspace has no independently owned worker arenas. Reject
+    // this unsupported entry before allocating jobs or spawning threads.
+    if unsafe { (*context).workspace().is_some() } {
         return invalid;
     }
     let Some(input_length) = count.checked_mul(input_words) else {
