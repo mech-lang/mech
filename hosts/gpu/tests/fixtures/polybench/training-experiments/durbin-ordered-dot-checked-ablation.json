@@ -1,0 +1,345 @@
+{
+  "schema": "mech.polybench.durbin-checked-dot-ablation.v1",
+  "complete": true,
+  "case": "durbin",
+  "source_head": "dfa0f2ea14ce797d19f18a150d6a7aeb7402ec81",
+  "scope": "The release alternative disables only the admitted packed ordered-dot lowering. Each timing uses the unchanged checked Durbin entry and a fresh original strict-C control.",
+  "original_isolated_receipt": {
+    "path": "training-experiments/projection-consumers-screen.json",
+    "sha256": "5f0077a1bd570b9955943ac8db53ba2d8f68f2a4bcbd1a5f03c073bc4b3d06b7",
+    "results": {
+      "processes": 6,
+      "matched_blocks_per_process": 30,
+      "total_warm_dot_calls": 143769600,
+      "same_abi_input_and_timing_scope": true,
+      "ratio_to_strict_c": {
+        "c-ordered": {
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "by_process": [
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "c-paired": {
+          "median": 0.9271427298458753,
+          "min": 0.9081191084240645,
+          "max": 0.9601708726056553,
+          "by_process": [
+            0.9601708726056553,
+            0.9318784234726238,
+            0.9275203506574827,
+            0.9222505335814684,
+            0.9081191084240645,
+            0.9267651090342679
+          ]
+        },
+        "mech-indexed": {
+          "median": 2.4687808817193533,
+          "min": 2.399254618983427,
+          "max": 2.485870088251956,
+          "by_process": [
+            2.461512921860748,
+            2.485870088251956,
+            2.4760488415779585,
+            2.4611367583590287,
+            2.399254618983427,
+            2.4778816199376945
+          ]
+        },
+        "mech-paired": {
+          "median": 1.4193972619770887,
+          "min": 1.3756970922634486,
+          "max": 1.476943143812709,
+          "by_process": [
+            1.476943143812709,
+            1.4240748977859532,
+            1.4573162179085786,
+            1.4104862734769634,
+            1.3756970922634486,
+            1.4147196261682242
+          ]
+        },
+        "mech-latch": {
+          "median": 1.0376033712050616,
+          "min": 1.0231335937749968,
+          "max": 1.0457330495591366,
+          "by_process": [
+            1.0457330495591366,
+            1.0231335937749968,
+            1.0262473387601754,
+            1.0364667837771355,
+            1.038739958632988,
+            1.0428866043613707
+          ]
+        }
+      },
+      "per_process_speedup_from_indexed_to_paired_percent": [
+        66.66267297916323,
+        74.56034736071848,
+        69.90470641515141,
+        74.48852956875125,
+        74.40282693597243,
+        75.15001376273051
+      ],
+      "per_process_speedup_from_paired_to_latch_percent": [
+        41.235198068509305,
+        39.18758082525924,
+        42.00438460275902,
+        36.08600830764787,
+        32.43902680646909,
+        35.65421401059723
+      ]
+    }
+  },
+  "prior_full_integration_screen": {
+    "path": "training-experiments/latched-packed-streams-screen.json",
+    "sha256": "c84fddef9220ec0a07268a7249fb2f2dfe983c13e157f717f9adebc6655a16ff",
+    "comparison": {
+      "program": "durbin",
+      "previous_mech_over_c": 15.7598772808144,
+      "new_mech_over_c": 17.80105315666791,
+      "speedup_percent": -11.466601767260753
+    }
+  },
+  "fresh_checked_timing": {
+    "accepted": {
+      "previous_mech_over_c": 15.782014647018537,
+      "new_mech_over_c": 15.755479103265666,
+      "speedup_percent": 0.16842105263159546,
+      "programs": [
+        {
+          "program": "durbin",
+          "previous_mech_over_c": 15.782014647018535,
+          "new_mech_over_c": 15.755479103265666,
+          "speedup_percent": 0.16842105263159546
+        }
+      ]
+    },
+    "indexed": {
+      "previous_mech_over_c": 16.203108454430126,
+      "new_mech_over_c": 15.755479103265666,
+      "speedup_percent": 2.841102756892222,
+      "programs": [
+        {
+          "program": "durbin",
+          "previous_mech_over_c": 16.203108454430126,
+          "new_mech_over_c": 15.755479103265666,
+          "speedup_percent": 2.841102756892222
+        }
+      ]
+    }
+  },
+  "fresh_duplicate_label_ratios": {
+    "accepted": 0.9736039603960396,
+    "indexed": 0.9499389499389499,
+    "latched": 0.9688784844490783,
+    "C": 1.000441306266549
+  },
+  "timing_observations": 512,
+  "blocks": 64,
+  "timing_plan_sha256": "74f9a30f023167522b65dd6245d73941b14575591fc0f7a229021a36d7e483e5",
+  "bootstrap_95_percent_speedup": {
+    "indexed": [
+      -2.597350300004031,
+      6.577032649464032
+    ],
+    "accepted": [
+      -4.70108318976612,
+      5.063445088579899
+    ]
+  },
+  "bootstrap_scope": "Within-case resampling of complete interleaved blocks. Medians include duplicate labels.",
+  "verified_live_routes": {
+    "complete": true,
+    "case": "durbin",
+    "routes": {
+      "latched": {
+        "pid": 34120,
+        "both_code_sections_match": true,
+        "visits": {
+          "latched_pair": 380,
+          "latched_tail": 20
+        },
+        "function_sha256": "249fd4f2023ead62df9097f0e642d5880e727eb31086f4f7c394e0818ac983c2",
+        "object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf"
+      },
+      "indexed": {
+        "pid": 34157,
+        "both_code_sections_match": true,
+        "visits": {
+          "indexed_dot_0": 780,
+          "indexed_dot_1": 0
+        },
+        "function_sha256": "3ee215f9d077269573f676d5f579413d306300c3eb7c7e6015171dbd0e2bf0e8",
+        "object_sha256": "884f99bfd48007d54384827002100928d841ef1eca412171e9270c45a3682963"
+      }
+    },
+    "exact_markers": {
+      "latched_pair": {
+        "offset": 1972,
+        "word": "bddf7e6e",
+        "opcode": "fmul.2d",
+        "operands": "v29, v29, v30"
+      },
+      "latched_tail": {
+        "offset": 2016,
+        "word": "2108621e",
+        "opcode": "fmul",
+        "operands": "d1, d1, d2"
+      },
+      "indexed_dot_0": {
+        "offset": 2264,
+        "word": "2008601e",
+        "opcode": "fmul",
+        "operands": "d0, d1, d0"
+      },
+      "indexed_dot_1": {
+        "offset": 4448,
+        "word": "4108611e",
+        "opcode": "fmul",
+        "operands": "d1, d2, d1"
+      }
+    },
+    "elapsed_observations": 0,
+    "holdout_observations": 0
+  },
+  "calibrated_process_counter_brackets": {
+    "complete": true,
+    "case": "durbin",
+    "fresh_counters": {
+      "C": {
+        "original_C": {
+          "instructions": 11205,
+          "blocks": [
+            11205,
+            11371,
+            10525,
+            10636,
+            12008
+          ]
+        }
+      },
+      "indexed": {
+        "after_last_jit": {
+          "instructions": 12021,
+          "blocks": [
+            10525,
+            10175,
+            13167,
+            12737,
+            12021
+          ]
+        },
+        "before_first_jit": {
+          "instructions": 26929,
+          "blocks": [
+            26238,
+            27294,
+            26817,
+            36048,
+            26929
+          ]
+        },
+        "checked": {
+          "instructions": 99325,
+          "blocks": [
+            98666,
+            98453,
+            100083,
+            108060,
+            99325
+          ]
+        },
+        "numeric_body": {
+          "instructions": 39707,
+          "blocks": [
+            37398,
+            39245,
+            39707,
+            41294,
+            40925
+          ]
+        },
+        "setup": {
+          "instructions": 23085,
+          "blocks": [
+            23085,
+            25335,
+            24480,
+            22743,
+            22384
+          ]
+        }
+      },
+      "latched": {
+        "after_last_jit": {
+          "instructions": 12790,
+          "blocks": [
+            11195,
+            13961,
+            12792,
+            12790,
+            11816
+          ]
+        },
+        "before_first_jit": {
+          "instructions": 28391,
+          "blocks": [
+            28728,
+            30204,
+            27686,
+            28391,
+            27276
+          ]
+        },
+        "checked": {
+          "instructions": 93730,
+          "blocks": [
+            93730,
+            93084,
+            92507,
+            95747,
+            95297
+          ]
+        },
+        "numeric_body": {
+          "instructions": 33819,
+          "blocks": [
+            33819,
+            31845,
+            33891,
+            33248,
+            35167
+          ]
+        },
+        "setup": {
+          "instructions": 24029,
+          "blocks": [
+            23508,
+            24054,
+            33348,
+            23745,
+            24029
+          ]
+        }
+      }
+    },
+    "observations": 110,
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "plan_sha256": "93950210c0e751b6d0027bba8f62022bc56e93db0eb49925354f4f2c168d2704"
+  },
+  "source_compiler_restored_after_diagnostic": true,
+  "holdout_observations": 0,
+  "adoption_decision": false,
+  "archive": {
+    "path": "qualification/round-214-durbin-ordered-dot-checked-ablation/observations.tar.gz",
+    "sha256": "bb9347690ac627a7908aa29019b588add05ccdabda0a14217a3434194e2220a3"
+  }
+}
