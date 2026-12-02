@@ -3,6 +3,8 @@
 //! shared source CFG remains available for ordinary execution and replay.
 #[path = "generator_rows.rs"]
 mod generator_rows;
+#[path = "diagonal_overwrite.rs"]
+mod diagonal_overwrite;
 
 use super::{
     arrays::{self, Arrays},
@@ -95,6 +97,7 @@ pub(super) struct Collections {
     rows_set: Vec<Option<Variable>>,
     dense_scalar_cursors: Vec<Option<u32>>,
     rectangles: Vec<Option<RectangularMap>>,
+    diagonal_overwrites: BTreeMap<u32, diagonal_overwrite::Overwrite>,
     masked_scratch: Option<StackSlot>,
     generators: generator_rows::Generators,
     uniform_f64: Vec<NativeUniformWordCollection>,
@@ -162,7 +165,21 @@ impl Collections {
         owners: Option<&OwnerFlow>,
         zero: Value,
     ) -> Result<Self, NativeCompileError> {
-        Self::new_scoped(b, prepared, layout, owners, zero, |_| true, |_| true)
+        let mut collections =
+            Self::new_scoped(b, prepared, layout, owners, zero, |_| true, |_| true)?;
+        if let Some(owners) = owners {
+            collections.diagonal_overwrites = prepared
+                .metadata()
+                .numeric_maps
+                .regions
+                .iter()
+                .filter_map(|region| {
+                    diagonal_overwrite::Overwrite::derive(b, prepared.plan(), layout, owners, region, zero)
+                        .map(|overwrite| (region.collection, overwrite))
+                })
+                .collect();
+        }
+        Ok(collections)
     }
     /// Each physical unit owns complete cursor/builder scopes. Unowned scopes
     /// receive no SSA variables, while canonical resource IDs remain stable.
@@ -297,6 +314,7 @@ impl Collections {
             rows_set,
             dense_scalar_cursors,
             rectangles,
+            diagonal_overwrites: BTreeMap::new(),
             masked_scratch,
             uniform_f64,
         })
@@ -411,6 +429,9 @@ impl Collections {
                     known,
                 );
                 self.set(b, *collection, &[zero, zero, zero, rows, zero, zero]);
+                if let Some(overwrite) = self.diagonal_overwrites.get(collection) {
+                    b.def_var(overwrite.canonical(), zero);
+                }
                 if let Some(rectangle) = &self.rectangles[*collection as usize] {
                     b.def_var(rectangle.row_major, zero);
                 }
@@ -639,6 +660,11 @@ impl Collections {
                         if let Some(rectangle) = &self.rectangles[*collection as usize] {
                             let row_major = b.use_var(rectangle.row_major);
                             let staged = b.ins().icmp_imm(IntCC::Equal, row_major, 0);
+                            transpose = b.ins().band(transpose, staged);
+                        }
+                        if let Some(overwrite) = self.diagonal_overwrites.get(collection) {
+                            let canonical = b.use_var(overwrite.canonical());
+                            let staged = b.ins().icmp_imm(IntCC::Equal, canonical, 0);
                             transpose = b.ins().band(transpose, staged);
                         }
                         if let Some(canonical) = self.generators.canonical(*collection) {
@@ -976,6 +1002,13 @@ impl Collections {
         error: Block,
     ) -> Result<(), NativeCompileError> {
         let cursor = self.cursor(iteration)?;
+        if let Some((collection, overwrite)) = self
+            .diagonal_overwrites
+            .iter()
+            .find(|(_, proof)| proof.iteration == iteration)
+        {
+            overwrite.emit(module, b, words, self, arrays, *collection, cursor, exit, error)?;
+        }
         self.generators.emit(module, self, b, words, layout, arrays, prepared, iteration, cursor, exit, error)?;
         if let Some(proof) = self.uniform_f64.iter().find(|p| p.iteration() == iteration) {
             let index = b.use_var(cursor.index);
