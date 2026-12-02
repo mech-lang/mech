@@ -1,0 +1,194 @@
+//! Symmetric ordered products for a source-proved X' ** X. Independent columns
+//! occupy SIMD lanes. Each dot retains the shared kernel's +0 and term order.
+use super::super::{
+    numeric_binary::address,
+    numeric_dot_core::{self, Stream},
+    numeric_product_epilogues::not_nan,
+};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_frontend::FunctionBuilder;
+
+struct Gram {
+    input: Value,
+    output: Value,
+    columns: Value,
+    inner: Value,
+    stride: Value,
+    ordinary: Block,
+}
+
+impl Gram {
+    fn store(&self, b: &mut FunctionBuilder<'_>, row: Value, column: Value, value: Value) {
+        let base = b.ins().imul(row, self.columns);
+        let index = b.ins().iadd(base, column);
+        let dst = address(b, self.output, index);
+        b.ins().store(MemFlags::new(), value, dst, 0);
+    }
+
+    fn sums(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        row: Value,
+        column: Value,
+        rows: usize,
+        vector: bool,
+    ) -> Vec<Value> {
+        let left = Stream {
+            pointer: address(b, self.input, row),
+            step: self.stride,
+            vector: false,
+        };
+        let right = Stream {
+            pointer: address(b, self.input, column),
+            step: self.stride,
+            vector,
+        };
+        let adjacent = b.ins().iconst(types::I64, 8);
+        numeric_dot_core::emit_rows(b, left, adjacent, rows, right, self.inner, vector)
+    }
+
+    fn diagonal(&self, b: &mut FunctionBuilder<'_>, row: Value, pair: bool) {
+        let upper = self.sums(b, row, row, 1, pair)[0];
+        self.store(b, row, row, upper);
+        if pair {
+            let next = b.ins().iadd_imm(row, 1);
+            let mirrored = b.ins().extractlane(upper, 1);
+            // Operand order can select a different NaN payload in the reflected
+            // sum. The ordinary product overwrites the still-private result.
+            not_nan(b, mirrored, false, self.ordinary);
+            self.store(b, next, row, mirrored);
+            let last = self.sums(b, next, next, 1, false)[0];
+            self.store(b, next, next, last);
+        }
+    }
+
+    fn off_diagonal(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        row: Value,
+        column: Value,
+        rows: usize,
+        vector: bool,
+    ) {
+        let sums = self.sums(b, row, column, rows, vector);
+        for (i, &sum) in sums.iter().enumerate() {
+            not_nan(b, sum, vector, self.ordinary);
+            let r = b.ins().iadd_imm(row, i as i64);
+            self.store(b, r, column, sum);
+        }
+        // Transpose each two-by-two register tile into contiguous reflected
+        // stores. The last odd column still has a full pair of output rows.
+        for (i, pair) in sums.chunks_exact(2).enumerate() {
+            let r = b.ins().iadd_imm(row, (2 * i) as i64);
+            for lane in 0..if vector { 2 } else { 1 } {
+                let left = if vector {
+                    b.ins().extractlane(pair[0], lane)
+                } else {
+                    pair[0]
+                };
+                let right = if vector {
+                    b.ins().extractlane(pair[1], lane)
+                } else {
+                    pair[1]
+                };
+                let packed = b.ins().splat(types::F64X2, left);
+                let reflected = b.ins().insertlane(packed, right, 1);
+                let c = b.ins().iadd_imm(column, i64::from(lane));
+                self.store(b, c, r, reflected);
+            }
+        }
+    }
+
+    fn row_group(&self, b: &mut FunctionBuilder<'_>, r: Value, width: usize, header: Block) {
+        self.diagonal(b, r, true);
+        if width == 4 {
+            let second = b.ins().iadd_imm(r, 2);
+            self.off_diagonal(b, r, second, 2, true);
+            self.diagonal(b, second, true);
+        }
+        let first = b.ins().iadd_imm(r, width as i64);
+        let columns = b.create_block();
+        b.append_block_param(columns, types::I64);
+        let body = b.create_block();
+        let advance = b.create_block();
+        b.ins().jump(columns, &[first.into()]);
+        b.switch_to_block(columns);
+        let c = b.block_params(columns)[0];
+        let remaining = b.ins().isub(self.columns, c);
+        b.ins().brif(remaining, body, &[], advance, &[]);
+        b.switch_to_block(body);
+        let paired = b.create_block();
+        let tail = b.create_block();
+        let two = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+        b.ins().brif(two, paired, &[], tail, &[]);
+        b.switch_to_block(paired);
+        self.off_diagonal(b, r, c, width, true);
+        let next = b.ins().iadd_imm(c, 2);
+        b.ins().jump(columns, &[next.into()]);
+        b.switch_to_block(tail);
+        self.off_diagonal(b, r, c, width, false);
+        b.ins().jump(advance, &[]);
+        b.switch_to_block(advance);
+        b.ins().jump(header, &[first.into()]);
+    }
+}
+
+/// Source identity and the caller's already checked views prove a square
+/// result. A private allocation precedes both routes; fallback requires no
+/// second allocation, retains both source owners and rewrites every cell.
+pub(in crate::native_artifact::program) fn emit(
+    b: &mut FunctionBuilder<'_>,
+    input: Value,
+    output: Value,
+    count: Value,
+    columns: Value,
+    inner: Value,
+    done: Block,
+) {
+    let ordinary = b.create_block();
+    let header = b.create_block();
+    b.append_block_param(header, types::I64);
+    let nonempty = b.create_block();
+    let zero = b.ins().iconst(types::I64, 0);
+    let stride = b.ins().imul_imm(columns, 8);
+    let gram = Gram {
+        input,
+        output,
+        columns,
+        inner,
+        stride,
+        ordinary,
+    };
+    b.ins().jump(header, &[zero.into()]);
+    b.switch_to_block(header);
+    let row = b.block_params(header)[0];
+    let remaining = b.ins().isub(columns, row);
+    b.ins().brif(remaining, nonempty, &[], done, &[]);
+    b.switch_to_block(nonempty);
+    let four_rows = b.create_block();
+    let fewer = b.create_block();
+    let four = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
+    b.ins().brif(four, four_rows, &[], fewer, &[]);
+    b.switch_to_block(four_rows);
+    gram.row_group(b, row, 4, header);
+    b.switch_to_block(fewer);
+    let two_rows = b.create_block();
+    let last = b.create_block();
+    let two = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    b.ins().brif(two, two_rows, &[], last, &[]);
+    b.switch_to_block(two_rows);
+    gram.row_group(b, row, 2, header);
+    b.switch_to_block(last);
+    gram.diagonal(b, row, false);
+    b.ins().jump(done, &[]);
+    b.switch_to_block(ordinary);
+    super::emit(
+        b, input, input, output, count, columns, inner, true, true, true, done,
+    );
+}

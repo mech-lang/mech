@@ -5,6 +5,8 @@ use super::numeric_dot_core::{self, Stream};
 use super::numeric_product_epilogues::ProductCell;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
+#[path = "numeric_product_gram.rs"]
+pub(in crate::native_artifact::program) mod gram;
 #[path = "numeric_product_rows.rs"]
 mod rows;
 

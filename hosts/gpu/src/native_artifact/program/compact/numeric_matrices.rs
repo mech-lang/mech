@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 pub(super) enum ProductView {
     BorrowedTranspose,
     TransposedLeftOperand,
+    SameSourceGram,
 }
 
 /// The prepared expression already proves that every intermediate use is
@@ -100,9 +101,20 @@ pub(super) fn product_views(
                     continue;
                 }
             }
-            decisions.push(serde_json::json!({"producer":producer,"consumer":consumer,"selected":true}));
+            // Match both operands to the exact same source in this transpose-
+            // product pair. Equal data, equal shapes or runtime aliases of
+            // distinct source values do not establish the required identity.
+            let same_source = view.inputs[0] == product.inputs[1];
+            let mut decision = serde_json::json!({"producer":producer,"consumer":consumer,"selected":true});
+            let consumer_view = if same_source {
+                decision["symmetric_product"] = true.into();
+                ProductView::SameSourceGram
+            } else {
+                ProductView::TransposedLeftOperand
+            };
+            decisions.push(decision);
             views.insert(producer, ProductView::BorrowedTranspose);
-            views.insert(consumer, ProductView::TransposedLeftOperand);
+            views.insert(consumer, consumer_view);
         }
     }
     (views, decisions)
@@ -492,6 +504,9 @@ pub(super) fn emit(
     let mut result = arrays.allocate(b, count, element, false, error)?;
     let done = b.create_block();
     match computation {
+        Computation::Product(left, _) if view == Some(ProductView::SameSourceGram) => {
+            numeric_product::gram::emit(b, left.data, result[0], count, columns, left.columns, done);
+        }
         Computation::Product(left, right) => numeric_product::emit(
             b,
             left.data,

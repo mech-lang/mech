@@ -110,3 +110,31 @@ fn compact_product_views_compose_only_across_disjoint_admitted_phases() {
         }
     }
 }
+
+#[test]
+fn compact_gram_needs_an_unescaped_transpose_and_the_same_source_root() {
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    for (source, selected) in [
+        ("a := left<[f64]>\na' ** a\n", true),
+        ("a := left<[f64]>\nb := right<[f64]>\na' ** b\n", false),
+        ("a := left<[f64]>\nt := a'\n(t ** a, t)\n", false),
+    ] {
+        for artifact in super::artifacts(source) {
+            let (_, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            assert_eq!(
+                metadata["transpose_product_views"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|route| route["symmetric_product"] == true)
+                    .count(),
+                usize::from(selected),
+                "{source}"
+            );
+        }
+    }
+}
