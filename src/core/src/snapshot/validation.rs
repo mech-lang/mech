@@ -32,6 +32,7 @@ pub use numeric_matrix::{
 
 #[path = "numeric_composite.rs"]
 mod numeric_composite;
+pub use numeric_composite::{F64MatrixPackConstructor, MAX_F64_MATRIX_PACK_FIELDS};
 
 #[path = "owned_numeric_matrix.rs"]
 mod owned_numeric_matrix;
@@ -1084,6 +1085,12 @@ impl Value {
 
     fn memory_budget_owner_bytes(&self, shared_schemas: Option<&Arc<SchemaTable>>) -> Option<u64> {
         let schemas = self.schemas.as_ref()?;
+        self.memory_budget_root_owner_bytes(shared_schemas)?
+            .checked_add(Self::nested_budget_owner_bytes(self.data(), schemas)?)
+    }
+
+    fn memory_budget_root_owner_bytes(&self, shared_schemas: Option<&Arc<SchemaTable>>) -> Option<u64> {
+        let schemas = self.schemas.as_ref()?;
         let schema_bytes = if shared_schemas.is_some_and(|shared| Arc::ptr_eq(shared, schemas)) {
             0
         } else {
@@ -1126,8 +1133,7 @@ impl Value {
         };
         owner_bytes
             .checked_add(rebound_shape_bytes)?
-            .checked_add(schema_bytes)?
-            .checked_add(Self::nested_budget_owner_bytes(self.data(), schemas)?)
+            .checked_add(schema_bytes)
     }
 
     fn nested_budget_owner_bytes(data: &ValueData, schemas: &Arc<SchemaTable>) -> Option<u64> {

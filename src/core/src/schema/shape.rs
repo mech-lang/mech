@@ -27,7 +27,7 @@ impl Schema {
         self.validate_shape_parameters(shape.parameter_values())
     }
 
-    fn validate_shape_parameters(
+    pub(crate) fn validate_shape_parameters(
         &self,
         parameter_values: &[u64],
     ) -> Result<(), SemanticModelError> {

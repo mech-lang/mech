@@ -127,6 +127,21 @@ impl NativePreparedLibraryCall {
             .map_err(|_| InvokeError::InvalidInput)
     }
 
+    /// Validate a flat numerical handoff directly from current result extents.
+    /// The bound constructor still has to receive exact initialized F64 banks.
+    pub fn bind_f64_matrix_pack(
+        &self,
+        count: usize,
+        current: impl Fn(usize) -> Option<(mech_core::SchemaId, [u64; 2])>,
+    ) -> Option<mech_core::snapshot::F64MatrixPackConstructor> {
+        self.frame_geometry
+            .as_ref()?
+            .constructor
+            .as_ref()?
+            .bind_f64_matrices(count, current)
+    }
+
+
     /// Logical cardinality of a validated private-frame leaf at its selected
     /// output boundary. A canonical matrix stores exactly its current elements;
     /// backing capacity and the number of managed handles are not its shape.

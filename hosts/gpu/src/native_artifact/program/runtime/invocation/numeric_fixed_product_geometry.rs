@@ -24,13 +24,13 @@ impl FixedProductGeometries {
         let mut result = Self::default();
         for site in 0..m.plan.blocks().len() {
             if let Some(recipe) = m.numeric_binary.epilogue(site)
-                && let Some(fixed) = FixedProduct::derive(m, recipe)
+                && let Some(fixed) = FixedProduct::derive(m, recipe, true)
             {
                 result.entries.insert((site, None), fixed);
             }
             if let Some(pack) = m.numeric_binary.pack(site) {
                 for (field, recipe) in pack.fields.iter().enumerate() {
-                    if let Some(fixed) = FixedProduct::derive(m, recipe) {
+                    if let Some(fixed) = FixedProduct::derive(m, recipe, false) {
                         result.entries.insert((site, Some(field)), fixed);
                     }
                 }
@@ -46,7 +46,7 @@ impl FixedProductGeometries {
 }
 
 impl FixedProduct {
-    fn derive(m: &ProgramMetadata, recipe: &Candidate) -> Option<Self> {
+    fn derive(m: &ProgramMetadata, recipe: &Candidate, materialize_shape: bool) -> Option<Self> {
         let mut input_axes = [[1usize; 2]; MAX_INPUTS];
         for (at, &id) in recipe.external.iter().enumerate() {
             let axes = input_axes.get_mut(at)?;
@@ -78,7 +78,7 @@ impl FixedProduct {
                 usize::try_from(*columns).ok()?,
             ];
         }
-        let base = m.derive_product_geometry(recipe, input_axes, [0; MAX_INPUTS])?;
+        let base = m.derive_product_geometry(recipe, input_axes, [0; MAX_INPUTS], materialize_shape)?;
         let mut weights = [0u64; MAX_INPUTS];
         for step in &recipe.steps {
             if let Step::Alias {
@@ -164,6 +164,6 @@ impl ProgramMetadata {
         {
             return fixed.with_current_bytes(bytes);
         }
-        self.derive_product_geometry(recipe, axes, bytes)
+        self.derive_product_geometry(recipe, axes, bytes, field.is_none())
     }
 }

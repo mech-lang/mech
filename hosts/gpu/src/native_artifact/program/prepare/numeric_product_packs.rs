@@ -13,7 +13,8 @@ use mech_engine::native_artifact::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(in crate::native_artifact) const MAX_OUTPUTS: usize = 4;
+pub(in crate::native_artifact) const MAX_OUTPUTS: usize =
+    mech_core::snapshot::MAX_F64_MATRIX_PACK_FIELDS;
 const MAX_STEPS: usize = 256;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) struct Alias {

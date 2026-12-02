@@ -12,8 +12,8 @@ use crate::native_artifact::program::{
     },
 };
 use mech_core::{
-    ManagedMemoryReservation, ManagedNodeReservation, ShapeInstance, Value,
-    snapshot::{CompositeSnapshotConstructor, F64Bits, NumericMatrixBuffer},
+    ManagedMemoryReservation, ManagedNodeReservation, Value,
+    snapshot::{F64Bits, F64MatrixPackConstructor},
 };
 use mech_engine::native_artifact::NativeScalarKind;
 
@@ -25,14 +25,13 @@ pub(in crate::native_artifact::program::runtime) struct Loan {
     epoch: u64,
     _inputs: Vec<Option<Value>>,
     cells: Vec<Vec<F64Bits>>,
-    constructor: CompositeSnapshotConstructor,
+    constructor: F64MatrixPackConstructor,
     reservation: ManagedMemoryReservation,
     _nodes: ManagedNodeReservation,
 }
 struct Field {
     axes: [u64; 3],
     count: u64,
-    shape: ShapeInstance,
     modes: [u64; MAX_INPUTS],
     retained_bound: u64,
 }
@@ -142,7 +141,7 @@ impl Invocation<'_, '_, '_> {
                 // The very same complete source/geometry envelope also funds
                 // standalone product regions. No logical factory is dropped.
                 let super::numeric_product_epilogues::ProductGeometry {
-                    axes, count, shape, modes, scratch: None, compute: w, comparison: c,
+                    axes, count, shape: None, modes, scratch: None, compute: w, comparison: c,
                     temporary: t, nodes: n, cloned: cl, max_output: out, max_elements: e, credit: cr,
                 } = m.product_geometry(site, Some(field_index), field, ds, bs)?
                 else {
@@ -169,7 +168,6 @@ impl Invocation<'_, '_, '_> {
                 fields.push(Field {
                     axes,
                     count,
-                    shape,
                     modes,
                     retained_bound: out,
                 });
@@ -273,15 +271,12 @@ impl Invocation<'_, '_, '_> {
                 return None;
             }
             let constructor = call
-                .bind_canonical_numeric_pack(recipe.field_order.len(), |i| {
+                .bind_f64_matrix_pack(recipe.field_order.len(), |i| {
                     let at = *recipe.field_order.get(i)?;
                     let field = recipe.fields.get(at)?;
-                    Some((
-                        m.types[field.output.get() as usize].schema,
-                        &fields[at].shape,
-                    ))
-                })
-                .ok()?;
+                    let [rows, columns, _] = fields.get(at)?.axes;
+                    Some((m.types[field.output.get() as usize].schema, [rows, columns]))
+                })?;
             Some((
                 fields,
                 constructor,
@@ -533,23 +528,16 @@ impl Invocation<'_, '_, '_> {
         let Pending::Pack(mut loan) = *pending else {
             unreachable!("numeric output loan validated");
         };
-        let mut buffers: Vec<_> = std::mem::take(&mut loan.cells)
-            .into_iter()
-            .map(|bank| Some(NumericMatrixBuffer::F64(bank.into_boxed_slice())))
-            .collect();
-        let ordered = recipe
-            .field_order
-            .iter()
-            .map(|&at| buffers[at].take().expect("source field consumed once"))
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
-        // Explicit checked late-decline response2 differs from cancellation0:
-        // the generated success continuation can replay after a fresh resource
-        // refusal without accepting a forged cancellation acknowledgement.
-        let Ok(value) = loan.constructor.construct_numeric_matrices(ordered) else {
-            return Ok(Some(2));
-        };
-        let Ok(value) = value.into_memory_budget(&mut loan.reservation) else {
+        // Explicit checked late-decline response2 differs from cancellation0.
+        // The generated success continuation can replay a fresh resource refusal.
+        let banks = &mut loan.cells;
+        let Some(value) = loan.constructor.finish(
+            |index| {
+                let bank = banks.get_mut(*recipe.field_order.get(index)?)?;
+                Some(std::mem::take(bank).into_boxed_slice())
+            },
+            &mut loan.reservation,
+        ) else {
             return Ok(Some(2));
         };
         if value.schema_key() != m.types[loan.output as usize].key {

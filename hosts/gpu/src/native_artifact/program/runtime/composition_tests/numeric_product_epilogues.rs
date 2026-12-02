@@ -1256,7 +1256,7 @@ fn numeric_product_epilogues_fixed_geometry_uses_live_fees_and_rederives_on_rest
                     for bytes in [[0; MAX_INPUTS], [37; MAX_INPUTS], [u64::MAX; MAX_INPUTS]] {
                         assert_eq!(
                             m.product_geometry(site, None, recipe, axes, bytes),
-                            m.derive_product_geometry(recipe, axes, bytes)
+                            m.derive_product_geometry(recipe, axes, bytes, true)
                         );
                     }
                 }

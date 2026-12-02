@@ -311,6 +311,36 @@ fn numeric_composite_current_shared_shapes_zero_axes_and_huge_empty_domains() {
             .construct_numeric_matrices(buffers.into())
             .unwrap();
         assert_same(&actual, &ordinary, &schemas);
+        let direct = || recipe.bind_f64_matrices(2, |_| Some((child, [rows, columns]))).unwrap();
+        let mut words = |_| {
+            let NumericMatrixBuffer::F64(words) = buffer(0, count) else {
+                unreachable!("F64 test bank");
+            };
+            Some(words)
+        };
+        let memory = crate::ManagedMemoryBudget::new(1 << 20);
+        let bytes = ordinary.memory_budget_admission_bytes(&memory).unwrap();
+        let nodes = ordinary.retained_footprint(&schemas).unwrap().node_count;
+        {
+            let mut short = memory.reserve_capacity(bytes - 1).unwrap();
+            assert!(direct().finish(&mut words, &mut short).is_none());
+        }
+        let short = memory.with_limits(bytes, nodes - 1);
+        {
+            let mut capacity = short.reserve_capacity(bytes).unwrap();
+            assert!(direct().finish(&mut words, &mut capacity).is_none());
+        }
+        assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
+        let exact = memory.with_limits(bytes, nodes);
+        let mut capacity = exact.reserve_capacity(bytes).unwrap();
+        assert!(direct().finish(|_| Some(vec![F64Bits::from_bits(0); count + 1].into()), &mut capacity).is_none());
+        let value = direct().finish(words, &mut capacity).unwrap();
+        assert_same(&value, &ordinary, &schemas);
+        assert_eq!(memory.used_bytes(), bytes);
+        assert_eq!(memory.retained_snapshot_nodes(), nodes);
+        drop(value);
+        assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
+
     }
     let left = schemas
         .get(child)
@@ -327,6 +357,7 @@ fn numeric_composite_current_shared_shapes_zero_axes_and_huge_empty_domains() {
             .bind(2, |i| Some((child, if i == 0 { &left } else { &right })))
             .is_err()
     );
+    assert!(recipe.bind_f64_matrices(2, |i| Some((child, if i == 0 { [2, 3] } else { [3, 2] }))).is_none());
 }
 
 #[test]

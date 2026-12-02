@@ -45,7 +45,8 @@ pub use self::relations::{
 pub use self::sequence::SequenceView;
 pub use self::validation::{
     AdmittedIndexSnapshot, CompositeSnapshotConstructor, CompositeSnapshotRecipe,
-    FrozenSnapshotIdentity, IndexSnapshotClaim, MatrixSnapshotConstructor, NumericMatrixBuffer,
+    F64MatrixPackConstructor, FrozenSnapshotIdentity, IndexSnapshotClaim,
+    MAX_F64_MATRIX_PACK_FIELDS, MatrixSnapshotConstructor, NumericMatrixBuffer,
     NumericMatrixOwnershipTransfer, NumericMatrixSnapshotConstructor, NumericMatrixViewMut,
     OwnedSnapshotBytes, OwnedSnapshotNumericMatrix, OwnedSnapshotString,
     OwnedSnapshotUnsignedMatrix, PrivateNumericMatrix, PrivateUnsignedAppendPreparation,

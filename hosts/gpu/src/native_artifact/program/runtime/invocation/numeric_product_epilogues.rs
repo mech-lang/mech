@@ -114,7 +114,7 @@ pub(in crate::native_artifact::program::runtime) struct SingleLoan {
 pub(in crate::native_artifact::program::runtime) struct ProductGeometry {
     pub(super) axes: [u64; 3],
     pub(super) count: u64,
-    pub(super) shape: ShapeInstance,
+    pub(super) shape: Option<ShapeInstance>,
     pub(super) modes: [u64; MAX_INPUTS],
     pub(super) scratch: Option<(usize, usize)>,
     pub(super) compute: u64,
@@ -156,6 +156,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
         recipe: &crate::native_artifact::program::prepare::numeric_product_epilogues::Candidate,
         external_dims: [[usize; 2]; MAX_INPUTS],
         external_bytes: [u64; MAX_INPUTS],
+        materialize_shape: bool,
     ) -> Option<ProductGeometry> {
         let m = self;
         let reduction_axis = recipe.reduction_axis();
@@ -191,6 +192,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
         let mut max_elements = 0u64;
         let mut replay = 0u64;
         let mut output_shape = None;
+        let last_output_is_result = recipe.nodes.last()?.output == recipe.output;
         for (index, node) in recipe.nodes.iter().enumerate() {
             let call = m.calls[node.site as usize].as_ref()?;
             let inputs = node
@@ -322,7 +324,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             // Resolve that node's current extents before using its dimensions.
             let schema = m.plan.values()[node.output.get() as usize].definition();
             let axes = [rows, columns];
-            if index + 1 == recipe.nodes.len() && node.output == recipe.output {
+            if materialize_shape && index + 1 == recipe.nodes.len() && last_output_is_result {
                 output_shape = Some(node.output_shape.resolve(schema, axes)?);
             } else if !node.output_shape.admits(schema, axes) {
                 return None;
@@ -429,12 +431,16 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
         // The last-node axis equality above proves these are the same
         // extents. Only the exact same source output may reuse its shape;
         // a differently named alias retains its original validation.
+        let schema = m.plan.values()[recipe.output.get() as usize].definition();
         let shape = match output_shape {
-            Some(shape) => shape,
-            None => recipe.output_shape.resolve(
-                m.plan.values()[recipe.output.get() as usize].definition(),
-                [rows, columns],
-            )?,
+            Some(shape) => Some(shape),
+            None if materialize_shape => Some(recipe.output_shape.resolve(schema, [rows, columns])?),
+            None => {
+                if !last_output_is_result && !recipe.output_shape.admits(schema, [rows, columns]) {
+                    return None;
+                }
+                None
+            }
         };
         let mut scratch = None;
         if tree.is_some() {
@@ -610,7 +616,7 @@ impl Invocation<'_, '_, '_> {
         let Some(ProductGeometry {
             axes: [rows, columns, inner],
             count,
-            shape,
+            shape: Some(shape),
             modes,
             scratch,
             compute,
