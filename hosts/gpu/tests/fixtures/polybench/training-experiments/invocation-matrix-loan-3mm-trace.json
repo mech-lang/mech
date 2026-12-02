@@ -1,0 +1,151 @@
+{
+  "schema": "mech.polybench.invocation-matrix-loan-3mm-trace.v1",
+  "complete": true,
+  "arms": {
+    "accepted102": {
+      "generated": 76082,
+      "total": 93925,
+      "host": 17843,
+      "helper_calls": {
+        "numeric_product_helper": 2
+      },
+      "allocation_requests": [
+        224,
+        200,
+        592,
+        144,
+        208,
+        16,
+        256,
+        5472,
+        48,
+        2816,
+        696,
+        32,
+        104,
+        160,
+        112
+      ],
+      "output_object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752",
+      "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+      "verified_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8756,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ],
+      "pid": 75525
+    },
+    "candidate": {
+      "generated": 76082,
+      "total": 93918,
+      "host": 17836,
+      "helper_calls": {
+        "numeric_product_helper": 2
+      },
+      "allocation_requests": [
+        224,
+        200,
+        592,
+        144,
+        208,
+        16,
+        256,
+        5472,
+        48,
+        2816,
+        696,
+        32,
+        104,
+        160,
+        112
+      ],
+      "output_object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752",
+      "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+      "verified_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8756,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ],
+      "pid": 75782
+    }
+  },
+  "instruction_differences": [
+    [
+      "mech_gpu::native_artifact::program::runtime::hooks::helper",
+      496,
+      471,
+      -25
+    ],
+    [
+      "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::Pending>>",
+      0,
+      10,
+      10
+    ],
+    [
+      "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+      643,
+      652,
+      9
+    ],
+    [
+      "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::Pending>>>",
+      7,
+      0,
+      -7
+    ],
+    [
+      "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+      316,
+      322,
+      6
+    ],
+    [
+      "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::invocation::Invocation>",
+      28,
+      26,
+      -2
+    ],
+    [
+      "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::has_uninventoried_private_owners",
+      30,
+      31,
+      1
+    ],
+    [
+      "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_fixed_inventory",
+      119,
+      120,
+      1
+    ]
+  ],
+  "trace_sha256": "de64b23a06fbe0d4f84b980d9d37049c895d8e08696c25ba2f738a3d592efd3a",
+  "source_screen": {
+    "program": "3mm",
+    "previous_mech_over_c": 5.065056184349855,
+    "new_mech_over_c": 5.4855789783945585,
+    "speedup_percent": -7.66596918394522
+  },
+  "paired_speedup_interval_95": [
+    -11.34150812697566,
+    -2.245378151260502
+  ],
+  "scope": "Both genuine second checked 3mm calls. Counts include live JIT and host executable instructions and observed allocation requests.",
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-220-invocation-matrix-loan/3mm-checked-path.tar.gz",
+    "sha256": "667432915f58741e8c85fcdb3a0a8d6fae8611657b3c46a34453a70ec71213f1"
+  },
+  "interpretation": [
+    "The ordinary matrix loan is absent on both reached 3mm paths.",
+    "Both builds execute identical generated code with equal counts and make the same allocator calls for the same sizes.",
+    "The trace counts seven fewer host executable instructions with the candidate. This count cannot attribute the elapsed difference to a particular host instruction, address, or cache event."
+  ]
+}
