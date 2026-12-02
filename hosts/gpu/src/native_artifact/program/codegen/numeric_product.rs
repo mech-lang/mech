@@ -2,7 +2,7 @@
 //! independent columns; each cell keeps the ordinary +0 identity and k order.
 use super::numeric_binary::address;
 use super::numeric_dot_core::{self, Stream};
-use super::numeric_product_epilogues::Epilogue;
+use super::numeric_product_epilogues::ProductCell;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 #[path = "numeric_product_rows.rs"]
@@ -18,7 +18,7 @@ fn cell(
     columns: Value,
     inner: Value,
     vector: bool,
-    epilogue: Option<&Epilogue<'_>>,
+    epilogue: Option<&dyn ProductCell>,
     transposed_left: bool,
     nan_cancelled: Option<Block>,
 ) {
@@ -127,7 +127,7 @@ pub(super) fn emit_nan_checked(
         done,
     );
 }
-pub(super) fn emit_epilogue(
+pub(in crate::native_artifact::program) fn emit_epilogue(
     b: &mut FunctionBuilder<'_>,
     left: Value,
     right: Value,
@@ -135,7 +135,7 @@ pub(super) fn emit_epilogue(
     count: Value,
     columns: Value,
     inner: Value,
-    epilogue: &Epilogue<'_>,
+    epilogue: &dyn ProductCell,
     row_pairs: bool,
     row_quartets: bool,
     done: Block,
@@ -164,7 +164,7 @@ fn emit_body(
     count: Value,
     columns: Value,
     inner: Value,
-    epilogue: Option<&Epilogue<'_>>,
+    epilogue: Option<&dyn ProductCell>,
     row_pairs: bool,
     row_quartets: bool,
     transposed_left: bool,

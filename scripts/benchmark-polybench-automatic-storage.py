@@ -85,7 +85,8 @@ def setup(args):
     require(source==case["mech_sha256"],"source changed")
     n=len(case["expected"])
     pf,pa=validated_arm(prev,case_name,source,n,["whole"])
-    cf,ca=validated_arm(cand,case_name,source,n,["whole","raw"])
+    modes=["whole","raw"] if args.lane=="kernel" else ["whole"]
+    cf,ca=validated_arm(cand,case_name,source,n,modes)
     require(pa["whole"]["actual"]["liveout_sha256"]==ca["whole"]["actual"]["liveout_sha256"],"cross-compiler output disagreement")
     for form in ("original","decoded"):
         require(pf["forms"][form]["packet_source_sha256"] == cf["forms"][form]["packet_source_sha256"],
@@ -111,14 +112,23 @@ def setup(args):
             "strict controls or qualification changed")
     require(all(c["calls"][name]["cells"]==n and c["calls"][name]["status"]==0 for name in ("warm","actual")),
             "missing complete C live-outs")
+    if case_name=="gemm":
+        matrices={k:case["inputs"][k]["shape"] for k in ("A","B","C")}
+        require(c["matrix_shapes"]==matrices and c["visible_shape"]==matrices["C"]
+                and c["scalars"]=={k:case["inputs"][k] for k in ("alpha","beta")}
+                and c["upstream_mutated_inputs"]==["C"] and c["upstream_scratch"]==[]
+                and c["whole_timer_segments"]==["kernel_gemm"]
+                and all(x["shapes"]==[matrices["C"]] for x in c["calls"].values()),
+                "GEMM requires the published in-place C geometry and single kernel interval")
     workers={"previous":[str(prev/"original/score"),"whole"],"candidate":[str(cand/"original/score"),"whole"],
              "complete-c":[str(control/"strict-complete"),"whole"],"raw":[str(cand/"original/score-raw"),"raw"],
              "pinned-c":[str(strict),"1"]}
     fingerprint={"previous":pf,"candidate":cf,"source_sha256":source,"strict_kernel_sha256":pinned,
                  "complete_c":sha(control/"strict-complete"),"c_qualification":sha(control/"qualification.json"),
                  "validation_sha256":sha(validation),"harness_sha256":sha(Path(__file__))}
-    expected={"previous":pa["whole"]["actual"],"candidate":ca["whole"]["actual"],"raw":ca["raw"]["actual"],
-              "complete-c":c["calls"]["actual"]}
+    expected={"previous":pa["whole"]["actual"],"candidate":ca["whole"]["actual"],"complete-c":c["calls"]["actual"]}
+    if "raw" in modes:
+        expected["raw"]=ca["raw"]["actual"]
     return workers,fingerprint,expected,case["expected"],checks(validation)
 
 
@@ -169,7 +179,7 @@ def main():
     p.add_argument("action",choices=("plan","run"))
     for key in ("repo","previous","candidate","control","strict-kernel","out"):
         p.add_argument("--"+key,type=lambda arg:Path(arg).resolve(),required=True)
-    p.add_argument("--case",choices=("3mm","doitgen"),default="3mm")
+    p.add_argument("--case",choices=("3mm","doitgen","gemm"),default="3mm")
     p.add_argument("--lane",choices=("whole","kernel"),required=True)
     p.add_argument("--phase",choices=("screen","confirm"),required=True)
     args=p.parse_args()
@@ -238,7 +248,8 @@ def main():
             for form in ("original","decoded"):
                 tar.add(folder/form/"entry.o",arcname=f"{role}/{form}/entry.o")
             tar.add(folder/"original/score",arcname=role+"/original/score")
-        tar.add(args.candidate/"original/score-raw",arcname="candidate/original/score-raw")
+        if args.lane=="kernel":
+            tar.add(args.candidate/"original/score-raw",arcname="candidate/original/score-raw")
         for f in sorted(args.control.rglob("*")):
             if f.is_file(): tar.add(f,arcname="c-control/"+f.relative_to(args.control).as_posix())
         tar.add(args.strict_kernel,arcname="c-kernel/pinned-"+args.case)

@@ -44,6 +44,82 @@ pub(super) struct Epilogue<'a> {
     leaves: Vec<Leaf>,
     cancelled: Block,
 }
+/// Finish one ordered accumulator before the shared product emitter stores
+/// it. This chooses the source semantics during code generation.
+pub(in crate::native_artifact::program) trait ProductCell {
+    fn transposed_left(&self) -> bool;
+    fn apply(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        product: Value,
+        row: Value,
+        column: Value,
+        index: Value,
+        vector: bool,
+    ) -> Value;
+}
+
+impl ProductCell for Epilogue<'_> {
+    fn transposed_left(&self) -> bool {
+        self.recipe.transposed_left()
+    }
+    fn apply(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        product: Value,
+        row: Value,
+        column: Value,
+        index: Value,
+        vector: bool,
+    ) -> Value {
+        Epilogue::apply(self, b, product, row, column, index, vector)
+    }
+}
+
+/// Compact arrays already use the strict F64 primitive on every lane, including
+/// nonfinite values. Their epilogues need neither a finite scan nor a replay.
+pub(in crate::native_artifact::program) struct CompactProductCell<'a> {
+    pub ops: &'a [(mech_engine::native_artifact::NativeScalarOp, [Source; 2])],
+    /// The caller proved every nonscalar input has the exact output shape.
+    pub inputs: &'a [(Value, bool)],
+}
+
+impl ProductCell for CompactProductCell<'_> {
+    fn transposed_left(&self) -> bool {
+        false
+    }
+    fn apply(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        product: Value,
+        _: Value,
+        _: Value,
+        index: Value,
+        vector: bool,
+    ) -> Value {
+        let mut values = vec![product];
+        let mut loaded = vec![None; self.inputs.len()];
+        let kind = if vector { types::F64X2 } else { types::F64 };
+        for &(op, operands) in self.ops {
+            let [a, c] = operands.map(|input| match input {
+                Source::Node(at) => values[at],
+                Source::External(at) => *loaded[at].get_or_insert_with(|| {
+                    let (word, scalar) = self.inputs[at];
+                    if scalar {
+                        let v = b.ins().bitcast(types::F64, MemFlags::new(), word);
+                        if vector { b.ins().splat(kind, v) } else { v }
+                    } else {
+                        let ptr = address(b, word, index);
+                        b.ins().load(kind, MemFlags::new(), ptr, 0)
+                    }
+                }),
+            });
+            values.push(f64_arithmetic(b, op, a, c));
+        }
+        *values.last().expect("product accumulator")
+    }
+}
+
 /// A lane mask for nonfinite values. Callers choose the validation boundary;
 /// ordinary product/epilogue guards retain their original immediate check.
 pub(super) fn nonfinite_mask(b: &mut FunctionBuilder<'_>, value: Value, vector: bool) -> Value {

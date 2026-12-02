@@ -3,6 +3,9 @@
 //! Callers may share all input spans. Every physical write goes to a distinct
 //! private scratch slot or the final, exclusively reserved result.
 use super::{Axis, Kernel, Layout, LayoutKind, Operation, Recipe};
+use crate::native_artifact::program::prepare::numeric_product_epilogues::{
+    MAX_INPUTS, MAX_NODES, Source,
+};
 use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeIterationTerminator as Term,
@@ -38,6 +41,7 @@ pub(in crate::native_artifact::program::compact) struct Port {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact::program::compact) enum Placement {
     Scratch(usize),
+    Cell,
     Result,
 }
 
@@ -58,6 +62,8 @@ pub(in crate::native_artifact::program::compact) struct Step {
 pub(in crate::native_artifact::program::compact) struct Plan {
     pub inputs: Vec<Port>,
     pub steps: Vec<Step>,
+    /// Ordered cell operations after the unique product accumulator.
+    pub epilogue: Option<Vec<(NativeScalarOp, [Source; 2])>>,
     /// Canonical source value and the (possibly aliased) published result.
     pub result: u32,
     pub output_value: u32,
@@ -258,6 +264,72 @@ fn bytes([rows, columns]: [u64; 2]) -> Option<usize> {
     (size <= isize::MAX as u64).then_some(size as usize)
 }
 
+/// Close one product and the binary cell operators that feed the sole result.
+/// Each removed definition has exactly one use, so neither an ordered product
+/// nor any other materialized producer is recomputed.
+fn single_product_epilogue(
+    steps: &[Step],
+    ports: &[Port],
+) -> Option<Vec<(NativeScalarOp, [Source; 2])>> {
+    if steps.len() < 2
+        || steps.len() > MAX_NODES
+        || ports.len() > MAX_INPUTS
+        || !matches!(steps[0].op, Op::Product)
+    {
+        return None;
+    }
+    let mut bindings: BTreeMap<_, _> = ports
+        .iter()
+        .enumerate()
+        .map(|(at, p)| (p.value, Source::External(at)))
+        .collect();
+    let mut known_shapes: BTreeMap<_, _> = ports
+        .iter()
+        .filter(|p| p.matrix)
+        .map(|p| (p.value, p.fixed_shape))
+        .collect();
+    let mut uses = vec![0; steps.len()];
+    let mut ops = Vec::new();
+    for (at, s) in steps.iter().enumerate() {
+        let operands = [
+            *bindings.get(&s.operands[0])?,
+            *bindings.get(&s.operands[1])?,
+        ];
+        if at != 0 {
+            let Op::Broadcast(op) = s.op else {
+                return None;
+            };
+            if !matches!(
+                op,
+                NativeScalarOp::F64Add
+                    | NativeScalarOp::F64Sub
+                    | NativeScalarOp::F64Mul
+                    | NativeScalarOp::F64Div
+            ) {
+                return None;
+            }
+            let [left, right] = s.operands.map(|v| known_shapes.get(&v));
+            match (left, right) {
+                (Some(Some(a)), Some(Some(b))) if a != b => return None,
+                (None, None) => return None,
+                _ => {}
+            }
+            for source in operands {
+                if let Source::Node(n) = source {
+                    uses[n] += 1;
+                }
+            }
+            ops.push((op, operands));
+        }
+        bindings.insert(s.output, Source::Node(at));
+        known_shapes.insert(s.output, s.fixed_shape);
+    }
+    uses[..steps.len() - 1]
+        .iter()
+        .all(|&count| count == 1)
+        .then_some(ops)
+}
+
 impl Plan {
     pub(in crate::native_artifact::program::compact) fn derive(
         plan: &NativeProgramArtifactPlan,
@@ -355,11 +427,16 @@ impl Plan {
         if steps.last()?.output != result {
             return None;
         }
+        let epilogue = single_product_epilogue(&steps, &graph.inputs);
         let mut slots = Vec::<(usize, Option<usize>)>::new();
         let count = steps.len();
         for (birth, step) in steps.iter_mut().enumerate() {
             if step.output == result {
                 step.last_use = count;
+                continue;
+            }
+            if epilogue.is_some() {
+                step.placement = Placement::Cell;
                 continue;
             }
             // An input remains live until its consuming kernel has completed.
@@ -390,6 +467,7 @@ impl Plan {
         };
         Some(Self {
             inputs: graph.inputs,
+            epilogue,
             steps,
             result,
             output_value: *output_value,
@@ -406,6 +484,7 @@ impl Plan {
         let steps: Vec<_> = self.steps.iter().enumerate().map(|(birth,s)| {
             let storage = match s.placement {
                 Placement::Scratch(slot) => json!({"scratch_slot":slot}),
+                Placement::Cell => json!("scalar or independent SIMD lanes"),
                 Placement::Result => json!("result"),
             };
             let primitive = match s.op {

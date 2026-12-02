@@ -26,6 +26,10 @@ SCOPE = {
         "visible":"A (caller-owned input/output)", "mutable_inputs":["A"], "c_scratch":["sum"],
         "included":["allocate NP-cell sum; execute all ordered per-slice reductions and writes back to A","free sum"],
         "prepared":"A and C4 bound and initialized; restore the mutable A to its snapshot before cache preparation"},
+    "gemm": {"header":"69147d88e4d87e4e5e0be1fdfa0e766863072bc23aa73739a9d3fc378304ba52",
+        "visible":"C (caller-owned input/output)", "mutable_inputs":["C"], "c_scratch":[],
+        "included":["call the published kernel_gemm on caller-owned C; scale C by beta, then accumulate (alpha*A[i,k])*B[k,j] in source order"],
+        "prepared":"A, B, C, alpha and beta initialized by the published initializer; restore C from its snapshot before cache preparation"},
 }
 
 def sha(path):
@@ -83,9 +87,10 @@ def main():
     check.check_returncode()
     calls=v.validation(check.stdout.decode(),len(values),False)
     mats=case["inputs"]
-    shape=([mats["A"]["shape"][0],mats["D"]["shape"][1]] if name=="3mm" else mats["A"]["shape"])
+    shape=([mats["A"]["shape"][0],mats["D"]["shape"][1]] if name=="3mm"
+           else mats[scope["mutable_inputs"][0]]["shape"])
     assert all(c["shapes"]==[shape] for c in calls.values())
-    # Verify the whole G against the fixture in Python as well as in the live C call.
+    # Verify every live-out against the fixture in Python as well as in the C call.
     for segment in check.stdout.decode().split("call ")[1:]:
         actual=[struct.unpack(">d",bytes.fromhex(line[5:]))[0] for line in segment.splitlines() if line.startswith("word ")]
         assert len(actual)==len(values) and all(math.isfinite(a) and math.isclose(a,b,rel_tol=1e-10,abs_tol=1e-9)
@@ -118,6 +123,13 @@ def main():
                        "inside":"unmodified published kernel writes and arithmetic",
                        "outside":"all published buffers, initialization, snapshot restoration, matched warm-up/cache and output inspection",
                        "command":[str(kernel),"1"]}}
+    receipt["matrix_shapes"]={k:v["shape"] for k,v in mats.items() if isinstance(v,dict) and "shape" in v}
+    receipt["visible_shape"]=shape
+    if name=="gemm":
+        receipt["scalars"]={k:mats[k] for k in ("alpha","beta")}
+        receipt["whole_timer_segments"]=["kernel_gemm"]
+        receipt["excluded"]=[scope["prepared"],"warm-up and cache preparation",
+                             "inspect the mutated C and release caller-owned inputs after the timer"]
     (out/"qualification.json").write_text(json.dumps(receipt,indent=2,allow_nan=False)+"\n")
     print(target, calls["actual"]["cells"],calls["actual"]["liveout_sha256"])
 

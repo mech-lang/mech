@@ -52,6 +52,28 @@ use std::{ffi::c_void, mem::MaybeUninit};
 type Direct = unsafe extern "C" fn(*const u64, *mut f64, u64) -> runtime::NativeStatus;
 type Owned = unsafe extern "C" fn(*mut c_void, *const u64, *mut u64) -> runtime::NativeStatus;
 
+fn test_module() -> JITModule {
+    let mut builder = JITBuilder::with_flags(
+        &[
+            ("opt_level", "speed"),
+            ("preserve_frame_pointers", "true"),
+            ("unwind_info", "true"),
+        ],
+        default_libcall_names(),
+    )
+    .unwrap();
+    builder.symbol(
+        "mech_compact_allocate",
+        runtime::mech_compact_allocate as *const u8,
+    );
+    builder.symbol("mech_compact_free", runtime::mech_compact_free as *const u8);
+    builder.symbol(
+        "mech_compact_writable",
+        runtime::mech_compact_writable as *const u8,
+    );
+    JITModule::new(builder)
+}
+
 fn packet(ports: [usize; 6], shapes: [[usize; 2]; 6]) -> ([u64; 36], [Vec<f64>; 6]) {
     let mut words = [0; 36];
     let cells = std::array::from_fn(|i| {
@@ -157,25 +179,7 @@ fn compact_automatic_products_reject_unused_aliases_and_preserve_first_failure()
         let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
             .unwrap();
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
-        let mut builder = JITBuilder::with_flags(
-            &[
-                ("opt_level", "speed"),
-                ("preserve_frame_pointers", "true"),
-                ("unwind_info", "true"),
-            ],
-            default_libcall_names(),
-        )
-        .unwrap();
-        builder.symbol(
-            "mech_compact_allocate",
-            runtime::mech_compact_allocate as *const u8,
-        );
-        builder.symbol("mech_compact_free", runtime::mech_compact_free as *const u8);
-        builder.symbol(
-            "mech_compact_writable",
-            runtime::mech_compact_writable as *const u8,
-        );
-        let mut module = JITModule::new(builder);
+        let mut module = test_module();
         let meta =
             crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
                 .unwrap();
@@ -219,5 +223,230 @@ fn compact_automatic_products_reject_unused_aliases_and_preserve_first_failure()
             owned_denials(normal, ports, sites),
             owned_denials(fallback, ports, sites)
         );
+    }
+}
+
+fn run_epilogue_owned(call: Owned, inputs: &[u64]) -> (Vec<u64>, u64) {
+    let mut heap = runtime::Heap::new();
+    let mut view = [u64::MAX; 6];
+    // SAFETY: full initialized packet, exclusive live heap and separate output view.
+    let result = unsafe {
+        call(
+            (&mut heap as *mut runtime::Heap).cast(),
+            inputs.as_ptr(),
+            view.as_mut_ptr(),
+        )
+    };
+    assert_eq!(result.status, 0);
+    let cells = if view[1] == 0 {
+        Vec::new()
+    } else {
+        // SAFETY: a successful compact call returns an initialized owned F64 span.
+        unsafe { std::slice::from_raw_parts(view[0] as *const u64, view[1] as usize) }.to_vec()
+    };
+    let requests = heap.counters.payload_requests;
+    if view[5] != 0 {
+        // SAFETY: the result owner was just produced by this heap.
+        assert_eq!(
+            unsafe { runtime::mech_compact_release_owner(&mut heap, view[5] as *mut _) },
+            0
+        );
+    }
+    heap.discard_private();
+    assert_eq!(heap.counters.live_payload_bytes, 0);
+    (cells, requests)
+}
+
+#[test]
+fn compact_product_epilogue_checks_shapes_and_matches_dynamic_bits() {
+    use std::collections::BTreeMap;
+    let source =
+        "a := A<[f64]>\nb := B<[f64]>\nc := C<[f64]>\nscale<f64> * (a ** b) + weight<f64> * c\n";
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in super::artifacts(source) {
+        let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
+            .unwrap();
+        let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
+        let mut module = test_module();
+        let meta =
+            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
+                .unwrap();
+        let route = &meta["automatic_matrix_storage"];
+        assert_eq!(route["selected"], true);
+        assert_eq!(route["plan"]["scratch_slots"], 0);
+        assert_eq!(route["plan"]["fixed_scratch_bytes"], 0);
+        let steps = route["plan"]["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 4);
+        assert!(
+            steps[..3]
+                .iter()
+                .all(|s| s["storage"] == "scalar or independent SIMD lanes")
+        );
+        assert_eq!(steps[3]["storage"], "result");
+        let last = steps[3]["site"].as_u64().unwrap();
+        module.finalize_definitions().unwrap();
+        let symbol = |name| {
+            let Some(FuncOrDataId::Func(id)) = module.get_name(name) else {
+                panic!("missing {name}")
+            };
+            module.get_finalized_function(id)
+        };
+        // SAFETY: all three typed ABIs refer to the live module and their declared signatures.
+        let direct: Direct = unsafe { std::mem::transmute(symbol("mech_compact_f64_into_v1")) };
+        let normal: Owned =
+            unsafe { std::mem::transmute(symbol(meta["symbol"].as_str().unwrap())) };
+        let dynamic: Owned = unsafe {
+            std::mem::transmute(symbol(
+                route["dynamic_fallback"]["symbol"].as_str().unwrap(),
+            ))
+        };
+        let ports: BTreeMap<_, _> = meta["inputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    mech_engine::decode_source_input_name(row["name"].as_str().unwrap()).unwrap(),
+                    row["input_offset"].as_u64().unwrap() as usize,
+                )
+            })
+            .collect();
+        for (rows, k, columns) in [(1, 1, 1), (3, 2, 3), (4, 3, 4), (5, 0, 3), (0, 2, 1)] {
+            for special in [false, true] {
+                let words = [
+                    0x8000000000000000,
+                    0x7ff0000000000000,
+                    0xfff0000000000000,
+                    0x7ff8000000000042,
+                    0x7ff80000000000b5,
+                ];
+                let make = |count: usize, offset: usize| {
+                    (0..count)
+                        .map(|i| {
+                            if special {
+                                words[(i + offset) % words.len()]
+                            } else {
+                                ((i as f64 - 2.5) * (offset as f64 + 0.25)).to_bits()
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                };
+                let a = make(rows * k, 0);
+                let b = make(k * columns, 1);
+                let c = make(rows * columns, 2);
+                let mut packet = vec![0; meta["input_words"].as_u64().unwrap() as usize];
+                for (name, m, n, cells) in [
+                    ("A", rows, k, &a),
+                    ("B", k, columns, &b),
+                    ("C", rows, columns, &c),
+                ] {
+                    let at = ports[name];
+                    packet[at..at + 6].copy_from_slice(&[
+                        cells.as_ptr() as u64,
+                        cells.len() as u64,
+                        cells.len() as u64,
+                        m as u64,
+                        n as u64,
+                        0,
+                    ]);
+                }
+                packet[ports["scale"]] = if special {
+                    (-0.0f64).to_bits()
+                } else {
+                    (-0.75f64).to_bits()
+                };
+                packet[ports["weight"]] = if special {
+                    (-1.0f64).to_bits()
+                } else {
+                    1.5f64.to_bits()
+                };
+                let (original, old_requests) = run_epilogue_owned(dynamic, &packet);
+                let (fused, new_requests) = run_epilogue_owned(normal, &packet);
+                assert_eq!(fused, original);
+                if !fused.is_empty() {
+                    assert_eq!(new_requests, 1);
+                    assert!(old_requests > new_requests);
+                }
+                let mut result = vec![u64::MAX; rows * columns + 2];
+                let destination = result[1..].as_mut_ptr().cast::<f64>();
+                // SAFETY: the destination has a distinct initialized span between two canaries.
+                assert_eq!(
+                    unsafe { direct(packet.as_ptr(), destination, (rows * columns) as u64) }.status,
+                    0
+                );
+                assert_eq!(&result[1..result.len() - 1], &original);
+                assert_eq!([result[0], *result.last().unwrap()], [u64::MAX; 2]);
+                if rows == 3 && !special {
+                    // Denying the only physical allocation must replay ordinary
+                    // execution and report its earliest failing source site.
+                    for call in [normal, dynamic] {
+                        let mut words = [];
+                        let mut slots = [];
+                        let mut workspace =
+                            runtime::Workspace::new(Default::default(), &mut words, &mut slots)
+                                .unwrap();
+                        let mut heap = runtime::Heap::with_workspace(&mut workspace).unwrap();
+                        let mut out = [u64::MAX; 6];
+                        for _ in 0..2 {
+                            let denied = unsafe {
+                                call(
+                                    (&mut heap as *mut runtime::Heap).cast(),
+                                    packet.as_ptr(),
+                                    out.as_mut_ptr(),
+                                )
+                            };
+                            assert_eq!(
+                                (denied.status, denied.origin),
+                                (runtime::ALLOCATION, steps[0]["site"].as_u64().unwrap())
+                            );
+                            assert_eq!(out, [u64::MAX; 6]);
+                            heap.discard_private();
+                            assert_eq!(heap.counters.live_payload_bytes, 0);
+                            heap.reset_workspace().unwrap();
+                        }
+                    }
+                    let (at, cap) = (ports["C"], (rows * columns) as u64);
+                    // SAFETY: overlapping spans are live. The destination must be rejected before any store.
+                    let mut aliased = c.clone();
+                    packet[at] = aliased.as_ptr() as u64;
+                    let status =
+                        unsafe { direct(packet.as_ptr(), aliased.as_mut_ptr().cast(), cap) };
+                    assert_eq!((status.status, status.origin), (runtime::INVALID, last));
+                    assert_eq!(aliased, c);
+                    packet[at] = c.as_ptr() as u64;
+                    result.fill(u64::MAX);
+                    let denied = unsafe { direct(packet.as_ptr(), destination, cap - 1) };
+                    assert_eq!((denied.status, denied.origin), (runtime::INVALID, last));
+                    // A valid singleton-row matrix needs source broadcasting in the dynamic path.
+                    packet[at + 1] = columns as u64;
+                    packet[at + 3] = 1;
+                    let broadcast = unsafe { direct(packet.as_ptr(), destination, cap) };
+                    assert_eq!((broadcast.status, broadcast.origin), (0x19303, last));
+                    assert!(result.iter().all(|&v| v == u64::MAX));
+                    assert_eq!(
+                        run_epilogue_owned(normal, &packet),
+                        run_epilogue_owned(dynamic, &packet)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn compact_product_epilogue_refuses_shared_intermediates_and_extra_products() {
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    for body in ["p + p", "p + (c ** d)"] {
+        let source = format!(
+            "a := A<[f64]>\nb := B<[f64]>\nc := C<[f64]>\nd := D<[f64]>\np := a ** b\n{body}\n"
+        );
+        for image in super::artifacts(&source) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &image, &catalog, &config, false, None,
+            )
+            .unwrap();
+            assert_eq!(meta["automatic_matrix_storage"]["selected"], false);
+        }
     }
 }

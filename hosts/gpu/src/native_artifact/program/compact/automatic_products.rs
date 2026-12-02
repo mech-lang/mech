@@ -11,7 +11,10 @@ use crate::native_artifact::{
     compact_runtime::INVALID,
     compiler::{backend, compiled_stack_bytes, guard, offset},
     program::{
-        codegen::{numeric_minimal::UNSUPPORTED, numeric_product},
+        codegen::{
+            numeric_minimal::UNSUPPORTED, numeric_product,
+            numeric_product_epilogues::CompactProductCell,
+        },
         compact::{
             arrays::{self, Arrays},
             layout::Layout,
@@ -34,8 +37,9 @@ pub(in crate::native_artifact::program::compact) const DYNAMIC: &str =
     "mech_compact_closed_dynamic";
 
 pub(in crate::native_artifact::program::compact) fn refusal(plan: &Plan) -> Option<&'static str> {
-    if !plan.steps.iter().all(|s| matches!(s.op, Op::Product))
-        || !plan.inputs.iter().all(|p| p.matrix)
+    if plan.epilogue.is_none()
+        && (!plan.steps.iter().all(|s| matches!(s.op, Op::Product))
+            || !plan.inputs.iter().all(|p| p.matrix))
     {
         return Some("automatic lowering currently admits only matrix products");
     }
@@ -132,6 +136,19 @@ fn prepare(
                 .ok_or_else(|| backend("automatic product lacks a current input"))?;
             let at = port.packet_offset;
             let data = load(b, input, at)?;
+            if !port.matrix {
+                let one = b.ins().iconst(types::I64, 1);
+                pointers.insert(source, data);
+                shapes.insert(
+                    source,
+                    Shape {
+                        rows: one,
+                        columns: one,
+                        count: one,
+                    },
+                );
+                continue;
+            }
             let count = load(b, input, at + 1)?;
             let capacity = load(b, input, at + 2)?;
             let rows = load(b, input, at + 3)?;
@@ -158,10 +175,29 @@ fn prepare(
         }
         let lhs = shapes[&step.operands[0]];
         let rhs = shapes[&step.operands[1]];
-        let conforms = b.ins().icmp(IntCC::Equal, lhs.columns, rhs.rows);
-        guard(b, conforms, error, INVALID);
-        let rows = lhs.rows;
-        let columns = rhs.columns;
+        let (rows, columns) = match step.op {
+            Op::Product => {
+                let conforms = b.ins().icmp(IntCC::Equal, lhs.columns, rhs.rows);
+                guard(b, conforms, error, INVALID);
+                (lhs.rows, rhs.columns)
+            }
+            Op::Broadcast(_) => {
+                let rows = super::broadcast_axis(b, lhs.rows, rhs.rows, error);
+                let columns = super::broadcast_axis(b, lhs.columns, rhs.columns, error);
+                // Scalars are values in the packet. The fused pointwise loads
+                // require dense, exact shape for every matrix operand.
+                for (operand, shape) in step.operands.into_iter().zip([lhs, rhs]) {
+                    if plan.inputs.iter().any(|p| p.value == operand && !p.matrix) {
+                        continue;
+                    }
+                    let r = b.ins().icmp(IntCC::Equal, shape.rows, rows);
+                    let c = b.ins().icmp(IntCC::Equal, shape.columns, columns);
+                    let exact = b.ins().band(r, c);
+                    guard(b, exact, error, UNSUPPORTED);
+                }
+                (rows, columns)
+            }
+        };
         step.operation.check_shape(b, [rows, columns], error);
         let count = cell_count(b, rows, columns, error);
         let fits = b.ins().icmp_imm(
@@ -178,7 +214,9 @@ fn prepare(
                 count,
             },
         );
-        terms.extend([count, columns, lhs.columns]);
+        if matches!(step.op, Op::Product) {
+            terms.extend([count, columns, lhs.columns]);
+        }
         counts.push(count);
         if let Placement::Scratch(slot) = step.placement {
             let bytes = b.ins().imul_imm(count, 8);
@@ -279,29 +317,59 @@ fn body<M: Module>(
                 slots.push(b.ins().iadd(base, offset));
             }
         }
+        let leaves: Vec<_> = plan
+            .inputs
+            .iter()
+            .map(|p| (pointers[&p.value], !p.matrix))
+            .collect();
+        let epilogue = plan.epilogue.as_ref().map(|ops| CompactProductCell {
+            ops,
+            inputs: &leaves,
+        });
         for (i, step) in plan.steps.iter().enumerate() {
+            if !matches!(step.op, Op::Product) {
+                continue;
+            }
             let at = plan.inputs.len() + 3 * i;
             let count = load(&mut b, packet, at)?;
             let columns = load(&mut b, packet, at + 1)?;
             let inner = load(&mut b, packet, at + 2)?;
             let destination = match step.placement {
                 Placement::Scratch(s) => slots[s],
-                Placement::Result => out,
+                Placement::Result | Placement::Cell => out,
             };
             let done = b.create_block();
-            numeric_product::emit(
-                &mut b,
-                pointers[&step.operands[0]],
-                pointers[&step.operands[1]],
-                destination,
-                count,
-                columns,
-                inner,
-                true,
-                true,
-                false,
-                done,
-            );
+            let left = pointers[&step.operands[0]];
+            let right = pointers[&step.operands[1]];
+            if let Some(cell) = &epilogue {
+                numeric_product::emit_epilogue(
+                    &mut b,
+                    left,
+                    right,
+                    destination,
+                    count,
+                    columns,
+                    inner,
+                    cell,
+                    true,
+                    true,
+                    done,
+                );
+            } else {
+                numeric_product::emit(
+                    &mut b,
+                    left,
+                    right,
+                    destination,
+                    count,
+                    columns,
+                    inner,
+                    true,
+                    true,
+                    false,
+                    done,
+                );
+            }
             b.switch_to_block(done);
             pointers.insert(step.output, destination);
         }
@@ -410,15 +478,20 @@ fn wrapper<M: Module>(
             let valid = b.ins().band(aligned, nonnull);
             let valid = b.ins().bor(valid, empty);
             guard(&mut b, valid, error, INVALID);
-            let packet_words = plan.inputs.last().map(|p| p.packet_offset + 6).unwrap_or(0);
+            let packet_words = plan
+                .inputs
+                .last()
+                .map(|p| p.packet_offset + if p.matrix { 6 } else { 1 })
+                .unwrap_or(0);
             let packet_end = b.ins().iadd_imm(input, (8 * packet_words) as i64);
             // Every initialized input span is borrowed, including declared
             // inputs that do not appear in the numerical expression.
             for port in plan.inputs.iter().filter(|port| {
-                !plan
-                    .steps
-                    .iter()
-                    .any(|step| step.operands.contains(&port.value))
+                port.matrix
+                    && !plan
+                        .steps
+                        .iter()
+                        .any(|step| step.operands.contains(&port.value))
             }) {
                 let data = load(&mut b, input, port.packet_offset)?;
                 let count = load(&mut b, input, port.packet_offset + 1)?;
@@ -450,6 +523,9 @@ fn wrapper<M: Module>(
         b.ins().call(kernel, &[packet, pointer]);
         if let (Some(view), Some(storage)) = (output, &storage) {
             for (step, count) in plan.steps.iter().zip(ready.counts) {
+                if step.placement == Placement::Cell {
+                    continue;
+                }
                 storage.source(step.site);
                 storage.work(&mut b, arrays::work_events::CELLS, |_| count);
             }
@@ -535,10 +611,12 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         math,
         None,
     )?;
-    Ok(
-        json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
+    let mut info = json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
-        "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}}),
-    )
+        "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
+    if plan.epilogue.is_some() {
+        info["direct_refusals"]["matrix_operand_requires_broadcast"] = json!(UNSUPPORTED);
+    }
+    Ok(info)
 }
