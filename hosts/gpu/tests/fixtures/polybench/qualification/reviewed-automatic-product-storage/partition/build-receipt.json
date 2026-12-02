@@ -1,0 +1,26 @@
+{
+  "source_commit": "6a7d135609d0da9baac14d3219a66e989fa5198d",
+  "compiler_sha256": "cc9af67c47f88270189094c39b9ab9bd9cf9e23d80c111ccc3f9953bd80787db",
+  "source_hashes": {
+    "hosts/gpu/src/native_artifact/program/compact/automatic_products.rs": "5e808b2426cca74e31e954b35e2cd1f4d34a71a3fba89fbd5e05fdb9548260f8",
+    "hosts/gpu/src/native_artifact/program/compact/matrix_storage.rs": "b0a8020d84e8db15c6d358395db546081ffccc990f9eafb9e461afd70c0a9bea",
+    "hosts/gpu/src/native_artifact/program/compact/emit.rs": "f73cb8a2441887643031ce84b4bfb6f9188ba0fcbaaa04c64463c9edb41ae9c2",
+    "hosts/gpu/src/native_artifact/program/compact/numeric_matrices.rs": "8f31f54cd6881940f4f4e2ed96dbfea226311733932f4f6c0b12534309f564c1"
+  },
+  "build_transcript": "   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 1m 08s\n",
+  "arguments": [
+    "cargo",
+    "build",
+    "--offline",
+    "--release",
+    "-p",
+    "mech-gpu",
+    "--no-default-features",
+    "--features",
+    "canonical-native-program",
+    "--example",
+    "polybench_qualification",
+    "--target-dir",
+    "/private/tmp/mech-polybench-pr1000-target"
+  ]
+}
