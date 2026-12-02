@@ -11,9 +11,9 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1050,
-  "latest_experiment": "training-experiments/invocation-matrix-loan-formal.json",
-  "latest_experiment_selected": true,
+  "new_performance_observations": 3000,
+  "latest_experiment": "training-experiments/matrix-loan-placement-screen.json",
+  "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
   "remaining_cases_by_margin": [
@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/invocation-matrix-loan-3mm-trace.json",
+  "latest_diagnostic": "training-experiments/matrix-loan-placement-screen.json",
   "latest_diagnostic_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -147,21 +147,23 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Round 103 confirmation was inconclusive. Its compiler remains the working candidate after Doitgen improved in both measured runs.",
+    "status": "The placement screen kept the current working compiler pending independent case diagnosis.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
       "doitgen",
-      "3mm"
+      "3mm",
+      "2mm",
+      "mvt"
     ],
     "holdout_used": false,
-    "performance_observations": 2160,
+    "performance_observations": 3000,
     "raw_O15_speedup": 1.0248045547069933,
     "total_runtime_ratios": {
       "previous_mech_over_c": 3.3000316182734664,
       "new_mech_over_c": 3.3070938759576713,
       "speedup_percent": -0.21354875153520858
     },
-    "training_comparison": "training-experiments/invocation-matrix-loan-screen.json",
+    "training_comparison": "training-experiments/matrix-loan-placement-screen.json",
     "equal_weight_ratios": {
       "previous_mech_over_c": 5.54768905031317,
       "new_mech_over_c": 5.530424284767793,
@@ -173,7 +175,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/invocation-matrix-loan-3mm-trace.json",
+    "phase_diagnostic": "training-experiments/matrix-loan-placement-preflight.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -276,7 +278,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "525 optimization and 525 reporting-only holdout observations.",
+  "new_performance_observations_scope": "Matched optimization15 against accepted102, working103 and original strict C.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -369,7 +371,7 @@
     "They made the same allocation requests and differed by seven executed Mech host instructions.",
     "The observed counts leave the repeated 3mm latency regression unexplained."
   ],
-  "next_source_question": "Separate the Doitgen gain from changes to shared invocation storage, then resolve the repeated 3mm slowdown on optimization cases.",
+  "next_source_question": "Use matched allocation and case effects to preserve the Doitgen gain while removing shared invocation cost.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-103-holdout.json",
