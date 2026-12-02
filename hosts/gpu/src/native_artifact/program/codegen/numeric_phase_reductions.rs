@@ -644,6 +644,7 @@ fn emit_from_views_inner(
         None,
         None,
         recorded.then_some(source.maximum),
+        None,
         miss,
         slots,
     )?;
@@ -664,6 +665,8 @@ pub(in crate::native_artifact) struct CompactMapOutput {
     pub write_back: Option<(Value, Value)>,
     /// A larger transaction publishes selected cells only after all its maps succeed.
     pub deferred: bool,
+    /// Checked start and row count for a source-proved invariant inner range.
+    pub current_rectangle: Option<(Value, Value)>,
 }
 
 /// Emit a checked compact range map or ordered scalar fold. The caller
@@ -693,7 +696,7 @@ pub(in crate::native_artifact) fn emit_compact_range_map(
                 .map(|(reuse, _)| b.ins().icmp_imm(IntCC::Equal, reuse, 0))
         }
     });
-    let frame = emit_region_with_selection(
+    let (frame, _) = emit_region_selected(
         b,
         region,
         plan,
@@ -707,7 +710,11 @@ pub(in crate::native_artifact) fn emit_compact_range_map(
         output.as_ref().map(|output| (output.data, output.bytes)),
         selection.as_ref(),
         whole_output_initialized,
+        None,
+        None,
+        output.as_ref().and_then(|output| output.current_rectangle),
         miss,
+        None,
     )?;
     if let Some((scratch, (reuse, base))) =
         output.and_then(|output| output.write_back.map(|route| (output.data, route)))
@@ -769,6 +776,7 @@ pub(super) fn emit_region_with_selection(
         whole_output_initialized,
         None,
         None,
+        None,
         miss,
         None,
     )
@@ -808,6 +816,7 @@ pub(super) fn emit_region_recorded(
         whole_output_initialized,
         None,
         Some(maximum),
+        None,
         miss,
         slots,
     )
@@ -846,6 +855,7 @@ pub(super) fn emit_region_transactional(
         whole_output_initialized,
         Some(same_cell),
         None,
+        None,
         miss,
         slots,
     )
@@ -866,6 +876,7 @@ fn emit_region_selected(
     whole_output_initialized: Option<Value>,
     transaction: Option<&super::numeric_map_dots::cells::SameCell<'_>>,
     recorded: Option<u64>,
+    current_rectangle: Option<(Value, Value)>,
     miss: Block,
     slots: Option<&SourceSlots<'_>>,
 ) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
@@ -881,18 +892,17 @@ fn emit_region_selected(
     };
     let zero = b.ins().iconst(types::I64, 0);
     let one = b.ins().iconst(types::I64, 1);
-    let (rectangle_start, rectangle_rows) = match &region.rectangle {
-        Some(rectangle) => {
-            let [start, _, rows] = rectangle
-                .fixed()
-                .ok_or_else(|| backend("fixed numeric phase has current rectangle bounds"))?;
-            (
-                b.ins().iconst(types::I64, start as i64),
-                b.ins().iconst(types::I64, rows as i64),
-            )
-        }
-        None => (zero, one),
-    };
+    use crate::native_artifact::program::prepare::numeric_maps::RectangleBounds;
+    let (rectangle_start, rectangle_rows) =
+        match (region.rectangle.as_ref().map(|rectangle| &rectangle.bounds), current_rectangle) {
+            (Some(RectangleBounds::Fixed { start, rows, .. }), None) => (
+                b.ins().iconst(types::I64, *start as i64),
+                b.ins().iconst(types::I64, *rows as i64),
+            ),
+            (Some(RectangleBounds::Current { .. }), Some(geometry)) => geometry,
+            (None, None) => (zero, one),
+            _ => return Err(backend("numeric rectangle lacks its source-proved geometry")),
+        };
     for (at, word) in [
         (offset_of!(Frame, rectangle_start), rectangle_start),
         (offset_of!(Frame, rectangle_rows), rectangle_rows),

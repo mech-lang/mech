@@ -20,7 +20,11 @@ use crate::native_artifact::program::{
         numeric_phase_reductions::{CompactMapOutput, emit_compact_range_map},
         numeric_transpose,
     },
-    prepare::{PreparedNativeProgram, numeric_maps::Region, numeric_phase::masks::Mask},
+    prepare::{
+        PreparedNativeProgram,
+        numeric_maps::{RectangleBounds, Region},
+        numeric_phase::masks::Mask,
+    },
 };
 use crate::native_artifact::{
     NativeCompileError,
@@ -78,9 +82,15 @@ impl MaskedReuse {
     }
 }
 
+#[derive(Clone, Copy)]
+enum RectangleRows {
+    Fixed(u64),
+    Current { operands: [u32; 2], inclusive: bool },
+}
+
 #[derive(Clone)]
 struct RectangularMap {
-    rows: u64,
+    rows: RectangleRows,
     row_major: Variable,
     mask: Option<Mask>,
     reuse: Option<MaskedReuse>,
@@ -268,13 +278,29 @@ impl Collections {
             let Some(rectangle) = &region.rectangle else {
                 continue;
             };
-            let Some([_, _, rows]) = rectangle.fixed() else {
-                continue;
+            let rows = match rectangle.bounds {
+                RectangleBounds::Fixed { rows, .. } if rows <= MAX_RANGE_LENGTH => {
+                    RectangleRows::Fixed(rows)
+                }
+                RectangleBounds::Current { operands } if owners.is_some() => {
+                    let Loop::Collection(inner) = &plan.iterations()[rectangle.inner_iteration as usize] else {
+                        continue;
+                    };
+                    let Source::U64Range(range) = inner.source() else {
+                        continue;
+                    };
+                    let inclusive = match range.template().primitive() {
+                        P::RangeExclusive => false,
+                        P::RangeInclusive => true,
+                        _ => continue,
+                    };
+                    RectangleRows::Current { operands, inclusive }
+                }
+                _ => continue,
             };
             if region.range
                 && region.nested.is_empty()
                 && region.reduction.is_none()
-                && rows <= MAX_RANGE_LENGTH
                 && plan.values()[region.result as usize].scalar_kind() == Some(NativeScalarKind::F64)
                 && owns_iteration(region.iteration as usize)
                 && owns_iteration(rectangle.inner_iteration as usize)
@@ -741,8 +767,9 @@ impl Collections {
         Ok(())
     }
 
-    fn rectangular_map(
+    fn rectangular_map<M: Module>(
         &self,
+        module: &mut M,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -759,7 +786,33 @@ impl Collections {
         let index = b.use_var(cursor.index);
         let columns = b.use_var(cursor.count);
         let first = b.use_var(cursor.start);
-        let rows = b.ins().iconst(types::I64, rectangle.rows as i64);
+        let ordinary = b.create_block();
+        let (rows, current_rectangle) = match rectangle.rows {
+            RectangleRows::Fixed(rows) => (b.ins().iconst(types::I64, rows as i64), None),
+            RectangleRows::Current { operands, inclusive } => {
+                // The rectangle proof pins both endpoints outside the outer
+                // loop. A miss resumes at its original inner range site.
+                let [start, end] = operands.map(|id| words.read(b, layout.slot(id)));
+                let (distance, underflow) = b.ins().usub_overflow(end, start);
+                let ordered = b.ins().icmp_imm(IntCC::Equal, underflow, 0);
+                let (rows, valid) = if inclusive {
+                    let one = b.ins().iconst(types::I64, 1);
+                    let (rows, overflow) = b.ins().uadd_overflow(distance, one);
+                    let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                    (rows, b.ins().band(ordered, fits))
+                } else {
+                    (distance, ordered)
+                };
+                let positive = b.ins().icmp_imm(IntCC::NotEqual, rows, 0);
+                let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, rows, MAX_RANGE_LENGTH as i64);
+                let representable = b.ins().band(positive, fits);
+                let valid = b.ins().band(valid, representable);
+                let ready = b.create_block();
+                b.ins().brif(valid, ready, &[], ordinary, &[]);
+                b.switch_to_block(ready);
+                (rows, Some((start, rows)))
+            }
+        };
         let rows_set = b.use_var(self.rows_set[id as usize].expect("owned rectangular builder"));
         let unknown = b.ins().icmp_imm(IntCC::Equal, rows_set, 0);
         let same = b.ins().icmp(IntCC::Equal, old[3], rows);
@@ -769,22 +822,44 @@ impl Collections {
             admitted = b.ins().band(admitted, empty);
         }
         let positive = b.ins().icmp_imm(IntCC::NotEqual, columns, 0);
-        let limit = isize::MAX as u64 / 8 / rectangle.rows;
-        let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, limit as i64);
+        let (guarded_cells, fits) = match rectangle.rows {
+            RectangleRows::Fixed(rows) => {
+                let limit = isize::MAX as u64 / 8 / rows;
+                (None, b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, limit as i64))
+            }
+            RectangleRows::Current { .. } => {
+                let (cells, overflow) = b.ins().umul_overflow(rows, columns);
+                let exact = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                let limit = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, cells, (isize::MAX / 8) as i64);
+                (Some(cells), b.ins().band(exact, limit))
+            }
+        };
         let nonempty = b.ins().band(positive, fits);
         let admitted = b.ins().band(admitted, nonempty);
         let allocate = b.create_block();
         let declined = b.create_block();
         let failed = b.create_block();
-        let ordinary = b.create_block();
         b.append_block_param(declined, types::I64);
         b.set_cold_block(declined);
         b.set_cold_block(failed);
         b.ins().brif(admitted, allocate, &[], ordinary, &[]);
         b.switch_to_block(allocate);
 
+        if current_rectangle.is_some() {
+            // The bounded arena observes the original allocation sequence.
+            let source_order = arrays::declare_import(
+                module, "mech_compact_requires_source_allocations", 1, 1,
+            )?;
+            let source_order = module.declare_func_in_func(source_order, b.func);
+            let call = b.ins().call(source_order, &[arrays.heap]);
+            let ordered = b.inst_results(call)[0];
+            let automatic = b.ins().icmp_imm(IntCC::Equal, ordered, 0);
+            let ready = b.create_block();
+            b.ins().brif(automatic, ready, &[], ordinary, &[]);
+            b.switch_to_block(ready);
+        }
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
-        let cells = b.ins().imul(rows, columns);
+        let cells = guarded_cells.unwrap_or_else(|| b.ins().imul(rows, columns));
         let bytes = b.ins().imul_imm(cells, 8);
         let identity = rectangle.mask.as_ref().map(|mask| {
             let [input, length, input_rows, input_columns] = views[mask.base()];
@@ -872,6 +947,7 @@ impl Collections {
                 bytes,
                 write_back,
                 deferred: false,
+                current_rectangle,
             }),
             rectangle.mask.as_ref(),
             failed,
@@ -1106,7 +1182,7 @@ impl Collections {
             if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize)
                 && let Some(rectangle) = &self.rectangles[region.collection as usize]
             {
-                self.rectangular_map(b, words, layout, arrays, plan, region, rectangle, cursor, exit, error)?;
+                self.rectangular_map(module, b, words, layout, arrays, plan, region, rectangle, cursor, exit, error)?;
             }
             let index = b.use_var(cursor.index);
             let count = b.use_var(cursor.count);

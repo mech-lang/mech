@@ -172,6 +172,7 @@ impl<'a> StackMap<'a> {
                 write_back: None,
                 // Every coordinate is evaluated into private scratch.
                 deferred: false,
+                current_rectangle: None,
             }),
             None,
             ordinary,

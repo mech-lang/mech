@@ -560,6 +560,7 @@ impl<'a> Transition<'a> {
                         bytes,
                         write_back: None,
                         deferred: true,
+                        current_rectangle: None,
                     }),
                     Some(mask),
                     ordinary,
