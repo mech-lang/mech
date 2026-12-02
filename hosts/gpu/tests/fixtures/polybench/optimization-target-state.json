@@ -81,10 +81,10 @@
   },
   "experiment": {
     "result": {
-      "path": "training-experiments/r227-matvec-column-tiles-result.json",
-      "sha256": "8de3f49df162c10b881f929273d495476aa883841dabe75e1e12c5e04145650a"
+      "path": "training-experiments/r228-matvec-column-tiles-assembly-result.json",
+      "sha256": "c13b6c2aa47a945c423971bf562c4b7c8e27096687a39dfa01f0a4ee733eeab5"
     },
-    "observations": 288,
+    "observations": 720,
     "selected": false,
     "kind": "component"
   },
@@ -98,22 +98,22 @@
     "selected": false
   },
   "latest_component": {
-    "campaign_id": "r227-matvec-column-tiles",
+    "campaign_id": "r228-matvec-column-tiles-assembly",
     "result": {
-      "path": "training-experiments/r227-matvec-column-tiles-result.json",
-      "sha256": "8de3f49df162c10b881f929273d495476aa883841dabe75e1e12c5e04145650a"
+      "path": "training-experiments/r228-matvec-column-tiles-assembly-result.json",
+      "sha256": "c13b6c2aa47a945c423971bf562c4b7c8e27096687a39dfa01f0a4ee733eeab5"
     },
     "component_id": "shared-matvec-column-tiles",
     "foundation": "round-103-integration-foundation.json",
     "qualification": "passed",
-    "local_timing": "inconclusive",
-    "integration": "awaiting_integrated_screen",
-    "disposition": "retain_qualified_timing_unresolved",
+    "local_timing": null,
+    "integration": "supported_regression",
+    "disposition": "retain_components_review_assembly",
     "production_promoted": false
   },
   "component_ledger": {
     "path": "component-retention-ledger.json",
-    "sha256": "03e5c7137200c8b3ad67fe3d328833799a4ef8de7c2dd46ef30ef8df2e20ff4d"
+    "sha256": "ce13fbc0c548b123611c3165fc2a3a5b626bd7a483391cb50eccaf9816695ca0"
   },
   "components": {
     "r158-typed-f64-residence-component-v1": {
@@ -168,6 +168,20 @@
       "integration": "awaiting_integrated_screen",
       "disposition": "retain_qualified_timing_unresolved",
       "production_promoted": false
+    },
+    "r228-matvec-column-tiles-assembly": {
+      "campaign_id": "r228-matvec-column-tiles-assembly",
+      "result": {
+        "path": "training-experiments/r228-matvec-column-tiles-assembly-result.json",
+        "sha256": "c13b6c2aa47a945c423971bf562c4b7c8e27096687a39dfa01f0a4ee733eeab5"
+      },
+      "component_id": "shared-matvec-column-tiles",
+      "foundation": "round-103-integration-foundation.json",
+      "qualification": "passed",
+      "local_timing": null,
+      "integration": "supported_regression",
+      "disposition": "retain_components_review_assembly",
+      "production_promoted": false
     }
   },
   "accepted_history_index": 102,
@@ -178,9 +192,9 @@
   "accepted_optimization_receipt_sha256": "ff014dcb7ec032c14275973f432e2d42d5b4fec6c014fdfae5b4bab037b95221",
   "working_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "latest_formal_audit": "round-103-audit.json",
-  "latest_experiment": "training-experiments/r227-matvec-column-tiles-result.json",
+  "latest_experiment": "training-experiments/r228-matvec-column-tiles-assembly-result.json",
   "latest_experiment_selected": false,
-  "new_performance_observations": 288,
+  "new_performance_observations": 720,
   "remaining_cases_by_margin": [
     {
       "case": "durbin",

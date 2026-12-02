@@ -379,6 +379,36 @@
       "production_promoted": false,
       "performance_observations": 288,
       "holdout_observations": 0
+    },
+    {
+      "campaign_id": "r228-matvec-column-tiles-assembly",
+      "component_id": "shared-matvec-column-tiles",
+      "stage": "integration",
+      "previous_ledger_sha256": "03e5c7137200c8b3ad67fe3d328833799a4ef8de7c2dd46ef30ef8df2e20ff4d",
+      "result": {
+        "path": "training-experiments/r228-matvec-column-tiles-assembly-result.json",
+        "sha256": "c13b6c2aa47a945c423971bf562c4b7c8e27096687a39dfa01f0a4ee733eeab5"
+      },
+      "foundation": "round-103-integration-foundation.json",
+      "source": {
+        "compiler_fingerprint": "7e447dd264cbd376e8a6fe51b60c484e539e66774a6c3a9ffd8f2f36fa82fcce",
+        "driver_sha256": "77abe0280a149eb5178d8c1cf3b5e9b92c8eac33f61182a0b982dbe8e516e160",
+        "qualification": {
+          "path": "training-experiments/r228-matvec-column-tiles-assembly-qualification.json",
+          "sha256": "3c8d11e506e68f1f8cff2fda4f67cfc3fb7a7f28e581520111e073950384b02f"
+        },
+        "implementations": {
+          "disabled": "One matrix traversal in four-row groups with forward sums in registers and reverse sums read and written for each row group.",
+          "enabled": "One matrix traversal in eight-column tiles with the reverse sums retained across all rows and a forward partial stored per tile."
+        }
+      },
+      "qualification": "passed",
+      "local_timing": null,
+      "integration": "supported_regression",
+      "disposition": "retain_components_review_assembly",
+      "production_promoted": false,
+      "performance_observations": 720,
+      "holdout_observations": 0
     }
   ]
 }
