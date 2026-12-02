@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1920,
+  "new_performance_observations": 768,
   "latest_experiment": "training-experiments/shared-phase-owners-screen.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
@@ -130,14 +130,14 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/shared-phase-owners-qualification.json",
+  "latest_diagnostic": "training-experiments/shared-phase-owners-regression-diagnostic.json",
   "latest_diagnostic_compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
   "latest_source_candidate": "training-experiments/shared-phase-owners-qualification.json",
-  "latest_source_candidate_status": "The shared phase-owner candidate missed the accepted optimization aggregate in the fresh screen.",
+  "latest_source_candidate_status": "Working change retained with a Durbin gain and optimization-wide screen regression.",
   "working_compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -277,7 +277,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Optimization-only matched timing with both accepted and working comparators.",
+  "new_performance_observations_scope": "Four-case diagnostic against fresh controls, measured only on the optimization set.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -366,13 +366,10 @@
     }
   },
   "latest_diagnostic_findings": [
-    "Closed phase entry counts owner bytes and nodes once and reuses its current memory account.",
-    "Typed views borrow the retained owner after the same debit and validation.",
-    "durbin executed 10203 to 9190 host instructions in live ClosedTailBegin.",
-    "gramschmidt executed 24744 to 22860 host instructions in live ClosedTailBegin.",
-    "cholesky executed 8067 to 7408 host instructions in live ClosedTailBegin."
+    "ATAX, Deriche and GEMM took no closed-tail entry in either sampled checked execution, and their generated Objects are byte-identical. The direct reduction in entry work can be attributed to Durbin. The two release host binaries can still have different layout.",
+    "The shared phase-owner source remains in the working build with a recorded Durbin speedup and no formal selection."
   ],
-  "next_source_question": "Use the reached owner-check trace to explain the remaining full-call performance gap.",
+  "next_source_question": "Measure and remove redundant checks around the first typed matrix update.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-98-holdout.json",
