@@ -365,7 +365,11 @@ pub(in crate::native_artifact::program::compact) fn compose(
             report["prefix_sites"] = total.prefixes.into();
             report["span_sites"] = total.spans.into();
             report["retained_loop"] = graph.cyclic_function.map_or(serde_json::Value::Null, |id| {
-                let cycle = definitions[&id].as_ref().expect("visited definition").cycle.expect("visited cycle");
+                let cycle = definitions[&id]
+                    .as_ref()
+                    .expect("visited definition")
+                    .cycle
+                    .expect("visited cycle");
                 serde_json::json!({
                     "function":name(id), "iteration":cycle.id,
                     "header":cycle.header.as_u32(), "latch":cycle.latch.as_u32()
