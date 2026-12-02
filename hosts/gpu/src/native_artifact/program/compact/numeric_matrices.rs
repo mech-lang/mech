@@ -26,6 +26,9 @@ use mech_engine::native_artifact::{
 };
 use std::collections::BTreeMap;
 
+#[path = "inverse_transposes.rs"]
+pub(super) mod inverse;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ProductView {
     BorrowedTranspose,
@@ -427,6 +430,7 @@ pub(super) fn emit(
     operands: &[Source],
     output: Source,
     view: Option<ProductView>,
+    paired: Option<Value>,
     error: Block,
 ) -> Result<(), NativeCompileError> {
     let (computation, rows, columns) = match (operation.kernel, operands) {
@@ -485,10 +489,18 @@ pub(super) fn emit(
             share(b);
             return Ok(());
         }
-        if operation.shape.iter().any(|axis| matches!(axis, Axis::Parameter { .. })) {
-            let narrow_rows = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, rows, 1);
-            let narrow_columns = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, 1);
-            let contiguous = b.ins().bor(narrow_rows, narrow_columns);
+        let dynamic = operation.shape.iter().any(|axis| matches!(axis, Axis::Parameter { .. }));
+        if paired.is_some() || dynamic {
+            let mut contiguous = if dynamic {
+                let narrow_rows = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, rows, 1);
+                let narrow_columns = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, 1);
+                b.ins().bor(narrow_rows, narrow_columns)
+            } else {
+                b.ins().iconst(types::I8, 0)
+            };
+            if let Some(paired) = paired {
+                contiguous = b.ins().bor(contiguous, paired);
+            }
             let borrowed = b.create_block();
             let materialize = b.create_block();
             let done = b.create_block();

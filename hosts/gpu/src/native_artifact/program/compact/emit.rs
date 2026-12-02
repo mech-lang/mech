@@ -990,6 +990,10 @@ fn define_entry<M: Module>(
             } else {
                 None
             };
+            let inverse = super::numeric_matrices::inverse::Pairs::derive(
+                module, &mut b, zero, prepared, &flow, layout, actions, &owner_flow, &phases,
+                &product_views, worker.is_none() && !partitioned,
+            )?;
             let histogram = shared
                 .histogram
                 .map(|id| module.declare_func_in_func(id, b.func));
@@ -1464,17 +1468,22 @@ fn define_entry<M: Module>(
                         operation,
                         operands,
                         output,
-                    } => super::numeric_matrices::emit(
-                        operation,
-                        arrays.as_ref().expect("concrete allocation entry"),
-                        b,
-                        &words,
-                        &layout,
-                        operands,
-                        *output,
-                        product_views.get(&site).copied(),
-                        error,
-                    )?,
+                    } => {
+                        let arrays = arrays.as_ref().expect("concrete allocation entry");
+                        let paired = inverse.select(b, input, &words, arrays, site, private.is_none())?;
+                        super::numeric_matrices::emit(
+                            operation,
+                            arrays,
+                            b,
+                            &words,
+                            &layout,
+                            operands,
+                            *output,
+                            product_views.get(&site).copied(),
+                            paired,
+                            error,
+                        )?;
+                    }
                     Recipe::F64Power { operands, output } => {
                         let args = operands.map(|value| {
                             let bits = words.read(b, layout.slot(value.get()));
