@@ -8,6 +8,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent
 receipt = json.loads((root/"receipt.json").read_bytes())
+selected = json.loads((root/"selected-compiler.json").read_bytes())
 archive = root/"linked-edges.tar.gz"
 def digest(blob):
     return hashlib.sha256(blob).hexdigest()
@@ -59,4 +60,7 @@ with tarfile.open(archive) as tar:
             assert runs == receipt["objects"][role][form]["row_runs"]
             assert (len(runs)==1 and runs[0][2:]==[3,2]) if role=="candidate" else runs==[]
             assert digest(raw(prefix+"entry.o"))==receipt["objects"][role][form]["object_sha256"]
+            if role=="candidate":
+                for leaf in ("entry.o", "entry.metadata.json"):
+                    assert digest(raw(prefix+leaf))==selected["forms"][form][leaf]
 print("Verified both forms, all workspace regimes, source failures, Object hashes and finite scalar outputs.")
