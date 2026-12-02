@@ -100,62 +100,74 @@ fn load_pair(b: &mut FunctionBuilder<'_>, base: Value, direction: Direction) -> 
     }
 }
 
+/// The extracted loop above retains its separate count header. This version
+/// makes the pair count an induction carried by the backward branch.
 pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,
     [left, right]: [(Value, Direction); 2],
     count: Value,
     maximum: u64,
 ) -> (Value, LoopBound) {
+    let pairs = b.ins().ushr_imm(count, 1);
+    let one = b.ins().band_imm(count, 1);
     let zero = b.ins().f64const(0.0);
-    let head = b.create_block();
-    let pair = b.create_block();
+    let body = b.create_block();
     let remainder = b.create_block();
     let tail = b.create_block();
     let done = b.create_block();
     for ty in [types::I64, types::I64, types::I64, types::F64] {
-        b.append_block_param(head, ty);
+        b.append_block_param(body, ty);
+    }
+    for ty in [types::I64, types::I64, types::F64] {
+        b.append_block_param(remainder, ty);
     }
     b.append_block_param(done, types::F64);
-    b.ins().jump(
-        head,
-        &[left.0.into(), right.0.into(), count.into(), zero.into()],
+    let initial = [left.0.into(), right.0.into(), pairs.into(), zero.into()];
+    let more = b.ins().icmp_imm(IntCC::NotEqual, pairs, 0);
+    b.ins().brif(
+        more,
+        body,
+        &initial,
+        remainder,
+        &[left.0.into(), right.0.into(), zero.into()],
     );
-    b.switch_to_block(head);
-    let [a, c, remaining, sum] = <[Value; 4]>::try_from(b.block_params(head)).unwrap();
-    let two = b
-        .ins()
-        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
-    b.ins().brif(two, pair, &[], remainder, &[]);
-    b.switch_to_block(pair);
-    let first = load_pair(b, a, left.1);
-    let second = load_pair(b, c, right.1);
+    b.switch_to_block(body);
+    let [l, r, remaining, sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
+    let first = load_pair(b, l, left.1);
+    let second = load_pair(b, r, right.1);
     let terms = f64_arithmetic(b, F64Mul, first, second);
     let low = b.ins().extractlane(terms, 0);
     let high = b.ins().extractlane(terms, 1);
     let partial = f64_arithmetic(b, F64Add, sum, low);
     let next = f64_arithmetic(b, F64Add, partial, high);
-    let a_next = b.ins().iadd_imm(a, 2 * left.1.step());
-    let c_next = b.ins().iadd_imm(c, 2 * right.1.step());
-    let fewer = b.ins().iadd_imm(remaining, -2);
-    b.ins().jump(
-        head,
-        &[a_next.into(), c_next.into(), fewer.into(), next.into()],
+    let l_next = b.ins().iadd_imm(l, 2 * left.1.step());
+    let r_next = b.ins().iadd_imm(r, 2 * right.1.step());
+    let fewer = b.ins().iadd_imm(remaining, -1);
+    let more = b.ins().icmp_imm(IntCC::NotEqual, fewer, 0);
+    let args = [l_next.into(), r_next.into(), fewer.into(), next.into()];
+    b.ins().brif(
+        more,
+        body,
+        &args,
+        remainder,
+        &[l_next.into(), r_next.into(), next.into()],
     );
     b.switch_to_block(remainder);
-    let odd = b.ins().icmp_imm(IntCC::NotEqual, remaining, 0);
+    let [l, r, sum] = <[Value; 3]>::try_from(b.block_params(remainder)).unwrap();
+    let odd = b.ins().icmp_imm(IntCC::NotEqual, one, 0);
     b.ins().brif(odd, tail, &[], done, &[sum.into()]);
     b.switch_to_block(tail);
-    let first = b.ins().load(types::F64, MemFlags::new(), a, 0);
-    let second = b.ins().load(types::F64, MemFlags::new(), c, 0);
-    let term = f64_arithmetic(b, F64Mul, first, second);
-    let last = f64_arithmetic(b, F64Add, sum, term);
-    b.ins().jump(done, &[last.into()]);
+    let first = b.ins().load(types::F64, MemFlags::new(), l, 0);
+    let second = b.ins().load(types::F64, MemFlags::new(), r, 0);
+    let product = f64_arithmetic(b, F64Mul, first, second);
+    let sum = f64_arithmetic(b, F64Add, sum, product);
+    b.ins().jump(done, &[sum.into()]);
     b.switch_to_block(done);
     (
         b.block_params(done)[0],
         LoopBound {
-            header: head,
-            latches: BTreeSet::from([pair]),
+            header: body,
+            latches: BTreeSet::from([body]),
             maximum: maximum / 2,
         },
     )

@@ -1,0 +1,53 @@
+{
+  "schema": "mech.polybench.region-setup-factorial.v1",
+  "foundation": "working",
+  "accepted": "accepted",
+  "accepted_history_index": 89,
+  "registry": {
+    "latched": {
+      "path": "/private/tmp/mech-polybench-optimization/round-200/latched-packed-streams/latched-driver",
+      "sha256": "d2ae0a1b9e3a1820fc5ccddc2470f4a71362d57c59f471c6b6481140ad0182f3",
+      "compiler_fingerprint": "c432466662bcefeddd1478ce34d039e7cf5f79c3122266c9bd3ee92494219e65",
+      "build_log_sha256": "ac2204beabe873261214a9a848c2afdb65af9001984fc030ec787003595b6c2e"
+    },
+    "phase": {
+      "path": "/private/tmp/mech-polybench-optimization/round-199/projection-consumers/phase-driver",
+      "sha256": "ffbdd73867828f8eaf8f572d2eb6c5958ef6e6d131cb90184b3405570d2e20e1",
+      "compiler_fingerprint": "5c0f287bcd03a95dd79e9e8c05f1a3f4e6c5010feab5d2b2b7ea50725f59c75c",
+      "build_log_sha256": "54cd2d7fe646202217331f84b291d4a537d0cdeeca337f048ffe507400a4931e"
+    },
+    "working": {
+      "path": "/private/tmp/mech-polybench-optimization/round-197/matrix-product-cost/matrix-product-cost-driver",
+      "sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
+      "compiler_fingerprint": "04c6ae7c8071dd4177c7f8c6be5af6255f83df9341155cdf5958289378f4ea1c"
+    },
+    "accepted": {
+      "path": "/private/tmp/mech-polybench-optimization/round-193/matrix-result-shapes/matrix-result-shapes-driver",
+      "sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257"
+    }
+  },
+  "c_build": "/private/tmp/mech-polybench-optimization/rebuilt-c",
+  "c_sha256": {
+    "2mm": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+    "3mm": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "atax": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+    "bicg": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+    "cholesky": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f",
+    "correlation": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+    "covariance": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+    "deriche": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+    "doitgen": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "durbin": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+    "gemm": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+    "gramschmidt": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+    "mvt": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+    "nussinov": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+    "seidel-2d": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4"
+  },
+  "observations": 1470,
+  "blocks_per_case": 14,
+  "schedule_sha256": "335b6e6fd8009bc11fa238b1f6882c86db4b7d9407ac029898e22349b9464948",
+  "preflight_sha256": "56bc06439d53de0c058706f17a3486320b22ba861e28f16e29ccc9098fdb932e",
+  "object_evidence_sha256": "309da56ad7560c6c0c897e08066b9765bde88423b9e67899bd318754fef01663",
+  "selection_partition": "optimization"
+}
