@@ -12,7 +12,7 @@
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
   "new_performance_observations": 2880,
-  "latest_experiment": "training-experiments/fused-product-input-views-screen.json",
+  "latest_experiment": "training-experiments/consumed-tree-producers-screen.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/fused-product-input-views-screen.json",
+  "latest_diagnostic": "training-experiments/consumed-tree-producers-screen.json",
   "latest_diagnostic_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -147,7 +147,7 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "The fused-product input-view screen kept the current working compiler.",
+    "status": "The product-tree validation screen kept the current working compiler.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
       "doitgen",
@@ -163,7 +163,7 @@
       "new_mech_over_c": 3.3070938759576713,
       "speedup_percent": -0.21354875153520858
     },
-    "training_comparison": "training-experiments/fused-product-input-views-screen.json",
+    "training_comparison": "training-experiments/consumed-tree-producers-screen.json",
     "equal_weight_ratios": {
       "previous_mech_over_c": 5.54768905031317,
       "new_mech_over_c": 5.530424284767793,
@@ -175,7 +175,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/fused-product-input-views-preflight.json",
+    "phase_diagnostic": "training-experiments/consumed-tree-producers-preflight.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -372,7 +372,7 @@
     "The working fused-product helpers measured 2.518 times the full strict C kernel's cycles.",
     "The exact callback trace ties that work to immutable input admission, scratch initialization, work charging and final publication."
   ],
-  "next_source_question": "Identify the remaining high-cost preparation and publication work in the reached fused-product callback.",
+  "next_source_question": "Use the independently measured product-tree arithmetic and host scopes to choose a larger remaining source change.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-103-holdout.json",
