@@ -409,6 +409,36 @@
       "production_promoted": false,
       "performance_observations": 720,
       "holdout_observations": 0
+    },
+    {
+      "campaign_id": "r230-packed-product-admission",
+      "component_id": "packed-product-admission",
+      "stage": "local",
+      "previous_ledger_sha256": "ce13fbc0c548b123611c3165fc2a3a5b626bd7a483391cb50eccaf9816695ca0",
+      "result": {
+        "path": "training-experiments/r230-packed-product-admission-result.json",
+        "sha256": "40c43ef928fe7d7e4a27602a7e2a82a1167d713ed48f4c6e0f50faecf27671d7"
+      },
+      "foundation": "round-103-integration-foundation.json",
+      "source": {
+        "compiler_fingerprint": "eea1b40734ba66195350b98954408d544469570f09144dd7cef98192c6f68f79",
+        "driver_sha256": "759efb7c36da6f2df91e47c17fb413149c560959b2e83ecaf8d2ed4bbd63082a",
+        "qualification": {
+          "path": "training-experiments/r230-packed-product-admission-qualification.json",
+          "sha256": "e3ee2087dd533921d6d538ed209cb40cb169b153c7436e4b187416a32eef4bb7"
+        },
+        "implementations": {
+          "disabled": "Derive combined geometry and resource bounds from the individual field geometries on each entry.",
+          "enabled": "Reuse one exact matching pack geometry and resource bound in the existing descriptor. Recalculate when the key does not match."
+        }
+      },
+      "qualification": "passed",
+      "local_timing": "supported_improvement",
+      "integration": "integration_limited",
+      "disposition": "retain_supported_component",
+      "production_promoted": false,
+      "performance_observations": 288,
+      "holdout_observations": 0
     }
   ]
 }
