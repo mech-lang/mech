@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/consumed-tree-producers-screen.json",
+  "latest_diagnostic": "training-experiments/tree-producer-shared-executable.json",
   "latest_diagnostic_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -147,16 +147,16 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "The product-tree validation screen kept the current working compiler.",
+    "status": "The same-executable diagnostic completed. Independent matched timing remains necessary to resolve small source effects.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
-      "doitgen",
-      "3mm",
       "2mm",
-      "mvt"
+      "3mm",
+      "atax",
+      "doitgen"
     ],
     "holdout_used": false,
-    "performance_observations": 2880,
+    "performance_observations": 800,
     "raw_O15_speedup": 1.0248045547069933,
     "total_runtime_ratios": {
       "previous_mech_over_c": 3.3000316182734664,
@@ -175,7 +175,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/consumed-tree-producers-preflight.json",
+    "phase_diagnostic": "training-experiments/tree-producer-shared-executable.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -367,12 +367,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "Every compiler-to-compiler cycle-change interval includes zero. The placement slowdown's cause remains unresolved.",
-    "The working checked call measured 5.293 times the full strict C kernel's cycles.",
-    "The working fused-product helpers measured 2.518 times the full strict C kernel's cycles.",
-    "The exact callback trace ties that work to immutable input admission, scratch initialization, work charging and final publication."
+    "The separate-executable 2mm regression failed replication in fresh paired timing.",
+    "All case and interaction intervals span zero. The experiment leaves the cause of the separate-executable timing difference unresolved.",
+    "The two 3mm modes emit the prior checked Objects exactly in a single executable. The other three programs use unchanged Objects in all arms."
   ],
-  "next_source_question": "Use the independently measured product-tree arithmetic and host scopes to choose a larger remaining source change.",
+  "next_source_question": "Remove a larger checked phase cost before relying on small generated-instruction changes. Compare the retained working compiler with fresh accepted and C controls.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-103-holdout.json",

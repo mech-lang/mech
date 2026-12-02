@@ -1,0 +1,150 @@
+{
+  "schema": "mech.polybench.checked-tree-shared-executable-result.v1",
+  "complete": true,
+  "scope": "Original strict C and two original Mech executables alongside both compiler emissions in one shared host executable. The option is read during code generation.",
+  "source_screen_sha256": "82b83468cbad5ba57d3aa633140e7619964f1e2b93b97cf05af6df35cbe2f932",
+  "plan_sha256": "0da62d5f240a27b9ee37b22f996252935b55a66ac0867f305f5c9a38ff7e7ef1",
+  "archive": {
+    "path": "qualification/round-224-tree-producer-shared-executable/diagnostic.tar.gz",
+    "sha256": "98fb59b529c85fc409d33458a741bf1b859d31c0da6ac4ca3236c29dba0e1487"
+  },
+  "observations": 800,
+  "holdout_observations": 0,
+  "selection_performed": false,
+  "cases": {
+    "2mm": {
+      "ratios_to_C": {
+        "working": 7.654388868592823,
+        "candidate": 7.50279193400312,
+        "shared_early": 7.770529429899116,
+        "shared_final": 7.747077970404576
+      },
+      "speedup_percent": {
+        "separate": 2.020540299173912,
+        "shared": 0.30271361130129737,
+        "separate_relative_to_shared": 1.7126422865582969
+      },
+      "paired_block_interval_95_percent": {
+        "separate": [
+          -3.998818446996266,
+          8.095238095238088
+        ],
+        "shared": [
+          -4.793218716262792,
+          5.2768875307445775
+        ],
+        "separate_relative_to_shared": [
+          -4.7257266247902825,
+          9.022646533120536
+        ]
+      }
+    },
+    "3mm": {
+      "ratios_to_C": {
+        "working": 5.391317872367995,
+        "candidate": 5.260708849072887,
+        "shared_early": 5.49983988373437,
+        "shared_final": 5.550796533302235
+      },
+      "speedup_percent": {
+        "separate": 2.482726701709148,
+        "shared": -0.9180060782654986,
+        "separate_relative_to_shared": 3.4322409606138082
+      },
+      "paired_block_interval_95_percent": {
+        "separate": [
+          -7.074197399007353,
+          12.166474302396635
+        ],
+        "shared": [
+          -8.177315368511696,
+          7.438016528925617
+        ],
+        "separate_relative_to_shared": [
+          -8.631460464679336,
+          16.933090980970153
+        ]
+      }
+    },
+    "atax": {
+      "ratios_to_C": {
+        "working": 9.292118696423266,
+        "candidate": 9.67390924968255,
+        "shared_early": 9.439259787651661,
+        "shared_final": 9.233191688665134
+      },
+      "speedup_percent": {
+        "separate": -3.94660052524074,
+        "shared": 2.2318187029464642,
+        "separate_relative_to_shared": -6.043538407684745
+      },
+      "paired_block_interval_95_percent": {
+        "separate": [
+          -9.19296309186561,
+          2.4365334111467796
+        ],
+        "shared": [
+          -2.5281298960262095,
+          6.796116504854366
+        ],
+        "separate_relative_to_shared": [
+          -12.723507613397103,
+          1.4691272685263697
+        ]
+      }
+    },
+    "doitgen": {
+      "ratios_to_C": {
+        "working": 3.6984601240834794,
+        "candidate": 3.770891072491181,
+        "shared_early": 3.6443899150925003,
+        "shared_final": 3.6746056201168704
+      },
+      "speedup_percent": {
+        "separate": -1.920791320016868,
+        "shared": -0.8222842979108358,
+        "separate_relative_to_shared": -1.107614764394993
+      },
+      "paired_block_interval_95_percent": {
+        "separate": [
+          -7.192140392980351,
+          4.742031094536343
+        ],
+        "shared": [
+          -9.69818181818183,
+          7.430980662423493
+        ],
+        "separate_relative_to_shared": [
+          -11.50290067851802,
+          11.502361426793735
+        ]
+      }
+    }
+  },
+  "objects": {
+    "2mm": {
+      "working": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7",
+      "candidate": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7",
+      "shared_early": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7",
+      "shared_final": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7"
+    },
+    "3mm": {
+      "working": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752",
+      "candidate": "ea736d5f14404cc51fa182442918f6bcc3c4b93d3f79441a87c2b25a74b6a53f",
+      "shared_early": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752",
+      "shared_final": "ea736d5f14404cc51fa182442918f6bcc3c4b93d3f79441a87c2b25a74b6a53f"
+    },
+    "atax": {
+      "working": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9",
+      "candidate": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9",
+      "shared_early": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9",
+      "shared_final": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9"
+    },
+    "doitgen": {
+      "working": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b",
+      "candidate": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b",
+      "shared_early": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b",
+      "shared_final": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b"
+    }
+  }
+}
