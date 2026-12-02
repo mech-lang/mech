@@ -1,0 +1,2890 @@
+{
+  "schema": "mech.polybench.transaction-entry-funding-executed.v1",
+  "complete": true,
+  "created_at": "2026-12-02T00:38:57.241915+00:00",
+  "compiler_fingerprint": "fb19352cef47cbd56679a7ce9036c637b991aaffddb8bdd7e45f3cd016a108f8",
+  "target_physical_gate": true,
+  "changes": {
+    "durbin": [
+      {
+        "header": 4,
+        "sites": [
+          4,
+          32,
+          53
+        ]
+      }
+    ],
+    "gramschmidt": [
+      {
+        "header": 5,
+        "sites": [
+          5,
+          17,
+          34,
+          48,
+          84,
+          118,
+          171
+        ]
+      }
+    ]
+  },
+  "physical_witness": "Two source-summary fuel guards previously reached 39 times each in the actual generated Durbin function are absent from the new trace. The 39 source divisions, source debits, full reported accounts and finite output bits are preserved.",
+  "prior_receipt": "training-experiments/empty-source-activation-current-recurrence-blocks.json",
+  "prior_sha256": "40d0b8dfb9358118d8b5d361ad6dacb48003aaae95977ec71d2b547af7f1987b",
+  "selection_sha256": "75d2127d64e92ec8f9f02ab33b8984a8347df25cc3beda8d865081d134dbf4ba",
+  "source_object_hashes": {
+    "2mm": "31b409c9e335b93e167f29e0e00f3bb24c6820f63d56309f191728ec15f822df",
+    "3mm": "c9445a1302c5c55c307c03d3122c92264697675dfb5fa47296c6ba6046ecd6d6",
+    "atax": "b1fe26bc0923343c6685dab90b4665d89d09c9be66a99d5db2946c813aee7132",
+    "bicg": "a56ae6b11c1d72b1e1094aba67e8142ea914865f8ea713b3324abf64c965a834",
+    "cholesky": "f70acde198b3577f5a8f080b2f77bf9afb804da2fb337c5519258b6cf61945e1",
+    "correlation": "42d259dc7028f736174f46ed72f987616515efd686c61f7263e1623b1bf338b3",
+    "covariance": "50cebd3cf238cc7b2ae2b900333f7b4fe4d3b1ffc72f231d679d501cfc0fc9bd",
+    "deriche": "4148aa4ee1b7b86f348e921158ba076ebd0574d57d81dd38272d3ea2b20e58b1",
+    "doitgen": "9ab0a3a958a89910f018ed788bd745579e6c7390419ede5c1e6387e9da9b2f7c",
+    "durbin": "255a6148cc25e817d6c7d52f0c0fc32a0006fa44c73a7ca83f35d3e2128574fc",
+    "gemm": "d730e8b9ea4ffd0d0cf8480cf24d0536682f7da97fd4822c6549fd9e69992552",
+    "gramschmidt": "674c707233332b7ae75118be490705998e5e50c3c75970309c4bfab6b6d00265",
+    "mvt": "4bfab2f56483ec0bcabc509b0f511fff49a2d9b0dcc2d62bdb2c47ae05771141",
+    "nussinov": "e7cb5e53c573c3a9c44ae46d016a83415c4523d34ef928dd9cd2c87686bceb92",
+    "seidel-2d": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe"
+  },
+  "checked_budget_blocks": {
+    "working195": {
+      "1464": {
+        "visits": 39,
+        "instructions": [
+          [
+            1464,
+            "mov",
+            "x9, #56"
+          ],
+          [
+            1468,
+            "movk",
+            "x9, #64461, lsl #16"
+          ],
+          [
+            1472,
+            "movk",
+            "x9, #37, lsl #32"
+          ],
+          [
+            1476,
+            "mov",
+            "x2, #10000"
+          ],
+          [
+            1480,
+            "movk",
+            "x2, #58434, lsl #16"
+          ],
+          [
+            1484,
+            "movk",
+            "x2, #2, lsl #32"
+          ],
+          [
+            1488,
+            "adds",
+            "x9, x9, x2"
+          ],
+          [
+            1492,
+            "cset",
+            "x2, hs"
+          ],
+          [
+            1496,
+            "mov",
+            "w5, #27266"
+          ],
+          [
+            1500,
+            "movk",
+            "w5, #8084, lsl #16"
+          ],
+          [
+            1504,
+            "mov",
+            "w12, #45312"
+          ],
+          [
+            1508,
+            "movk",
+            "w12, #31, lsl #16"
+          ],
+          [
+            1512,
+            "adds",
+            "x5, x5, x12"
+          ],
+          [
+            1516,
+            "cset",
+            "x12, hs"
+          ],
+          [
+            1520,
+            "orr",
+            "w12, w2, w12"
+          ],
+          [
+            1524,
+            "mov",
+            "w21, #0"
+          ],
+          [
+            1528,
+            "uxtb",
+            "w2, w12"
+          ],
+          [
+            1532,
+            "uxtb",
+            "w21, w21"
+          ],
+          [
+            1536,
+            "cmp",
+            "x7, x9"
+          ],
+          [
+            1540,
+            "ccmp",
+            "x15, x5, #0, hs"
+          ],
+          [
+            1544,
+            "ccmp",
+            "w2, w21, #0, hs"
+          ],
+          [
+            1548,
+            "b.ne",
+            "0xb90 <_mech_canonical_program_entry_v1_numeric_4+0xb90>"
+          ]
+        ]
+      },
+      "2568": {
+        "visits": 39,
+        "instructions": [
+          [
+            2568,
+            "ldr",
+            "x5, [x28, x22, lsl #3]"
+          ],
+          [
+            2572,
+            "mov",
+            "x9, #0"
+          ],
+          [
+            2576,
+            "fmov",
+            "d17, x9"
+          ],
+          [
+            2580,
+            "fmov",
+            "d18, x5"
+          ],
+          [
+            2584,
+            "fmov",
+            "d19, x2"
+          ],
+          [
+            2588,
+            "fadd",
+            "d18, d18, d19"
+          ],
+          [
+            2592,
+            "fsub",
+            "d18, d17, d18"
+          ],
+          [
+            2596,
+            "mov",
+            "x2, #4607182418800017408"
+          ],
+          [
+            2600,
+            "fmov",
+            "d17, x2"
+          ],
+          [
+            2604,
+            "fmov",
+            "d19, x20"
+          ],
+          [
+            2608,
+            "fmul",
+            "d19, d19, d19"
+          ],
+          [
+            2612,
+            "fsub",
+            "d17, d17, d19"
+          ],
+          [
+            2616,
+            "fmov",
+            "d19, x25"
+          ],
+          [
+            2620,
+            "fmul",
+            "d17, d17, d19"
+          ],
+          [
+            2624,
+            "fdiv",
+            "d18, d18, d17"
+          ],
+          [
+            2628,
+            "mov",
+            "x2, #56"
+          ],
+          [
+            2632,
+            "movk",
+            "x2, #64461, lsl #16"
+          ],
+          [
+            2636,
+            "movk",
+            "x2, #37, lsl #32"
+          ],
+          [
+            2640,
+            "mov",
+            "x5, #3152"
+          ],
+          [
+            2644,
+            "movk",
+            "x5, #30126, lsl #16"
+          ],
+          [
+            2648,
+            "movk",
+            "x5, #2, lsl #32"
+          ],
+          [
+            2652,
+            "adds",
+            "x2, x2, x5"
+          ],
+          [
+            2656,
+            "cset",
+            "x5, hs"
+          ],
+          [
+            2660,
+            "mov",
+            "w9, #27266"
+          ],
+          [
+            2664,
+            "movk",
+            "w9, #8084, lsl #16"
+          ],
+          [
+            2668,
+            "mov",
+            "w12, #47488"
+          ],
+          [
+            2672,
+            "movk",
+            "w12, #8052, lsl #16"
+          ],
+          [
+            2676,
+            "adds",
+            "x9, x9, x12"
+          ],
+          [
+            2680,
+            "cset",
+            "x20, hs"
+          ],
+          [
+            2684,
+            "mov",
+            "x12, #10000"
+          ],
+          [
+            2688,
+            "movk",
+            "x12, #58434, lsl #16"
+          ],
+          [
+            2692,
+            "movk",
+            "x12, #2, lsl #32"
+          ],
+          [
+            2696,
+            "sub",
+            "x21, x7, x12"
+          ],
+          [
+            2700,
+            "mov",
+            "w12, #45312"
+          ],
+          [
+            2704,
+            "movk",
+            "w12, #31, lsl #16"
+          ],
+          [
+            2708,
+            "sub",
+            "x23, x15, x12"
+          ],
+          [
+            2712,
+            "orr",
+            "w5, w5, w20"
+          ],
+          [
+            2716,
+            "mov",
+            "w12, #0"
+          ],
+          [
+            2720,
+            "uxtb",
+            "w5, w5"
+          ],
+          [
+            2724,
+            "uxtb",
+            "w12, w12"
+          ],
+          [
+            2728,
+            "cmp",
+            "x21, x2"
+          ],
+          [
+            2732,
+            "ccmp",
+            "x23, x9, #0, hs"
+          ],
+          [
+            2736,
+            "ccmp",
+            "w5, w12, #0, hs"
+          ],
+          [
+            2740,
+            "b.ne",
+            "0xb90 <_mech_canonical_program_entry_v1_numeric_4+0xb90>"
+          ]
+        ]
+      }
+    },
+    "candidate": {}
+  },
+  "actors": {
+    "working195": {
+      "observed_invocations": 1,
+      "direct_external_calls": 1,
+      "exclusive_instructions": 28506,
+      "opcodes": {
+        "cmp": 3420,
+        "add": 3000,
+        "ldr": 2741,
+        "mov": 1724,
+        "mul": 1640,
+        "fmul": 1638,
+        "fadd": 1599,
+        "sub": 1491,
+        "b.lo": 1434,
+        "b": 1245,
+        "movk": 1065,
+        "str": 1003,
+        "b.ne": 829,
+        "stur": 780,
+        "cset": 708,
+        "ldur": 702,
+        "uxtb": 590,
+        "b.hs": 275,
+        "adds": 275,
+        "orr": 275,
+        "fmov": 238,
+        "umulh": 236,
+        "lsr": 215,
+        "b.eq": 208,
+        "ccmp": 203,
+        "cbz": 196,
+        "b.hi": 158,
+        "mov.d": 119,
+        "b.ls": 118,
+        "fsub": 80,
+        "lsl": 80,
+        "subs": 39,
+        "movi.2s": 39,
+        "and": 39,
+        "fdiv": 39,
+        "tbnz": 39,
+        "stp": 6,
+        "ldp": 6,
+        "csel": 5,
+        "neg": 2,
+        "pacibsp": 1,
+        "adr": 1,
+        "ldrsw": 1,
+        "br": 1,
+        "cbnz": 1,
+        "blr": 1,
+        "retab": 1
+      },
+      "load_store_instructions": {
+        "stack_stores": 908,
+        "other_address_loads": 2455,
+        "stack_loads": 995,
+        "other_address_stores": 881
+      },
+      "highest_dynamic_instruction_blocks": [
+        {
+          "offset": 2508,
+          "visits": 780,
+          "instructions_per_visit": 10,
+          "executed": 7800,
+          "instructions": [
+            [
+              2508,
+              "add",
+              "x12, x26, x5, lsl #3"
+            ],
+            [
+              2512,
+              "mul",
+              "x11, x21, x9"
+            ],
+            [
+              2516,
+              "ldr",
+              "d7, [x12, x11]"
+            ],
+            [
+              2520,
+              "add",
+              "x12, x28, x24, lsl #3"
+            ],
+            [
+              2524,
+              "mul",
+              "x11, x21, x2"
+            ],
+            [
+              2528,
+              "ldr",
+              "d16, [x12, x11]"
+            ],
+            [
+              2532,
+              "add",
+              "x21, x21, #1"
+            ],
+            [
+              2536,
+              "fmul",
+              "d7, d16, d7"
+            ],
+            [
+              2540,
+              "fadd",
+              "d30, d30, d7"
+            ],
+            [
+              2544,
+              "b",
+              "0x940 <_mech_canonical_program_entry_v1_numeric_4+0x940>"
+            ]
+          ]
+        },
+        {
+          "offset": 2908,
+          "visits": 380,
+          "instructions_per_visit": 13,
+          "executed": 4940,
+          "instructions": [
+            [
+              2908,
+              "ldr",
+              "d0, [x13, x5, lsl #3]"
+            ],
+            [
+              2912,
+              "add",
+              "x9, x5, #1"
+            ],
+            [
+              2916,
+              "sub",
+              "x11, x8, x9"
+            ],
+            [
+              2920,
+              "sub",
+              "x20, x11, #1"
+            ],
+            [
+              2924,
+              "ldr",
+              "d1, [x13, x20, lsl #3]"
+            ],
+            [
+              2928,
+              "fmul",
+              "d2, d18, d1"
+            ],
+            [
+              2932,
+              "fadd",
+              "d2, d0, d2"
+            ],
+            [
+              2936,
+              "str",
+              "d2, [x13, x5, lsl #3]"
+            ],
+            [
+              2940,
+              "fmul",
+              "d0, d18, d0"
+            ],
+            [
+              2944,
+              "fadd",
+              "d0, d1, d0"
+            ],
+            [
+              2948,
+              "str",
+              "d0, [x13, x20, lsl #3]"
+            ],
+            [
+              2952,
+              "mov",
+              "x5, x9"
+            ],
+            [
+              2956,
+              "b",
+              "0xacc <_mech_canonical_program_entry_v1_numeric_4+0xacc>"
+            ]
+          ]
+        },
+        {
+          "offset": 2568,
+          "visits": 39,
+          "instructions_per_visit": 44,
+          "executed": 1716,
+          "instructions": [
+            [
+              2568,
+              "ldr",
+              "x5, [x28, x22, lsl #3]"
+            ],
+            [
+              2572,
+              "mov",
+              "x9, #0"
+            ],
+            [
+              2576,
+              "fmov",
+              "d17, x9"
+            ],
+            [
+              2580,
+              "fmov",
+              "d18, x5"
+            ],
+            [
+              2584,
+              "fmov",
+              "d19, x2"
+            ],
+            [
+              2588,
+              "fadd",
+              "d18, d18, d19"
+            ],
+            [
+              2592,
+              "fsub",
+              "d18, d17, d18"
+            ],
+            [
+              2596,
+              "mov",
+              "x2, #4607182418800017408"
+            ],
+            [
+              2600,
+              "fmov",
+              "d17, x2"
+            ],
+            [
+              2604,
+              "fmov",
+              "d19, x20"
+            ],
+            [
+              2608,
+              "fmul",
+              "d19, d19, d19"
+            ],
+            [
+              2612,
+              "fsub",
+              "d17, d17, d19"
+            ],
+            [
+              2616,
+              "fmov",
+              "d19, x25"
+            ],
+            [
+              2620,
+              "fmul",
+              "d17, d17, d19"
+            ],
+            [
+              2624,
+              "fdiv",
+              "d18, d18, d17"
+            ],
+            [
+              2628,
+              "mov",
+              "x2, #56"
+            ],
+            [
+              2632,
+              "movk",
+              "x2, #64461, lsl #16"
+            ],
+            [
+              2636,
+              "movk",
+              "x2, #37, lsl #32"
+            ],
+            [
+              2640,
+              "mov",
+              "x5, #3152"
+            ],
+            [
+              2644,
+              "movk",
+              "x5, #30126, lsl #16"
+            ],
+            [
+              2648,
+              "movk",
+              "x5, #2, lsl #32"
+            ],
+            [
+              2652,
+              "adds",
+              "x2, x2, x5"
+            ],
+            [
+              2656,
+              "cset",
+              "x5, hs"
+            ],
+            [
+              2660,
+              "mov",
+              "w9, #27266"
+            ],
+            [
+              2664,
+              "movk",
+              "w9, #8084, lsl #16"
+            ],
+            [
+              2668,
+              "mov",
+              "w12, #47488"
+            ],
+            [
+              2672,
+              "movk",
+              "w12, #8052, lsl #16"
+            ],
+            [
+              2676,
+              "adds",
+              "x9, x9, x12"
+            ],
+            [
+              2680,
+              "cset",
+              "x20, hs"
+            ],
+            [
+              2684,
+              "mov",
+              "x12, #10000"
+            ],
+            [
+              2688,
+              "movk",
+              "x12, #58434, lsl #16"
+            ],
+            [
+              2692,
+              "movk",
+              "x12, #2, lsl #32"
+            ],
+            [
+              2696,
+              "sub",
+              "x21, x7, x12"
+            ],
+            [
+              2700,
+              "mov",
+              "w12, #45312"
+            ],
+            [
+              2704,
+              "movk",
+              "w12, #31, lsl #16"
+            ],
+            [
+              2708,
+              "sub",
+              "x23, x15, x12"
+            ],
+            [
+              2712,
+              "orr",
+              "w5, w5, w20"
+            ],
+            [
+              2716,
+              "mov",
+              "w12, #0"
+            ],
+            [
+              2720,
+              "uxtb",
+              "w5, w5"
+            ],
+            [
+              2724,
+              "uxtb",
+              "w12, w12"
+            ],
+            [
+              2728,
+              "cmp",
+              "x21, x2"
+            ],
+            [
+              2732,
+              "ccmp",
+              "x23, x9, #0, hs"
+            ],
+            [
+              2736,
+              "ccmp",
+              "w5, w12, #0, hs"
+            ],
+            [
+              2740,
+              "b.ne",
+              "0xb90 <_mech_canonical_program_entry_v1_numeric_4+0xb90>"
+            ]
+          ]
+        },
+        {
+          "offset": 2368,
+          "visits": 819,
+          "instructions_per_visit": 2,
+          "executed": 1638,
+          "instructions": [
+            [
+              2368,
+              "cmp",
+              "x21, x22"
+            ],
+            [
+              2372,
+              "b.lo",
+              "0x9cc <_mech_canonical_program_entry_v1_numeric_4+0x9cc>"
+            ]
+          ]
+        },
+        {
+          "offset": 1592,
+          "visits": 39,
+          "instructions_per_visit": 29,
+          "executed": 1131,
+          "instructions": [
+            [
+              1592,
+              "mov",
+              "x9, #0"
+            ],
+            [
+              1596,
+              "str",
+              "x9, [sp, #624]"
+            ],
+            [
+              1600,
+              "mov",
+              "x5, #1"
+            ],
+            [
+              1604,
+              "str",
+              "x5, [sp, #632]"
+            ],
+            [
+              1608,
+              "stur",
+              "x9, [sp]"
+            ],
+            [
+              1612,
+              "stur",
+              "x9, [sp, #8]"
+            ],
+            [
+              1616,
+              "stur",
+              "x9, [sp, #16]"
+            ],
+            [
+              1620,
+              "stur",
+              "x9, [sp, #24]"
+            ],
+            [
+              1624,
+              "stur",
+              "x9, [sp, #48]"
+            ],
+            [
+              1628,
+              "stur",
+              "x9, [sp, #56]"
+            ],
+            [
+              1632,
+              "stur",
+              "x9, [sp, #96]"
+            ],
+            [
+              1636,
+              "stur",
+              "x2, [sp, #32]"
+            ],
+            [
+              1640,
+              "stur",
+              "x2, [sp, #40]"
+            ],
+            [
+              1644,
+              "stur",
+              "x5, [sp, #80]"
+            ],
+            [
+              1648,
+              "stur",
+              "x5, [sp, #88]"
+            ],
+            [
+              1652,
+              "stur",
+              "x5, [sp, #104]"
+            ],
+            [
+              1656,
+              "mov",
+              "x2, #8"
+            ],
+            [
+              1660,
+              "stur",
+              "x2, [sp, #64]"
+            ],
+            [
+              1664,
+              "stur",
+              "x2, [sp, #72]"
+            ],
+            [
+              1668,
+              "stur",
+              "x13, [sp, #144]"
+            ],
+            [
+              1672,
+              "ldr",
+              "x2, [sp, #1792]"
+            ],
+            [
+              1676,
+              "stur",
+              "x2, [sp, #152]"
+            ],
+            [
+              1680,
+              "ldr",
+              "x2, [sp, #1784]"
+            ],
+            [
+              1684,
+              "stur",
+              "x2, [sp, #160]"
+            ],
+            [
+              1688,
+              "stur",
+              "x27, [sp, #168]"
+            ],
+            [
+              1692,
+              "ldur",
+              "x22, [sp, #32]"
+            ],
+            [
+              1696,
+              "ldur",
+              "x24, [sp, #40]"
+            ],
+            [
+              1700,
+              "cmp",
+              "x24, #40"
+            ],
+            [
+              1704,
+              "b.hi",
+              "0xb90 <_mech_canonical_program_entry_v1_numeric_4+0xb90>"
+            ]
+          ]
+        },
+        {
+          "offset": 1464,
+          "visits": 39,
+          "instructions_per_visit": 22,
+          "executed": 858,
+          "instructions": [
+            [
+              1464,
+              "mov",
+              "x9, #56"
+            ],
+            [
+              1468,
+              "movk",
+              "x9, #64461, lsl #16"
+            ],
+            [
+              1472,
+              "movk",
+              "x9, #37, lsl #32"
+            ],
+            [
+              1476,
+              "mov",
+              "x2, #10000"
+            ],
+            [
+              1480,
+              "movk",
+              "x2, #58434, lsl #16"
+            ],
+            [
+              1484,
+              "movk",
+              "x2, #2, lsl #32"
+            ],
+            [
+              1488,
+              "adds",
+              "x9, x9, x2"
+            ],
+            [
+              1492,
+              "cset",
+              "x2, hs"
+            ],
+            [
+              1496,
+              "mov",
+              "w5, #27266"
+            ],
+            [
+              1500,
+              "movk",
+              "w5, #8084, lsl #16"
+            ],
+            [
+              1504,
+              "mov",
+              "w12, #45312"
+            ],
+            [
+              1508,
+              "movk",
+              "w12, #31, lsl #16"
+            ],
+            [
+              1512,
+              "adds",
+              "x5, x5, x12"
+            ],
+            [
+              1516,
+              "cset",
+              "x12, hs"
+            ],
+            [
+              1520,
+              "orr",
+              "w12, w2, w12"
+            ],
+            [
+              1524,
+              "mov",
+              "w21, #0"
+            ],
+            [
+              1528,
+              "uxtb",
+              "w2, w12"
+            ],
+            [
+              1532,
+              "uxtb",
+              "w21, w21"
+            ],
+            [
+              1536,
+              "cmp",
+              "x7, x9"
+            ],
+            [
+              1540,
+              "ccmp",
+              "x15, x5, #0, hs"
+            ],
+            [
+              1544,
+              "ccmp",
+              "w2, w21, #0, hs"
+            ],
+            [
+              1548,
+              "b.ne",
+              "0xb90 <_mech_canonical_program_entry_v1_numeric_4+0xb90>"
+            ]
+          ]
+        },
+        {
+          "offset": 2764,
+          "visits": 419,
+          "instructions_per_visit": 2,
+          "executed": 838,
+          "instructions": [
+            [
+              2764,
+              "cmp",
+              "x5, x2"
+            ],
+            [
+              2768,
+              "b.lo",
+              "0xb5c <_mech_canonical_program_entry_v1_numeric_4+0xb5c>"
+            ]
+          ]
+        },
+        {
+          "offset": 2800,
+          "visits": 39,
+          "instructions_per_visit": 14,
+          "executed": 546,
+          "instructions": [
+            [
+              2800,
+              "str",
+              "d18, [x13, x22, lsl #3]"
+            ],
+            [
+              2804,
+              "mov.d",
+              "x20, v18[0]"
+            ],
+            [
+              2808,
+              "mov.d",
+              "x25, v17[0]"
+            ],
+            [
+              2812,
+              "mov",
+              "x22, #1"
+            ],
+            [
+              2816,
+              "add",
+              "x8, x8, #1"
+            ],
+            [
+              2820,
+              "mov",
+              "x2, #13152"
+            ],
+            [
+              2824,
+              "movk",
+              "x2, #23024, lsl #16"
+            ],
+            [
+              2828,
+              "movk",
+              "x2, #5, lsl #32"
+            ],
+            [
+              2832,
+              "sub",
+              "x7, x7, x2"
+            ],
+            [
+              2836,
+              "mov",
+              "w2, #27264"
+            ],
+            [
+              2840,
+              "movk",
+              "w2, #8084, lsl #16"
+            ],
+            [
+              2844,
+              "sub",
+              "x15, x15, x2"
+            ],
+            [
+              2848,
+              "add",
+              "x1, x1, #1"
+            ],
+            [
+              2852,
+              "add",
+              "x0, x0, #1"
+            ]
+          ]
+        },
+        {
+          "offset": 2164,
+          "visits": 39,
+          "instructions_per_visit": 13,
+          "executed": 507,
+          "instructions": [
+            [
+              2164,
+              "mov",
+              "x9, #52429"
+            ],
+            [
+              2168,
+              "movk",
+              "x9, #52428, lsl #16"
+            ],
+            [
+              2172,
+              "movk",
+              "x9, #52428, lsl #32"
+            ],
+            [
+              2176,
+              "movk",
+              "x9, #52428, lsl #48"
+            ],
+            [
+              2180,
+              "umulh",
+              "x12, x24, x9"
+            ],
+            [
+              2184,
+              "lsr",
+              "x2, x12, #5"
+            ],
+            [
+              2188,
+              "umulh",
+              "x9, x5, x9"
+            ],
+            [
+              2192,
+              "lsr",
+              "x9, x9, #5"
+            ],
+            [
+              2196,
+              "cmp",
+              "x2, x9"
+            ],
+            [
+              2200,
+              "cset",
+              "x9, eq"
+            ],
+            [
+              2204,
+              "orr",
+              "w9, w9, #0x1"
+            ],
+            [
+              2208,
+              "uxtb",
+              "w9, w9"
+            ],
+            [
+              2212,
+              "cbz",
+              "x9, 0x964 <_mech_canonical_program_entry_v1_numeric_4+0x964>"
+            ]
+          ]
+        },
+        {
+          "offset": 2284,
+          "visits": 39,
+          "instructions_per_visit": 13,
+          "executed": 507,
+          "instructions": [
+            [
+              2284,
+              "mov",
+              "x21, #52429"
+            ],
+            [
+              2288,
+              "movk",
+              "x21, #52428, lsl #16"
+            ],
+            [
+              2292,
+              "movk",
+              "x21, #52428, lsl #32"
+            ],
+            [
+              2296,
+              "movk",
+              "x21, #52428, lsl #48"
+            ],
+            [
+              2300,
+              "umulh",
+              "x12, x5, x21"
+            ],
+            [
+              2304,
+              "lsr",
+              "x12, x12, #5"
+            ],
+            [
+              2308,
+              "umulh",
+              "x9, x9, x21"
+            ],
+            [
+              2312,
+              "lsr",
+              "x9, x9, #5"
+            ],
+            [
+              2316,
+              "cmp",
+              "x12, x9"
+            ],
+            [
+              2320,
+              "cset",
+              "x9, eq"
+            ],
+            [
+              2324,
+              "orr",
+              "w9, w9, #0x1"
+            ],
+            [
+              2328,
+              "uxtb",
+              "w9, w9"
+            ],
+            [
+              2332,
+              "cbz",
+              "x9, 0x964 <_mech_canonical_program_entry_v1_numeric_4+0x964>"
+            ]
+          ]
+        },
+        {
+          "offset": 2052,
+          "visits": 39,
+          "instructions_per_visit": 12,
+          "executed": 468,
+          "instructions": [
+            [
+              2052,
+              "ldur",
+              "x23, [sp, #104]"
+            ],
+            [
+              2056,
+              "sub",
+              "x2, x24, #1"
+            ],
+            [
+              2060,
+              "adds",
+              "x2, x23, x2"
+            ],
+            [
+              2064,
+              "cset",
+              "x5, hs"
+            ],
+            [
+              2068,
+              "cmp",
+              "x24, #0"
+            ],
+            [
+              2072,
+              "cset",
+              "x2, eq"
+            ],
+            [
+              2076,
+              "uxtb",
+              "w5, w5"
+            ],
+            [
+              2080,
+              "cmp",
+              "w5, #0"
+            ],
+            [
+              2084,
+              "cset",
+              "x5, eq"
+            ],
+            [
+              2088,
+              "orr",
+              "w2, w2, w5"
+            ],
+            [
+              2092,
+              "uxtb",
+              "w2, w2"
+            ],
+            [
+              2096,
+              "cbz",
+              "x2, 0xb90 <_mech_canonical_program_entry_v1_numeric_4+0xb90>"
+            ]
+          ]
+        },
+        {
+          "offset": 1924,
+          "visits": 39,
+          "instructions_per_visit": 10,
+          "executed": 390,
+          "instructions": [
+            [
+              1924,
+              "ldur",
+              "x26, [sp, #144]"
+            ],
+            [
+              1928,
+              "ldur",
+              "x5, [sp, #152]"
+            ],
+            [
+              1932,
+              "ldur",
+              "x2, [sp, #160]"
+            ],
+            [
+              1936,
+              "mul",
+              "x9, x2, x27"
+            ],
+            [
+              1940,
+              "umulh",
+              "x12, x2, x27"
+            ],
+            [
+              1944,
+              "cmp",
+              "x12, #0"
+            ],
+            [
+              1948,
+              "cset",
+              "x12, ne"
+            ],
+            [
+              1952,
+              "uxtb",
+              "w12, w12"
+            ],
+            [
+              1956,
+              "cmp",
+              "w12, #0"
+            ],
+            [
+              1960,
+              "b.ne",
+              "0xb90 <_mech_canonical_program_entry_v1_numeric_4+0xb90>"
+            ]
+          ]
+        }
+      ],
+      "unique_reached_basic_blocks": 104
+    },
+    "candidate": {
+      "observed_invocations": 1,
+      "direct_external_calls": 1,
+      "exclusive_instructions": 26205,
+      "opcodes": {
+        "cmp": 3302,
+        "add": 3000,
+        "ldr": 2748,
+        "mul": 1640,
+        "fmul": 1638,
+        "fadd": 1599,
+        "sub": 1413,
+        "b.lo": 1394,
+        "b": 1245,
+        "mov": 1177,
+        "str": 1003,
+        "stur": 780,
+        "b.ne": 751,
+        "ldur": 702,
+        "cset": 552,
+        "uxtb": 434,
+        "movk": 360,
+        "b.hs": 275,
+        "fmov": 238,
+        "umulh": 236,
+        "lsr": 215,
+        "b.eq": 208,
+        "orr": 197,
+        "cbz": 196,
+        "b.hi": 158,
+        "mov.d": 119,
+        "adds": 119,
+        "b.ls": 118,
+        "fsub": 80,
+        "lsl": 80,
+        "subs": 39,
+        "movi.2s": 39,
+        "and": 39,
+        "fdiv": 39,
+        "tbnz": 39,
+        "ccmp": 7,
+        "stp": 6,
+        "ldp": 6,
+        "csel": 5,
+        "neg": 2,
+        "pacibsp": 1,
+        "adr": 1,
+        "ldrsw": 1,
+        "br": 1,
+        "cbnz": 1,
+        "blr": 1,
+        "retab": 1
+      },
+      "load_store_instructions": {
+        "stack_stores": 908,
+        "other_address_loads": 2455,
+        "stack_loads": 1002,
+        "other_address_stores": 881
+      },
+      "highest_dynamic_instruction_blocks": [
+        {
+          "offset": 2432,
+          "visits": 780,
+          "instructions_per_visit": 10,
+          "executed": 7800,
+          "instructions": [
+            [
+              2432,
+              "add",
+              "x25, x22, x5, lsl #3"
+            ],
+            [
+              2436,
+              "mul",
+              "x12, x13, x9"
+            ],
+            [
+              2440,
+              "ldr",
+              "d17, [x25, x12]"
+            ],
+            [
+              2444,
+              "add",
+              "x25, x27, x20, lsl #3"
+            ],
+            [
+              2448,
+              "mul",
+              "x12, x13, x2"
+            ],
+            [
+              2452,
+              "ldr",
+              "d18, [x25, x12]"
+            ],
+            [
+              2456,
+              "add",
+              "x13, x13, #1"
+            ],
+            [
+              2460,
+              "fmul",
+              "d17, d18, d17"
+            ],
+            [
+              2464,
+              "fadd",
+              "d7, d7, d17"
+            ],
+            [
+              2468,
+              "b",
+              "0x8f4 <_mech_canonical_program_entry_v1_numeric_4+0x8f4>"
+            ]
+          ]
+        },
+        {
+          "offset": 2684,
+          "visits": 380,
+          "instructions_per_visit": 13,
+          "executed": 4940,
+          "instructions": [
+            [
+              2684,
+              "ldr",
+              "d0, [x0, x5, lsl #3]"
+            ],
+            [
+              2688,
+              "add",
+              "x9, x5, #1"
+            ],
+            [
+              2692,
+              "sub",
+              "x12, x15, x9"
+            ],
+            [
+              2696,
+              "sub",
+              "x13, x12, #1"
+            ],
+            [
+              2700,
+              "ldr",
+              "d1, [x0, x13, lsl #3]"
+            ],
+            [
+              2704,
+              "fmul",
+              "d2, d28, d1"
+            ],
+            [
+              2708,
+              "fadd",
+              "d2, d0, d2"
+            ],
+            [
+              2712,
+              "str",
+              "d2, [x0, x5, lsl #3]"
+            ],
+            [
+              2716,
+              "fmul",
+              "d0, d28, d0"
+            ],
+            [
+              2720,
+              "fadd",
+              "d0, d1, d0"
+            ],
+            [
+              2724,
+              "str",
+              "d0, [x0, x13, lsl #3]"
+            ],
+            [
+              2728,
+              "mov",
+              "x5, x9"
+            ],
+            [
+              2732,
+              "b",
+              "0xa0c <_mech_canonical_program_entry_v1_numeric_4+0xa0c>"
+            ]
+          ]
+        },
+        {
+          "offset": 2292,
+          "visits": 819,
+          "instructions_per_visit": 2,
+          "executed": 1638,
+          "instructions": [
+            [
+              2292,
+              "cmp",
+              "x13, x23"
+            ],
+            [
+              2296,
+              "b.lo",
+              "0x980 <_mech_canonical_program_entry_v1_numeric_4+0x980>"
+            ]
+          ]
+        },
+        {
+          "offset": 1516,
+          "visits": 39,
+          "instructions_per_visit": 29,
+          "executed": 1131,
+          "instructions": [
+            [
+              1516,
+              "mov",
+              "x9, #0"
+            ],
+            [
+              1520,
+              "str",
+              "x9, [sp, #624]"
+            ],
+            [
+              1524,
+              "mov",
+              "x5, #1"
+            ],
+            [
+              1528,
+              "str",
+              "x5, [sp, #632]"
+            ],
+            [
+              1532,
+              "stur",
+              "x9, [sp]"
+            ],
+            [
+              1536,
+              "stur",
+              "x9, [sp, #8]"
+            ],
+            [
+              1540,
+              "stur",
+              "x9, [sp, #16]"
+            ],
+            [
+              1544,
+              "stur",
+              "x9, [sp, #24]"
+            ],
+            [
+              1548,
+              "stur",
+              "x9, [sp, #48]"
+            ],
+            [
+              1552,
+              "stur",
+              "x9, [sp, #56]"
+            ],
+            [
+              1556,
+              "stur",
+              "x9, [sp, #96]"
+            ],
+            [
+              1560,
+              "stur",
+              "x2, [sp, #32]"
+            ],
+            [
+              1564,
+              "stur",
+              "x2, [sp, #40]"
+            ],
+            [
+              1568,
+              "stur",
+              "x5, [sp, #80]"
+            ],
+            [
+              1572,
+              "stur",
+              "x5, [sp, #88]"
+            ],
+            [
+              1576,
+              "stur",
+              "x5, [sp, #104]"
+            ],
+            [
+              1580,
+              "mov",
+              "x2, #8"
+            ],
+            [
+              1584,
+              "stur",
+              "x2, [sp, #64]"
+            ],
+            [
+              1588,
+              "stur",
+              "x2, [sp, #72]"
+            ],
+            [
+              1592,
+              "stur",
+              "x0, [sp, #144]"
+            ],
+            [
+              1596,
+              "ldr",
+              "x2, [sp, #1792]"
+            ],
+            [
+              1600,
+              "stur",
+              "x2, [sp, #152]"
+            ],
+            [
+              1604,
+              "ldr",
+              "x12, [sp, #1784]"
+            ],
+            [
+              1608,
+              "stur",
+              "x12, [sp, #160]"
+            ],
+            [
+              1612,
+              "stur",
+              "x26, [sp, #168]"
+            ],
+            [
+              1616,
+              "ldur",
+              "x23, [sp, #32]"
+            ],
+            [
+              1620,
+              "ldur",
+              "x20, [sp, #40]"
+            ],
+            [
+              1624,
+              "cmp",
+              "x20, #40"
+            ],
+            [
+              1628,
+              "b.hi",
+              "0xab0 <_mech_canonical_program_entry_v1_numeric_4+0xab0>"
+            ]
+          ]
+        },
+        {
+          "offset": 2572,
+          "visits": 419,
+          "instructions_per_visit": 2,
+          "executed": 838,
+          "instructions": [
+            [
+              2572,
+              "cmp",
+              "x5, x2"
+            ],
+            [
+              2576,
+              "b.lo",
+              "0xa7c <_mech_canonical_program_entry_v1_numeric_4+0xa7c>"
+            ]
+          ]
+        },
+        {
+          "offset": 2492,
+          "visits": 39,
+          "instructions_per_visit": 18,
+          "executed": 702,
+          "instructions": [
+            [
+              2492,
+              "ldr",
+              "x5, [x27, x22, lsl #3]"
+            ],
+            [
+              2496,
+              "mov",
+              "x9, #0"
+            ],
+            [
+              2500,
+              "fmov",
+              "d27, x9"
+            ],
+            [
+              2504,
+              "fmov",
+              "d28, x5"
+            ],
+            [
+              2508,
+              "fmov",
+              "d29, x2"
+            ],
+            [
+              2512,
+              "fadd",
+              "d28, d28, d29"
+            ],
+            [
+              2516,
+              "fsub",
+              "d28, d27, d28"
+            ],
+            [
+              2520,
+              "mov",
+              "x2, #4607182418800017408"
+            ],
+            [
+              2524,
+              "fmov",
+              "d27, x2"
+            ],
+            [
+              2528,
+              "fmov",
+              "d29, x21"
+            ],
+            [
+              2532,
+              "fmul",
+              "d29, d29, d29"
+            ],
+            [
+              2536,
+              "fsub",
+              "d27, d27, d29"
+            ],
+            [
+              2540,
+              "fmov",
+              "d29, x28"
+            ],
+            [
+              2544,
+              "fmul",
+              "d27, d27, d29"
+            ],
+            [
+              2548,
+              "fdiv",
+              "d28, d28, d27"
+            ],
+            [
+              2552,
+              "sub",
+              "x2, x15, #2"
+            ],
+            [
+              2556,
+              "cmp",
+              "x2, #38"
+            ],
+            [
+              2560,
+              "b.hi",
+              "0xab0 <_mech_canonical_program_entry_v1_numeric_4+0xab0>"
+            ]
+          ]
+        },
+        {
+          "offset": 2608,
+          "visits": 39,
+          "instructions_per_visit": 14,
+          "executed": 546,
+          "instructions": [
+            [
+              2608,
+              "str",
+              "d28, [x0, x22, lsl #3]"
+            ],
+            [
+              2612,
+              "mov.d",
+              "x21, v28[0]"
+            ],
+            [
+              2616,
+              "mov.d",
+              "x28, v27[0]"
+            ],
+            [
+              2620,
+              "mov",
+              "x20, #1"
+            ],
+            [
+              2624,
+              "add",
+              "x15, x15, #1"
+            ],
+            [
+              2628,
+              "mov",
+              "x2, #13152"
+            ],
+            [
+              2632,
+              "movk",
+              "x2, #23024, lsl #16"
+            ],
+            [
+              2636,
+              "movk",
+              "x2, #5, lsl #32"
+            ],
+            [
+              2640,
+              "sub",
+              "x7, x7, x2"
+            ],
+            [
+              2644,
+              "mov",
+              "w2, #27264"
+            ],
+            [
+              2648,
+              "movk",
+              "w2, #8084, lsl #16"
+            ],
+            [
+              2652,
+              "sub",
+              "x11, x11, x2"
+            ],
+            [
+              2656,
+              "add",
+              "x8, x8, #1"
+            ],
+            [
+              2660,
+              "add",
+              "x1, x1, #1"
+            ]
+          ]
+        },
+        {
+          "offset": 2088,
+          "visits": 39,
+          "instructions_per_visit": 13,
+          "executed": 507,
+          "instructions": [
+            [
+              2088,
+              "mov",
+              "x5, #52429"
+            ],
+            [
+              2092,
+              "movk",
+              "x5, #52428, lsl #16"
+            ],
+            [
+              2096,
+              "movk",
+              "x5, #52428, lsl #32"
+            ],
+            [
+              2100,
+              "movk",
+              "x5, #52428, lsl #48"
+            ],
+            [
+              2104,
+              "umulh",
+              "x9, x20, x5"
+            ],
+            [
+              2108,
+              "lsr",
+              "x9, x9, #5"
+            ],
+            [
+              2112,
+              "umulh",
+              "x2, x2, x5"
+            ],
+            [
+              2116,
+              "lsr",
+              "x2, x2, #5"
+            ],
+            [
+              2120,
+              "cmp",
+              "x9, x2"
+            ],
+            [
+              2124,
+              "cset",
+              "x2, eq"
+            ],
+            [
+              2128,
+              "orr",
+              "w2, w2, #0x1"
+            ],
+            [
+              2132,
+              "uxtb",
+              "w2, w2"
+            ],
+            [
+              2136,
+              "cbz",
+              "x2, 0x918 <_mech_canonical_program_entry_v1_numeric_4+0x918>"
+            ]
+          ]
+        },
+        {
+          "offset": 2208,
+          "visits": 39,
+          "instructions_per_visit": 13,
+          "executed": 507,
+          "instructions": [
+            [
+              2208,
+              "mov",
+              "x13, #52429"
+            ],
+            [
+              2212,
+              "movk",
+              "x13, #52428, lsl #16"
+            ],
+            [
+              2216,
+              "movk",
+              "x13, #52428, lsl #32"
+            ],
+            [
+              2220,
+              "movk",
+              "x13, #52428, lsl #48"
+            ],
+            [
+              2224,
+              "umulh",
+              "x25, x5, x13"
+            ],
+            [
+              2228,
+              "lsr",
+              "x25, x25, #5"
+            ],
+            [
+              2232,
+              "umulh",
+              "x9, x9, x13"
+            ],
+            [
+              2236,
+              "lsr",
+              "x9, x9, #5"
+            ],
+            [
+              2240,
+              "cmp",
+              "x25, x9"
+            ],
+            [
+              2244,
+              "cset",
+              "x9, eq"
+            ],
+            [
+              2248,
+              "orr",
+              "w9, w9, #0x1"
+            ],
+            [
+              2252,
+              "uxtb",
+              "w9, w9"
+            ],
+            [
+              2256,
+              "cbz",
+              "x9, 0x918 <_mech_canonical_program_entry_v1_numeric_4+0x918>"
+            ]
+          ]
+        },
+        {
+          "offset": 1976,
+          "visits": 39,
+          "instructions_per_visit": 12,
+          "executed": 468,
+          "instructions": [
+            [
+              1976,
+              "ldur",
+              "x24, [sp, #104]"
+            ],
+            [
+              1980,
+              "sub",
+              "x2, x20, #1"
+            ],
+            [
+              1984,
+              "adds",
+              "x2, x24, x2"
+            ],
+            [
+              1988,
+              "cset",
+              "x5, hs"
+            ],
+            [
+              1992,
+              "cmp",
+              "x20, #0"
+            ],
+            [
+              1996,
+              "cset",
+              "x2, eq"
+            ],
+            [
+              2000,
+              "uxtb",
+              "w5, w5"
+            ],
+            [
+              2004,
+              "cmp",
+              "w5, #0"
+            ],
+            [
+              2008,
+              "cset",
+              "x5, eq"
+            ],
+            [
+              2012,
+              "orr",
+              "w2, w2, w5"
+            ],
+            [
+              2016,
+              "uxtb",
+              "w2, w2"
+            ],
+            [
+              2020,
+              "cbz",
+              "x2, 0xab0 <_mech_canonical_program_entry_v1_numeric_4+0xab0>"
+            ]
+          ]
+        },
+        {
+          "offset": 1848,
+          "visits": 39,
+          "instructions_per_visit": 10,
+          "executed": 390,
+          "instructions": [
+            [
+              1848,
+              "ldur",
+              "x22, [sp, #144]"
+            ],
+            [
+              1852,
+              "ldur",
+              "x5, [sp, #152]"
+            ],
+            [
+              1856,
+              "ldur",
+              "x2, [sp, #160]"
+            ],
+            [
+              1860,
+              "mul",
+              "x9, x2, x26"
+            ],
+            [
+              1864,
+              "umulh",
+              "x13, x2, x26"
+            ],
+            [
+              1868,
+              "cmp",
+              "x13, #0"
+            ],
+            [
+              1872,
+              "cset",
+              "x13, ne"
+            ],
+            [
+              1876,
+              "uxtb",
+              "w13, w13"
+            ],
+            [
+              1880,
+              "cmp",
+              "w13, #0"
+            ],
+            [
+              1884,
+              "b.ne",
+              "0xab0 <_mech_canonical_program_entry_v1_numeric_4+0xab0>"
+            ]
+          ]
+        },
+        {
+          "offset": 1632,
+          "visits": 39,
+          "instructions_per_visit": 8,
+          "executed": 312,
+          "instructions": [
+            [
+              1632,
+              "mov",
+              "x5, #1"
+            ],
+            [
+              1636,
+              "mul",
+              "x2, x20, x5"
+            ],
+            [
+              1640,
+              "umulh",
+              "x5, x20, x5"
+            ],
+            [
+              1644,
+              "cmp",
+              "x5, #0"
+            ],
+            [
+              1648,
+              "cset",
+              "x5, ne"
+            ],
+            [
+              1652,
+              "uxtb",
+              "w5, w5"
+            ],
+            [
+              1656,
+              "cmp",
+              "w5, #0"
+            ],
+            [
+              1660,
+              "b.ne",
+              "0xab0 <_mech_canonical_program_entry_v1_numeric_4+0xab0>"
+            ]
+          ]
+        }
+      ],
+      "unique_reached_basic_blocks": 101
+    },
+    "C": {
+      "observed_invocations": 1,
+      "direct_external_calls": 39,
+      "exclusive_instructions": 8694,
+      "opcodes": {
+        "ldr": 1684,
+        "fadd": 844,
+        "b.ne": 802,
+        "ext.16b": 758,
+        "fmul.2d": 758,
+        "subs": 758,
+        "mov": 615,
+        "str": 481,
+        "add": 464,
+        "fadd.2d": 378,
+        "cmp": 307,
+        "fmul": 123,
+        "and": 113,
+        "b.eq": 113,
+        "b.hs": 111,
+        "lsl": 63,
+        "fneg": 41,
+        "b": 41,
+        "sub": 41,
+        "movi": 39,
+        "fsub": 39,
+        "fdiv": 39,
+        "b.lo": 39,
+        "bl": 39,
+        "scvtf": 2,
+        "fmov": 2
+      },
+      "load_store_instructions": {
+        "other_address_loads": 1645,
+        "other_address_stores": 442,
+        "stack_stores": 39,
+        "stack_loads": 39
+      },
+      "highest_dynamic_instruction_blocks": [
+        {
+          "offset": 172,
+          "visits": 380,
+          "instructions_per_visit": 9,
+          "executed": 3420,
+          "instructions": [
+            [
+              172,
+              "ldr",
+              "q1, [x12], #-0x10"
+            ],
+            [
+              176,
+              "ldr",
+              "q2, [x11], #0x10"
+            ],
+            [
+              180,
+              "ext.16b",
+              "v1, v1, v1, #0x8"
+            ],
+            [
+              184,
+              "fmul.2d",
+              "v1, v1, v2"
+            ],
+            [
+              188,
+              "mov",
+              "d2, v1[1]"
+            ],
+            [
+              192,
+              "fadd",
+              "d0, d0, d1"
+            ],
+            [
+              196,
+              "fadd",
+              "d0, d0, d2"
+            ],
+            [
+              200,
+              "subs",
+              "x10, x10, #0x2"
+            ],
+            [
+              204,
+              "b.ne",
+              "0x10000363c"
+            ]
+          ]
+        },
+        {
+          "offset": 380,
+          "visits": 378,
+          "instructions_per_visit": 8,
+          "executed": 3024,
+          "instructions": [
+            [
+              380,
+              "ldr",
+              "q0, [x12], #0x10"
+            ],
+            [
+              384,
+              "ldr",
+              "q1, [x11], #-0x10"
+            ],
+            [
+              388,
+              "ext.16b",
+              "v1, v1, v1, #0x8"
+            ],
+            [
+              392,
+              "fmul.2d",
+              "v1, v1, v2[0]"
+            ],
+            [
+              396,
+              "fadd.2d",
+              "v0, v0, v1"
+            ],
+            [
+              400,
+              "str",
+              "q0, [x10], #0x10"
+            ],
+            [
+              404,
+              "subs",
+              "x8, x8, #0x2"
+            ],
+            [
+              408,
+              "b.ne",
+              "0x10000370c"
+            ]
+          ]
+        },
+        {
+          "offset": 248,
+          "visits": 39,
+          "instructions_per_visit": 11,
+          "executed": 429,
+          "instructions": [
+            [
+              248,
+              "lsl",
+              "x9, x24, #3"
+            ],
+            [
+              252,
+              "add",
+              "x2, x9, #0x8"
+            ],
+            [
+              256,
+              "fmul",
+              "d1, d3, d3"
+            ],
+            [
+              260,
+              "fsub",
+              "d1, d9, d1"
+            ],
+            [
+              264,
+              "fmul",
+              "d11, d11, d1"
+            ],
+            [
+              268,
+              "ldr",
+              "d1, [x26, x27, lsl #3]"
+            ],
+            [
+              272,
+              "fadd",
+              "d0, d0, d1"
+            ],
+            [
+              276,
+              "fneg",
+              "d0, d0"
+            ],
+            [
+              280,
+              "fdiv",
+              "d2, d0, d11"
+            ],
+            [
+              284,
+              "cmp",
+              "x27, #0x4"
+            ],
+            [
+              288,
+              "b.lo",
+              "0x1000036cc"
+            ]
+          ]
+        },
+        {
+          "offset": 88,
+          "visits": 39,
+          "instructions_per_visit": 10,
+          "executed": 390,
+          "instructions": [
+            [
+              88,
+              "ldr",
+              "q3, [sp, #0x40]"
+            ],
+            [
+              92,
+              "str",
+              "d3, [x19, x27, lsl #3]"
+            ],
+            [
+              96,
+              "add",
+              "x27, x27, #0x1"
+            ],
+            [
+              100,
+              "add",
+              "x24, x24, #0x1"
+            ],
+            [
+              104,
+              "add",
+              "x20, x20, #0x8"
+            ],
+            [
+              108,
+              "add",
+              "x22, x22, #0x8"
+            ],
+            [
+              112,
+              "add",
+              "x21, x21, #0x8"
+            ],
+            [
+              116,
+              "add",
+              "x25, x25, #0x8"
+            ],
+            [
+              120,
+              "cmp",
+              "x24, #0x27"
+            ],
+            [
+              124,
+              "b.eq",
+              "0x100003458"
+            ]
+          ]
+        },
+        {
+          "offset": 324,
+          "visits": 24,
+          "instructions_per_visit": 9,
+          "executed": 216,
+          "instructions": [
+            [
+              324,
+              "lsl",
+              "x10, x9, #3"
+            ],
+            [
+              328,
+              "ldr",
+              "d0, [x19, x10]"
+            ],
+            [
+              332,
+              "ldr",
+              "d1, [x8], #-0x8"
+            ],
+            [
+              336,
+              "fmul",
+              "d1, d2, d1"
+            ],
+            [
+              340,
+              "fadd",
+              "d0, d0, d1"
+            ],
+            [
+              344,
+              "str",
+              "d0, [x23, x10]"
+            ],
+            [
+              348,
+              "add",
+              "x9, x9, #0x1"
+            ],
+            [
+              352,
+              "cmp",
+              "x27, x9"
+            ],
+            [
+              356,
+              "b.ne",
+              "0x1000036d4"
+            ]
+          ]
+        },
+        {
+          "offset": 152,
+          "visits": 38,
+          "instructions_per_visit": 5,
+          "executed": 190,
+          "instructions": [
+            [
+              152,
+              "and",
+              "x9, x27, #0x7ffffffffffffffe"
+            ],
+            [
+              156,
+              "movi",
+              "d0, #0000000000000000"
+            ],
+            [
+              160,
+              "mov",
+              "x10, x8"
+            ],
+            [
+              164,
+              "mov",
+              "x11, x19"
+            ],
+            [
+              168,
+              "mov",
+              "x12, x20"
+            ]
+          ]
+        },
+        {
+          "offset": 72,
+          "visits": 39,
+          "instructions_per_visit": 4,
+          "executed": 156,
+          "instructions": [
+            [
+              72,
+              "add",
+              "x1, sp, #0x50"
+            ],
+            [
+              76,
+              "mov",
+              "x0, x19"
+            ],
+            [
+              80,
+              "str",
+              "q2, [sp, #0x40]"
+            ],
+            [
+              84,
+              "bl",
+              "0x100003c78 ; symbol stub for: _memcpy"
+            ]
+          ]
+        },
+        {
+          "offset": 364,
+          "visits": 36,
+          "instructions_per_visit": 4,
+          "executed": 144,
+          "instructions": [
+            [
+              364,
+              "and",
+              "x9, x27, #0x7ffffffffffffffe"
+            ],
+            [
+              368,
+              "add",
+              "x10, sp, #0x50"
+            ],
+            [
+              372,
+              "mov",
+              "x11, x21"
+            ],
+            [
+              376,
+              "mov",
+              "x12, x19"
+            ]
+          ]
+        },
+        {
+          "offset": 220,
+          "visits": 20,
+          "instructions_per_visit": 7,
+          "executed": 140,
+          "instructions": [
+            [
+              220,
+              "ldr",
+              "d1, [x10], #-0x8"
+            ],
+            [
+              224,
+              "ldr",
+              "d2, [x19, x9, lsl #3]"
+            ],
+            [
+              228,
+              "fmul",
+              "d1, d1, d2"
+            ],
+            [
+              232,
+              "fadd",
+              "d0, d0, d1"
+            ],
+            [
+              236,
+              "add",
+              "x9, x9, #0x1"
+            ],
+            [
+              240,
+              "cmp",
+              "x27, x9"
+            ],
+            [
+              244,
+              "b.ne",
+              "0x10000366c"
+            ]
+          ]
+        },
+        {
+          "offset": 128,
+          "visits": 39,
+          "instructions_per_visit": 3,
+          "executed": 117,
+          "instructions": [
+            [
+              128,
+              "and",
+              "x8, x27, #0xfffffffffffffffe"
+            ],
+            [
+              132,
+              "cmp",
+              "x27, #0x2"
+            ],
+            [
+              136,
+              "b.hs",
+              "0x100003628"
+            ]
+          ]
+        },
+        {
+          "offset": 292,
+          "visits": 36,
+          "instructions_per_visit": 3,
+          "executed": 108,
+          "instructions": [
+            [
+              292,
+              "add",
+              "x9, x2, x19"
+            ],
+            [
+              296,
+              "cmp",
+              "x23, x9"
+            ],
+            [
+              300,
+              "b.hs",
+              "0x1000036fc"
+            ]
+          ]
+        },
+        {
+          "offset": 304,
+          "visits": 36,
+          "instructions_per_visit": 3,
+          "executed": 108,
+          "instructions": [
+            [
+              304,
+              "add",
+              "x9, x2, x23"
+            ],
+            [
+              308,
+              "cmp",
+              "x19, x9"
+            ],
+            [
+              312,
+              "b.hs",
+              "0x1000036fc"
+            ]
+          ]
+        }
+      ],
+      "unique_reached_basic_blocks": 21
+    }
+  },
+  "measured_binaries": {
+    "working195": "065ee6dba1a46ff277d76aaac0490b4cf6b1960cf005f22b1352664513cc881f",
+    "candidate": "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4",
+    "C": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748"
+  },
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "method": "Traced every reached basic block of the original inlined C kernel and the current generated Mech numeric function throughout a complete cold checked call. Validated every observed edge or return, jump-table destinations, actual function code and caller. Counts exclude instructions inside callees and distinguish SP-relative load/store instructions from other addressing; they do not estimate cycle cost.",
+  "archive": {
+    "path": "qualification/round-196-transaction-funding/durbin-basic-blocks.tar.gz",
+    "sha256": "0d93a09606865b9b9cf54615681cbbfd611a872c4f8482ad7f567931f6053f0f",
+    "bytes": 100935
+  }
+}
