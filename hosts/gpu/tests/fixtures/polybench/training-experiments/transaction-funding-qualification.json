@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.transaction-funding-qualification.v1",
+  "complete": true,
+  "created_at": "2026-12-02T00:56:46.851064+00:00",
+  "qualification_passed": true,
+  "target_physical_gate": true,
+  "source_commit": "6bb91399e1db593d3be8b5b9202f643d50998408",
+  "compiler_fingerprint": "ab2e11ee6a40ecfaf503a3f6ebee22cb1268d9a3b7413c5e0607ac6068f7335f",
+  "driver_sha256": "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4",
+  "typed_ir": 503,
+  "helper_abi": 48,
+  "work_policy": 162,
+  "passing_focused": 7,
+  "passing_maintained": 1087,
+  "maintained_command_count": 16,
+  "python_protocol_checks": 27,
+  "previous_native_failures": [
+    "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+    "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+    "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+    "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+    "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+    "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+  ],
+  "current_positive_cases": 30,
+  "bit_identical_finite_liveouts": 29482,
+  "matching_source_reports": 30,
+  "restored_helper_images": 30,
+  "unchanged_optimization_text_and_stack": 13,
+  "entry_funded_debit_sites": {
+    "durbin": [
+      {
+        "header": 4,
+        "sites": [
+          4,
+          32,
+          53
+        ]
+      }
+    ],
+    "gramschmidt": [
+      {
+        "header": 5,
+        "sites": [
+          5,
+          17,
+          34,
+          48,
+          84,
+          118,
+          171
+        ]
+      }
+    ]
+  },
+  "physical_witness": "Two source-summary fuel guards previously reached 39 times each in the actual generated Durbin function are absent from the new trace. The 39 source divisions, source debits, full reported accounts and finite output bits are preserved.",
+  "physical_receipt": "training-experiments/transaction-funding-executed.json",
+  "physical_sha256": "4b5efcfe8f45f2c7b1b56da71db6ca18b60dc2adf242ea574b86470d8aa47455",
+  "footprint_receipt": "training-experiments/transaction-funding-footprint.json",
+  "footprint_sha256": "4da66ccdc44a6903ed0f99645db3e708f9192df4f653a82c4c6783ba08d82e42",
+  "comparison_plan_sha256": "72ced09720c464d049e76c8574cef29fec334247c10bc71aa91ee24b1097d00d",
+  "fresh_control_preflights": 181,
+  "ready_controls": 28,
+  "scored_elapsed_observations": 0,
+  "holdout_timing_observations": 0,
+  "passing_ordinary_entry_tests_each_release": 17,
+  "retired_instruction_receipt": "training-experiments/transaction-funding-retired-instructions.json",
+  "retired_instruction_sha256": "1ac2b4f20720f1d371b4ee393d156df22de8bf2d370b4122eb4547dbf19608ce",
+  "runtime_feature_correction": {
+    "previous_build": "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4",
+    "corrected_build": "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4",
+    "same_release_executable": true,
+    "previous_runtime_compile_log_sha256": "4f9355c2324c1ad0361f16c2ae608e240a804a631e5c6d104b8fd75d47b8cd9e",
+    "corrected_runtime_compile_log_sha256": "e1218d73eca4c5c27b8106c120951819c4caea5f299907ff0d22dce2e8dda465",
+    "corrected_all30_fresh": true,
+    "corrected_physical_trace_fresh": true,
+    "pre_correction_elapsed_observations": 0
+  },
+  "archive": {
+    "path": "qualification/round-196-transaction-funding/qualification.tar.gz",
+    "sha256": "8cda4a97e1081a0831a19ff9e545cbe96dc1b459a6160b005e5044146dbe114c",
+    "bytes": 1489583
+  }
+}
