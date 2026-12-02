@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1050,
+  "new_performance_observations": 768,
   "latest_experiment": "training-experiments/reduction-epilogues-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": false,
@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/reduction-epilogues-qualification.json",
+  "latest_diagnostic": "training-experiments/reduction-epilogues-follow-up.json",
   "latest_diagnostic_compiler_fingerprint": "c7e6808d88c713f96bd1934cc73e82eae0234f8346722157942d333d7f759057",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -275,7 +275,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "525 optimization and 525 reporting-only holdout observations.",
+  "new_performance_observations_scope": "Targeted fresh optimization retiming and separate live helper tracing.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -364,10 +364,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "Correlation source region now executes one checked loan and makes 10 heap allocations, down from two loans and 17.",
-    "All optimization instruction sections compared separately from the typed IR identity. Durbin is byte-identical."
+    "correlation: 7.276x to 7.105x C, +2.41% speedup against immediate working.",
+    "gemm: 2.773x to 2.691x C, +3.04% speedup against immediate working.",
+    "3mm: 5.096x to 5.387x C, -5.40% speedup against immediate working."
   ],
-  "next_source_question": "Measure which complete result constructions and traversals still repeat between checked matrix operators.",
+  "next_source_question": "Reuse pure product geometry derived for an exact runtime shape without reusing admission, owners, or work. The reached shape derivation costs 1,308 instructions in 3mm, 1,627 in GEMM, and 1,849 in the fused Correlation region.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-101-holdout.json",
