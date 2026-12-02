@@ -1,0 +1,52 @@
+{
+  "scope": "Optimization selection only, no timing/holdout access. Paired fresh ordinary complete-call vs strict C primary; prepared ordinary separate. Screen then independent confirmation on both named programs.",
+  "base_commit": "fb94ba3f5d2a4682934fdd080b62cb7290cd41f2",
+  "hypothesis": "A proved A-transpose times the exact same A currently computes the same ordered dot twice for every off-diagonal pair. Compute one triangle in native SIMD tiles and mirror into the private output. Replay the unchanged rectangular product on any ambiguous NaN payload. Preserve allocation and validated ownership/path, input immutability and all output words.",
+  "training_changes": {
+    "correlation": {
+      "shape": [
+        32,
+        28
+      ],
+      "object": "c9f37a5fe3d17556d6217883a287b1bee8335922b8be1f153074c79946a666ba",
+      "current_transpose_view": [
+        {
+          "consumer": 32,
+          "producer": 31,
+          "selected": true
+        }
+      ],
+      "current_dots": 784,
+      "candidate_dots": 406,
+      "ordered_terms": [
+        25088,
+        12992
+      ],
+      "c_ordered_terms": 12096
+    },
+    "covariance": {
+      "shape": [
+        32,
+        28
+      ],
+      "object": "360cd8afafdc989b68ab830f3c116ae41dc42b32bfa5e7e689204cdb428e58d5",
+      "current_transpose_view": [
+        {
+          "consumer": 6,
+          "producer": 5,
+          "selected": true
+        }
+      ],
+      "current_dots": 784,
+      "candidate_dots": 406,
+      "ordered_terms": [
+        25088,
+        12992
+      ],
+      "c_ordered_terms": 12992
+    }
+  },
+  "static_outcome": "48.21% fewer ordered product terms in each 28x28 Gram output on the finite MINI input. Correlation still computes 28 diagonal dots which the following source map replaces, unlike strict C. Other optimization Objects expected identical.",
+  "selection": "Run only when parent coordinates exclusive host. Requalify original/decoded. Use fresh same-host baseline, 24 balanced blocks screen and independent 24 confirm, pair ratios and confidence. No time predictions.",
+  "former_trial": "d524c21bc3 on former managed path: covariance and correlation improved modestly, unchanged other programs moved enough to leave old optimization15 aggregate 0.995506x. No prior observation is a baseline for the compact path."
+}

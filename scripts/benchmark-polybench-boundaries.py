@@ -179,6 +179,11 @@ def summarize(folder, stage, protocol, actors):
 
 def measure(args):
     plan, sources = check_plan(args)
+    measure_stage(args, plan, sources)
+
+
+def measure_stage(args, plan, sources):
+    """Run or verify one already validated prospective stage."""
     protocol = runpy.run_path(str(sources["statistics"]))
     validate = runpy.run_path(str(sources["validation"]))["validation"]
     expected = {c["name"]: c["expected"] for c in read(sources["cases"])["cases"]}
@@ -197,6 +202,10 @@ def measure(args):
                     for role in block["order"]:
                         actor = actors[name][role]
                         run = subprocess.run(actor["argv"], capture_output=True, timeout=180, env=env)
+                        if getattr(args, "save_process_output", False):
+                            prefix = f"{block['block']:02}-{name}-{role}"
+                            (folder / (prefix + ".stdout")).write_bytes(run.stdout)
+                            (folder / (prefix + ".stderr")).write_bytes(run.stderr)
                         if run.returncode:
                             (folder / "failed.stderr").write_bytes(run.stderr)
                             run.check_returncode()

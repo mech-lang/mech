@@ -1,0 +1,21 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "source-declared-transpose-self-products",
+  "optimization_cases": [
+    "correlation",
+    "covariance"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-gram-product/declaration.json",
+      "sha256": "c63f9e9e16971361ec532d258576d93ba44cfaadba4bd092dc4b407d6f6dc8fe"
+    }
+  ],
+  "hypothesis": "Evaluate the common symmetric transpose/self product on the two declared optimization programs.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

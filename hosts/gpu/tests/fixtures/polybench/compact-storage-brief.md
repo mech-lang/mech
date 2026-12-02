@@ -8,9 +8,9 @@ The optional caller-workspace API uses the compiler's capacity calculation. The 
 
 | Requirement | Delivered scope | Outstanding scope |
 |---|---|---|
-| Eliminate intermediates and use registers | The fused product epilogue keeps an ordered dot and sole-use scaling in the generated computation. | Extend fusion to other admitted producer/consumer graphs. |
+| Eliminate intermediates and use registers | The compiler fuses sole-use pointwise epilogues into ordered product stages, stores the connecting matrix once, and computes one triangle of a source-proved symmetric product. | Extend fusion to other admitted producer/consumer graphs. |
 | Plan bounded storage and reuse by lifetime | The product planner computes shapes, alignment, live intervals, stack offsets and slot reuse. Its ordinary entry checks runtime shapes and handles larger requirements dynamically. | Extend these proofs to additional graphs and remove allocation helpers where lifetimes are provable. |
-| Place outputs and reuse private banks | Direct final-output entry for 3mm, Doitgen and GEMM. Exclusive bank updates for Gram–Schmidt and reflected vector updates for Durbin. Deriche uses private stack staging for proved row generators. | Additional output geometries and recurrent programs still allocate storage. |
+| Place outputs and reuse private banks | Direct final-output entry for 2mm, 3mm, Doitgen and GEMM. Gram–Schmidt saves the old exclusive residual cells while computing and restores them on a checked miss. Exclusive bank updates for Gram–Schmidt and reflected vector updates for Durbin. Deriche uses private stack staging for proved row generators. | Additional output geometries and recurrent programs still allocate storage. |
 | Earlier compact implementation handoff | A1–A3 covered measured live-out validation, bounded workspace, and the first three same-object workspace controls. B0–B4 covered phase diagnostics, Cholesky, Gram–Schmidt, Durbin and Deriche. | The corrected automatic-storage objective continues beyond these examples. |
 | Correctness and measurement | All 30 programs qualified in source and decoded form and have both complete-call and compiled-entry measurements at the frozen row-generator integration. Three programs also have direct-output measurements. | Repeat the paired measurements on fresh compiler baselines at future assembled milestones. |
 

@@ -179,7 +179,7 @@ def recheck(binary, mode, expected, validator):
     require(checks==expected, f"{binary}: fresh untimed values differ from receipt")
 
 
-def manifest(args, work, state, validator, recheck_calls=False):
+def manifest(args, work, state, validator, recheck_calls=False, *, qualification_source=None):
     names, refs, drivers, direct = state
     host = read(work/"host.json")
     for key,wanted in current_host(args.repo).items():
@@ -188,7 +188,11 @@ def manifest(args, work, state, validator, recheck_calls=False):
     for f in HOST_FILES:
         require(sha(work/"host"/f) == host["files"][str(f)], f"Cached host source changed: {f}")
     roles={"schema":"mech.polybench.paired-boundary-actors.v1","manifest_version":1,"calls_timed":0,
-           "frozen_inputs":pin(args.freeze),"host":{"path":str(args.out/"host.json"),"sha256":sha(work/"host.json")},"arms":{}}
+           "host":{"path":str(args.out/"host.json"),"sha256":sha(work/"host.json")},"arms":{}}
+    if qualification_source is None:
+        roles["frozen_inputs"] = pin(args.freeze)
+    else:
+        roles["entry_qualification"] = pin(qualification_source)
     for arm,driver in drivers.items():
         cases={}
         roles["arms"][arm]={"driver":pin(driver),"cases":cases}

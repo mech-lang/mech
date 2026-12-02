@@ -1,0 +1,7 @@
+{
+  "baseline_compiler": "bdd35f86a941ec715b2d567e43a3d5b40364a712",
+  "target": "2mm",
+  "selection": "Optimization set only. The source graph has two products, one connecting matrix, and three pointwise operators. The current graph plan is rejected at admission.",
+  "physical_prediction": "Use the shared ordered product kernel for each stage. Fold sole-use elementwise expressions into each stage. Keep the connection in checked compiler-owned scratch and request just the returned payload. No external temporary or benchmark-dependent rule.",
+  "checks": "Fresh independent complete-call and compiled-entry comparisons with the same C actors, output bits in both source forms, bounded fallback, exact shape and overlapping span refusal, cross-stage liveness and empty extents."
+}
