@@ -1,0 +1,8 @@
+{
+  "legacy_managed": "Managed Program execution. Historical ratios retain the host and budget obligations of the campaign that produced them.",
+  "compact_owned_whole_call": "Published compact DEFLATE-host campaigns through b0b57190ff. System heap setup, entry allocation and teardown are timed. Historical workers validate warm live-outs and the timed status.",
+  "compact_system_entry": "The standalone system-heap adapter constructs its context and restores input backing before cache preparation. The timer covers exactly one complete mech_compact_closed_v2 call. Checked source work and storage-service calls remain inside. All actual live-outs are inspected with owners alive before cleanup.",
+  "compact_caller_workspace_entry": "The same complete Object and entry with caller-provided bounded backing. Caller allocation, admission, restoration, cache preparation, live-out inspection, and final cleanup occur outside the timer. Algorithm-required initialization, copies, checks, and storage-service calls occur inside. Publish measurements only for qualified geometries.",
+  "strict_c": "Pinned strict C kernel operating on reset, preallocated buffers under the same cache policy.",
+  "result_history": "Store observations separately by lane. Previous and candidate ratios share fresh controls within each matched comparison. An aggregate requires every member of that fixed partition."
+}
