@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-02T02:07:15.770908+00:00",
+  "freeze_sha256": "7e42bad4981bd9341773193961eeda3aebb5b48da6a460b9106b470b803e48a1",
+  "selection": "training-experiments/matrix-product-cost-screen.json",
+  "selection_sha256": "93a37e6dac508984ff1184c425c75bd3e9004fd8cee55338042bc0006d5930c0",
+  "qualification": "training-experiments/matrix-product-cost-qualification.json",
+  "qualification_sha256": "f20f4ed2257aa1903362ecca724f47df0b56567824834507d29a6cfb50e07563",
+  "adapter_sha256": "04c6ac2e2dddb3ffae3946026bdbc5d0cb3411b2a163686d5acaf9431eabfa85",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}
