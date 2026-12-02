@@ -1,0 +1,245 @@
+{
+  "previous": {
+    "driver": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3",
+    "object": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+    "loaded_body": "041ab77355dbad056a9f275d801f3e1cbecb4431e34829e94853878e1219d28a",
+    "bytes": 40628,
+    "linked_relocations": 208,
+    "spans": {
+      "ordered SIMD dot and loads": [
+        12228,
+        12756
+      ],
+      "dot finite checks": [
+        12756,
+        12784
+      ],
+      "residual calculation and journal writes": [
+        12792,
+        13568
+      ],
+      "residual finite checks and tile end": [
+        13568,
+        13828
+      ]
+    },
+    "instructions_in_spans": {
+      "ordered SIMD dot and loads": {
+        "mov": 3,
+        "lsl": 1,
+        "ldr": 48,
+        "add": 19,
+        "movi.16b": 1,
+        "dup.2d": 20,
+        "fmul.2d": 20,
+        "fadd.2d": 20
+      },
+      "dot finite checks": {
+        "mov": 1,
+        "dup.2d": 1,
+        "and.16b": 1,
+        "cmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbz": 1
+      },
+      "residual calculation and journal writes": {
+        "str": 41,
+        "ldr": 48,
+        "mov": 7,
+        "add": 58,
+        "fmul.2d": 20,
+        "fsub.2d": 20
+      },
+      "residual finite checks and tile end": {
+        "movi.16b": 1,
+        "and.16b": 20,
+        "cmeq.2d": 20,
+        "orr.16b": 20,
+        "add": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbz": 1
+      }
+    },
+    "samples": {
+      "127": {
+        "entries": 8930,
+        "by_span": {
+          "ordered SIMD dot and loads": [
+            1001,
+            11.209
+          ],
+          "dot finite checks": [
+            222,
+            2.486
+          ],
+          "residual calculation and journal writes": [
+            1470,
+            16.461
+          ],
+          "residual finite checks and tile end": [
+            801,
+            8.97
+          ],
+          "all direct PCs at projection site 48": [
+            5173,
+            57.928
+          ],
+          "SIMD finite checks and tile end": [
+            1023,
+            11.456
+          ]
+        }
+      },
+      "223": {
+        "entries": 4836,
+        "by_span": {
+          "ordered SIMD dot and loads": [
+            520,
+            10.753
+          ],
+          "dot finite checks": [
+            112,
+            2.316
+          ],
+          "residual calculation and journal writes": [
+            808,
+            16.708
+          ],
+          "residual finite checks and tile end": [
+            454,
+            9.388
+          ],
+          "all direct PCs at projection site 48": [
+            2860,
+            59.14
+          ],
+          "SIMD finite checks and tile end": [
+            566,
+            11.704
+          ]
+        }
+      }
+    }
+  },
+  "candidate": {
+    "driver": "23ef7416e15a316c007ddf8430b2663d5825d66583eef7ba4a1874618a6d087c",
+    "object": "5e645a0ca2a0c4ef12f2e1bb9f60dc5d4fff60d3cb3c191c53a3f0b754b671af",
+    "loaded_body": "bae313d752201f92e0ca02e39766e90229ee723cf11de66dfb1949c3d5028e28",
+    "bytes": 44228,
+    "linked_relocations": 208,
+    "spans": {
+      "factor scan": [
+        9640,
+        9880
+      ],
+      "scan setup and matrix addresses and loads": [
+        9888,
+        10152
+      ],
+      "matrix magnitude bit operations": [
+        10152,
+        10392
+      ],
+      "loop control and final lane reduction": [
+        10392,
+        10444
+      ]
+    },
+    "instructions_in_spans": {
+      "factor scan": {
+        "ldr": 40,
+        "orr": 19,
+        "tbz": 1
+      },
+      "scan setup and matrix addresses and loads": {
+        "mov": 3,
+        "movi.16b": 1,
+        "mov.16b": 3,
+        "lsl": 1,
+        "ldr": 38,
+        "add": 19,
+        "sub": 1
+      },
+      "matrix magnitude bit operations": {
+        "shl.2d": 20,
+        "and.16b": 20,
+        "orr.16b": 20
+      },
+      "loop control and final lane reduction": {
+        "ldr": 1,
+        "cmp": 1,
+        "b.ls": 1,
+        "mov": 1,
+        "b": 1,
+        "orr.16b": 3,
+        "fmov.2d": 1,
+        "and.16b": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbz": 1
+      }
+    },
+    "samples": {
+      "127": {
+        "entries": 9044,
+        "by_span": {
+          "factor scan": [
+            102,
+            1.128
+          ],
+          "scan setup and matrix addresses and loads": [
+            384,
+            4.246
+          ],
+          "matrix magnitude bit operations": [
+            600,
+            6.634
+          ],
+          "loop control and final lane reduction": [
+            341,
+            3.77
+          ],
+          "all direct PCs at projection site 48": [
+            5452,
+            60.283
+          ],
+          "whole operand scan": [
+            1427,
+            15.778
+          ]
+        }
+      },
+      "223": {
+        "entries": 5010,
+        "by_span": {
+          "factor scan": [
+            57,
+            1.138
+          ],
+          "scan setup and matrix addresses and loads": [
+            226,
+            4.511
+          ],
+          "matrix magnitude bit operations": [
+            337,
+            6.727
+          ],
+          "loop control and final lane reduction": [
+            172,
+            3.433
+          ],
+          "all direct PCs at projection site 48": [
+            3046,
+            60.798
+          ],
+          "whole operand scan": [
+            792,
+            15.808
+          ]
+        }
+      }
+    }
+  }
+}
