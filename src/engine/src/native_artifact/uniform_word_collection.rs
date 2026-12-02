@@ -1,4 +1,4 @@
-//! Same-plan facts for a uniform unsigned collection, without execution authority.
+//! Same-plan facts for uniform scalar collections, without execution authority.
 use super::{NativeProgramFacts, NativeProgramProducerRole as Role, NativeProgramReadRole as Read};
 use crate::native_artifact::{
     NativeCollectionResult, NativeCollectionSource, NativeControlLoop,
@@ -8,7 +8,7 @@ use crate::native_artifact::{
 };
 use std::collections::BTreeSet;
 
-/// A pure uniform unsigned range collection. It either yields once for every
+/// A pure uniform scalar range collection. It either yields once for every
 /// selected range element, or retains the established `0..=limit, i < limit`
 /// prefix form. All outer words are already current before source preparation.
 /// This supplies no allocation, visit or range-error authority.
@@ -67,18 +67,28 @@ impl NativeUniformWordCollection {
 
 impl NativeProgramFacts<'_> {
     pub fn uniform_unsigned_collections(&self) -> Vec<NativeUniformWordCollection> {
+        use NativeScalarKind::{U8, U16, U32, U64};
+        self.uniform_collections(&[U8, U16, U32, U64])
+    }
+
+    pub fn uniform_f64_collections(&self) -> Vec<NativeUniformWordCollection> {
+        self.uniform_collections(&[NativeScalarKind::F64])
+    }
+
+    fn uniform_collections(&self, supported: &[NativeScalarKind]) -> Vec<NativeUniformWordCollection> {
         self.plan()
             .iterations()
             .iter()
             .enumerate()
-            .filter_map(|(index, control)| self.uniform_unsigned_collection(index, control))
+            .filter_map(|(index, control)| self.uniform_collection(index, control, supported))
             .collect()
     }
 
-    fn uniform_unsigned_collection(
+    fn uniform_collection(
         &self,
         index: usize,
         control: &NativeControlLoop,
+        supported: &[NativeScalarKind],
     ) -> Option<NativeUniformWordCollection> {
         let NativeControlLoop::Collection(generator) = control else {
             return None;
@@ -252,16 +262,19 @@ impl NativeProgramFacts<'_> {
         else {
             return None;
         };
+        if !supported.contains(&kind) {
+            return None;
+        }
+        use mech_core::{FloatWidth, IntegerWidth, SchemaBody};
         let expected = match kind {
-            NativeScalarKind::U8 => mech_core::IntegerWidth::W8,
-            NativeScalarKind::U16 => mech_core::IntegerWidth::W16,
-            NativeScalarKind::U32 => mech_core::IntegerWidth::W32,
-            NativeScalarKind::U64 => mech_core::IntegerWidth::W64,
+            NativeScalarKind::U8 => SchemaBody::UnsignedInteger(IntegerWidth::W8),
+            NativeScalarKind::U16 => SchemaBody::UnsignedInteger(IntegerWidth::W16),
+            NativeScalarKind::U32 => SchemaBody::UnsignedInteger(IntegerWidth::W32),
+            NativeScalarKind::U64 => SchemaBody::UnsignedInteger(IntegerWidth::W64),
+            NativeScalarKind::F64 => SchemaBody::FloatingPoint(FloatWidth::W64),
             _ => return None,
         };
-        if dimensions.len() != 2
-            || element.as_ref() != &mech_core::SchemaBody::UnsignedInteger(expected)
-        {
+        if dimensions.len() != 2 || element.as_ref() != &expected {
             return None;
         }
         Some(NativeUniformWordCollection {

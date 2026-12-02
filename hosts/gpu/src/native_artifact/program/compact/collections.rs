@@ -25,7 +25,7 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeCollectionResult as ResultKind,
     NativeCollectionSource as Source, NativeControlLoop as Loop, NativeIterationAction as Action,
     NativeIterationTerminator as Terminator, NativeMatchTerminator as Branch,
-    NativeProgramArtifactPlan as Plan, NativeScalarKind,
+    NativeProgramArtifactPlan as Plan, NativeScalarKind, NativeUniformWordCollection,
 };
 use mech_engine::{ComprehensionKind, MatrixBlockRows};
 use std::collections::BTreeMap;
@@ -52,6 +52,7 @@ pub(super) struct Collections {
     rows_set: Vec<Option<Variable>>,
     dense_scalar_cursors: Vec<Option<u32>>,
     rectangles: Vec<Option<RectangularMap>>,
+    uniform_f64: Vec<NativeUniformWordCollection>,
 }
 fn variable(b: &mut FunctionBuilder<'_>, zero: Value) -> Variable {
     let v = b.declare_var(types::I64);
@@ -221,12 +222,16 @@ impl Collections {
                 });
             }
         }
+        let uniform_f64 = facts.uniform_f64_collections().into_iter()
+            .filter(|proof| owns_iteration(proof.iteration() as usize) && owns_collection(proof.collection() as usize))
+            .collect();
         Ok(Self {
             builders,
             cursors,
             rows_set,
             dense_scalar_cursors,
             rectangles,
+            uniform_f64,
         })
     }
     fn cursor(&self, id: u32) -> Result<&Cursor, NativeCompileError> {
@@ -728,6 +733,81 @@ impl Collections {
         Ok(())
     }
 
+    fn fill_uniform(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        arrays: &Arrays,
+        plan: &Plan,
+        initial: &BTreeMap<usize, Initial>,
+        proof: &NativeUniformWordCollection,
+        cursor: &Cursor,
+        exit: Block,
+        allocation_error: Block,
+        error: Block,
+    ) -> Result<(), NativeCompileError> {
+        let word = words.read(b, layout.slot(proof.word().get()));
+        let start = b.use_var(cursor.start);
+        let declared_start = words.read(b, layout.slot(proof.start().get()));
+        let fresh = b.ins().icmp(IntCC::Equal, start, declared_start);
+        guard(b, fresh, error, INVALID);
+        let actual = b.use_var(cursor.count);
+        let count = if proof.filtered() {
+            let count = words.read(b, layout.slot(proof.limit().get()));
+            let expected = b.ins().iadd_imm(count, 1);
+            let fresh = b.ins().icmp(IntCC::Equal, expected, actual);
+            guard(b, fresh, error, INVALID);
+            count
+        } else {
+            actual
+        };
+        let index = b.use_var(cursor.index);
+        let fresh = b.ins().icmp_imm(IntCC::Equal, index, 0);
+        guard(b, fresh, error, INVALID);
+        let old = self.view(b, proof.collection());
+        for value in [old[1], old[2], old[5]] {
+            let fresh = b.ins().icmp_imm(IntCC::Equal, value, 0);
+            guard(b, fresh, error, INVALID);
+        }
+        let element = layout
+            .ty(plan.collections()[proof.collection() as usize]
+                .output()
+                .get())
+            .element()?;
+        let zeroed = matches!(
+            initial.get(&layout.slot(proof.word().get())),
+            Some(Initial::Bits(0))
+        );
+        let mut view = arrays.allocate(b, count, element, zeroed, allocation_error)?;
+        if !zeroed {
+            let zero = b.ins().iconst(types::I64, 0);
+            let index = variable(b, zero);
+            let header = b.create_block();
+            let fill = b.create_block();
+            let done = b.create_block();
+            b.ins().jump(header, &[]);
+            b.switch_to_block(header);
+            let at = b.use_var(index);
+            let more = b.ins().icmp(IntCC::UnsignedLessThan, at, count);
+            b.ins().brif(more, fill, &[], done, &[]);
+            b.switch_to_block(fill);
+            let offset = b.ins().imul_imm(at, element.packed_bytes.unwrap() as i64);
+            let address = b.ins().iadd(view[0], offset);
+            packed::store(b, address, element, &[word])?;
+            let next = b.ins().iadd_imm(at, 1);
+            b.def_var(index, next);
+            b.ins().jump(header, &[]);
+            b.switch_to_block(done);
+        }
+        view[1] = count;
+        view[4] = count;
+        self.replace(b, arrays, proof.collection(), &view, error);
+        b.def_var(cursor.index, actual);
+        b.ins().jump(exit, &[]);
+        Ok(())
+    }
+
     pub fn header<M: Module>(
         &self,
         module: &mut M,
@@ -745,70 +825,34 @@ impl Collections {
         error: Block,
     ) -> Result<(), NativeCompileError> {
         let cursor = self.cursor(iteration)?;
+        if let Some(proof) = self.uniform_f64.iter().find(|p| p.iteration() == iteration) {
+            let index = b.use_var(cursor.index);
+            let fresh = b.ins().icmp_imm(IntCC::Equal, index, 0);
+            let fill = b.create_block();
+            let ordinary = b.create_block();
+            let declined = b.create_block();
+            b.append_block_param(declined, types::I64);
+            b.set_cold_block(declined);
+            b.ins().brif(fresh, fill, &[], ordinary, &[]);
+            b.switch_to_block(fill);
+            self.fill_uniform(
+                b, words, layout, arrays, prepared.plan(), initial, proof, cursor, exit, declined, error,
+            )?;
+            // The speculative capacity may be denied. Continue at the
+            // original generator, whose append owns its exact source error.
+            b.switch_to_block(declined);
+            b.ins().jump(ordinary, &[]);
+            b.switch_to_block(ordinary);
+        }
         if let Some(proof) = prepared
             .metadata()
             .uniform_word_collections
             .iter()
             .find(|p| p.iteration() == iteration)
         {
-            let word = words.read(b, layout.slot(proof.word().get()));
-            let start = b.use_var(cursor.start);
-            let declared_start = words.read(b, layout.slot(proof.start().get()));
-            let fresh = b.ins().icmp(IntCC::Equal, start, declared_start);
-            guard(b, fresh, error, INVALID);
-            let actual = b.use_var(cursor.count);
-            let count = if proof.filtered() {
-                let count = words.read(b, layout.slot(proof.limit().get()));
-                let expected = b.ins().iadd_imm(count, 1);
-                let fresh = b.ins().icmp(IntCC::Equal, expected, actual);
-                guard(b, fresh, error, INVALID);
-                count
-            } else {
-                actual
-            };
-            let index = b.use_var(cursor.index);
-            let fresh = b.ins().icmp_imm(IntCC::Equal, index, 0);
-            guard(b, fresh, error, INVALID);
-            let old = self.view(b, proof.collection());
-            for value in [old[1], old[2], old[5]] {
-                let fresh = b.ins().icmp_imm(IntCC::Equal, value, 0);
-                guard(b, fresh, error, INVALID);
-            }
-            let element = layout
-                .ty(prepared.plan().collections()[proof.collection() as usize]
-                    .output()
-                    .get())
-                .element()?;
-            let zeroed = matches!(
-                initial.get(&layout.slot(proof.word().get())),
-                Some(Initial::Bits(0))
-            );
-            let mut view = arrays.allocate(b, count, element, zeroed, error)?;
-            if !zeroed {
-                let zero = b.ins().iconst(types::I64, 0);
-                let index = variable(b, zero);
-                let header = b.create_block();
-                let fill = b.create_block();
-                let done = b.create_block();
-                b.ins().jump(header, &[]);
-                b.switch_to_block(header);
-                let at = b.use_var(index);
-                let more = b.ins().icmp(IntCC::UnsignedLessThan, at, count);
-                b.ins().brif(more, fill, &[], done, &[]);
-                b.switch_to_block(fill);
-                let offset = b.ins().imul_imm(at, element.packed_bytes.unwrap() as i64);
-                let address = b.ins().iadd(view[0], offset);
-                packed::store(b, address, element, &[word])?;
-                let next = b.ins().iadd_imm(at, 1);
-                b.def_var(index, next);
-                b.ins().jump(header, &[]);
-                b.switch_to_block(done);
-            }
-            view[1] = count;
-            view[4] = count;
-            self.replace(b, arrays, proof.collection(), &view, error);
-            b.def_var(cursor.index, actual);
-            b.ins().jump(exit, &[]);
+            self.fill_uniform(
+                b, words, layout, arrays, prepared.plan(), initial, proof, cursor, exit, error, error,
+            )?;
         } else {
             if let Some(kernel) = kernels.iter().find(|k| k.proof.iteration == iteration) {
                 let index = b.use_var(cursor.index);
