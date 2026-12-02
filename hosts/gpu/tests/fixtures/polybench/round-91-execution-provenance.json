@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-02T01:15:38.720879+00:00",
+  "freeze_sha256": "f6bc35b06a36cde80fc5f2c9bce31a794e2d2fcabf71d67a102f849b3dfa57f8",
+  "selection": "training-experiments/transaction-funding-screen.json",
+  "selection_sha256": "3d0c662b35b576fac8cf23fbd7c97502996aa112d40acb82cd8684d3d9947e25",
+  "qualification": "training-experiments/transaction-funding-qualification.json",
+  "qualification_sha256": "0ca5df27d1758975169c1ff987cae69f03d53ed45c5712ce1cbcc337779e8012",
+  "adapter_sha256": "5c0effeb887c7874c9fbff445ac5ef9460f6478bf85557eaa44a632be196e1e1",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}
