@@ -1,0 +1,20 @@
+{
+  "baseline_commit": "e0216ca1c04eac843ffeeb2fc7b53f9dd3041dc8",
+  "compiler": {
+    "previous": "c38af337c7df7389ac40cfe3f3d68be3b4516612d581da9071336a086850e599",
+    "candidate": "2725f1413ee43c588ed4b54428b4e8b18084e6cd3c312b25ce753635392ba378"
+  },
+  "source": {
+    "hosts/gpu/src/native_artifact/program/compact/projection_stack_map.rs": "87f3fbfdacf43d6a067e7e7dc20562e4b5e3575db9e4a2a79e7a371af504636a",
+    "hosts/gpu/src/native_artifact/program/compact/projection_transition.rs": "955892bad03ae4ede1646fb88c127e1ad6e8253b0a9689c1f3a74f8134c44e15",
+    "hosts/gpu/src/native_artifact/program/compact/emit.rs": "d63b691b6172036681d127deba43da3880c6385862ec74584af4332fd0d33f0f",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/compact_ordered_phases.rs": "a4f6b02651d0816eddf534c900be44b231cfb8187f213ca6028c20ac44d3872a"
+  },
+  "candidate_source_commit": "e96cc4c0baca28d04b61d693fc1835d1c1254978",
+  "physical_package_raw_sha256": "56e424d16ff83efab850d027f26ea19fc54e9b89db504e4eb3f7942a158c24cb",
+  "measured_logs": {
+    "full-write-build.log": "e50660ea383f43051245f5bda2ac38602fd6fef5bb65ba6e19fe1f8a18e9ea69",
+    "full-write-tests.log": "f2c981faef417c03f0dc1976a575a9b5a0df9deae171473637fa3ae764b9cbe1",
+    "runtime-only.log": "9ba21e9ae2f9eaebeb075bb454cb4e4f2f949f247ac35e99e04f280f42ea9df4"
+  }
+}

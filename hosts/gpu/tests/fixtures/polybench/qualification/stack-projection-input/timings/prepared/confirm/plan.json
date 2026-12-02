@@ -1,0 +1,208 @@
+{
+  "stage": "confirm",
+  "lane": "compact-system-entry",
+  "scope": [
+    "gramschmidt"
+  ],
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/gram-next/standard/intent.json",
+    "sha256": "8fd700a50ae90009fa2439be091d7fd860798d16fd85b337f1f2071e6bd9d925"
+  },
+  "binding": {
+    "path": "/private/tmp/mech-polybench-optimization/gram-next/standard/binding.json",
+    "sha256": "32653f29287d0c53223018b59cd6c4740ed04627c50a372c563f533cdd782c1f"
+  },
+  "actor_hashes": {
+    "gramschmidt": {
+      "A": {
+        "worker": "67ca256ee2069585ba998466ae644df43e72809cea527f5269c18b1641743030",
+        "object": "1af677731479985918e0d488aeaa0f31ea561af489e59116008596b2ed7358ba"
+      },
+      "B": {
+        "worker": "f6f3368cd3d786a2639f16b7d8631eea764119d8bfe5a18d2ff1fcdc1460fed8",
+        "object": "2b557c8549ae41c7d7806101b9c64ed61f236e821173a47646786c1a7e69d82b"
+      },
+      "C": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53"
+    }
+  },
+  "seed": 3560516214760139101,
+  "schedule": [
+    {
+      "block": 0,
+      "order": "BAC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 1,
+      "order": "ABC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 2,
+      "order": "BCA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 3,
+      "order": "CAB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 4,
+      "order": "ACB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 5,
+      "order": "CBA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 6,
+      "order": "BAC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 7,
+      "order": "ABC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 8,
+      "order": "CBA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 9,
+      "order": "CAB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 10,
+      "order": "ACB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 11,
+      "order": "BCA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 12,
+      "order": "BCA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 13,
+      "order": "ACB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 14,
+      "order": "CBA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 15,
+      "order": "ABC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 16,
+      "order": "BAC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 17,
+      "order": "CAB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 18,
+      "order": "CAB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 19,
+      "order": "ACB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 20,
+      "order": "BCA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 21,
+      "order": "ABC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 22,
+      "order": "BAC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 23,
+      "order": "CBA",
+      "cases": [
+        "gramschmidt"
+      ]
+    }
+  ],
+  "blocks": 24,
+  "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+  "start_unix": 1796244424.928145,
+  "start_load": [
+    6.57373046875,
+    9.24169921875,
+    7.986328125
+  ],
+  "repo_head_before_execution": "411b93a02e52d3d965a1f3025810673f0b3ecd24"
+}

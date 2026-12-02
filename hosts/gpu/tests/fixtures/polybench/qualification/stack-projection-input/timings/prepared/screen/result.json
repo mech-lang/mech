@@ -1,0 +1,40 @@
+{
+  "aggregate": {
+    "previous_ratio": 5.064486975545622,
+    "new_ratio": 4.929245762372864,
+    "speedup_percent": 2.743649225305722,
+    "speedup_interval95": [
+      0.9733631665867563,
+      1.0705693430656935
+    ]
+  },
+  "programs": {
+    "gramschmidt": {
+      "previous_ratio": 5.0644869755456225,
+      "new_ratio": 4.929245762372864,
+      "speedup_percent": 2.743649225305722,
+      "speedup_interval95": [
+        0.9733631665867563,
+        1.0705693430656935
+      ]
+    }
+  },
+  "stage": "screen",
+  "lane": "compact-system-entry",
+  "count": 1,
+  "observations": 72,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/gram-next/standard/screen/plan.json",
+    "sha256": "c0c3fee6de83cf470fc533cbf7c3225271f3d9f09838f68cac5f8ad50ca4fa70"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/gram-next/standard/screen/observations.jsonl",
+    "sha256": "246a25001e157066c376a3cce5d26a4afce7e76b7990a5fe59273978376cc81d"
+  },
+  "finish_unix": 1796244421.457336,
+  "finish_load": [
+    7.05908203125,
+    9.380859375,
+    8.02783203125
+  ]
+}
