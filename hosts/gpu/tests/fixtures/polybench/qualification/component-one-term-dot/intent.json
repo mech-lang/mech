@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "carried-dot",
+  "optimization_cases": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "correlation",
+    "covariance",
+    "doitgen",
+    "gemm",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/repaired-scope.json",
+      "sha256": "cd5678e6848351d392a316bb18418ae59c948d1859615fed489411d0ee451ddd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/declarations/carried-dot/change.md",
+      "sha256": "a80482a2bade6c010984b29d378b4fd13fba697d0d9ed1e63683d13ed24a8124"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/declarations/carried-dot/paired-warm-summary.json",
+      "sha256": "5eafa22e4477da71a1cdb1509198221e7c36dd49d09c4690121cf6231474c97f"
+    }
+  ],
+  "hypothesis": "Carry checked matrix stream addresses with one ordered term per iteration. Keep the broadcast load local to its multiply and leave the four independent output sums interleaved. Include every changed optimization executable before scoring.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

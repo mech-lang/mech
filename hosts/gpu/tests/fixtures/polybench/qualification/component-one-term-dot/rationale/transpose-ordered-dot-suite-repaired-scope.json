@@ -1,0 +1,129 @@
+{
+  "scope": "optimization15 only",
+  "qualifications": {
+    "A": {
+      "qualification_sha256": "a69f8327e052788ebc9ce0a789b8c8b6d331807aff1e67012d5ff0eb4d5feb04",
+      "source_and_decoded_programs": 30
+    },
+    "B": {
+      "qualification_sha256": "5c208334fe40e852d4cee3722a8b4371147168a6f6f2c30002da4988af4b5ce4",
+      "source_and_decoded_programs": 30
+    }
+  },
+  "changed": {
+    "object": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "gemm",
+      "mvt"
+    ],
+    "entry": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "gemm",
+      "mvt"
+    ],
+    "whole": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "gemm",
+      "mvt"
+    ]
+  },
+  "actual": {
+    "2mm": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "3mm": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "atax": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "bicg": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "cholesky": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "correlation": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "covariance": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "deriche": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "doitgen": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "durbin": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "gemm": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "gramschmidt": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "mvt": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "nussinov": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "seidel-2d": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    }
+  },
+  "timing_observations": 0
+}
