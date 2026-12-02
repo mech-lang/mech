@@ -439,18 +439,41 @@ impl Collections {
                 }
                 let view = self.view(b, *collection);
                 let values = arrays::read(words, b, layout, *value);
-                let full_count = if matches!(
-                    element.kind,
-                    LayoutKind::Scalar { bytes: 8, float: true, .. }
-                ) {
-                    self.dense_scalar_cursors[*collection as usize]
-                        .map(|iteration| self.cursor(iteration).map(|c| b.use_var(c.count)))
-                        .transpose()?
-                } else {
-                    None
+                let dense_scalar = self.dense_scalar_cursors[*collection as usize].filter(|_| {
+                    matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                });
+                let Some(iteration) = dense_scalar else {
+                    let next = arrays.append_collection(b, &view, &values, element, None, error)?;
+                    self.replace(b, arrays, *collection, &next, error);
+                    return Ok(true);
                 };
-                let next = arrays.append_collection(b, &view, &values, element, full_count, error)?;
+
+                let append = b.create_block();
+                let grow = b.create_block();
+                let done = b.create_block();
+                let fits = b.ins().icmp(IntCC::UnsignedLessThan, view[1], view[2]);
+                b.ins().brif(fits, append, &[], grow, &[]);
+                b.switch_to_block(append);
+                // A continuing scalar builder holds the only reference to
+                // its backing. The builder is published only at finish.
+                // Whole-collection shortcuts jump straight to that finish.
+                // With spare capacity we can write the next initialized cell
+                // without probing, retaining or releasing the same owner.
+                let offset = b.ins().imul_imm(view[1], 8);
+                let cell = b.ins().iadd(view[0], offset);
+                packed::store(b, cell, element, &values)?;
+                let len = b.ins().iadd_imm(view[1], 1);
+                let builder = &self.builders[*collection as usize];
+                b.def_var(builder[1], len);
+                b.def_var(builder[4], len);
+                b.ins().jump(done, &[]);
+
+                b.switch_to_block(grow);
+                let count = b.use_var(self.cursor(iteration)?.count);
+                let next = arrays.append_collection(b, &view, &values, element, Some(count), error)?;
                 self.replace(b, arrays, *collection, &next, error);
+                b.ins().jump(done, &[]);
+                b.switch_to_block(done);
             }
             Action::CollectionFinish { collection } => {
                 let definition = &plan.collections()[*collection as usize];
