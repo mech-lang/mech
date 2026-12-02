@@ -1,0 +1,17 @@
+{
+  "schema": "mech.polybench.optimization-target-policy.v11",
+  "status": "active",
+  "supersedes": "optimization-target-policy-v10.json",
+  "component_protocol": "component-retention-policy-v2.json",
+  "confirmation_protocol": "optimization-confirmation-v2.json",
+  "historical_decisions_changed": false,
+  "measurement_boundary_changes": false,
+  "policy": {
+    "choose_work": "Use optimization-set source and profile evidence to choose the largest tractable costs and general shared compiler improvements.",
+    "training_selection": "Freeze the case scope, actors and matched blocks of each campaign. Local component campaigns use 24 blocks of three actors over affected optimization cases and justified controls. Assembled components require a separate all-15 screen with the actual default driver. Other screens record their actual prospective budgets.",
+    "formal_promotion": "One independent confirmation uses 720 decision and 900 reporting observations. Only a supported contemporaneous optimization15 paired effect promotes; promotion is independent of component retention.",
+    "holdout_use": "Aggregate reporting only. The reported geometric-mean holdout goal is strictly below 1.0× strict C.",
+    "invariants": "Original30 ports/inputs/C flags/binaries/tolerances/caps/split/weights/cache/timer unchanged. General compiler facts;Cranelift sole Mech generator,direct scalar paths,strict arithmetic/ownership/errors/resources and exactR62Seidel lowering. No source-specific names/MINI/value cases or new runtime data caches. No Rust edits while owned builds/profiles/timings live.",
+    "reporting": "Keep accepted and integration decisions, local qualification and timing, host cost, assembly disposition and formal experiments as separate receipt-backed state."
+  }
+}
