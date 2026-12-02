@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::native_artifact) const MAX_INPUTS: usize = 8;
 pub(in crate::native_artifact) const PRODUCT_TILE_ROWS: u64 = 4;
-const MAX_NODES: usize = 16;
+pub(in crate::native_artifact) const MAX_NODES: usize = 16;
 const MAX_STEPS: usize = 64;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) enum Source {

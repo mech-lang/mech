@@ -6,7 +6,9 @@ use crate::native_artifact::iteration_abi::Progress;
 use crate::native_artifact::program::{
     prepare::{
         numeric_binary::Kind,
-        numeric_product_epilogues::{InputValidation, MAX_INPUTS, PRODUCT_TILE_ROWS, Source, Step},
+        numeric_product_epilogues::{
+            InputValidation, MAX_INPUTS, MAX_NODES, PRODUCT_TILE_ROWS, Source, Step,
+        },
     },
     protocol::{
         GlobalHelper,
@@ -14,7 +16,7 @@ use crate::native_artifact::program::{
     },
 };
 use mech_core::{
-    ManagedMemoryReservation, ManagedNodeReservation, ResourceDemand, ShapeInstance, Value,
+    ManagedMemoryReservation, ManagedNodeReservation, ShapeInstance, Value,
     snapshot::F64Bits,
 };
 use mech_engine::native_artifact::NativeScalarKind;
@@ -163,20 +165,37 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
         let tree = recipe.product_tree_roots();
         let private_nodes = if tree.is_some() { 7u64 } else { 5 };
         let pointwise = recipe.pointwise();
-        let mut node_dims = Vec::with_capacity(recipe.nodes.len());
-        let mut demands: Vec<ResourceDemand> = Vec::with_capacity(recipe.nodes.len());
+        // The source proof bounds the graph, including one virtual transpose.
+        // Keep only axes and persistent bytes needed by later nodes and aliases.
+        let mut node_dims = [[0usize; 2]; MAX_NODES + 1];
+        let node_dims = node_dims.get_mut(..recipe.nodes.len())?;
+        let mut node_retained = [0u64; MAX_NODES + 1];
+        let node_retained = node_retained.get_mut(..recipe.nodes.len())?;
         let mut modes = [1u64; MAX_INPUTS];
         let mut product_axes = [0u64; 3];
         let mut domain_axes = [0usize; 2];
         // Pure source bounds are computed once for this exact geometry.
         // Reuse their replay credit; no metadata or loan survives the call.
+        let metadata = (core::mem::size_of::<Loan>() as u64)
+            .checked_add(
+                (recipe.external.len() as u64)
+                    .checked_mul(core::mem::size_of::<Option<Value>>() as u64)?,
+            )?
+            .checked_add(1024)?;
+        let mut compute = 0u64;
+        let mut comparison = 0u64;
+        let mut temporary = metadata;
+        let mut nodes = private_nodes;
+        let mut cloned = 0u64;
+        let mut max_output = 0u64;
+        let mut max_elements = 0u64;
         let mut replay = 0u64;
         let mut output_shape = None;
         for (index, node) in recipe.nodes.iter().enumerate() {
             let call = m.calls[node.site as usize].as_ref()?;
             let inputs = node
                 .inputs
-                .map(|s| source_dims(s, &external_dims, &node_dims));
+                .map(|s| source_dims(s, &external_dims, &node_dims[..index]));
             let (rows, columns, inner) = match node.kind {
                 Kind::Transpose { .. } if recipe.transposed_left() && index == 0 => {
                     let [r, c, count] = call.f64_matrix_transpose_geometry(inputs[0])?;
@@ -281,7 +300,8 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                 _ => return None,
             };
             let count = rows.checked_mul(columns)?;
-            let input_count = inputs[..node.operands().len()]
+            let operands = node.operands();
+            let input_count = inputs[..operands.len()]
                 .iter()
                 .try_fold(0u64, |sum, axes| {
                     sum.checked_add((axes[0] as u64).checked_mul(axes[1] as u64)?)
@@ -307,8 +327,33 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             } else if !node.output_shape.admits(schema, axes) {
                 return None;
             }
-            node_dims.push([usize::try_from(rows).ok()?, usize::try_from(columns).ok()?]);
-            demands.push(demand);
+            node_dims[index] = [usize::try_from(rows).ok()?, usize::try_from(columns).ok()?];
+            node_retained[index] = demand.persistent_bytes;
+            compute = compute.checked_add(demand.work.compute)?;
+            comparison = comparison.checked_add(demand.work.comparison)?;
+            temporary = temporary
+                .checked_add(demand.turn_peak_bytes)?
+                .checked_add(demand.persistent_bytes)?;
+            nodes = nodes.checked_add(demand.retained_nodes)?;
+            cloned = cloned.checked_add(demand.cloned_bytes)?;
+            max_output = max_output.max(demand.persistent_bytes);
+            max_elements = max_elements.max(demand.output_elements);
+            // Ordinary input copies and canonical puts/retirements remain
+            // source obligations even when their physical owners disappear.
+            let managed = operands
+                .iter()
+                .filter(|source| match **source {
+                    Source::Node(_) => true,
+                    Source::External(at) => m.plan.values()[recipe.external[at].get() as usize]
+                        .scalar_kind()
+                        .is_none(),
+                })
+                .count() as u64;
+            compute = compute.checked_add(managed.checked_mul(32)?)?;
+            if index + 1 < recipe.nodes.len() {
+                compute = compute
+                    .checked_add(demand.persistent_bytes.checked_mul(4)?.checked_add(128)?)?;
+            }
         }
         if reduction_axis.is_some()
             || pointwise
@@ -370,6 +415,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             return None;
         }
         let count = rows.checked_mul(columns)?;
+        max_elements = max_elements.max(count);
         if chain.is_some() || tree.is_some() {
             // Chain leaves carry their actual row strides. All three original
             // factories above have already admitted the current geometry.
@@ -390,15 +436,6 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                 [rows, columns],
             )?,
         };
-        let metadata = (core::mem::size_of::<Loan>() as u64)
-            .checked_add(
-                (recipe.external.len() as u64)
-                    .checked_mul(core::mem::size_of::<Option<Value>>() as u64)?,
-            )?
-            .checked_add(1024)?;
-        let mut compute = 0u64;
-        let mut comparison = 0u64;
-        let mut temporary = metadata;
         let mut scratch = None;
         if tree.is_some() {
             let right_cells = inner.checked_mul(columns)?;
@@ -411,38 +448,6 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                 .checked_add(core::mem::size_of::<TileStorage>() as u64)?;
             scratch = Some((usize::try_from(right_cells).ok()?, length));
         }
-        let mut nodes = private_nodes;
-        let mut cloned = 0u64;
-        let mut max_output = 0u64;
-        let mut max_elements = count;
-        for (index, (node, demand)) in recipe.nodes.iter().zip(&demands).enumerate() {
-            compute = compute.checked_add(demand.work.compute)?;
-            comparison = comparison.checked_add(demand.work.comparison)?;
-            temporary = temporary
-                .checked_add(demand.turn_peak_bytes)?
-                .checked_add(demand.persistent_bytes)?;
-            nodes = nodes.checked_add(demand.retained_nodes)?;
-            cloned = cloned.checked_add(demand.cloned_bytes)?;
-            max_output = max_output.max(demand.persistent_bytes);
-            max_elements = max_elements.max(demand.output_elements);
-            // Ordinary input copies and canonical puts/retirements remain
-            // source obligations even when their physical owners disappear.
-            let managed = node
-                .operands()
-                .iter()
-                .filter(|source| match **source {
-                    Source::Node(_) => true,
-                    Source::External(at) => m.plan.values()[recipe.external[at].get() as usize]
-                        .scalar_kind()
-                        .is_none(),
-                })
-                .count() as u64;
-            compute = compute.checked_add(managed.checked_mul(32)?)?;
-            if index + 1 < recipe.nodes.len() {
-                compute = compute
-                    .checked_add(demand.persistent_bytes.checked_mul(4)?.checked_add(128)?)?;
-            }
-        }
         for step in &recipe.steps {
             if step.site() != recipe.entry {
                 compute = compute.checked_add(m.visits[step.site() as usize].work)?;
@@ -452,14 +457,14 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             } = *step {
                 let retained = match source {
                     Source::External(at) => external_bytes[at],
-                    Source::Node(at) => demands[at].persistent_bytes,
+                    Source::Node(at) => node_retained[at],
                 };
                 compute = compute.checked_add(retained.checked_mul(ALIAS_BYTE_WORK)?.checked_add(128)?)?;
                 if m.plan.values()[output.get() as usize]
                     .scalar_kind()
                     .is_none()
                 {
-                    let ds = source_dims(source, &external_dims, &node_dims);
+                    let ds = source_dims(source, &external_dims, node_dims);
                     if !shape.admits(
                         m.plan.values()[output.get() as usize].definition(),
                         ds.map(|v| v as u64),
