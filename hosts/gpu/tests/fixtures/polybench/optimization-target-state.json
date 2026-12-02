@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1920,
+  "new_performance_observations": 768,
   "latest_experiment": "training-experiments/reused-product-geometry-screen.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/reused-product-geometry-qualification.json",
+  "latest_diagnostic": "training-experiments/reused-product-geometry-follow-up.json",
   "latest_diagnostic_compiler_fingerprint": "d048693fc0b3875d99c426a930824f2c6abe5551e4276b590a9b14ac2225f037",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -282,7 +282,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Optimization-only timing against fresh strict C, accepted and immediate working.",
+  "new_performance_observations_scope": "Independent optimization-only reproduction with exact live host/JIT attribution.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -371,10 +371,10 @@
     }
   },
   "latest_diagnostic_findings": [
-    "Repeated product geometry derivations across optimization fell from 14 to 0.",
-    "Reusable checked geometry was reached by 8 optimization programs."
+    "Doitgen, BiCG and ATAX measured -15.26%, -6.23% and -4.02% versus immediate working.",
+    "Doitgen executed the same JIT instructions and issued the same ordered allocator and memory requests at the same sizes. Its executable host instructions decreased by 164."
   ],
-  "next_source_question": "Check the full-region gain and explain any measured optimization loss.",
+  "next_source_question": "Test whether the exact-shape cache retains its gains when the registry keeps its previous inline footprint.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-101-holdout.json",

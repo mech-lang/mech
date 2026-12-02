@@ -1,0 +1,972 @@
+{
+  "plan_sha256": "52a4309c1d30726a5797495e153c0eacbcedcf92000ce73aeceaa12fed46542e",
+  "raw_observations": 768,
+  "complete": {
+    "processes": 768,
+    "started_at": "2026-12-02T11:27:46.552439+00:00",
+    "completed_at": "2026-12-02T11:28:44.112014+00:00",
+    "events_sha256": "bca965eb95e582a76c04ae0e2fd37cddc7c37913ea52e3ad2be588e95cb61573"
+  },
+  "aggregate_ratios": {
+    "accepted": 6.4252999755507245,
+    "working": 6.208254588294126,
+    "geometry": 6.794980303010172
+  },
+  "cases": {
+    "doitgen": {
+      "accepted": 3.6786657754124534,
+      "working": 3.63695041982331,
+      "geometry": 4.291824358250134,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0016337326902132,
+        "working": 0.9935006460201246,
+        "geometry": 1.0504537815126052,
+        "C": 1.0058541777541246
+      }
+    },
+    "bicg": {
+      "accepted": 7.623332764615049,
+      "working": 7.354897308615049,
+      "geometry": 7.843174670237731,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9764900911762491,
+        "working": 0.962757281553398,
+        "geometry": 1.0482327519678962,
+        "C": 1.0380100614868641
+      }
+    },
+    "atax": {
+      "accepted": 9.458995422539584,
+      "working": 8.945292798887303,
+      "geometry": 9.32031904912015,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9970440229440124,
+        "working": 1.0378544119317106,
+        "geometry": 0.9574273127753304,
+        "C": 0.9719074965078379
+      }
+    }
+  },
+  "comparisons": {
+    "geometry": {
+      "accepted": {
+        "previous_mech_over_c": 6.4252999755507245,
+        "new_mech_over_c": 6.794980303010172,
+        "speedup_percent": -5.440491524245916,
+        "programs": [
+          {
+            "program": "atax",
+            "previous_mech_over_c": 9.458995422539584,
+            "new_mech_over_c": 9.32031904912015,
+            "speedup_percent": 1.4878929861583012
+          },
+          {
+            "program": "bicg",
+            "previous_mech_over_c": 7.623332764615049,
+            "new_mech_over_c": 7.843174670237731,
+            "speedup_percent": -2.8029709252416657
+          },
+          {
+            "program": "doitgen",
+            "previous_mech_over_c": 3.6786657754124534,
+            "new_mech_over_c": 4.291824358250134,
+            "speedup_percent": -14.286665335197402
+          }
+        ]
+      },
+      "working": {
+        "previous_mech_over_c": 6.208254588294126,
+        "new_mech_over_c": 6.794980303010172,
+        "speedup_percent": -8.634693384705294,
+        "programs": [
+          {
+            "program": "atax",
+            "previous_mech_over_c": 8.945292798887303,
+            "new_mech_over_c": 9.32031904912015,
+            "speedup_percent": -4.023749061125215
+          },
+          {
+            "program": "bicg",
+            "previous_mech_over_c": 7.354897308615049,
+            "new_mech_over_c": 7.843174670237731,
+            "speedup_percent": -6.225506662187874
+          },
+          {
+            "program": "doitgen",
+            "previous_mech_over_c": 3.63695041982331,
+            "new_mech_over_c": 4.291824358250134,
+            "speedup_percent": -15.258637906930318
+          }
+        ]
+      }
+    }
+  },
+  "diagnostic_only": true,
+  "holdout_observations": 0,
+  "schema": "mech.polybench.reused-product-geometry-follow-up.v1",
+  "timing_plan": {
+    "schema": "mech.polybench.reused-product-geometry-follow-up.v1",
+    "accepted": "accepted",
+    "accepted_history_index": 96,
+    "registry": {
+      "accepted": {
+        "path": "/private/tmp/mech-polybench-optimization/round-204/standalone-output-cost/standalone-driver",
+        "sha256": "54256b933ab1c53e8e93c2b17a1cd031822aaacf6bed8aec8663eafbdb69bfe7",
+        "compiler_fingerprint": "cad5ea6aa143d5778603c8312db93c58292ab49f341a242772aaa9ce93b90c8f",
+        "source_head": "0d151c09d4f4dc443761996b36a523be2676bb55",
+        "build_log_sha256": "fcccf9fccceb32508ca449dda17b65c569ecdffb94859279dd7683a0eaeced02",
+        "source_delta_sha256": "9eed1ef8d9e793aaaee62c9d830ed7b27048c38a3bb86ccf2e7bcac44c785885"
+      },
+      "working": {
+        "path": "/private/tmp/mech-polybench-optimization/round-217/reduction-epilogues/reduction-driver",
+        "sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+        "compiler_fingerprint": "c7e6808d88c713f96bd1934cc73e82eae0234f8346722157942d333d7f759057",
+        "source_head": "bd111178811598178e6e7cc3d35fb8f6f672aa5b",
+        "source_patch_sha256": "a91a5823f2f220a22432d96a6b14b74ea862b0ac070d0cdeeed682b9cd3414f0",
+        "build_log_sha256": "ef50cda0e52ab1fa81b995a5a164b8b0b7b19e4a57c7127efe23d03368999560"
+      },
+      "geometry": {
+        "path": "/private/tmp/mech-polybench-optimization/round-218/reused-product-geometry/geometry-driver",
+        "sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+        "compiler_fingerprint": "d048693fc0b3875d99c426a930824f2c6abe5551e4276b590a9b14ac2225f037",
+        "source_head": "a12a53353e939b77908fc1408feb9474e3d6c09b",
+        "source_patch_sha256": "6ed681c4a0df36cb7d8e58a83c684069bbdb8e836c57df5ef827b428153631ce",
+        "build_log_sha256": "ef50cda0e52ab1fa81b995a5a164b8b0b7b19e4a57c7127efe23d03368999560"
+      }
+    },
+    "c_build": "/private/tmp/mech-polybench-optimization/rebuilt-c",
+    "c_sha256": {
+      "2mm": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+      "3mm": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+      "atax": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+      "bicg": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+      "cholesky": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f",
+      "correlation": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+      "covariance": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+      "deriche": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+      "doitgen": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+      "durbin": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+      "gemm": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+      "gramschmidt": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+      "mvt": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+      "nussinov": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+      "seidel-2d": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4"
+    },
+    "observations": 768,
+    "blocks_per_case": 32,
+    "schedule_sha256": "f503c5f975e5a8808eedc933f32f1dfb9541ff1c5fe796889a0151456410452b",
+    "preflight_sha256": "1b4a2e3d494788f6b376eb1a6cebc857aaf652fe256f58fa6754330520e23268",
+    "object_evidence_sha256": "deaf7ca5a151ad9bc1208af31eb8644f1287130168c9f43738eabe3f75ea78bb",
+    "purpose": "Independent timing of the three largest losses versus immediate working in the full optimization screen."
+  },
+  "paired_block_bootstrap": {
+    "schema": "mech.polybench.paired-block-bootstrap.v1",
+    "complete": true,
+    "observations": 768,
+    "holdout_observations": 0,
+    "blocks": 32,
+    "bootstrap_resamples": 4000,
+    "events_sha256": "bca965eb95e582a76c04ae0e2fd37cddc7c37913ea52e3ad2be588e95cb61573",
+    "method": "Resample complete interleaved blocks with replacement. Each case pools two labels per executable. The same resampled blocks are used across the three optimization cases. Report descriptive percentile intervals for Mech speedup and the equal-weight geometric mean.",
+    "speedup_percent_interval_95": {
+      "accepted": {
+        "aggregate": [
+          -8.392680385805836,
+          -3.058244334052171
+        ],
+        "doitgen": [
+          -20.58714463420642,
+          -11.270476478185659
+        ],
+        "bicg": [
+          -6.573083163967734,
+          2.344792756827449
+        ],
+        "atax": [
+          -1.7647298527648636,
+          6.764141190370697
+        ]
+      },
+      "working": {
+        "aggregate": [
+          -11.005926925127993,
+          -5.647142095849683
+        ],
+        "doitgen": [
+          -19.89280807463076,
+          -12.841932281146217
+        ],
+        "bicg": [
+          -10.643823539994967,
+          -1.4500213252685075
+        ],
+        "atax": [
+          -7.362593666054012,
+          3.3519110975788378
+        ]
+      }
+    }
+  },
+  "hardware_counter_brackets": {
+    "complete": true,
+    "scope": "Independent process counters with one-instruction calibration for each arm and bracket.",
+    "cases": {
+      "doitgen": {
+        "working": {
+          "checked": {
+            "ri_instructions": {
+              "samples": [
+                67367,
+                70468,
+                69517,
+                70358,
+                101542
+              ],
+              "median": 70358
+            },
+            "ri_cycles": {
+              "samples": [
+                66549,
+                68149,
+                55450,
+                61916,
+                90093
+              ],
+              "median": 66549
+            }
+          },
+          "before_first_jit": {
+            "ri_instructions": {
+              "samples": [
+                11754,
+                12755,
+                12959,
+                12793,
+                12872
+              ],
+              "median": 12793
+            },
+            "ri_cycles": {
+              "samples": [
+                16610,
+                16671,
+                19732,
+                22013,
+                36391
+              ],
+              "median": 19732
+            }
+          },
+          "from_first_jit_to_return": {
+            "ri_instructions": {
+              "samples": [
+                62300,
+                62991,
+                63499,
+                60248,
+                61839
+              ],
+              "median": 62300
+            },
+            "ri_cycles": {
+              "samples": [
+                55264,
+                55838,
+                49200,
+                34966,
+                46999
+              ],
+              "median": 49200
+            }
+          }
+        },
+        "geometry": {
+          "checked": {
+            "ri_instructions": {
+              "samples": [
+                112096,
+                76027,
+                69905,
+                67879,
+                75391
+              ],
+              "median": 75391
+            },
+            "ri_cycles": {
+              "samples": [
+                114303,
+                81308,
+                63932,
+                77732,
+                77520
+              ],
+              "median": 77732
+            }
+          },
+          "before_first_jit": {
+            "ri_instructions": {
+              "samples": [
+                13686,
+                12810,
+                11371,
+                13528,
+                11409
+              ],
+              "median": 12810
+            },
+            "ri_cycles": {
+              "samples": [
+                26624,
+                28886,
+                41507,
+                36431,
+                28783
+              ],
+              "median": 28886
+            }
+          },
+          "from_first_jit_to_return": {
+            "ri_instructions": {
+              "samples": [
+                67381,
+                59691,
+                70598,
+                69511,
+                69384
+              ],
+              "median": 69384
+            },
+            "ri_cycles": {
+              "samples": [
+                61194,
+                56363,
+                81487,
+                53579,
+                69287
+              ],
+              "median": 61194
+            }
+          }
+        }
+      },
+      "bicg": {
+        "working": {
+          "checked": {
+            "ri_instructions": {
+              "samples": [
+                44115,
+                44423,
+                45897,
+                46369,
+                45361
+              ],
+              "median": 45361
+            },
+            "ri_cycles": {
+              "samples": [
+                58515,
+                49704,
+                84087,
+                41563,
+                76485
+              ],
+              "median": 58515
+            }
+          },
+          "before_first_jit": {
+            "ri_instructions": {
+              "samples": [
+                15014,
+                10634,
+                13393,
+                12863,
+                12474
+              ],
+              "median": 12863
+            },
+            "ri_cycles": {
+              "samples": [
+                27347,
+                14055,
+                13372,
+                37368,
+                19340
+              ],
+              "median": 19340
+            }
+          },
+          "from_first_jit_to_return": {
+            "ri_instructions": {
+              "samples": [
+                37203,
+                38650,
+                38156,
+                37590,
+                38132
+              ],
+              "median": 38132
+            },
+            "ri_cycles": {
+              "samples": [
+                59931,
+                39020,
+                41390,
+                72494,
+                51951
+              ],
+              "median": 51951
+            }
+          }
+        },
+        "geometry": {
+          "checked": {
+            "ri_instructions": {
+              "samples": [
+                51071,
+                44421,
+                44197,
+                45605,
+                43008
+              ],
+              "median": 44421
+            },
+            "ri_cycles": {
+              "samples": [
+                68490,
+                70786,
+                83031,
+                52659,
+                92423
+              ],
+              "median": 70786
+            }
+          },
+          "before_first_jit": {
+            "ri_instructions": {
+              "samples": [
+                12976,
+                13216,
+                12689,
+                13080,
+                11834
+              ],
+              "median": 12976
+            },
+            "ri_cycles": {
+              "samples": [
+                19148,
+                32694,
+                23176,
+                22820,
+                21199
+              ],
+              "median": 22820
+            }
+          },
+          "from_first_jit_to_return": {
+            "ri_instructions": {
+              "samples": [
+                37095,
+                38216,
+                36081,
+                37752,
+                38175
+              ],
+              "median": 37752
+            },
+            "ri_cycles": {
+              "samples": [
+                41970,
+                43843,
+                78314,
+                64216,
+                55520
+              ],
+              "median": 55520
+            }
+          }
+        }
+      }
+    },
+    "plan_sha256": "95d726a1405e01fbd3f04003834eaac8caa3be618abbb51374823daf40f8e611",
+    "observations": 120,
+    "holdout_observations": 0,
+    "elapsed_observations": 0
+  },
+  "ordinary_doitgen_helper": {
+    "complete": true,
+    "scope": "Reached executable instructions during actual product prepare and finish. Host shared-library routines are counted as requests at their call sites.",
+    "cases": {
+      "doitgen": {
+        "working": {
+          "pid": 64020,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b",
+          "calls": [
+            {
+              "stage": "prepare",
+              "site": 2,
+              "host_instructions": 3562,
+              "allocation_requests": {
+                "malloc": 2,
+                "calloc": 0,
+                "free": 0,
+                "realloc": 0
+              }
+            },
+            {
+              "stage": "finish",
+              "site": 2,
+              "host_instructions": 1891,
+              "allocation_requests": {
+                "malloc": 3,
+                "calloc": 0,
+                "free": 1,
+                "realloc": 0
+              }
+            }
+          ]
+        },
+        "geometry": {
+          "pid": 64032,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b",
+          "calls": [
+            {
+              "stage": "prepare",
+              "site": 2,
+              "host_instructions": 3561,
+              "allocation_requests": {
+                "malloc": 2,
+                "calloc": 0,
+                "free": 0,
+                "realloc": 0
+              }
+            },
+            {
+              "stage": "finish",
+              "site": 2,
+              "host_instructions": 1891,
+              "allocation_requests": {
+                "malloc": 3,
+                "calloc": 0,
+                "free": 1,
+                "realloc": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "plan_sha256": "6d28e68b792fcf8be1a8028479f350563e571f39c59f247cdc9e6fe624d8b9b9"
+  },
+  "whole_doitgen_instruction_trace": {
+    "complete": true,
+    "observations": {
+      "working": {
+        "jit": 42858,
+        "host": 14659,
+        "host_and_jit": 57517,
+        "system_requests": {
+          "malloc": 10,
+          "bzero": 2,
+          "memcpy": 4,
+          "memset_pattern16": 1,
+          "free": 6
+        },
+        "by_symbol": {
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 161,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation": 514,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::has_active_scope": 80,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge": 240,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::shared_library_budget": 76,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::new": 72,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_capacity": 75,
+          "__rustc::__rust_no_alloc_shim_is_unstable_v2": 10,
+          "__rustc::__rust_alloc": 10,
+          "__rustc::__rdl_alloc": 70,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge": 45,
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge::{closure#0}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>": 225,
+          "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once": 351,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_nodes": 132,
+          "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot": 106,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix": 144,
+          "<mech_core::memory_runtime::identity::MemoryDomainId>::issue": 64,
+          "<mech_core::memory_runtime::domain::MemoryDomain>::host_arena_admission_bytes": 44,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve": 100,
+          "<mech_core::memory_runtime::allocation::FixedHostArena>::new": 184,
+          "<mech_core::memory_runtime::allocation::PlannedArenaProjection<u64>>::initialize": 82,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit": 529,
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>": 1587,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_with_worker_slots": 10,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage": 103,
+          "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot": 118,
+          "<core::option::Option<mech_core::snapshot::validation::Value> as mech_core::memory_runtime::allocation::PlannedArenaElement>::supports_planned_slot": 8,
+          "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix": 144,
+          "<mech_core::memory_runtime::allocation::PlannedArenaProjection<core::option::Option<mech_core::snapshot::validation::Value>>>::initialize": 94,
+          "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::new": 23,
+          "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": 32,
+          "<mech_gpu::native_artifact::program::runtime::collections::State>::new": 22,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 116,
+          "<alloc::vec::Vec<mech_gpu::native_artifact::program::runtime::session::CallCacheEntry>>::into_boxed_slice": 16,
+          "<mech_gpu::native_artifact::program::runtime::lines::State>::new": 23,
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit": 15,
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry": 383,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>": 5,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::import_turn": 129,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::put": 552,
+          "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes": 240,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueError>": 32,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::generation": 60,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::runtime::NativeExecutionError>": 24,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::writable_index": 40,
+          "<mech_core::snapshot::validation::Value as core::clone::Clone>::clone": 80,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 316,
+          "mech_canonical_program_entry_v1": 42858,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit": 30,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit_current": 81,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit": 643,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required": 222,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move": 144,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor": 60,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::complete_parent_continuation": 48,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::validate_selected_join_boundary": 30,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_source_prepaid": 27,
+          "<mech_gpu::native_artifact::program::prepare::map_admission::Layout>::group": 15,
+          "<core::option::Option<&mech_gpu::native_artifact::program::prepare::map_admission::Group>>::filter::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit::{closure#8}>": 39,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::iteration_abi::NativeIterationDescriptor>>": 15,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::arm_parent_continuation": 21,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::borrowed_action": 32,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper": 490,
+          "<mech_gpu::native_artifact::program::protocol::GlobalHelper>::decode": 62,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper": 1042,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::has_uninventoried_private_owners": 30,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget": 144,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::native_entry_preview": 56,
+          "mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::dims": 156,
+          "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq": 90,
+          "<mech_core::snapshot::data::MatrixValue>::elements": 4,
+          "<mech_core::snapshot::sequence::SequenceStorage>::view": 65,
+          "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 19,
+          "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 18,
+          "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_source_bound": 106,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::used": 21,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining": 4,
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining::{closure#0}, core::option::Option<(u64, u64)>>": 68,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_geometry": 15,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_inventory": 49,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_fixed_inventory": 119,
+          "<mech_gpu::native_artifact::program::runtime::lines::State>::coexistence": 25,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_dynamic_nodes": 56,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::retained_snapshot_nodes": 3,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::check_account": 46,
+          "core::ptr::drop_in_place::<mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>": 16,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::used_bytes": 3,
+          "core::ptr::drop_in_place::<mech_core::memory_runtime::budget::ManagedNodeReservation>": 26,
+          "<mech_core::memory_runtime::budget::ManagedNodeReservation as core::ops::drop::Drop>::drop": 32,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::copy_current": 201,
+          "<mech_core::snapshot::validation::Value>::numeric_matrix_replacement_constructor": 52,
+          "core::ptr::drop_in_place::<core::option::Option<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>>": 8,
+          "<mech_core::snapshot::validation::Value>::validate_against": 31,
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>": 546,
+          "alloc::boxed::box_new_uninit": 13,
+          "mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::cells": 32,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::Pending>>>": 14,
+          "<mech_gpu::native_artifact::program::protocol::abi::NumericBinaryFrame as core::cmp::PartialEq>::eq": 8,
+          "<alloc::vec::Vec<i64>>::into_boxed_slice": 15,
+          "<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>::finish_in_memory_budget": 74,
+          "mech_core::snapshot::validation::numeric_matrix::checked_numeric_buffer": 74,
+          "mech_core::snapshot::validation::numeric_matrix::numeric_matrix_data": 91,
+          "core::ptr::drop_in_place::<mech_core::snapshot::error::SnapshotValueError>": 10,
+          "<mech_core::schema::Schema>::validate_parameter_bounds": 69,
+          "mech_core::schema::shape::evaluate_body_extents": 26,
+          "mech_core::schema::shape::matrix_cardinality": 57,
+          "mech_core::snapshot::encoding::retained_flat_numeric_footprint": 67,
+          "core::ptr::drop_in_place::<mech_core::snapshot::encoding::ValueFootprintError>": 30,
+          "core::ptr::drop_in_place::<mech_core::schema::SchemaBody>": 22,
+          "mech_core::snapshot::validation::finalized_value_in_memory_budget::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>": 51,
+          "<mech_core::snapshot::validation::SnapshotBudgetOwnership>::prepare_fresh": 62,
+          "<mech_core::snapshot::validation::SnapshotBudgetRegistration>::allocate": 65,
+          "<mech_core::snapshot::validation::SnapshotBudgetOwnership>::transfer": 54,
+          "mech_core::snapshot::validation::new_frozen_value": 122,
+          "<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::initialize::<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::get_or_init<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::try_insert::{closure#0}>::{closure#0}, !>": 11,
+          "OUTLINED_FUNCTION_2": 7,
+          "OUTLINED_FUNCTION_0": 5,
+          "<std::sys::sync::once::queue::Once>::call": 42,
+          "<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::initialize<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::get_or_init<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::try_insert::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}": 12,
+          "OUTLINED_FUNCTION_1": 2,
+          "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>": 184,
+          "core::ptr::drop_in_place::<[core::option::Option<mech_core::snapshot::validation::Value>; 2]>": 14,
+          "core::ptr::drop_in_place::<mech_core::memory_runtime::budget::ManagedMemoryReservation>": 13,
+          "<mech_core::memory_runtime::budget::ManagedMemoryReservation as core::ops::drop::Drop>::drop": 45,
+          "__rustc::__rust_dealloc": 6,
+          "__rustc::__rdl_dealloc": 6,
+          "<core::slice::iter::ChunksExact<u64> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::any::check<&[u64], <mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::iteration_abi::NativeIterationDescriptor>>::visit_from_entry::{closure#2}>::{closure#0}, core::ops::control_flow::ControlFlow<()>>": 14,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::frozen_native_action": 8,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_action": 4,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_call": 4,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_exit": 4,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_span": 4,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::typed_output_helper": 109,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::parallel::Worker>>>": 7,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::invocation::Invocation>": 28,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::invocation::tail::State>>": 9,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::numeric_product_epilogues::Loan>>>": 11,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::invocation::joins::State>>": 11,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::invocation::parallel::Batch>>": 10,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::histogram::Loan>>>": 7,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::window::hashes::WindowHashes>>>": 7,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::publish_into": 65,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::publish_range": 108,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>": 30,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::state::ExecutionState>>": 51,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::collections::State>>": 14,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::lines::State>": 18,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>": 11,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueArena>": 19,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>": 86,
+          "<mech_core::memory_runtime::allocation::FixedHostArena as core::ops::drop::Drop>::drop": 140,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>": 32,
+          "<alloc::rc::Rc<mech_engine::resident::budget::ControlWorkAccountCell>>::drop_slow": 30,
+          "core::ptr::drop_in_place::<core::option::Option<mech_engine::resident::budget::workers::NativeWorkerWorkLoan>>": 8,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::session::constant_claims::ConstantClaims>>>": 11
+        },
+        "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+        "pid": 64145
+      },
+      "geometry": {
+        "jit": 42858,
+        "host": 14495,
+        "host_and_jit": 57353,
+        "system_requests": {
+          "malloc": 10,
+          "bzero": 2,
+          "memcpy": 4,
+          "memset_pattern16": 1,
+          "free": 6
+        },
+        "by_symbol": {
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 163,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation": 529,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::has_active_scope": 80,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge": 217,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::shared_library_budget": 76,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::new": 72,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_capacity": 75,
+          "__rustc::__rust_no_alloc_shim_is_unstable_v2": 10,
+          "__rustc::__rust_alloc": 10,
+          "__rustc::__rdl_alloc": 70,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge": 45,
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge::{closure#0}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>": 225,
+          "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once": 351,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_nodes": 132,
+          "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot": 170,
+          "<mech_core::memory_runtime::identity::MemoryDomainId>::issue": 64,
+          "<mech_core::memory_runtime::domain::MemoryDomain>::host_arena_admission_bytes": 44,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve": 100,
+          "<mech_core::memory_runtime::allocation::FixedHostArena>::new": 184,
+          "<mech_core::memory_runtime::allocation::PlannedArenaProjection<u64>>::initialize": 90,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit": 529,
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>": 1587,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_with_worker_slots": 10,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage": 103,
+          "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot": 174,
+          "<core::option::Option<mech_core::snapshot::validation::Value> as mech_core::memory_runtime::allocation::PlannedArenaElement>::supports_planned_slot": 8,
+          "<mech_core::memory_runtime::allocation::PlannedArenaProjection<core::option::Option<mech_core::snapshot::validation::Value>>>::initialize": 102,
+          "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::new": 23,
+          "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": 32,
+          "<mech_gpu::native_artifact::program::runtime::collections::State>::new": 22,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 116,
+          "<alloc::vec::Vec<mech_gpu::native_artifact::program::runtime::session::CallCacheEntry>>::into_boxed_slice": 16,
+          "<mech_gpu::native_artifact::program::runtime::lines::State>::new": 23,
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit": 15,
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry": 383,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::import_turn": 129,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::put": 552,
+          "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes": 240,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueError>": 32,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::generation": 60,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::runtime::NativeExecutionError>": 24,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::writable_index": 40,
+          "<mech_core::snapshot::validation::Value as core::clone::Clone>::clone": 80,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 316,
+          "mech_canonical_program_entry_v1": 42858,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit": 30,
+          "mech_gpu::native_artifact::program::runtime::hooks::admit_current": 81,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit": 643,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required": 222,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move": 144,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor": 60,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::complete_parent_continuation": 48,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::validate_selected_join_boundary": 30,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_source_prepaid": 27,
+          "<mech_gpu::native_artifact::program::prepare::map_admission::Layout>::group": 15,
+          "<core::option::Option<&mech_gpu::native_artifact::program::prepare::map_admission::Group>>::filter::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit::{closure#8}>": 39,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::iteration_abi::NativeIterationDescriptor>>": 15,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::arm_parent_continuation": 21,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::borrowed_action": 32,
+          "mech_gpu::native_artifact::program::runtime::hooks::helper": 490,
+          "<mech_gpu::native_artifact::program::protocol::GlobalHelper>::decode": 62,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper": 1039,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::has_uninventoried_private_owners": 30,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget": 144,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::native_entry_preview": 56,
+          "mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::dims": 154,
+          "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq": 90,
+          "<mech_core::snapshot::data::MatrixValue>::elements": 4,
+          "<mech_core::snapshot::sequence::SequenceStorage>::view": 65,
+          "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 19,
+          "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 18,
+          "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_source_bound": 106,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::used": 21,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining": 4,
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining::{closure#0}, core::option::Option<(u64, u64)>>": 68,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_geometry": 15,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_inventory": 49,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_fixed_inventory": 119,
+          "<mech_gpu::native_artifact::program::runtime::lines::State>::coexistence": 25,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_dynamic_nodes": 56,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::retained_snapshot_nodes": 3,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::check_account": 46,
+          "core::ptr::drop_in_place::<mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>": 16,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::used_bytes": 3,
+          "core::ptr::drop_in_place::<mech_core::memory_runtime::budget::ManagedNodeReservation>": 26,
+          "<mech_core::memory_runtime::budget::ManagedNodeReservation as core::ops::drop::Drop>::drop": 32,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::copy_current": 201,
+          "<mech_core::snapshot::validation::Value>::numeric_matrix_replacement_constructor": 52,
+          "core::ptr::drop_in_place::<core::option::Option<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>>": 8,
+          "<mech_core::snapshot::validation::Value>::validate_against": 31,
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>": 546,
+          "alloc::boxed::box_new_uninit": 13,
+          "mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::cells": 36,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::Pending>>>": 14,
+          "<mech_gpu::native_artifact::program::protocol::abi::NumericBinaryFrame as core::cmp::PartialEq>::eq": 8,
+          "<alloc::vec::Vec<i64>>::into_boxed_slice": 15,
+          "<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>::finish_in_memory_budget": 74,
+          "mech_core::snapshot::validation::numeric_matrix::checked_numeric_buffer": 74,
+          "mech_core::snapshot::validation::numeric_matrix::numeric_matrix_data": 91,
+          "core::ptr::drop_in_place::<mech_core::snapshot::error::SnapshotValueError>": 10,
+          "<mech_core::schema::Schema>::validate_parameter_bounds": 69,
+          "mech_core::schema::shape::evaluate_body_extents": 26,
+          "mech_core::schema::shape::matrix_cardinality": 57,
+          "mech_core::snapshot::encoding::retained_flat_numeric_footprint": 67,
+          "core::ptr::drop_in_place::<mech_core::snapshot::encoding::ValueFootprintError>": 30,
+          "core::ptr::drop_in_place::<mech_core::schema::SchemaBody>": 22,
+          "mech_core::snapshot::validation::finalized_value_in_memory_budget::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>": 51,
+          "<mech_core::snapshot::validation::SnapshotBudgetOwnership>::prepare_fresh": 62,
+          "<mech_core::snapshot::validation::SnapshotBudgetRegistration>::allocate": 65,
+          "<mech_core::snapshot::validation::SnapshotBudgetOwnership>::transfer": 54,
+          "mech_core::snapshot::validation::new_frozen_value": 122,
+          "<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::initialize::<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::get_or_init<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::try_insert::{closure#0}>::{closure#0}, !>": 11,
+          "OUTLINED_FUNCTION_2": 7,
+          "OUTLINED_FUNCTION_0": 5,
+          "<std::sys::sync::once::queue::Once>::call": 42,
+          "<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::initialize<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::get_or_init<<std::sync::once_lock::OnceLock<alloc::sync::Weak<mech_core::snapshot::validation::FrozenSnapshotStorage>>>::try_insert::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}": 12,
+          "OUTLINED_FUNCTION_1": 2,
+          "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>": 184,
+          "core::ptr::drop_in_place::<[core::option::Option<mech_core::snapshot::validation::Value>; 2]>": 14,
+          "core::ptr::drop_in_place::<mech_core::memory_runtime::budget::ManagedMemoryReservation>": 13,
+          "<mech_core::memory_runtime::budget::ManagedMemoryReservation as core::ops::drop::Drop>::drop": 45,
+          "__rustc::__rust_dealloc": 6,
+          "__rustc::__rdl_dealloc": 6,
+          "<core::slice::iter::ChunksExact<u64> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::any::check<&[u64], <mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::iteration_abi::NativeIterationDescriptor>>::visit_from_entry::{closure#2}>::{closure#0}, core::ops::control_flow::ControlFlow<()>>": 14,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::frozen_native_action": 8,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_action": 4,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_call": 4,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_exit": 4,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_native_span": 4,
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::typed_output_helper": 109,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::parallel::Worker>>>": 7,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::invocation::Invocation>": 28,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::invocation::tail::State>>": 9,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::numeric_product_epilogues::Loan>>>": 11,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::invocation::joins::State>>": 11,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::invocation::parallel::Batch>>": 10,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::histogram::Loan>>>": 7,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::invocation::window::hashes::WindowHashes>>>": 7,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::publish_into": 65,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::publish_range": 108,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>": 30,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::state::ExecutionState>>": 51,
+          "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::collections::State>>": 14,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::lines::State>": 18,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>": 11,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueArena>": 19,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>": 86,
+          "<mech_core::memory_runtime::allocation::FixedHostArena as core::ops::drop::Drop>::drop": 140,
+          "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>": 32,
+          "<alloc::rc::Rc<mech_engine::resident::budget::ControlWorkAccountCell>>::drop_slow": 30,
+          "core::ptr::drop_in_place::<core::option::Option<mech_engine::resident::budget::workers::NativeWorkerWorkLoan>>": 8,
+          "core::ptr::drop_in_place::<core::option::Option<alloc::boxed::Box<mech_gpu::native_artifact::program::runtime::session::constant_claims::ConstantClaims>>>": 11
+        },
+        "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+        "pid": 64191
+      }
+    },
+    "instruction_differences": [
+      [
+        "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix",
+        -144
+      ],
+      [
+        "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+        -144
+      ],
+      [
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+        64
+      ],
+      [
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot",
+        56
+      ],
+      [
+        "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge",
+        -23
+      ],
+      [
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation",
+        15
+      ],
+      [
+        "<mech_core::memory_runtime::allocation::PlannedArenaProjection<core::option::Option<mech_core::snapshot::validation::Value>>>::initialize",
+        8
+      ],
+      [
+        "<mech_core::memory_runtime::allocation::PlannedArenaProjection<u64>>::initialize",
+        8
+      ],
+      [
+        "core::ptr::drop_in_place::<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>",
+        -5
+      ],
+      [
+        "mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::cells",
+        4
+      ],
+      [
+        "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+        -3
+      ],
+      [
+        "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+        2
+      ],
+      [
+        "mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::dims",
+        -2
+      ]
+    ],
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "scope": "Whole second checked call including reached instructions in the matched JIT image and the executable. Shared-library implementations are outside the instruction census."
+  },
+  "same_requested_sizes_and_order": true,
+  "promoted": false,
+  "archive": {
+    "path": "qualification/round-218-reused-product-geometry/follow-up.tar.gz",
+    "sha256": "71541fa989561117c3cc666f8b1e38de4db0f07065d5ebcce7098365ea17f55e"
+  }
+}
