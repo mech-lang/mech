@@ -118,6 +118,7 @@ impl Terms for Broadcast {
                     self.columns,
                     op.reduced_on_left,
                     !op.reduced_on_left,
+                    None,
                     done,
                 );
                 b.switch_to_block(done);

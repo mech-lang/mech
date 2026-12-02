@@ -18,6 +18,11 @@ SUPPORT = {
 }
 
 SCOPE = {
+    "deriche": {"header":"8570ecf0f1db2dd23ee174861be7797cf636e1d6b87ca1604e34ab15536b3c91",
+        "visible":"imgOut (owned return)", "mutable_inputs":[], "c_scratch":["y1","y2"],
+        "included":["allocate imgOut, y1 and y2, run published kernel_deriche including coefficients, all four recursive filters and both image combines",
+                    "free y2, y1 and imgOut"],
+        "prepared":"only the 64 by 64 imgIn and alpha; none of the three output or scratch images are initialized by the published initializer"},
     "gramschmidt": {"header":"cdd62972c51689f2c0408da9aa5fd331e8883453ab4b29b653630f94edbba0c5",
         "visible":"A, R, Q (caller-owned inputs/outputs, in that order)", "mutable_inputs":["A","R","Q"],
         "c_scratch":[], "included":["call published kernel_gramschmidt on all three current matrices, including its scalar locals and return"],
@@ -96,6 +101,7 @@ def main():
     calls=v.validation(check.stdout.decode(),len(values),False)
     mats=case["inputs"]
     shape=([mats["A"]["shape"][0],mats["D"]["shape"][1]] if name=="3mm"
+           else mats["imgOut"]["shape"] if name=="deriche"
            else mats["y"]["shape"] if name=="durbin" else mats[scope["mutable_inputs"][0]]["shape"])
     visible_shapes=([mats[k]["shape"] for k in ("A","R","Q")] if name=="gramschmidt" else [shape])
     assert all(c["shapes"]==visible_shapes for c in calls.values())
@@ -163,6 +169,23 @@ def main():
         assert all(math.isfinite(struct.unpack(">d",bytes.fromhex(y))[0]) for _,y in rows)
         receipt["changed_oracle"]={"method":"published strict kernel on reversed r","raw_sha256":sha(out/"changed.stdout"),
                                    "rows":len(rows)}
+    if name=="deriche":
+        receipt["whole_timer_segments"]=["allocate imgOut/y1/y2; kernel_deriche","free y2/y1/imgOut"]
+        receipt["scalar_inputs"]={"alpha":mats["alpha"]}
+        for mode in ("changed","feedback"):
+            oracle=subprocess.run([str(target),mode],cwd=out,env=env,capture_output=True,check=True)
+            output=out/(mode+".stdout")
+            output.write_bytes(oracle.stdout)
+            words=[line.split() for line in oracle.stdout.decode().splitlines()]
+            width,height=shape
+            assert len(words)==width*height and all(len(row)==2 for row in words)
+            before=([((17*i+59*j+3*i*j)%97-48)/64.0 for i in range(width) for j in range(height)]
+                    if mode=="changed" else values)
+            assert [source for source,_ in words]==[struct.pack(">d",v).hex() for v in before]
+            assert all(math.isfinite(struct.unpack(">d",bytes.fromhex(result))[0]) for _,result in words)
+            receipt[mode+"_oracle"]={"method":"strict published kernel on a signed asymmetric image" if mode=="changed"
+                                     else "strict second filter of the published result",
+                                     "raw_sha256":sha(output),"rows":len(words)}
     if name=="gemm":
         receipt["scalars"]={k:mats[k] for k in ("alpha","beta")}
         receipt["whole_timer_segments"]=["kernel_gemm"]

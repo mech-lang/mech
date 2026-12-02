@@ -65,6 +65,7 @@ pub(super) fn flat(
     count: Value,
     left_scalar: bool,
     right_scalar: bool,
+    reject_nan: Option<Block>,
     done: Block,
 ) {
     let vector_type = types::F64.by(2).expect("two F64 lanes");
@@ -99,6 +100,11 @@ pub(super) fn flat(
         let p = address(b, right, at);
         b.ins().load(vector_type, MemFlags::new(), p, 0)
     };
+    if let Some(miss) = reject_nan {
+        super::numeric_product_epilogues::not_nan(b, a, true, miss);
+        super::numeric_product_epilogues::not_nan(b, c, true, miss);
+    }
+
     let next = f64_arithmetic(b, op, a, c);
     let p = address(b, output, at);
     b.ins().store(MemFlags::new(), next, p, 0);
@@ -123,6 +129,11 @@ pub(super) fn flat(
         let p = address(b, right, at);
         b.ins().load(types::F64, MemFlags::new(), p, 0)
     };
+    if let Some(miss) = reject_nan {
+        super::numeric_product_epilogues::not_nan(b, a, false, miss);
+        super::numeric_product_epilogues::not_nan(b, c, false, miss);
+    }
+
     let next = f64_arithmetic(b, op, a, c);
     let p = address(b, output, at);
     b.ins().store(MemFlags::new(), next, p, 0);
@@ -367,7 +378,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 for (block, rscalar) in [(rscalar, true), (rexact, false)] {
                     b.switch_to_block(block);
                     flat(
-                        b, op, left, right, sleft, sright, output, count, scalar, rscalar, complete,
+                        b, op, left, right, sleft, sright, output, count, scalar, rscalar, None, complete,
                     );
                 }
             }

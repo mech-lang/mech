@@ -254,6 +254,33 @@ pub(super) fn binary(
     if geometry[..2] != extents {
         return Err(backend("generator binary output geometry differs"));
     }
+    // Scalar and exact physical spans can use the same independent SIMD lanes
+    // as ordinary matrix operators. The synchronous generator still declines
+    // on a NaN operand before publishing its private result.
+    if geometry[2..].iter().all(|mode| *mode <= 1) {
+        let zero = b.ins().iconst(types::I64, 0);
+        let count = b.ins().iconst(types::I64, (extents[0] * extents[1]) as i64);
+        let mut buffer = [zero; 2];
+        let mut scalar = [zero; 2];
+        for (at, (data, literal)) in inputs.iter().enumerate() {
+            if let Some(value) = literal {
+                scalar[at] = *value;
+            } else {
+                buffer[at] = data.as_ref().expect("matrix generator operand")[0];
+                if geometry[at + 2] == 0 {
+                    scalar[at] = b.ins().load(types::I64, MemFlags::new(), buffer[at], 0);
+                }
+            }
+        }
+        let done = b.create_block();
+        super::super::numeric_binary::flat(
+            b, op, buffer[0], buffer[1], scalar[0], scalar[1], output, count,
+            geometry[2] == 0, geometry[3] == 0, Some(bad), done,
+        );
+        b.switch_to_block(done);
+        describe(b, words, layout, operation.output, output, extents);
+        return Ok(());
+    }
     let header = b.create_block();
     let body = b.create_block();
     let done = b.create_block();

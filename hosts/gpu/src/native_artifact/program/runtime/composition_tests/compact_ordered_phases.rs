@@ -154,3 +154,39 @@ fn compact_reflected_map_counts_only_completed_selected_stores_in_linked_objects
         );
     }
 }
+
+#[test]
+fn compact_row_generators_require_two_nonescaping_views_of_the_same_row() {
+    let config =
+        NativeCompilerConfiguration::capture([("MECH_COMPACT_SOURCE_WORK".into(), "1".into())]);
+    let catalog = mech_stdlib::source_catalog();
+    let filter = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/polybench/deriche.mec"
+    ));
+    // Each pass still has the same two source kernels. The second projection
+    // now gathers a column, so both roots must use ordinary compact execution.
+    let column = filter.replace("#Anticausal([image[i,j]", "#Anticausal([image[j,i]");
+    assert_ne!(filter, column);
+    for (source, expected_roots) in [(filter, 2), (column.as_str(), 0)] {
+        for artifact in super::artifacts(source) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, true, None,
+            )
+            .unwrap();
+            let roots = meta["closed_row_generators"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            assert_eq!(roots.len(), expected_roots);
+            for root in roots {
+                let [left, right] = root["borrowed_row_maps"].as_array().unwrap().as_slice() else {
+                    panic!("expected both source projections");
+                };
+                assert_eq!(left["matrix_value"], right["matrix_value"]);
+                assert_ne!(left["entry"], right["entry"]);
+                assert_ne!(left["map_output_value"], right["map_output_value"]);
+                assert_eq!(left["cells_per_row"], 64);
+                assert_eq!(right["cells_per_row"], 64);
+                assert_eq!(root["destination_shape"], serde_json::json!([64,64]));
+            }
+        }
+    }
+}

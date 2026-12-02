@@ -1,6 +1,9 @@
 //! Native collection builders and fresh selected range cursors. Checked
 //! whole-collection emitters fill private backing from the same Plan. The
 //! shared source CFG remains available for ordinary execution and replay.
+#[path = "generator_rows.rs"]
+mod generator_rows;
+
 use super::{
     arrays::{self, Arrays},
     constants::Initial,
@@ -93,6 +96,7 @@ pub(super) struct Collections {
     dense_scalar_cursors: Vec<Option<u32>>,
     rectangles: Vec<Option<RectangularMap>>,
     masked_scratch: Option<StackSlot>,
+    generators: generator_rows::Generators,
     uniform_f64: Vec<NativeUniformWordCollection>,
 }
 fn variable(b: &mut FunctionBuilder<'_>, zero: Value) -> Variable {
@@ -283,7 +287,11 @@ impl Collections {
         let uniform_f64 = facts.uniform_f64_collections().into_iter()
             .filter(|proof| owns_iteration(proof.iteration() as usize) && owns_collection(proof.collection() as usize))
             .collect();
+        let generators = generator_rows::Generators::derive(
+            b, prepared, zero, owners.is_some(), &owns_iteration, &owns_collection,
+        );
         Ok(Self {
+            generators,
             builders,
             cursors,
             rows_set,
@@ -293,6 +301,10 @@ impl Collections {
             uniform_f64,
         })
     }
+    pub(super) fn row_generator_summary(&self, prepared: &PreparedNativeProgram) -> Vec<serde_json::Value> {
+        self.generators.summary(prepared)
+    }
+
     fn cursor(&self, id: u32) -> Result<&Cursor, NativeCompileError> {
         self.cursors[id as usize]
             .as_ref()
@@ -401,6 +413,9 @@ impl Collections {
                 self.set(b, *collection, &[zero, zero, zero, rows, zero, zero]);
                 if let Some(rectangle) = &self.rectangles[*collection as usize] {
                     b.def_var(rectangle.row_major, zero);
+                }
+                if let Some(canonical) = self.generators.canonical(*collection) {
+                    b.def_var(canonical, zero);
                 }
                 arrays.release(b, previous, error);
             }
@@ -623,6 +638,11 @@ impl Collections {
                         let mut transpose = needs_transpose(b, view[3], view[4]);
                         if let Some(rectangle) = &self.rectangles[*collection as usize] {
                             let row_major = b.use_var(rectangle.row_major);
+                            let staged = b.ins().icmp_imm(IntCC::Equal, row_major, 0);
+                            transpose = b.ins().band(transpose, staged);
+                        }
+                        if let Some(canonical) = self.generators.canonical(*collection) {
+                            let row_major = b.use_var(canonical);
                             let staged = b.ins().icmp_imm(IntCC::Equal, row_major, 0);
                             transpose = b.ins().band(transpose, staged);
                         }
@@ -956,6 +976,7 @@ impl Collections {
         error: Block,
     ) -> Result<(), NativeCompileError> {
         let cursor = self.cursor(iteration)?;
+        self.generators.emit(module, self, b, words, layout, arrays, prepared, iteration, cursor, exit, error)?;
         if let Some(proof) = self.uniform_f64.iter().find(|p| p.iteration() == iteration) {
             let index = b.use_var(cursor.index);
             let fresh = b.ins().icmp_imm(IntCC::Equal, index, 0);

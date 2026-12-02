@@ -190,7 +190,7 @@ fn refusals(bindings: &Bindings) {
     println!("refusal alias {} {}", overlap.status, overlap.origin);
 }
 
-#[cfg(not(gram_controls))]
+#[cfg(not(any(gram_controls, deriche_controls)))]
 pub(super) fn run() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let actor = args.first().unwrap().as_str();
@@ -266,3 +266,18 @@ mod gram;
 
 #[cfg(gram_controls)]
 pub(super) fn run() { gram::run(); }
+
+#[cfg(deriche_controls)]
+#[path = "durbin.rs"]
+mod ordinary_prepared;
+#[cfg(deriche_controls)]
+#[path = "deriche.rs"]
+mod deriche;
+#[cfg(all(deriche_controls, not(deriche_edges)))]
+pub(super) fn run() { deriche::run(); }
+
+#[cfg(all(deriche_controls, deriche_edges))]
+#[path = "deriche_edges.rs"]
+mod deriche_edges;
+#[cfg(all(deriche_controls, deriche_edges))]
+pub(super) fn run() { deriche_edges::run(); }

@@ -87,7 +87,7 @@ def setup(args):
     require(source==case["mech_sha256"],"source changed")
     n=len(case["expected"])
     prepared=args.lane=="prepared"
-    require(not (case_name=="durbin" and args.lane=="kernel"),"Durbin requires the prepared ordinary entry")
+    require(not (case_name in ("deriche","durbin") and args.lane=="kernel"),"This program requires the prepared ordinary entry")
     pf,pa=validated_arm(prev,case_name,source,n,["whole","prepared"] if prepared else ["whole"])
     modes=["whole","raw"] if args.lane=="kernel" else ["whole","prepared"] if prepared else ["whole"]
     cf,ca=validated_arm(cand,case_name,source,n,modes)
@@ -132,6 +132,16 @@ def setup(args):
                 require(sha(folder/form/"gram_oracle.rs")==evidence["forms"][form]["changed_oracle_source_sha256"]
                         and evidence["forms"][form]["actors"]["whole"]["actual"]["liveout_sha256"]==c["calls"]["actual"]["liveout_sha256"],
                         "Gram–Schmidt input oracle or output bits differ")
+    if case_name=="deriche":
+        require(c["upstream_mutated_inputs"]==[] and c["upstream_scratch"]==["y1","y2"]
+                and c["visible_shape"]==case["inputs"]["imgIn"]["shape"]
+                and c["whole_timer_segments"]==["allocate imgOut/y1/y2; kernel_deriche","free y2/y1/imgOut"]
+                and c["changed_oracle"]["raw_sha256"]==sha(control/"changed.stdout"),"Deriche control scope or oracle changed")
+        for folder in (prev,cand):
+            rec=read(folder/"qualification.json")
+            require(rec["changed_control"]=={"receipt_sha256":sha(control/"qualification.json"),"raw_sha256":sha(control/"changed.stdout")}
+                    and all(rec["forms"][form]["changed_oracle_source_sha256"]==sha(folder/form/"deriche_oracle.rs")
+                            for form in ("original","decoded")),"Deriche worker changed-input oracle differs")
     if case_name=="durbin":
         require(c["upstream_mutated_inputs"]==[] and c["visible_shape"]==case["inputs"]["y"]["shape"]
                 and c["changed_oracle"]["raw_sha256"]==sha(control/"changed.stdout"),
@@ -143,6 +153,11 @@ def setup(args):
             for form in ("original","decoded"):
                 require(receipt["forms"][form]["changed_oracle_source_sha256"]==
                         sha(arm/form/"durbin_oracle.rs"),"changed input header mismatch")
+    if case_name=="deriche":
+        for form in ("original","decoded"):
+            evidence=[read(folder/"qualification.json")["forms"][form]["edge_witness"] for folder in (prev,cand)]
+            require(evidence[0]["empty_errors"]==evidence[1]["empty_errors"] and all(row["alias_feedback_cells"]==4096 for row in evidence),
+                    "Deriche candidate must preserve source-order empty-axis errors and retained output aliases")
     if case_name=="gemm":
         matrices={k:case["inputs"][k]["shape"] for k in ("A","B","C")}
         require(c["matrix_shapes"]==matrices and c["visible_shape"]==matrices["C"]
@@ -215,14 +230,14 @@ def main():
     p.add_argument("action",choices=("plan","run"))
     for key in ("repo","previous","candidate","control","strict-kernel","out"):
         p.add_argument("--"+key,type=lambda arg:Path(arg).resolve(),required=True)
-    p.add_argument("--case",choices=("3mm","doitgen","gemm","durbin","gramschmidt"),default="3mm")
+    p.add_argument("--case",choices=("3mm","doitgen","gemm","durbin","gramschmidt","deriche"),default="3mm")
     p.add_argument("--lane",choices=("whole","kernel","prepared"),required=True)
     p.add_argument("--phase",choices=("screen","confirm"),required=True)
     args=p.parse_args()
     if args.case=="gramschmidt" and args.lane!="whole":
         p.error("Gram–Schmidt is qualified for --lane whole")
-    if args.lane=="prepared" and args.case!="durbin":
-        p.error("the prepared ordinary-entry lane currently has a complete Durbin control")
+    if args.lane=="prepared" and args.case not in ("durbin","deriche"):
+        p.error("the prepared ordinary-entry lane currently has complete Durbin and Deriche controls")
     workers,fingerprints,expected,values,validation=setup(args)
     roles,seed,schedule=order(args.case,args.lane,args.phase)
     whole=args.lane=="whole"
@@ -240,6 +255,8 @@ def main():
     if args.lane=="prepared":
         fixed["boundary"]="One complete ordinary mech_compact_closed_v2 call on a prepared packet, system heap and result descriptor. Source-required storage, allocation, numerical work and owned output construction are inside. Input setup, inspection and release are outside. Compare to the published strict C kernel with its returned y storage ready and recurrence scratch local to the kernel."
         fixed["estimand"]="previous prepared ordinary / pinned kernel C and candidate prepared ordinary / pinned kernel C; previous/candidate speedup"
+    if args.case=="deriche" and args.lane=="prepared":
+        fixed["boundary"]="One complete ordinary mech_compact_closed_v2 call with prepared input, heap and result descriptor, including its internal allocation and returned owned matrix. Strict C times all four recursive filters, both image combines and coefficient computation with imgIn, imgOut, y1 and y2 prepared outside."
     out=args.out
     if args.action=="plan":
         out.mkdir(parents=True,exist_ok=False)
@@ -295,6 +312,10 @@ def main():
                 tar.add(folder/"original/score-prepared",arcname=role+"/original/score-prepared")
             if args.case=="gramschmidt":
                 tar.add(folder/"original/gram_oracle.rs",arcname=role+"/original/gram_oracle.rs")
+            if args.case=="deriche":
+                for form in ("original","decoded"):
+                    for support in ("deriche_oracle.rs","deriche_feedback.rs","deriche_edges.rs","edges.stdout"):
+                        tar.add(folder/form/support,arcname=f"{role}/{form}/{support}")
             if args.case=="durbin":
                 tar.add(folder/"original/durbin_oracle.rs",arcname=role+"/original/durbin_oracle.rs")
         if args.lane=="kernel":

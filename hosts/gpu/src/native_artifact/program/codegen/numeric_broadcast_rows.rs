@@ -86,6 +86,7 @@ fn rows(
         columns,
         left_repeated,
         right_repeated,
+        None,
         next_row,
     );
     b.switch_to_block(next_row);

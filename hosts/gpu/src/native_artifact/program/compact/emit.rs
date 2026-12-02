@@ -923,6 +923,7 @@ fn define_entry<M: Module>(
             .flatten();
         let controllers;
         let capacity_growth;
+        let row_generators;
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
         let mut omitted_copy_owners = Vec::new();
@@ -1017,6 +1018,7 @@ fn define_entry<M: Module>(
                 .filter(|u| !u.helper && !share_source_packets)
                 .map(|u| u.split.reserve(&mut b))
                 .transpose()?;
+            row_generators = collections.row_generator_summary(prepared);
             let reuse_state = overwrite_reuse
                 .iter()
                 .map(|proof| super::overwrite_reuse::State::declare(module, &mut b, proof, zero))
@@ -2868,6 +2870,9 @@ fn define_entry<M: Module>(
                     report["phase_call_storage"]["output_borrowed_from_private_source_result"] =
                         serde_json::json!(true);
                 }
+            }
+            if !row_generators.is_empty() {
+                report["closed_row_generators"] = serde_json::json!(row_generators);
             }
             report["transpose_product_views"] = serde_json::json!(view_decisions);
             if !projections.is_empty() {

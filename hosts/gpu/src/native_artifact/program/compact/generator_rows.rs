@@ -1,0 +1,335 @@
+//! Compact invocation of an existing closed generator with read-only row loans.
+//! Its private banks, output staging and scalar capture words are synchronous.
+//! Only a completed generator may replace the ordinary collection builder.
+use super::*;
+use crate::native_artifact::codegen::{control::plan::CodePlan, options::OptimizationOptions};
+use crate::native_artifact::program::{
+    codegen::numeric_generator,
+    prepare::numeric_generators::{
+        banks::{Frame, MatrixView},
+        funding::Selected,
+        rows,
+    },
+};
+use std::{
+    collections::BTreeSet,
+    mem::{offset_of, size_of},
+};
+
+// One shared stack reservation per compact function. Larger geometries keep
+// their ordinary checked source path.
+const MAX_LOCAL_BYTES: usize = 64 * 1024;
+
+struct Offsets {
+    scratch: usize,
+    output: usize,
+    captures: usize,
+    bytes: usize,
+}
+
+impl Offsets {
+    fn for_region(plan: &Plan, selected: &Selected) -> Option<Self> {
+        let region = &selected.region;
+        let scratch = size_of::<Frame>();
+        let bank_cells = usize::try_from(selected.banks.elements).ok()?;
+        let output = scratch.checked_add(bank_cells.checked_mul(8)?)?;
+        let cells = usize::try_from(region.extents[0].checked_mul(region.extents[1])?).ok()?;
+        let captures = output.checked_add(cells.checked_mul(8)?)?;
+        let max_capture = region
+            .captures
+            .iter()
+            .copied()
+            .filter(|&v| plan.values()[v as usize].scalar_kind().is_some())
+            .max()
+            .unwrap_or(0);
+        let bytes = captures.checked_add((max_capture as usize).checked_add(1)?.checked_mul(8)?)?;
+        (cells > 0 && bank_cells > 0 && bytes <= MAX_LOCAL_BYTES).then_some(Self {
+            scratch,
+            output,
+            captures,
+            bytes,
+        })
+    }
+}
+
+struct Region {
+    selected: usize,
+    offsets: Offsets,
+    canonical: Variable,
+    row_sites: Vec<serde_json::Value>,
+}
+pub(super) struct Generators {
+    regions: BTreeMap<u32, Region>,
+    slot: Option<StackSlot>,
+}
+
+impl Generators {
+    pub(super) fn derive(
+        b: &mut FunctionBuilder<'_>,
+        prepared: &PreparedNativeProgram,
+        zero: Value,
+        serial: bool,
+        owns_iteration: impl Fn(usize) -> bool,
+        owns_collection: impl Fn(usize) -> bool,
+    ) -> Self {
+        let plan = prepared.plan();
+        let facts = plan.facts();
+        let mut regions = BTreeMap::new();
+        let mut bytes = 0;
+        if serial && prepared.metadata().parallel.regions.is_empty() {
+            for (selected, group) in prepared
+                .metadata()
+                .numeric_generators
+                .regions
+                .iter()
+                .enumerate()
+            {
+                let source = &group.region;
+                if !owns_collection(source.collection as usize)
+                    || group
+                        .banks
+                        .loops
+                        .iter()
+                        .any(|&id| !owns_iteration(id as usize))
+                    || source
+                        .maps
+                        .iter()
+                        .any(|map| !owns_collection(map.region.collection as usize))
+                {
+                    continue;
+                }
+                // Both consumers must accept exactly the same nonescaping,
+                // contiguous row. The shared proof checks all reads and uses,
+                // dominance, the fixed bounds, and the whole compact source CFG.
+                let mut reads = BTreeSet::new();
+                let mut repeated = false;
+                let mut row_sites = Vec::new();
+                for (map, bridge) in source.maps.iter().zip(&source.map_bridges) {
+                    if let Some(row) = rows::prove(&facts, source, &group.banks, map, bridge) {
+                        repeated |=
+                            !reads.insert((row.matrix, row.columns, row.first_column, map.count));
+                        row_sites.push(serde_json::json!({
+                            "entry": map.entry, "matrix_value": row.matrix,
+                            "first_column_zero_based": row.first_column, "matrix_columns": row.columns,
+                            "cells_per_row": map.count, "map_output_value": map.output,
+                        }));
+                    }
+                }
+                if !repeated {
+                    continue;
+                }
+                let Some(offsets) = Offsets::for_region(plan, group) else {
+                    continue;
+                };
+                bytes = bytes.max(offsets.bytes);
+                regions.insert(
+                    source.collection,
+                    Region {
+                        selected,
+                        offsets,
+                        canonical: variable(b, zero),
+                        row_sites,
+                    },
+                );
+            }
+        }
+        let slot = (bytes != 0).then(|| {
+            b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot,
+                bytes as u32,
+                3,
+            ))
+        });
+        Self { regions, slot }
+    }
+
+    pub(super) fn canonical(&self, collection: u32) -> Option<Variable> {
+        Some(self.regions.get(&collection)?.canonical)
+    }
+
+    pub(super) fn summary(&self, prepared: &PreparedNativeProgram) -> Vec<serde_json::Value> {
+        self.regions
+            .values()
+            .map(|row| {
+                let group = &prepared.metadata().numeric_generators.regions[row.selected];
+                serde_json::json!({"header":group.region.header,"exit":group.region.exit,
+                "borrowed_row_maps":row.row_sites,"source_children":group.banks.children,
+                "source_sites":group.region.sites,"scratch_cells":group.banks.elements,
+                "private_extent_bytes":row.offsets.bytes,"destination_shape":group.region.extents})
+            })
+            .collect()
+    }
+
+    pub(super) fn emit<M: Module>(
+        &self,
+        module: &mut M,
+        collections: &Collections,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        arrays: &Arrays,
+        prepared: &PreparedNativeProgram,
+        iteration: u32,
+        cursor: &Cursor,
+        exit: Block,
+        error: Block,
+    ) -> Result<(), NativeCompileError> {
+        let plan = prepared.plan();
+        let Loop::Collection(source) = &plan.iterations()[iteration as usize] else {
+            return Ok(());
+        };
+        let Some(row) = self.regions.get(&source.collection()) else {
+            return Ok(());
+        };
+        let group = &prepared.metadata().numeric_generators.regions[row.selected];
+        let region = &group.region;
+        if iteration != region.iteration {
+            return Ok(());
+        }
+        let zero = b.ins().iconst(types::I64, 0);
+        let one = b.ins().iconst(types::I64, 1);
+        let ordinary = b.create_block();
+        let require = |b: &mut FunctionBuilder<'_>, valid| {
+            let next = b.create_block();
+            b.ins().brif(valid, next, &[], ordinary, &[]);
+            b.switch_to_block(next);
+        };
+        let existing = collections.view(b, region.collection);
+        for current in [
+            b.use_var(cursor.index),
+            existing[1],
+            existing[2],
+            existing[5],
+        ] {
+            let fresh = b.ins().icmp_imm(IntCC::Equal, current, 0);
+            require(b, fresh);
+        }
+        for (actual, expected) in [(cursor.start, region.start), (cursor.count, region.count)] {
+            let current = b.use_var(actual);
+            let same = b.ins().icmp_imm(IntCC::Equal, current, expected as i64);
+            require(b, same);
+        }
+        // Outstanding source operations after this generator can still allocate.
+        // With append-only bounded storage their first failing source origin
+        // depends on how many earlier allocations succeeded. Keep that order
+        // until a funding proof covers the entire remaining computation.
+        let bounded = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
+        let bounded = module.declare_func_in_func(bounded, b.func);
+        let call = b.ins().call(bounded, &[arrays.heap]);
+        let ordered = b.inst_results(call)[0];
+        let automatic = b.ins().icmp_imm(IntCC::Equal, ordered, 0);
+        require(b, automatic);
+        let frame = b
+            .ins()
+            .stack_addr(types::I64, self.slot.expect("prepared row frame"), 0);
+        let scratch = b.ins().iadd_imm(frame, row.offsets.scratch as i64);
+        let staged = b.ins().iadd_imm(frame, row.offsets.output as i64);
+        let locals = b.ins().iadd_imm(frame, row.offsets.captures as i64);
+        let count = region.extents[0] * region.extents[1];
+        let elements = b.ins().iconst(types::I64, count as i64);
+        let bank_count = b.ins().iconst(types::I64, group.banks.elements as i64);
+        let visits = b.ins().iconst(types::I64, region.count as i64);
+        for (at, value) in [
+            (offset_of!(Frame, output), staged),
+            (offset_of!(Frame, output_elements), elements),
+            (offset_of!(Frame, scratch), scratch),
+            (offset_of!(Frame, scratch_elements), bank_count),
+            (offset_of!(Frame, epoch), one),
+            (offset_of!(Frame, issued), one),
+            (offset_of!(Frame, completed), zero),
+            (offset_of!(Frame, source_count), visits),
+        ] {
+            b.ins().store(MemFlags::new(), value, frame, at as i32);
+        }
+        for i in 0..group.banks.loops.len() {
+            b.ins().store(
+                MemFlags::new(),
+                zero,
+                frame,
+                (offset_of!(Frame, traversals) + i * 8) as i32,
+            );
+        }
+        for (i, input) in group.banks.inputs.iter().enumerate() {
+            let base = layout.slot(input.value);
+            let count = words.read(b, base + 1);
+            let capacity = words.read(b, base + 2);
+            let fits = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, count, capacity);
+            require(b, fits);
+            let start = offset_of!(Frame, inputs) + i * size_of::<MatrixView>();
+            for (from, field) in [
+                (0, offset_of!(MatrixView, input)),
+                (1, offset_of!(MatrixView, count)),
+                (3, offset_of!(MatrixView, rows)),
+                (4, offset_of!(MatrixView, columns)),
+            ] {
+                let value = words.read(b, base + from);
+                b.ins()
+                    .store(MemFlags::new(), value, frame, (start + field) as i32);
+            }
+        }
+        for &v in &region.captures {
+            if plan.values()[v as usize].scalar_kind().is_some() {
+                let value = words.read(b, layout.slot(v));
+                b.ins()
+                    .store(MemFlags::new(), value, locals, (v * 8) as i32);
+            }
+        }
+        // Match the ordinary generator's initialized private scratch. Its
+        // output is written cell-by-cell before complete; no reads use it.
+        let clear = b.create_block();
+        b.append_block_param(clear, types::I64);
+        let ready = b.create_block();
+        b.ins().jump(clear, &[zero.into()]);
+        b.switch_to_block(clear);
+        let i = b.block_params(clear)[0];
+        let offset = b.ins().ishl_imm(i, 3);
+        let dest = b.ins().iadd(scratch, offset);
+        b.ins().store(MemFlags::new(), zero, dest, 0);
+        let next = b.ins().iadd_imm(i, 1);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bank_count);
+        b.ins().brif(more, clear, &[next.into()], ready, &[]);
+        b.switch_to_block(ready);
+        let complete = b.create_block();
+        let miss = b.create_block();
+        b.append_block_param(miss, types::I64);
+        numeric_generator::emit(
+            b,
+            OptimizationOptions::default(),
+            CodePlan::Program(prepared),
+            region,
+            &group.banks,
+            frame,
+            locals,
+            complete,
+            miss,
+            ordinary,
+        )?;
+        b.switch_to_block(miss);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(complete);
+        // Keep speculative computation entirely private. Only the final
+        // canonical result acquires an owner. A failed reservation replays at
+        // the ordinary source header with the original builder and cursor.
+        let denied = b.create_block();
+        b.append_block_param(denied, types::I64);
+        let element = layout.ty(region.output).element()?;
+        let mut output = arrays.allocate(b, elements, element, false, denied)?;
+        let bytes = b.ins().ishl_imm(elements, 3);
+        arrays.copy(b, output[0], staged, bytes);
+        arrays.work(b, arrays::work_events::CELLS, |_| elements);
+        output[1] = elements;
+        output[3] = b.ins().iconst(types::I64, region.extents[0] as i64);
+        output[4] = b.ins().iconst(types::I64, region.extents[1] as i64);
+        collections.replace(b, arrays, region.collection, &output, error);
+        arrays.work(b, arrays::work_events::PHASE, |_| one);
+        b.def_var(row.canonical, one);
+        b.def_var(cursor.index, visits);
+        b.ins().jump(exit, &[]);
+        b.switch_to_block(denied);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        Ok(())
+    }
+}

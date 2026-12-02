@@ -87,7 +87,8 @@ def main():
              'calls_timed':0,'forms':{},'host_inputs':'typed inputs plus caller-visible final output in direct mode; generated temporary storage has no harness bindings',
              'worker_source_sha256':{f.name:digest(f) for f in (worker, template/'automatic.rs')}}
     durbin=args.case=='durbin'
-    if durbin or gram:
+    deriche=args.case=='deriche'
+    if durbin or gram or deriche:
         if not args.changed_control or args.direct_output:
             parser.error(f"{args.case} requires --changed-control and uses the ordinary entry")
         control=args.changed_control.resolve()
@@ -111,6 +112,21 @@ def main():
             changed=[int(new,16) for _,_,new in rows]
             receipt['worker_source_sha256']['gramschmidt.rs']=digest(template/'gramschmidt.rs')
             oracle_hash=hashlib.sha256(b''.join(bytes.fromhex(new) for _,_,new in rows)).hexdigest()
+        elif deriche:
+            image=case['inputs']['imgIn']
+            w,h=image['shape']
+            assert shapes==[cr['visible_shape']]==[[w,h]] and cr['scalar_inputs']=={'alpha':case['inputs']['alpha']}
+            expected=[((17*i+59*j+3*i*j)%97-48)/64.0 for i in range(w) for j in range(h)]
+            assert [r for r,_ in rows]==[struct.pack(">d",v).hex() for v in expected]
+            oracle_hash=hashlib.sha256(b''.join(bytes.fromhex(y) for _,y in rows)).hexdigest()
+            changed_inputs=[int(r,16) for r,_ in rows]
+            changed=[int(y,16) for _,y in rows]
+            assert digest(control/'feedback.stdout')==cr['feedback_oracle']['raw_sha256']
+            feedback_rows=[line.split() for line in (control/'feedback.stdout').read_text().splitlines()]
+            assert [bits for bits,_ in feedback_rows]==[struct.pack(">d",v).hex() for v in case['expected']]
+            feedback=[int(y,16) for _,y in feedback_rows]
+            assert all(math.isfinite(struct.unpack(">d",v.to_bytes(8,"big"))[0]) for v in feedback)
+            receipt['worker_source_sha256'].update({n:digest(template/n) for n in ('deriche.rs','durbin.rs','deriche_edges.rs')})
         else:
             assert [r for r,_ in rows]==[struct.pack(">d",v).hex() for v in reversed(case['inputs']['r']['values'])]
             changed=[int(y,16) for _,y in rows]
@@ -133,6 +149,14 @@ def main():
         (folder/'packets.rs').write_text(helper.packets(case,meta,shapes))
         shutil.copyfile(worker,folder/'main.rs')
         shutil.copyfile(template/'automatic.rs',folder/'automatic.rs')
+        if deriche:
+            ports={bytes.fromhex(p['name'].removeprefix('mech-source-input-')).decode():p for p in meta['inputs']}
+            assert set(ports)=={'alpha','imgIn'} and 'array_element' in ports['imgIn']['type']['kind']
+            (folder/'deriche_oracle.rs').write_text(f"const CHANGED_INPUT:&[u64]=&{changed_inputs};\n"
+                                                   +f"const CHANGED_OUTPUT:&[u64]=&{changed};\n")
+            (folder/'deriche_feedback.rs').write_text(f"const FILTERED_TWICE:&[u64]=&{feedback};\n")
+            for support in ('deriche.rs','durbin.rs','deriche_edges.rs'):
+                shutil.copyfile(template/support,folder/support)
         if durbin:
             ports=[p for p in meta['inputs'] if 'array_element' in p['type']['kind']]
             names=[bytes.fromhex(p['name'].removeprefix('mech-source-input-')).decode() for p in ports]
@@ -154,14 +178,32 @@ def main():
         rec['packet_source_sha256'] = digest(folder/'packets.rs')
         if durbin:
             rec['changed_oracle_source_sha256']=digest(folder/'durbin_oracle.rs')
+        if deriche:
+            rec['changed_oracle_source_sha256']=digest(folder/'deriche_oracle.rs')
         if gram:
             rec['changed_oracle_source_sha256']=digest(folder/'gram_oracle.rs')
+        if deriche:
+            edge_cmd=['rustc','--edition=2024','-C','opt-level=3','-C','panic=abort','-C','link-arg=entry.o',
+                      '--cfg','automatic_storage','--cfg','deriche_controls','--cfg','deriche_edges','main.rs','-o','edges']
+            run(edge_cmd,folder,folder/'edges-link.stdout',folder/'edges-link.stderr')
+            run([folder/'edges'],folder,folder/'edges.stdout',folder/'edges.stderr')
+            lines=[line.split() for line in (folder/'edges.stdout').read_text().splitlines()]
+            assert len(lines)==3 and lines[-1]==['aliased_retained_input','4096','second_output_survived','4096']
+            statuses=[]
+            for shape,row in zip(([0,64],[64,0]),lines[:2],strict=True):
+                assert row[0]=='empty' and list(map(int,row[1:3]))==shape and row[5:]==['retry','4096']
+                status,origin=map(int,row[3:5])
+                assert status!=0
+                statuses.append({'shape':shape,'status':status,'origin':origin})
+            rec['edge_witness']={'empty_errors':statuses,'alias_feedback_cells':len(feedback),'stdout_sha256':digest(folder/'edges.stdout'),
+                                 'worker_sha256':digest(folder/'edges'),'link':edge_cmd,
+                                 'feedback_oracle_sha256':digest(folder/'deriche_feedback.rs')}
         if args.direct_output:
             route = meta['automatic_matrix_storage']
             assert route['selected'] and route['direct_entry']['symbol'] == 'mech_compact_f64_into_v1'
             rec['placement'] = route
         for kind in ('score','probe'):
-            for actor in (('whole','prepared') if durbin else ('whole','raw') if args.direct_output else ('whole',)):
+            for actor in (('whole','prepared') if durbin or deriche else ('whole','raw') if args.direct_output else ('whole',)):
                 # Both ordinary actors compile the identical host with identical flags.
                 stem = kind if actor=='whole' else kind+'-'+actor
                 binary = folder/stem
@@ -172,6 +214,8 @@ def main():
                     cmd += ['--cfg','durbin_controls']
                 if gram:
                     cmd += ['--cfg','gram_controls']
+                if deriche:
+                    cmd += ['--cfg','deriche_controls']
                 if kind == 'probe':
                     cmd += ['--cfg','allocation_probe']
                 cmd += ['main.rs','-o',stem]
@@ -189,7 +233,7 @@ def main():
                         assert (row['liveout_sha256']!=warm)==(label=='changed')
                         if kind=='probe' and actor=='raw':
                             assert (row['system_allocations'],row['system_bytes'])==(0,0)
-                        if gram:
+                        if gram or deriche:
                             target=oracle_hash if label=='changed' else cr['calls']['actual']['liveout_sha256']
                             assert row['liveout_sha256']==target,(label,row['liveout_sha256'],target)
                         key=label if label=='changed' else 'fixture'
@@ -210,6 +254,9 @@ def main():
                     assert [r[1] for r in lines]==['short','alias']
                     rec.setdefault('refusals',{})[kind]={why:{'status':int(st),'origin':int(pc)} for _,why,st,pc in lines}
         print(args.case,form,rec['object_sha256'],list(rec['actors']),flush=True)
+    if deriche:
+        a,b=(receipt['forms'][f]['edge_witness'] for f in ('original','decoded'))
+        assert all(a[k]==b[k] for k in ('empty_errors','alias_feedback_cells','feedback_oracle_sha256','stdout_sha256'))
     receipt['complete']=True
     (out/'qualification.json').write_text(json.dumps(receipt,indent=2,allow_nan=False)+'\n')
 

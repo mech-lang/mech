@@ -525,6 +525,14 @@ impl Drop for Heap<'_> {
     }
 }
 
+/// A caller-supplied append-only arena has observable source-order allocation
+/// failures. A regional optimization may omit allocations only when a complete
+/// funding proof covers its continuation, or when using automatic storage.
+#[unsafe(no_mangle)]
+pub extern "C" fn mech_compact_requires_source_allocations(context: &Heap<'_>) -> u64 {
+    u64::from(context.workspace().is_some())
+}
+
 /// Successful allocation publishes the empty row geometry (length 0,
 /// one row, zero columns), even with zero backing capacity.
 ///

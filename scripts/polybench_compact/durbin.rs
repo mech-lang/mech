@@ -1,9 +1,10 @@
 //! The Durbin prepared lane calls the same entire owned-result entry as the whole lane.
 use super::*;
 
+#[cfg(durbin_controls)]
 include!("durbin_oracle.rs");
 
-fn prepared(label: &str, inputs: &Bindings, expected: &[u64], timed: bool) {
+pub(super) fn prepared(label: &str, inputs: &Bindings, expected: &[u64], timed: bool) {
     let mut storage = OwnerStorage::default();
     let mut heap = Heap::with_owner_storage(&mut storage);
     let mut output = [u64::MAX; OUTPUT_WORDS];
@@ -48,6 +49,7 @@ fn prepared(label: &str, inputs: &Bindings, expected: &[u64], timed: bool) {
     }
 }
 
+#[cfg(durbin_controls)]
 pub(crate) fn run() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [role, rest @ ..] = args.as_slice() else {
