@@ -1,0 +1,62 @@
+{
+  "registry": {
+    "working": {
+      "path": "/private/tmp/mech-polybench-optimization/round-220/invocation-matrix-loan/invocation-loan-driver",
+      "sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+      "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+      "source_head": "4b6be76b82c6b9fb209083b079696c1f192bd16c",
+      "source_patch_sha256": "cde45f6f21e5cda2e744be7039e40bc6c8e40c6f02996d32fd944de4e920f29c",
+      "build_log_sha256": "f3ce1e49a4a86576bf9b8464420c8088a47e462efb5da4af50b9ac2fc97a0556"
+    },
+    "candidate": {
+      "path": "/private/tmp/mech-polybench-optimization/round-223/consumed-tree-producers/tree-producers-driver",
+      "sha256": "ca5998cbdb382dc545afe869d661eed2dc70f86e38fef876e591cf132cd25376",
+      "compiler_fingerprint": "a24015bb6ddb7e6fdb799c8c537fff4f0e83a1d0d35dac8c641ef635d0cd49e0",
+      "source_head": "564610b75f309a90c12cada2ed9f9701f5c89a60",
+      "source_patch_sha256": "2b52f35a90ab8e4311c3709f5fbf6a027d72b8bf13aa90e209ab794ee5fe2216",
+      "build_log_sha256": "c1afcef7e620ce21d47f8c3b8e415d9c6b7fa0bcef21fab07c8093f96cc68b45"
+    },
+    "shared_early": {
+      "path": "/private/tmp/mech-polybench-optimization/round-224/tree-producer-linkage-control/shared-tree-driver",
+      "sha256": "8b361f6d3dbfdde4c05d07f24a0e0c1dab04d7005bec91a663fe8f292ecd1f14",
+      "compiler_fingerprint": "26a936de057b5e73f84ef6f1987bbae60d011a1608fc1ad011450391644b23cb",
+      "source_head": "1ff4ab504f9b243b0334bf689c60f70fd187e2b7",
+      "source_patch_sha256": "b02aa3252050059f0424a806959a3ac0b80207204ff55d38f568f1fdd691d8ba",
+      "build_log_sha256": "c1afcef7e620ce21d47f8c3b8e415d9c6b7fa0bcef21fab07c8093f96cc68b45",
+      "mode": "early"
+    },
+    "shared_final": {
+      "path": "/private/tmp/mech-polybench-optimization/round-224/tree-producer-linkage-control/shared-tree-driver",
+      "sha256": "8b361f6d3dbfdde4c05d07f24a0e0c1dab04d7005bec91a663fe8f292ecd1f14",
+      "compiler_fingerprint": "26a936de057b5e73f84ef6f1987bbae60d011a1608fc1ad011450391644b23cb",
+      "source_head": "1ff4ab504f9b243b0334bf689c60f70fd187e2b7",
+      "source_patch_sha256": "b02aa3252050059f0424a806959a3ac0b80207204ff55d38f568f1fdd691d8ba",
+      "build_log_sha256": "c1afcef7e620ce21d47f8c3b8e415d9c6b7fa0bcef21fab07c8093f96cc68b45",
+      "mode": "final"
+    }
+  },
+  "c_build": "/private/tmp/mech-polybench-optimization/rebuilt-c",
+  "schema": "mech.polybench.checked-tree-shared-executable-plan.v1",
+  "partition": "optimization",
+  "purpose": "Compare the same 3mm proof on a shared host. Verify whether the held-fixed 2mm, ATAX and Doitgen Objects reproduce the separate-executable timing difference.",
+  "selection": false,
+  "holdout_observations": 0,
+  "cases": [
+    "2mm",
+    "3mm",
+    "atax",
+    "doitgen"
+  ],
+  "c_sha256": {
+    "2mm": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+    "3mm": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "atax": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+    "doitgen": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e"
+  },
+  "objects_sha256": "700422f073e41a203cc06b5500e0bea165f2d9def76651ecca2b2ec422a2c3aa",
+  "schedule_sha256": "484fac05a20b10a725cf736c531bd972db63272ffffa608a716fe89e77862631",
+  "observations": 800,
+  "blocks": 20,
+  "reference_screen_sha256": "82b83468cbad5ba57d3aa633140e7619964f1e2b93b97cf05af6df35cbe2f932",
+  "script_sha256": "1422ac45a177b12e878a4c26c54f24368df0786c48e32a36e04848afed6946ca"
+}
