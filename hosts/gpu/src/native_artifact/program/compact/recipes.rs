@@ -34,6 +34,11 @@ pub(in crate::native_artifact) enum Recipe {
         operands: Box<[Value]>,
         output: Value,
     },
+    Numeric {
+        operation: super::numeric_matrices::Operation,
+        operands: Box<[Value]>,
+        output: Value,
+    },
     Pending(Primitive),
     None,
 }
@@ -234,7 +239,14 @@ pub(in crate::native_artifact) fn derive(
                 operands: operands.clone(),
                 output: *output,
             },
-            primitive => Recipe::Pending(primitive),
+            primitive => match super::numeric_matrices::Operation::derive(template) {
+                Some(operation) => Recipe::Numeric {
+                    operation,
+                    operands: operands.clone(),
+                    output: *output,
+                },
+                None => Recipe::Pending(primitive),
+            },
         },
         Action::Structural {
             source,

@@ -103,15 +103,19 @@ fn run() -> Result<Json, String> {
     let args: Vec<_> = std::env::args().collect();
     if !(3..=5).contains(&args.len()) {
         return Err(
-            "usage: polybench_qualification SOURCE.mec INPUTS.json [SAMPLES] [resident-reference|emit-object=PATH]"
+            "usage: polybench_qualification SOURCE.mec INPUTS.json [SAMPLES] [resident-reference|emit-object=PATH|compact-layout|emit-compact=PATH]"
                 .into(),
         );
     }
     if args
         .get(4)
-        .is_some_and(|mode| mode != "resident-reference" && !mode.starts_with("emit-object="))
+        .is_some_and(|mode| {
+            !matches!(mode.as_str(), "resident-reference" | "compact-layout")
+                && !mode.starts_with("emit-object=")
+                && !mode.starts_with("emit-compact=")
+        })
     {
-        return Err("the optional mode must be resident-reference or emit-object=PATH".into());
+        return Err("unknown PolyBench qualification mode".into());
     }
     let source = std::fs::read_to_string(&args[1]).map_err(err)?;
     let config: Json =
@@ -141,6 +145,26 @@ fn run() -> Result<Json, String> {
         .compile_artifact()
         .map_err(|e| format!("artifact: {e:?}"))?;
     let frontend_seconds = start.elapsed().as_secs_f64();
+    if args.get(4).map(String::as_str) == Some("compact-layout") {
+        let inventory =
+            mech_gpu::native_artifact::compact_native_layout_for_diagnostic(&artifact, &catalog)
+                .map_err(err)?;
+        return Ok(json!({"status":"ok","mode":"compact-layout","inventory":inventory}));
+    }
+    if let Some(path) = args.get(4).and_then(|mode| mode.strip_prefix("emit-compact=")) {
+        if path.is_empty() {
+            return Err("compact Object output path is empty".into());
+        }
+        let (bytes, metadata) =
+            mech_gpu::native_artifact::emit_compact_closed_object_for_diagnostic(&artifact, &catalog)
+                .map_err(err)?;
+        let path = std::path::Path::new(path);
+        std::fs::write(path, bytes).map_err(err)?;
+        let metadata_path = path.with_extension("metadata.json");
+        std::fs::write(&metadata_path, serde_json::to_vec_pretty(&metadata).map_err(err)?)
+            .map_err(err)?;
+        return Ok(json!({"status":"ok","mode":"emit-compact","path":path,"metadata":metadata_path}));
+    }
     if let Some(path) = args
         .get(4)
         .and_then(|mode| mode.strip_prefix("emit-object="))

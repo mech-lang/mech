@@ -66,8 +66,7 @@ fn cell(
     b.ins().store(MemFlags::new(), result, destination, 0);
 }
 
-#[cfg(test)]
-pub(super) fn emit(
+pub(in crate::native_artifact::program) fn emit(
     b: &mut FunctionBuilder<'_>,
     left: Value,
     right: Value,

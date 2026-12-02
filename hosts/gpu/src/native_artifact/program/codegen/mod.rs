@@ -148,7 +148,7 @@ mod numeric_broadcast_rows;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_dot_core;
 #[cfg(feature = "canonical-native-program")]
-mod numeric_product;
+pub(in crate::native_artifact::program) mod numeric_product;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_sum;
 #[cfg(feature = "canonical-native-program")]

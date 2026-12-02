@@ -388,7 +388,9 @@ fn define_entry<M: Module>(
     let memory = actions
         .iter()
         .enumerate()
-        .any(|(site, a)| flow.reachable[site] && matches!(a, Recipe::Buffer { .. }))
+        .any(|(site, recipe)| {
+            flow.reachable[site] && matches!(recipe, Recipe::Buffer { .. } | Recipe::Numeric { .. })
+        })
         || !plan.collections().is_empty();
     for (site, recipe) in actions.iter().enumerate() {
         if flow.reachable[site] {
@@ -1364,6 +1366,20 @@ fn define_entry<M: Module>(
                         *output,
                         error,
                     )?,
+                    Recipe::Numeric {
+                        operation,
+                        operands,
+                        output,
+                    } => super::numeric_matrices::emit(
+                        operation,
+                        arrays.as_ref().expect("concrete allocation entry"),
+                        b,
+                        &words,
+                        &layout,
+                        operands,
+                        *output,
+                        error,
+                    )?,
                     Recipe::Pending(_) => {
                         return Err(backend("compact unresolved operation passed preflight"));
                     }
@@ -1956,6 +1972,7 @@ fn define_entry<M: Module>(
                         Recipe::Read{source,index,output} => format!("Read {source:?} {index:?} {output:?}"),
                         Recipe::Length{source,output} => format!("Length {source:?} {output:?}"),
                         Recipe::Buffer{operation,operands,output} => format!("Buffer {operation:?} {operands:?} {output:?}"),
+                        Recipe::Numeric{operation,operands,output} => format!("Numeric {operation:?} {operands:?} {output:?}"),
                         Recipe::Pending(op) => format!("Pending {op:?}"),
                         Recipe::None => "Scalar/control".to_owned(),
                     },

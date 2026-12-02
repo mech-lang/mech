@@ -149,7 +149,7 @@ impl OwnerFlow {
                         }
                     }
                     Recipe::Read { source, .. } => uses[site].extend(owners(source.get())),
-                    Recipe::Buffer { operands, .. } => {
+                    Recipe::Buffer { operands, .. } | Recipe::Numeric { operands, .. } => {
                         // Includes the helper's owner inspection and all source
                         // payloads, even when the resulting value is unused.
                         for value in operands {

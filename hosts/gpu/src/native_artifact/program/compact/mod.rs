@@ -31,6 +31,7 @@ mod histogram;
 mod immutable_arrays;
 mod indexed_stores;
 mod inlining;
+mod numeric_matrices;
 pub(in crate::native_artifact) mod layout;
 mod le_scalar_stores;
 mod packed;
@@ -106,6 +107,7 @@ pub(in crate::native_artifact) fn inventory(
                 "read".into()
             }
             recipes::Recipe::Buffer { operation, .. } => format!("native:{operation:?}"),
+            recipes::Recipe::Numeric { operation, .. } => format!("native:{operation:?}"),
             recipes::Recipe::Pending(op) => format!("pending:{op:?}"),
             recipes::Recipe::None => "scalar/control".into(),
         };

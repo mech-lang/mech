@@ -3,7 +3,7 @@ use super::numeric_binary::address;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 
-pub(super) fn emit(
+pub(in crate::native_artifact::program) fn emit(
     b: &mut FunctionBuilder<'_>,
     input: Value,
     output: Value,
