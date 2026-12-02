@@ -218,6 +218,7 @@ impl Schedule {
     /// Every summary is on an acyclic path between consecutive root latches.
     /// Even if every site runs on every visit, the already-paid first base and
     /// at least one replay allowance remain after every subsequent debit.
+    #[cfg(feature = "canonical-native-program")]
     pub fn transaction_covers_debits(
         &self,
         root: &super::super::numeric_transaction::RootBound,
