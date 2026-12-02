@@ -1,0 +1,2515 @@
+{
+  "schema": "mech.polybench.component-campaign-plan.v2",
+  "campaign_id": "r230-packed-product-admission",
+  "component_id": "packed-product-admission",
+  "stage": "local",
+  "foundation": "round-103-integration-foundation.json",
+  "domain": {
+    "source_proof": "A prepared source-closed F64 matrix aggregate has independently shaped output fields, exact factory identities and a finite inventory of all elided operations.",
+    "types": "Existing source-closed F64 matrix product packs, including packed transpose views, scalar leaves and ordered field epilogues.",
+    "geometry": "The first successful product geometry computation records one exact tuple of input dimensions and same-account retained bytes. Subsequent matches reuse only the derived output axes, scalar modes and source resource bounds. Different shapes or retained sizes rederive.",
+    "effects": "Every run checks its actual current owners, schemas, original allowance and source fees, binds its own constructor, and admits/reserves its own storage. The observation retains no owner or execution authority.",
+    "affected": [
+      "bicg",
+      "mvt"
+    ],
+    "controls": {
+      "gemm": "A byte-identical standalone product epilogue shares the checked numeric host entry. GEMM had the largest off-path regression in the preceding assembly comparison.",
+      "covariance": "A byte-identical reduction/transpose product without a final aggregate pack. It was a second measured off-path regressor."
+    }
+  },
+  "implementations": {
+    "disabled": "Derive combined geometry and resource bounds from the individual field geometries on each entry.",
+    "enabled": "Reuse one exact matching pack geometry and resource bound in the existing descriptor. Recalculate when the key does not match."
+  },
+  "mechanism": "The reached MVT call executes 21449 host instructions when deriving the combined pack bounds and 19835 with the exact cached bounds. The generated instruction count is 12150 in both modes, with the same allocation requests, callback count, generated Object, output bits and execution report.",
+  "shared_runtime": [
+    "Existing exact product geometry, canonical aggregate constructor and source resource bounds",
+    "Checked invocation-owned input loans and sealed numeric pack output publication"
+  ],
+  "selector": {
+    "stage": "runtime",
+    "variable": "MECH_DIAGNOSTIC_PACK_GEOMETRY"
+  },
+  "actors": {
+    "A": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-220/invocation-matrix-loan/invocation-loan-driver",
+      "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+      "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+      "source_commit": "5884703e2967b00e80fac77ef6d106f63a849c75",
+      "source_patch_sha256": "cde45f6f21e5cda2e744be7039e40bc6c8e40c6f02996d32fd944de4e920f29c",
+      "build_log_sha256": "f3ce1e49a4a86576bf9b8464420c8088a47e462efb5da4af50b9ac2fc97a0556",
+      "setting": null,
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    },
+    "B": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-230/packed-product-admission/diagnostic-driver",
+      "driver_sha256": "759efb7c36da6f2df91e47c17fb413149c560959b2e83ecaf8d2ed4bbd63082a",
+      "compiler_fingerprint": "eea1b40734ba66195350b98954408d544469570f09144dd7cef98192c6f68f79",
+      "source_commit": "aea16126b1e0cae3f8696b69f3b37a2cf2daa26d",
+      "source_patch_sha256": "99833f7cb931a319ac7902c583c39284352c84d201206a0c116633d7f065646e",
+      "build_log_sha256": "2efc95403292a365c31eda46257de726154b29767fc518401c118097403c273c",
+      "setting": "derive",
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    },
+    "C": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-230/packed-product-admission/diagnostic-driver",
+      "driver_sha256": "759efb7c36da6f2df91e47c17fb413149c560959b2e83ecaf8d2ed4bbd63082a",
+      "compiler_fingerprint": "eea1b40734ba66195350b98954408d544469570f09144dd7cef98192c6f68f79",
+      "source_commit": "aea16126b1e0cae3f8696b69f3b37a2cf2daa26d",
+      "source_patch_sha256": "99833f7cb931a319ac7902c583c39284352c84d201206a0c116633d7f065646e",
+      "build_log_sha256": "2efc95403292a365c31eda46257de726154b29767fc518401c118097403c273c",
+      "setting": "reuse",
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    }
+  },
+  "local_results": [],
+  "created_at": "2026-12-02T15:04:03.098909+00:00",
+  "cases": [
+    "bicg",
+    "covariance",
+    "gemm",
+    "mvt"
+  ],
+  "worktree": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech",
+  "case_evidence": {
+    "bicg": {
+      "A": {
+        "code_bytes": 10724,
+        "stack_bytes": 112,
+        "values_sha256": "11cbdbac1939e6cae42d1e4ea0fedcf1f5bf23e353d43cb68c21ce23dfa2873c",
+        "report": "NativeProgramExecutionReport { work: 15108011128, comparison_work: 635037140, visits: 4, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e",
+        "object_bytes": 32672,
+        "output_packs": [
+          {
+            "elided_values": [
+              3,
+              4,
+              5
+            ],
+            "end": 5,
+            "entry": 2,
+            "external": [
+              0,
+              1,
+              2
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              4,
+              5
+            ],
+            "operators": [
+              2,
+              3,
+              4
+            ],
+            "parent": null,
+            "resume": 6,
+            "sites": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      },
+      "B": {
+        "code_bytes": 10724,
+        "stack_bytes": 112,
+        "values_sha256": "11cbdbac1939e6cae42d1e4ea0fedcf1f5bf23e353d43cb68c21ce23dfa2873c",
+        "report": "NativeProgramExecutionReport { work: 15108011128, comparison_work: 635037140, visits: 4, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e",
+        "object_bytes": 32672,
+        "output_packs": [
+          {
+            "elided_values": [
+              3,
+              4,
+              5
+            ],
+            "end": 5,
+            "entry": 2,
+            "external": [
+              0,
+              1,
+              2
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              4,
+              5
+            ],
+            "operators": [
+              2,
+              3,
+              4
+            ],
+            "parent": null,
+            "resume": 6,
+            "sites": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      },
+      "C": {
+        "code_bytes": 10724,
+        "stack_bytes": 112,
+        "values_sha256": "11cbdbac1939e6cae42d1e4ea0fedcf1f5bf23e353d43cb68c21ce23dfa2873c",
+        "report": "NativeProgramExecutionReport { work: 15108011128, comparison_work: 635037140, visits: 4, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e",
+        "object_bytes": 32672,
+        "output_packs": [
+          {
+            "elided_values": [
+              3,
+              4,
+              5
+            ],
+            "end": 5,
+            "entry": 2,
+            "external": [
+              0,
+              1,
+              2
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              4,
+              5
+            ],
+            "operators": [
+              2,
+              3,
+              4
+            ],
+            "parent": null,
+            "resume": 6,
+            "sites": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      }
+    },
+    "covariance": {
+      "A": {
+        "code_bytes": 12764,
+        "stack_bytes": 144,
+        "values_sha256": "24b1ea4429ec59aca6e6791e07bfe1cb493ad565627c187d76ae453489937de9",
+        "report": "NativeProgramExecutionReport { work: 21338086680, comparison_work: 897022306, visits: 5, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79",
+        "object_bytes": 38256,
+        "output_packs": []
+      },
+      "B": {
+        "code_bytes": 12764,
+        "stack_bytes": 144,
+        "values_sha256": "24b1ea4429ec59aca6e6791e07bfe1cb493ad565627c187d76ae453489937de9",
+        "report": "NativeProgramExecutionReport { work: 21338086680, comparison_work: 897022306, visits: 5, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79",
+        "object_bytes": 38256,
+        "output_packs": []
+      },
+      "C": {
+        "code_bytes": 12764,
+        "stack_bytes": 144,
+        "values_sha256": "24b1ea4429ec59aca6e6791e07bfe1cb493ad565627c187d76ae453489937de9",
+        "report": "NativeProgramExecutionReport { work: 21338086680, comparison_work: 897022306, visits: 5, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79",
+        "object_bytes": 38256,
+        "output_packs": []
+      }
+    },
+    "gemm": {
+      "A": {
+        "code_bytes": 13688,
+        "stack_bytes": 160,
+        "values_sha256": "412a31719edd11a60c16e5b4eb5b49d2b435a6c7a4650658235907d121511473",
+        "report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f",
+        "object_bytes": 33632,
+        "output_packs": []
+      },
+      "B": {
+        "code_bytes": 13688,
+        "stack_bytes": 160,
+        "values_sha256": "412a31719edd11a60c16e5b4eb5b49d2b435a6c7a4650658235907d121511473",
+        "report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f",
+        "object_bytes": 33632,
+        "output_packs": []
+      },
+      "C": {
+        "code_bytes": 13688,
+        "stack_bytes": 160,
+        "values_sha256": "412a31719edd11a60c16e5b4eb5b49d2b435a6c7a4650658235907d121511473",
+        "report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f",
+        "object_bytes": 33632,
+        "output_packs": []
+      }
+    },
+    "mvt": {
+      "A": {
+        "code_bytes": 32588,
+        "stack_bytes": 176,
+        "values_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+        "report": "NativeProgramExecutionReport { work: 22746940448, comparison_work: 953988634, visits: 4, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4",
+        "object_bytes": 59896,
+        "output_packs": [
+          {
+            "elided_values": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "end": 7,
+            "entry": 2,
+            "external": [
+              0,
+              2,
+              1,
+              4,
+              3
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              6,
+              9
+            ],
+            "operators": [
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 8,
+            "sites": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          }
+        ]
+      },
+      "B": {
+        "code_bytes": 32588,
+        "stack_bytes": 176,
+        "values_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+        "report": "NativeProgramExecutionReport { work: 22746940448, comparison_work: 953988634, visits: 4, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4",
+        "object_bytes": 59896,
+        "output_packs": [
+          {
+            "elided_values": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "end": 7,
+            "entry": 2,
+            "external": [
+              0,
+              2,
+              1,
+              4,
+              3
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              6,
+              9
+            ],
+            "operators": [
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 8,
+            "sites": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          }
+        ]
+      },
+      "C": {
+        "code_bytes": 32588,
+        "stack_bytes": 176,
+        "values_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+        "report": "NativeProgramExecutionReport { work: 22746940448, comparison_work: 953988634, visits: 4, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4",
+        "object_bytes": 59896,
+        "output_packs": [
+          {
+            "elided_values": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "end": 7,
+            "entry": 2,
+            "external": [
+              0,
+              2,
+              1,
+              4,
+              3
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              6,
+              9
+            ],
+            "operators": [
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 8,
+            "sites": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "environment": {},
+  "machine": {
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "processor": "arm64"
+  },
+  "pinned_files": {
+    "qualification": {
+      "path": "training-experiments/r230-packed-product-admission-qualification.json",
+      "sha256": "e3ee2087dd533921d6d538ed209cb40cb169b153c7436e4b187416a32eef4bb7"
+    },
+    "foundation": {
+      "path": "round-103-integration-foundation.json",
+      "sha256": "af39545b463bfbd201e9a1169600af71f25b0fa7f1ded114c05c099a2f997cb4"
+    },
+    "policy": {
+      "path": "component-retention-policy-v2.json",
+      "sha256": "b427d00d406df7f1033a231873d860690576f261d547c228a4d9042141bbe9d0"
+    },
+    "target": {
+      "path": "optimization-target-policy-v11.json",
+      "sha256": "bfb51108297fb23b87240338f46eaa1f58e940b8ff6f210dde813dfc00e2a8a0"
+    },
+    "protocol": {
+      "path": "optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "cases": {
+      "path": "cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "evidence:qualified_source_and_live_objects": {
+      "path": "qualification/round-230-packed-product-admission/preflight.tar.gz",
+      "sha256": "66f9d0b436c95cfab67fa58b7b6f7d685d1386d5af50ddcbae3a277606c6ae5c"
+    },
+    "runner": {
+      "path": "scripts/probe-polybench-component.py",
+      "sha256": "e6286a49156c4be9083518c6f35e9ca8b0cfd5cec3f8ab2aca1a413c9734f40a"
+    },
+    "statistics": {
+      "path": "scripts/polybench_component.py",
+      "sha256": "2ff6f75e713564116a3078968df2782299a8abcd02b7e32bc6c1a74587871d8f"
+    }
+  },
+  "campaign_output": "/private/tmp/mech-polybench-optimization/round-230/packed-product-admission/local-campaign.json",
+  "uncertainty": {
+    "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+    "replicates": 10000,
+    "seed": 142225,
+    "confidence": 0.95,
+    "resampling": "Within each of four epochs resample six complete actor blocks. The same block indices are used across all cases in each draw."
+  },
+  "schedule": [
+    {
+      "sequence": 0,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 1,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 2,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 3,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 4,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 5,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 6,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 7,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 8,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 9,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 10,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 11,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 12,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 13,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 14,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 15,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 16,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 17,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 18,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 19,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 20,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 21,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 22,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 23,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 24,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 25,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 26,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 27,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 28,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 29,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 30,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 31,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 32,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 33,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 34,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 35,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 36,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 37,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 38,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 39,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 40,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 41,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 42,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 43,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 44,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 45,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 46,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 47,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 48,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 49,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 50,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 51,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 52,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 53,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 54,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 55,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 56,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 57,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 58,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 59,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 60,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 61,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 62,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 63,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 64,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 65,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 66,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 67,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 68,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 69,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 70,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 71,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 72,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 73,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 74,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 75,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 76,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 77,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 78,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 79,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 80,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 81,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 82,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 83,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 84,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 85,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 86,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 87,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 88,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 89,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 90,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 91,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 92,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 93,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 94,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 95,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 96,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 97,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 98,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 99,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 100,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 101,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 102,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 103,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 104,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 105,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 106,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 107,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 108,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 109,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 110,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 111,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 112,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 113,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 114,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 115,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 116,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 117,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 118,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 119,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 120,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 121,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 122,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 123,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 124,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 125,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 126,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 127,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 128,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 129,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 130,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 131,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 132,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 133,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 134,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 135,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 136,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 137,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 138,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 139,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 140,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 141,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 142,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 143,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 144,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 145,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 146,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 147,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 148,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 149,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 150,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 151,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 152,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 153,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 154,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 155,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 156,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 157,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 158,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 159,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 160,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 161,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 162,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 163,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 164,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 165,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 166,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 167,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 168,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 169,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 170,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 171,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 172,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 173,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 174,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 175,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 176,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 177,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 178,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 179,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 180,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 181,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 182,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 183,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 184,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 185,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 186,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 187,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 188,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 189,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 190,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 191,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 192,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 193,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 194,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 195,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 196,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 197,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 198,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 199,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 200,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 201,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 202,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 203,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 204,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 205,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 206,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 207,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 208,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 209,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 210,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 211,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 212,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 213,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 214,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 215,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 216,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 217,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 218,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 219,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 220,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 221,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 222,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 223,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 224,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 225,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 226,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 227,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 228,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 229,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 230,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 231,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 232,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 233,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 234,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 235,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 236,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 237,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 238,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 239,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 240,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 241,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 242,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 243,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 244,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 245,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 246,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 247,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 248,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 249,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 250,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 251,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 252,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 253,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 254,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 255,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 256,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 257,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 258,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 259,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 260,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 261,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 262,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 263,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 264,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 265,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 266,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 267,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 268,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 269,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 270,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 271,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 272,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 273,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 274,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 275,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 276,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 277,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 278,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 279,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 280,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 281,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 282,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 283,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 284,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 285,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 286,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 287,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    }
+  ],
+  "observation_counts": {
+    "optimization": 288,
+    "holdout": 0
+  }
+}

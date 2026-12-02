@@ -1,0 +1,441 @@
+{
+  "schema": "mech.polybench.component-qualification.v2",
+  "campaign_id": "r230-packed-product-admission",
+  "component_id": "packed-product-admission",
+  "stage": "local",
+  "foundation": "round-103-integration-foundation.json",
+  "passed": true,
+  "source_unchanged": true,
+  "exact_semantics_and_resources": true,
+  "mechanism_observed": true,
+  "domain": {
+    "source_proof": "A prepared source-closed F64 matrix aggregate has independently shaped output fields, exact factory identities and a finite inventory of all elided operations.",
+    "types": "Existing source-closed F64 matrix product packs, including packed transpose views, scalar leaves and ordered field epilogues.",
+    "geometry": "The first successful product geometry computation records one exact tuple of input dimensions and same-account retained bytes. Subsequent matches reuse only the derived output axes, scalar modes and source resource bounds. Different shapes or retained sizes rederive.",
+    "effects": "Every run checks its actual current owners, schemas, original allowance and source fees, binds its own constructor, and admits/reserves its own storage. The observation retains no owner or execution authority.",
+    "affected": [
+      "bicg",
+      "mvt"
+    ],
+    "controls": {
+      "gemm": "A byte-identical standalone product epilogue shares the checked numeric host entry. GEMM had the largest off-path regression in the preceding assembly comparison.",
+      "covariance": "A byte-identical reduction/transpose product without a final aggregate pack. It was a second measured off-path regressor."
+    }
+  },
+  "implementations": {
+    "disabled": "Derive combined geometry and resource bounds from the individual field geometries on each entry.",
+    "enabled": "Reuse one exact matching pack geometry and resource bound in the existing descriptor. Recalculate when the key does not match."
+  },
+  "mechanism": "The reached MVT call executes 21449 host instructions when deriving the combined pack bounds and 19835 with the exact cached bounds. The generated instruction count is 12150 in both modes, with the same allocation requests, callback count, generated Object, output bits and execution report.",
+  "shared_runtime": [
+    "Existing exact product geometry, canonical aggregate constructor and source resource bounds",
+    "Checked invocation-owned input loans and sealed numeric pack output publication"
+  ],
+  "selector": {
+    "stage": "runtime",
+    "variable": "MECH_DIAGNOSTIC_PACK_GEOMETRY"
+  },
+  "actors": {
+    "A": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-220/invocation-matrix-loan/invocation-loan-driver",
+      "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+      "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+      "source_commit": "5884703e2967b00e80fac77ef6d106f63a849c75",
+      "source_patch_sha256": "cde45f6f21e5cda2e744be7039e40bc6c8e40c6f02996d32fd944de4e920f29c",
+      "build_log_sha256": "f3ce1e49a4a86576bf9b8464420c8088a47e462efb5da4af50b9ac2fc97a0556",
+      "setting": null,
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    },
+    "B": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-230/packed-product-admission/diagnostic-driver",
+      "driver_sha256": "759efb7c36da6f2df91e47c17fb413149c560959b2e83ecaf8d2ed4bbd63082a",
+      "compiler_fingerprint": "eea1b40734ba66195350b98954408d544469570f09144dd7cef98192c6f68f79",
+      "source_commit": "aea16126b1e0cae3f8696b69f3b37a2cf2daa26d",
+      "source_patch_sha256": "99833f7cb931a319ac7902c583c39284352c84d201206a0c116633d7f065646e",
+      "build_log_sha256": "2efc95403292a365c31eda46257de726154b29767fc518401c118097403c273c",
+      "setting": "derive",
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    },
+    "C": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-230/packed-product-admission/diagnostic-driver",
+      "driver_sha256": "759efb7c36da6f2df91e47c17fb413149c560959b2e83ecaf8d2ed4bbd63082a",
+      "compiler_fingerprint": "eea1b40734ba66195350b98954408d544469570f09144dd7cef98192c6f68f79",
+      "source_commit": "aea16126b1e0cae3f8696b69f3b37a2cf2daa26d",
+      "source_patch_sha256": "99833f7cb931a319ac7902c583c39284352c84d201206a0c116633d7f065646e",
+      "build_log_sha256": "2efc95403292a365c31eda46257de726154b29767fc518401c118097403c273c",
+      "setting": "reuse",
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    }
+  },
+  "local_results": [],
+  "case_evidence": {
+    "bicg": {
+      "A": {
+        "code_bytes": 10724,
+        "stack_bytes": 112,
+        "values_sha256": "11cbdbac1939e6cae42d1e4ea0fedcf1f5bf23e353d43cb68c21ce23dfa2873c",
+        "report": "NativeProgramExecutionReport { work: 15108011128, comparison_work: 635037140, visits: 4, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e",
+        "object_bytes": 32672,
+        "output_packs": [
+          {
+            "elided_values": [
+              3,
+              4,
+              5
+            ],
+            "end": 5,
+            "entry": 2,
+            "external": [
+              0,
+              1,
+              2
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              4,
+              5
+            ],
+            "operators": [
+              2,
+              3,
+              4
+            ],
+            "parent": null,
+            "resume": 6,
+            "sites": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      },
+      "B": {
+        "code_bytes": 10724,
+        "stack_bytes": 112,
+        "values_sha256": "11cbdbac1939e6cae42d1e4ea0fedcf1f5bf23e353d43cb68c21ce23dfa2873c",
+        "report": "NativeProgramExecutionReport { work: 15108011128, comparison_work: 635037140, visits: 4, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e",
+        "object_bytes": 32672,
+        "output_packs": [
+          {
+            "elided_values": [
+              3,
+              4,
+              5
+            ],
+            "end": 5,
+            "entry": 2,
+            "external": [
+              0,
+              1,
+              2
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              4,
+              5
+            ],
+            "operators": [
+              2,
+              3,
+              4
+            ],
+            "parent": null,
+            "resume": 6,
+            "sites": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      },
+      "C": {
+        "code_bytes": 10724,
+        "stack_bytes": 112,
+        "values_sha256": "11cbdbac1939e6cae42d1e4ea0fedcf1f5bf23e353d43cb68c21ce23dfa2873c",
+        "report": "NativeProgramExecutionReport { work: 15108011128, comparison_work: 635037140, visits: 4, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e",
+        "object_bytes": 32672,
+        "output_packs": [
+          {
+            "elided_values": [
+              3,
+              4,
+              5
+            ],
+            "end": 5,
+            "entry": 2,
+            "external": [
+              0,
+              1,
+              2
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              4,
+              5
+            ],
+            "operators": [
+              2,
+              3,
+              4
+            ],
+            "parent": null,
+            "resume": 6,
+            "sites": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      }
+    },
+    "covariance": {
+      "A": {
+        "code_bytes": 12764,
+        "stack_bytes": 144,
+        "values_sha256": "24b1ea4429ec59aca6e6791e07bfe1cb493ad565627c187d76ae453489937de9",
+        "report": "NativeProgramExecutionReport { work: 21338086680, comparison_work: 897022306, visits: 5, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79",
+        "object_bytes": 38256,
+        "output_packs": []
+      },
+      "B": {
+        "code_bytes": 12764,
+        "stack_bytes": 144,
+        "values_sha256": "24b1ea4429ec59aca6e6791e07bfe1cb493ad565627c187d76ae453489937de9",
+        "report": "NativeProgramExecutionReport { work: 21338086680, comparison_work: 897022306, visits: 5, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79",
+        "object_bytes": 38256,
+        "output_packs": []
+      },
+      "C": {
+        "code_bytes": 12764,
+        "stack_bytes": 144,
+        "values_sha256": "24b1ea4429ec59aca6e6791e07bfe1cb493ad565627c187d76ae453489937de9",
+        "report": "NativeProgramExecutionReport { work: 21338086680, comparison_work: 897022306, visits: 5, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79",
+        "object_bytes": 38256,
+        "output_packs": []
+      }
+    },
+    "gemm": {
+      "A": {
+        "code_bytes": 13688,
+        "stack_bytes": 160,
+        "values_sha256": "412a31719edd11a60c16e5b4eb5b49d2b435a6c7a4650658235907d121511473",
+        "report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f",
+        "object_bytes": 33632,
+        "output_packs": []
+      },
+      "B": {
+        "code_bytes": 13688,
+        "stack_bytes": 160,
+        "values_sha256": "412a31719edd11a60c16e5b4eb5b49d2b435a6c7a4650658235907d121511473",
+        "report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f",
+        "object_bytes": 33632,
+        "output_packs": []
+      },
+      "C": {
+        "code_bytes": 13688,
+        "stack_bytes": 160,
+        "values_sha256": "412a31719edd11a60c16e5b4eb5b49d2b435a6c7a4650658235907d121511473",
+        "report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f",
+        "object_bytes": 33632,
+        "output_packs": []
+      }
+    },
+    "mvt": {
+      "A": {
+        "code_bytes": 32588,
+        "stack_bytes": 176,
+        "values_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+        "report": "NativeProgramExecutionReport { work: 22746940448, comparison_work: 953988634, visits: 4, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4",
+        "object_bytes": 59896,
+        "output_packs": [
+          {
+            "elided_values": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "end": 7,
+            "entry": 2,
+            "external": [
+              0,
+              2,
+              1,
+              4,
+              3
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              6,
+              9
+            ],
+            "operators": [
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 8,
+            "sites": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          }
+        ]
+      },
+      "B": {
+        "code_bytes": 32588,
+        "stack_bytes": 176,
+        "values_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+        "report": "NativeProgramExecutionReport { work: 22746940448, comparison_work: 953988634, visits: 4, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4",
+        "object_bytes": 59896,
+        "output_packs": [
+          {
+            "elided_values": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "end": 7,
+            "entry": 2,
+            "external": [
+              0,
+              2,
+              1,
+              4,
+              3
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              6,
+              9
+            ],
+            "operators": [
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 8,
+            "sites": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          }
+        ]
+      },
+      "C": {
+        "code_bytes": 32588,
+        "stack_bytes": 176,
+        "values_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+        "report": "NativeProgramExecutionReport { work: 22746940448, comparison_work: 953988634, visits: 4, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4",
+        "object_bytes": 59896,
+        "output_packs": [
+          {
+            "elided_values": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "end": 7,
+            "entry": 2,
+            "external": [
+              0,
+              2,
+              1,
+              4,
+              3
+            ],
+            "field_order": [
+              0,
+              1
+            ],
+            "fields": [
+              6,
+              9
+            ],
+            "operators": [
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 8,
+            "sites": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "evidence": {
+    "qualified_source_and_live_objects": "qualification/round-230-packed-product-admission/preflight.tar.gz"
+  }
+}
