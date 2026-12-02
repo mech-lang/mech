@@ -1,0 +1,3631 @@
+{
+  "schema": "mech.polybench.call-boundaries.v1",
+  "commit": "e0216ca1c04eac843ffeeb2fc7b53f9dd3041dc8",
+  "freeze_sha256": "00c21ce0ea4c49a6efd6ddebbcdc488b03d218850e18ae695c0c06bf66884a2a",
+  "tools": {
+    "statistics": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44",
+    "validation": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938",
+    "cases": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+    "split": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  },
+  "runner_sha256": "edc2b9b533ae896da796f37d2166290d103c685ef3bd95cdd0c6549c75ab3814",
+  "qualified_inputs": {
+    "mech": "7f2fa0871a36830f596f3219761414739a953630784b046237968c03d47a45e3",
+    "c": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "host": {
+    "system": "Darwin",
+    "release": "25.2.0",
+    "machine": "arm64"
+  },
+  "boundaries": {
+    "whole": "External inputs ready. Charge ordinary Mech binding, context, numerical work and reclamation; C uses its published in-place inputs and pays for private arrays, computation and release. Pause both clocks for live-out inspection.",
+    "inner": "Mech direct-output entry with bound inputs and a caller-visible destination. Charge current geometry checks, compiler-selected scratch and all numerical work. C uses its published kernel with externally declared arrays ready."
+  },
+  "actors": {
+    "whole": {
+      "2mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/2mm/original/worker",
+            "whole"
+          ],
+          "sha256": "94132de80dbd979f90cc3c1a1895563a8b21f01e01f047331123fcbd96db8162",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/2mm/original/worker",
+            "whole"
+          ],
+          "sha256": "94132de80dbd979f90cc3c1a1895563a8b21f01e01f047331123fcbd96db8162",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+            "whole"
+          ],
+          "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "3mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/3mm/original/worker",
+            "whole"
+          ],
+          "sha256": "1d617ccffd6aa4df7300a93e1a73c1146250466aa189d64ea799f5d3d36a9a86",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/3mm/original/worker",
+            "whole"
+          ],
+          "sha256": "1d617ccffd6aa4df7300a93e1a73c1146250466aa189d64ea799f5d3d36a9a86",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/strict-complete",
+            "whole"
+          ],
+          "sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "a2745930735fc9fdc83c1d5e549e35713120d88089419f98a13f7b0904c88aa1",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "a2745930735fc9fdc83c1d5e549e35713120d88089419f98a13f7b0904c88aa1",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/atax/strict-complete",
+            "whole"
+          ],
+          "sha256": "d23493804ae57b77bc3bbbb3bd5ac79f956ee31c8dba2d85c701c6977592a0f2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "bicg": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "b2ac3f2e67596d478c9c28fdecb68d8de6e07afefae621531a8e7388453f26eb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "b2ac3f2e67596d478c9c28fdecb68d8de6e07afefae621531a8e7388453f26eb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/bicg/strict-complete",
+            "whole"
+          ],
+          "sha256": "122736fc29cea956f3f3b06e5a95b34b0e2cabf0b22684787b8d7a3e85892e83",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "cholesky": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/cholesky/original/worker",
+            "whole"
+          ],
+          "sha256": "04b8a9dc43d5cc1a70efc8e99da5530c943300ead004cf0b2b244916a1cc49e8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c",
+            "max_absolute_error": 1.887379141862766e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/cholesky/original/worker",
+            "whole"
+          ],
+          "sha256": "04b8a9dc43d5cc1a70efc8e99da5530c943300ead004cf0b2b244916a1cc49e8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c",
+            "max_absolute_error": 1.887379141862766e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/cholesky/strict-complete",
+            "whole"
+          ],
+          "sha256": "9f6b50b40132c7bbd1529f566b822daa55a44d9f599c0c5ddd73beb1299d6f1b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "2a755b01a5e73bda138cdd3f24c044de82d7a99100828f87dd9749ff7d6f1def",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "13dcfdfbc4e8634472cb7feed7456c108e35076869da799bee9e5389faf3f787",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "13dcfdfbc4e8634472cb7feed7456c108e35076869da799bee9e5389faf3f787",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/strict-complete",
+            "whole"
+          ],
+          "sha256": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "covariance": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/covariance/original/worker",
+            "whole"
+          ],
+          "sha256": "85cc71ae0cd7449f7ace3178b7cad518ba6667208bbb4d427b6c94b9c82e8b0b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/covariance/original/worker",
+            "whole"
+          ],
+          "sha256": "85cc71ae0cd7449f7ace3178b7cad518ba6667208bbb4d427b6c94b9c82e8b0b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/covariance/strict-complete",
+            "whole"
+          ],
+          "sha256": "16c6a5aa7edc916fe376b9f4b949cdc80c7f9ffb94e860f7249bea1858ee92e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "deriche": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/deriche/original/worker",
+            "whole"
+          ],
+          "sha256": "6bbda53c75c2fa2d330e36500c9108788ca3e40f15aeb5a5655fe7f07bb39e19",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/deriche/original/worker",
+            "whole"
+          ],
+          "sha256": "95184e77fbe695e465d12587c7f88f7bc958e09eb36a045fda2fe90a2845e710",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/deriche/strict-complete",
+            "whole"
+          ],
+          "sha256": "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "doitgen": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/doitgen/original/worker",
+            "whole"
+          ],
+          "sha256": "ded75b2b0905d7677872bb785d6d30e1cffee88a217707e3ab7423eb279cb610",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/doitgen/original/worker",
+            "whole"
+          ],
+          "sha256": "ded75b2b0905d7677872bb785d6d30e1cffee88a217707e3ab7423eb279cb610",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/doitgen/strict-complete",
+            "whole"
+          ],
+          "sha256": "e91ab80f9687f45687bc186c22ec15879a05597acb47e195a489b22450a3919f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "durbin": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/durbin/original/worker",
+            "whole"
+          ],
+          "sha256": "182a927f465121b9f1db2abe78e8ccd4d7d0a30ca91befe85c851db5d69e478b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/durbin/original/worker",
+            "whole"
+          ],
+          "sha256": "182a927f465121b9f1db2abe78e8ccd4d7d0a30ca91befe85c851db5d69e478b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/durbin/strict-complete",
+            "whole"
+          ],
+          "sha256": "7336bf81e1ade3eb0862abd9cc4a948f08da75d43f9c6b771ba9398a8f3a13c5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/gemm/original/worker",
+            "whole"
+          ],
+          "sha256": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/gemm/original/worker",
+            "whole"
+          ],
+          "sha256": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemm/strict-complete",
+            "whole"
+          ],
+          "sha256": "c9beabcb7a8cb71918919de790c6ef2722f433fe72636b7486141f2a885f757b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gramschmidt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "cba56e76cef81e1a082badfe49eb5289907fc73c2c3b206627f05cc3c42ff624",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "cba56e76cef81e1a082badfe49eb5289907fc73c2c3b206627f05cc3c42ff624",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/strict-complete",
+            "whole"
+          ],
+          "sha256": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "mvt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "df0fa543cd87dd5c7b38aeeb52bddbd4d3d75564d770971e3cddb55a88b00eeb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "df0fa543cd87dd5c7b38aeeb52bddbd4d3d75564d770971e3cddb55a88b00eeb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/strict-complete",
+            "whole"
+          ],
+          "sha256": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "nussinov": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/nussinov/original/worker",
+            "whole"
+          ],
+          "sha256": "66932e104cdebde716807dee3f7bc7d0c54eb2aca7a2a4dfca9a658d33185b0d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/nussinov/original/worker",
+            "whole"
+          ],
+          "sha256": "66932e104cdebde716807dee3f7bc7d0c54eb2aca7a2a4dfca9a658d33185b0d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/nussinov/strict-complete",
+            "whole"
+          ],
+          "sha256": "447b671d1be81c47f1082c43d98faa50c34d098dc94d253cfe56da67f3f48271",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "seidel-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/seidel-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "8cac358023dcc8915aed1c3e014ff8ec279d8aa13f7d884a2c29e76634028785",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/seidel-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "8cac358023dcc8915aed1c3e014ff8ec279d8aa13f7d884a2c29e76634028785",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/seidel-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "0f6317247d5c533047abb01a2f05ffa16caafbc082de946113b484883c166aa9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "55e90515e5365c4a12dd5a3c49bc4889ef97fe62674fcc967d3752d2e8c1f5c3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "55e90515e5365c4a12dd5a3c49bc4889ef97fe62674fcc967d3752d2e8c1f5c3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/strict-complete",
+            "whole"
+          ],
+          "sha256": "72052cfdaddc724a063a6125201e10b1203bcf0bfa60137eb767f562e8b3b839",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "297ff772e0d0984eac34c41ef42b6c24d391be46e197ae685c442819d545f9d5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "297ff772e0d0984eac34c41ef42b6c24d391be46e197ae685c442819d545f9d5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "floyd-warshall": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "56aa0f7e59b1ae5b773877cadf722911dde6ad2d19bf87a4f14ae007915f1b70",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "56aa0f7e59b1ae5b773877cadf722911dde6ad2d19bf87a4f14ae007915f1b70",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/floyd-warshall/strict-complete",
+            "whole"
+          ],
+          "sha256": "7de71a777054dca036c5eccddc2e7859deadf547705959d2d54c799e65fe7f9c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemver": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "7605bb5117135d2ed00db039d857e76eab56d623bc5e6f75a4698b66156fb686",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "7605bb5117135d2ed00db039d857e76eab56d623bc5e6f75a4698b66156fb686",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemver/strict-complete",
+            "whole"
+          ],
+          "sha256": "5f2c820e28f07a5612c5d3a66ee8ece0ec9beeadd4cfe339064f1f2d89198b56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gesummv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/gesummv/original/worker",
+            "whole"
+          ],
+          "sha256": "c5b283e1bcb45876aa5bf99db69a87154545feed33d4770d30674dd9aa128ff2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/gesummv/original/worker",
+            "whole"
+          ],
+          "sha256": "c5b283e1bcb45876aa5bf99db69a87154545feed33d4770d30674dd9aa128ff2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gesummv/strict-complete",
+            "whole"
+          ],
+          "sha256": "7978df364699e48680a419b87f7deb7ab64029f8ccb0816b8e1101b351ba1043",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "heat-3d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "860fd39ababd1e250b48ddf8a11dea60366a9f8ea6f64170a63ebf3d3eec8bf4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "860fd39ababd1e250b48ddf8a11dea60366a9f8ea6f64170a63ebf3d3eec8bf4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/heat-3d/strict-complete",
+            "whole"
+          ],
+          "sha256": "09a3676b50ac7ab3754fc385ecf187e68fdad32a776a72259372084f812fcad0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-1d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "4db14f4f4119020b2dc6f96cb6b61235783f60c3943808cff4a93d80ee2cbfa7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "4db14f4f4119020b2dc6f96cb6b61235783f60c3943808cff4a93d80ee2cbfa7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-1d/strict-complete",
+            "whole"
+          ],
+          "sha256": "28a1a23b5f72a545961272c604bae8074cf783fd410186a15e67492b17f8bad3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "684fab920d8c80ed2c8e0b727abb555c1073bb980b8b426a0a8f217bdcacd5ba",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "684fab920d8c80ed2c8e0b727abb555c1073bb980b8b426a0a8f217bdcacd5ba",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "328744085c880b84e6e32305f74632500f60fd59687aa484bc557291ad12b28e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "lu": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "a3db278bb1897900c75c0f792da60b93b298fce01816714b1c7e7cfacdba24cf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "a3db278bb1897900c75c0f792da60b93b298fce01816714b1c7e7cfacdba24cf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/lu/strict-complete",
+            "whole"
+          ],
+          "sha256": "a33d6522895d198cd9b38dfc8b844c05a26001209874eec5f14de574037edc5c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "ludcmp": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "8ecfd1afa746fe3fb755add2ee1f506d01dc65b978bb66cb4877f9c8443b84dc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "8ecfd1afa746fe3fb755add2ee1f506d01dc65b978bb66cb4877f9c8443b84dc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/ludcmp/strict-complete",
+            "whole"
+          ],
+          "sha256": "aaad6ca91c24bf47550096c87cb397ebca895f1bfa8c523d15b85ac6004523e5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "symm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "ebfd76023c1ccadfedbb3731b55bee7b427170f879cb87addeb6fffc23feca0e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "ebfd76023c1ccadfedbb3731b55bee7b427170f879cb87addeb6fffc23feca0e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/symm/strict-complete",
+            "whole"
+          ],
+          "sha256": "07fc6fb2ba23b436f445dcbe130e11f867ae7b4b73d0e5b2ce83c9b484de5adf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syr2k": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "101185271d4cc70dd5d3fca4db55f59ee308756978831a40a5e6f76dd868ea64",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "101185271d4cc70dd5d3fca4db55f59ee308756978831a40a5e6f76dd868ea64",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syr2k/strict-complete",
+            "whole"
+          ],
+          "sha256": "a9e6cfbc784304d5adbdf6be6219d6c9db0f965303d2f4a094b843347e0ebdf4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syrk": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "d06ccfe2504b5c4239811dc336121cc87ae6335cfb1258f5f4e5da6b5318a3f9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "d06ccfe2504b5c4239811dc336121cc87ae6335cfb1258f5f4e5da6b5318a3f9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syrk/strict-complete",
+            "whole"
+          ],
+          "sha256": "335645f58d6941ee3ba4afffc184ea1127d0bb2bc0d72206ac97ef24845c611a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trisolv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/trisolv/original/worker",
+            "whole"
+          ],
+          "sha256": "bc6926ac8b3b3d6af1dbcd37da0525158330e0df0dc7fbb3ffaeaf4abef54743",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/trisolv/original/worker",
+            "whole"
+          ],
+          "sha256": "bc6926ac8b3b3d6af1dbcd37da0525158330e0df0dc7fbb3ffaeaf4abef54743",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trisolv/strict-complete",
+            "whole"
+          ],
+          "sha256": "2a601beaf54686b5242effc052b03ef9703d681e48c0059af9e7c3e114dc9c11",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trmm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/A/trmm/original/worker",
+            "whole"
+          ],
+          "sha256": "e10377e0a4822322d69066026b5a4382a58c93a0431a24616b782445b6794b62",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/whole/B/trmm/original/worker",
+            "whole"
+          ],
+          "sha256": "e10377e0a4822322d69066026b5a4382a58c93a0431a24616b782445b6794b62",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trmm/strict-complete",
+            "whole"
+          ],
+          "sha256": "ff8896036afcaea4706b35f0e387d362a9bc08e01359b1a7287082645ecb93e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "inner": {
+      "3mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/direct/A/3mm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "433e0174be6fb25f6973a1511297236c8b47155fb7c143b693d2c6ab4fece965",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/direct/B/3mm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "433e0174be6fb25f6973a1511297236c8b47155fb7c143b693d2c6ab4fece965",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/3mm",
+            "1"
+          ],
+          "sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "doitgen": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/direct/A/doitgen/original/score-raw",
+            "raw"
+          ],
+          "sha256": "64344cd5d07258eeabd09c29dc41aa556a83c69fa0a6ebad4566d3e0606ada87",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/direct/B/doitgen/original/score-raw",
+            "raw"
+          ],
+          "sha256": "64344cd5d07258eeabd09c29dc41aa556a83c69fa0a6ebad4566d3e0606ada87",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+            "1"
+          ],
+          "sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/direct/A/gemm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "79cb709c81c08aee551bc6927b502e7d0b3cdb98b43de5d606c1027d2f8387b3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-boundary/actors/direct/B/gemm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "79cb709c81c08aee551bc6927b502e7d0b3cdb98b43de5d606c1027d2f8387b3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+            "1"
+          ],
+          "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    }
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "population": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "lane": "whole",
+      "group": "optimization",
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt",
+            "correlation",
+            "seidel-2d",
+            "atax",
+            "gemm",
+            "3mm",
+            "2mm",
+            "doitgen",
+            "nussinov",
+            "durbin",
+            "cholesky",
+            "bicg",
+            "covariance",
+            "deriche",
+            "mvt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "3mm",
+            "mvt",
+            "covariance",
+            "deriche",
+            "gramschmidt",
+            "atax",
+            "nussinov",
+            "gemm",
+            "seidel-2d",
+            "durbin",
+            "doitgen",
+            "bicg",
+            "cholesky",
+            "2mm",
+            "correlation"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "atax",
+            "doitgen",
+            "covariance",
+            "durbin",
+            "bicg",
+            "cholesky",
+            "2mm",
+            "correlation",
+            "mvt",
+            "3mm",
+            "nussinov",
+            "deriche",
+            "gramschmidt",
+            "gemm",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "gemm",
+            "seidel-2d",
+            "3mm",
+            "bicg",
+            "deriche",
+            "covariance",
+            "correlation",
+            "doitgen",
+            "2mm",
+            "mvt",
+            "atax",
+            "nussinov",
+            "gramschmidt",
+            "cholesky",
+            "durbin"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance",
+            "nussinov",
+            "cholesky",
+            "seidel-2d",
+            "3mm",
+            "deriche",
+            "bicg",
+            "atax",
+            "gramschmidt",
+            "doitgen",
+            "gemm",
+            "2mm",
+            "mvt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ABC",
+          "cases": [
+            "mvt",
+            "correlation",
+            "doitgen",
+            "atax",
+            "2mm",
+            "gramschmidt",
+            "deriche",
+            "gemm",
+            "bicg",
+            "3mm",
+            "cholesky",
+            "covariance",
+            "nussinov",
+            "seidel-2d",
+            "durbin"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ACB",
+          "cases": [
+            "gemm",
+            "bicg",
+            "correlation",
+            "durbin",
+            "gramschmidt",
+            "2mm",
+            "deriche",
+            "3mm",
+            "atax",
+            "mvt",
+            "nussinov",
+            "cholesky",
+            "covariance",
+            "seidel-2d",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "doitgen",
+            "durbin",
+            "covariance",
+            "deriche",
+            "correlation",
+            "3mm",
+            "cholesky",
+            "seidel-2d",
+            "bicg",
+            "gramschmidt",
+            "gemm",
+            "atax",
+            "2mm",
+            "nussinov",
+            "mvt"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "doitgen",
+            "gramschmidt",
+            "gemm",
+            "bicg",
+            "atax",
+            "cholesky",
+            "seidel-2d",
+            "mvt",
+            "2mm",
+            "nussinov",
+            "deriche",
+            "3mm",
+            "durbin",
+            "covariance"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BCA",
+          "cases": [
+            "deriche",
+            "doitgen",
+            "gemm",
+            "durbin",
+            "bicg",
+            "covariance",
+            "cholesky",
+            "nussinov",
+            "2mm",
+            "atax",
+            "gramschmidt",
+            "seidel-2d",
+            "mvt",
+            "correlation",
+            "3mm"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt",
+            "bicg",
+            "2mm",
+            "seidel-2d",
+            "atax",
+            "mvt",
+            "durbin",
+            "gemm",
+            "deriche",
+            "nussinov",
+            "cholesky",
+            "doitgen",
+            "correlation",
+            "covariance",
+            "3mm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "durbin",
+            "nussinov",
+            "doitgen",
+            "bicg",
+            "gemm",
+            "cholesky",
+            "atax",
+            "3mm",
+            "seidel-2d",
+            "gramschmidt",
+            "2mm",
+            "covariance",
+            "correlation",
+            "deriche",
+            "mvt"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "mvt",
+            "durbin",
+            "atax",
+            "seidel-2d",
+            "doitgen",
+            "2mm",
+            "covariance",
+            "cholesky",
+            "deriche",
+            "3mm",
+            "gemm",
+            "nussinov",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BCA",
+          "cases": [
+            "nussinov",
+            "durbin",
+            "cholesky",
+            "seidel-2d",
+            "correlation",
+            "covariance",
+            "2mm",
+            "gramschmidt",
+            "doitgen",
+            "atax",
+            "deriche",
+            "gemm",
+            "3mm",
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "durbin",
+            "nussinov",
+            "2mm",
+            "doitgen",
+            "deriche",
+            "atax",
+            "correlation",
+            "gemm",
+            "gramschmidt",
+            "bicg",
+            "3mm",
+            "covariance",
+            "cholesky",
+            "seidel-2d",
+            "mvt"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ACB",
+          "cases": [
+            "covariance",
+            "mvt",
+            "bicg",
+            "3mm",
+            "gramschmidt",
+            "doitgen",
+            "cholesky",
+            "correlation",
+            "atax",
+            "durbin",
+            "gemm",
+            "nussinov",
+            "deriche",
+            "seidel-2d",
+            "2mm"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "correlation",
+            "durbin",
+            "doitgen",
+            "mvt",
+            "gemm",
+            "seidel-2d",
+            "nussinov",
+            "atax",
+            "cholesky",
+            "3mm",
+            "deriche",
+            "gramschmidt",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CAB",
+          "cases": [
+            "atax",
+            "correlation",
+            "mvt",
+            "covariance",
+            "deriche",
+            "nussinov",
+            "2mm",
+            "durbin",
+            "doitgen",
+            "3mm",
+            "seidel-2d",
+            "bicg",
+            "gramschmidt",
+            "gemm",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "nussinov",
+            "2mm",
+            "deriche",
+            "bicg",
+            "atax",
+            "correlation",
+            "gramschmidt",
+            "covariance",
+            "doitgen",
+            "durbin",
+            "gemm",
+            "3mm",
+            "cholesky",
+            "seidel-2d",
+            "mvt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "deriche",
+            "2mm",
+            "atax",
+            "durbin",
+            "correlation",
+            "gramschmidt",
+            "doitgen",
+            "mvt",
+            "gemm",
+            "cholesky",
+            "covariance",
+            "3mm",
+            "seidel-2d",
+            "nussinov"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ABC",
+          "cases": [
+            "deriche",
+            "doitgen",
+            "durbin",
+            "gemm",
+            "mvt",
+            "correlation",
+            "atax",
+            "bicg",
+            "3mm",
+            "seidel-2d",
+            "nussinov",
+            "cholesky",
+            "covariance",
+            "gramschmidt",
+            "2mm"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "mvt",
+            "gemm",
+            "atax",
+            "nussinov",
+            "durbin",
+            "deriche",
+            "seidel-2d",
+            "doitgen",
+            "cholesky",
+            "2mm",
+            "correlation",
+            "3mm",
+            "covariance",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CBA",
+          "cases": [
+            "3mm",
+            "doitgen",
+            "nussinov",
+            "deriche",
+            "bicg",
+            "correlation",
+            "mvt",
+            "atax",
+            "durbin",
+            "seidel-2d",
+            "cholesky",
+            "covariance",
+            "2mm",
+            "gramschmidt",
+            "gemm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "gramschmidt",
+            "mvt",
+            "gemm",
+            "seidel-2d",
+            "durbin",
+            "doitgen",
+            "2mm",
+            "deriche",
+            "cholesky",
+            "atax",
+            "bicg",
+            "covariance",
+            "nussinov",
+            "3mm"
+          ]
+        }
+      ],
+      "seed": 3168801679467989022
+    },
+    "optimization-inner": {
+      "scope": [
+        "3mm",
+        "doitgen",
+        "gemm"
+      ],
+      "population": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "lane": "inner",
+      "group": "optimization",
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "gemm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "3mm",
+            "gemm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "3mm",
+            "doitgen",
+            "gemm"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BAC",
+          "cases": [
+            "3mm",
+            "doitgen",
+            "gemm"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CAB",
+          "cases": [
+            "gemm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CBA",
+          "cases": [
+            "gemm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "3mm",
+            "gemm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BAC",
+          "cases": [
+            "3mm",
+            "doitgen",
+            "gemm"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ACB",
+          "cases": [
+            "doitgen",
+            "gemm",
+            "3mm"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": [
+            "doitgen",
+            "gemm",
+            "3mm"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "doitgen",
+            "3mm",
+            "gemm"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BCA",
+          "cases": [
+            "gemm",
+            "doitgen",
+            "3mm"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ABC",
+          "cases": [
+            "doitgen",
+            "gemm",
+            "3mm"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ACB",
+          "cases": [
+            "gemm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "3mm",
+            "doitgen",
+            "gemm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BAC",
+          "cases": [
+            "gemm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "3mm",
+            "gemm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "gemm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ABC",
+          "cases": [
+            "3mm",
+            "doitgen",
+            "gemm"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CAB",
+          "cases": [
+            "3mm",
+            "doitgen",
+            "gemm"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CBA",
+          "cases": [
+            "gemm",
+            "doitgen",
+            "3mm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BCA",
+          "cases": [
+            "doitgen",
+            "gemm",
+            "3mm"
+          ]
+        }
+      ],
+      "seed": 3934537837786928312
+    },
+    "holdout-whole": {
+      "scope": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "population": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "lane": "whole",
+      "group": "holdout",
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BCA",
+          "cases": [
+            "syr2k",
+            "jacobi-2d",
+            "fdtd-2d",
+            "symm",
+            "trmm",
+            "heat-3d",
+            "gesummv",
+            "floyd-warshall",
+            "lu",
+            "gemver",
+            "ludcmp",
+            "trisolv",
+            "jacobi-1d",
+            "syrk",
+            "adi"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "ludcmp",
+            "heat-3d",
+            "trisolv",
+            "trmm",
+            "jacobi-1d",
+            "syrk",
+            "lu",
+            "floyd-warshall",
+            "symm",
+            "syr2k",
+            "gemver",
+            "gesummv",
+            "jacobi-2d",
+            "adi"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CBA",
+          "cases": [
+            "trmm",
+            "gemver",
+            "floyd-warshall",
+            "ludcmp",
+            "symm",
+            "jacobi-2d",
+            "heat-3d",
+            "lu",
+            "syr2k",
+            "jacobi-1d",
+            "adi",
+            "syrk",
+            "fdtd-2d",
+            "gesummv",
+            "trisolv"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ACB",
+          "cases": [
+            "adi",
+            "symm",
+            "syr2k",
+            "syrk",
+            "fdtd-2d",
+            "lu",
+            "trisolv",
+            "floyd-warshall",
+            "gemver",
+            "jacobi-1d",
+            "ludcmp",
+            "heat-3d",
+            "jacobi-2d",
+            "trmm",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "syr2k",
+            "trisolv",
+            "floyd-warshall",
+            "lu",
+            "symm",
+            "jacobi-2d",
+            "trmm",
+            "gesummv",
+            "gemver",
+            "syrk",
+            "jacobi-1d",
+            "ludcmp",
+            "adi",
+            "heat-3d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ABC",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "heat-3d",
+            "symm",
+            "gesummv",
+            "trisolv",
+            "syrk",
+            "lu",
+            "adi",
+            "jacobi-2d",
+            "jacobi-1d",
+            "syr2k",
+            "trmm",
+            "gemver",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CBA",
+          "cases": [
+            "trisolv",
+            "jacobi-2d",
+            "syrk",
+            "jacobi-1d",
+            "heat-3d",
+            "gemver",
+            "gesummv",
+            "syr2k",
+            "ludcmp",
+            "symm",
+            "fdtd-2d",
+            "floyd-warshall",
+            "adi",
+            "trmm",
+            "lu"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "jacobi-1d",
+            "trisolv",
+            "syr2k",
+            "ludcmp",
+            "gemver",
+            "lu",
+            "symm",
+            "floyd-warshall",
+            "syrk",
+            "fdtd-2d",
+            "heat-3d",
+            "jacobi-2d",
+            "trmm",
+            "gesummv",
+            "adi"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "gesummv",
+            "gemver",
+            "fdtd-2d",
+            "jacobi-1d",
+            "heat-3d",
+            "adi",
+            "ludcmp",
+            "syrk",
+            "trmm",
+            "lu",
+            "syr2k",
+            "floyd-warshall",
+            "jacobi-2d",
+            "trisolv",
+            "symm"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BAC",
+          "cases": [
+            "syr2k",
+            "jacobi-2d",
+            "gesummv",
+            "lu",
+            "jacobi-1d",
+            "trisolv",
+            "trmm",
+            "floyd-warshall",
+            "gemver",
+            "heat-3d",
+            "fdtd-2d",
+            "syrk",
+            "ludcmp",
+            "adi",
+            "symm"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CAB",
+          "cases": [
+            "trisolv",
+            "gemver",
+            "gesummv",
+            "trmm",
+            "symm",
+            "syrk",
+            "jacobi-1d",
+            "ludcmp",
+            "heat-3d",
+            "syr2k",
+            "floyd-warshall",
+            "lu",
+            "fdtd-2d",
+            "jacobi-2d",
+            "adi"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "heat-3d",
+            "jacobi-1d",
+            "ludcmp",
+            "symm",
+            "lu",
+            "floyd-warshall",
+            "trmm",
+            "fdtd-2d",
+            "gemver",
+            "jacobi-2d",
+            "syr2k",
+            "adi",
+            "trisolv",
+            "syrk",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BCA",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "symm",
+            "syr2k",
+            "gemver",
+            "gesummv",
+            "ludcmp",
+            "trmm",
+            "jacobi-1d",
+            "trisolv",
+            "lu",
+            "syrk",
+            "floyd-warshall",
+            "adi",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "heat-3d",
+            "syrk",
+            "trisolv",
+            "lu",
+            "trmm",
+            "jacobi-1d",
+            "adi",
+            "syr2k",
+            "floyd-warshall",
+            "jacobi-2d",
+            "gemver",
+            "ludcmp",
+            "symm",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "ludcmp",
+            "syr2k",
+            "jacobi-1d",
+            "syrk",
+            "gesummv",
+            "lu",
+            "heat-3d",
+            "floyd-warshall",
+            "adi",
+            "jacobi-2d",
+            "trisolv",
+            "symm",
+            "fdtd-2d",
+            "gemver",
+            "trmm"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ACB",
+          "cases": [
+            "syr2k",
+            "trisolv",
+            "adi",
+            "trmm",
+            "jacobi-2d",
+            "syrk",
+            "lu",
+            "heat-3d",
+            "ludcmp",
+            "gesummv",
+            "gemver",
+            "symm",
+            "jacobi-1d",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "gesummv",
+            "heat-3d",
+            "symm",
+            "trmm",
+            "fdtd-2d",
+            "lu",
+            "syr2k",
+            "gemver",
+            "syrk",
+            "adi",
+            "ludcmp",
+            "floyd-warshall",
+            "jacobi-2d",
+            "jacobi-1d",
+            "trisolv"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CBA",
+          "cases": [
+            "trisolv",
+            "gemver",
+            "lu",
+            "adi",
+            "fdtd-2d",
+            "syrk",
+            "trmm",
+            "jacobi-1d",
+            "symm",
+            "heat-3d",
+            "gesummv",
+            "ludcmp",
+            "floyd-warshall",
+            "syr2k",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CAB",
+          "cases": [
+            "gemver",
+            "gesummv",
+            "floyd-warshall",
+            "syrk",
+            "symm",
+            "ludcmp",
+            "trmm",
+            "adi",
+            "lu",
+            "syr2k",
+            "fdtd-2d",
+            "heat-3d",
+            "trisolv",
+            "jacobi-2d",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "gemver",
+            "jacobi-2d",
+            "syrk",
+            "lu",
+            "ludcmp",
+            "gesummv",
+            "syr2k",
+            "floyd-warshall",
+            "symm",
+            "trisolv",
+            "jacobi-1d",
+            "trmm",
+            "adi",
+            "heat-3d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "ludcmp",
+            "trmm",
+            "jacobi-1d",
+            "floyd-warshall",
+            "syr2k",
+            "symm",
+            "adi",
+            "gemver",
+            "trisolv",
+            "gesummv",
+            "syrk",
+            "lu",
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "heat-3d",
+            "trmm",
+            "jacobi-1d",
+            "gesummv",
+            "jacobi-2d",
+            "adi",
+            "fdtd-2d",
+            "trisolv",
+            "gemver",
+            "syr2k",
+            "lu",
+            "floyd-warshall",
+            "syrk",
+            "symm",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "jacobi-1d",
+            "syr2k",
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk",
+            "gesummv",
+            "trmm",
+            "adi",
+            "ludcmp",
+            "gemver",
+            "trisolv",
+            "lu",
+            "symm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "gesummv",
+            "lu",
+            "syr2k",
+            "trisolv",
+            "floyd-warshall",
+            "symm",
+            "gemver",
+            "heat-3d",
+            "ludcmp",
+            "trmm",
+            "adi",
+            "jacobi-2d",
+            "fdtd-2d",
+            "jacobi-1d",
+            "syrk"
+          ]
+        }
+      ],
+      "seed": 11637893863299418219
+    },
+    "holdout-inner": {
+      "scope": [],
+      "population": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "lane": "inner",
+      "group": "holdout",
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": []
+        },
+        {
+          "block": 1,
+          "order": "BCA",
+          "cases": []
+        },
+        {
+          "block": 2,
+          "order": "CBA",
+          "cases": []
+        },
+        {
+          "block": 3,
+          "order": "BAC",
+          "cases": []
+        },
+        {
+          "block": 4,
+          "order": "CAB",
+          "cases": []
+        },
+        {
+          "block": 5,
+          "order": "ABC",
+          "cases": []
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": []
+        },
+        {
+          "block": 7,
+          "order": "CBA",
+          "cases": []
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": []
+        },
+        {
+          "block": 9,
+          "order": "ABC",
+          "cases": []
+        },
+        {
+          "block": 10,
+          "order": "CAB",
+          "cases": []
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": []
+        },
+        {
+          "block": 12,
+          "order": "BAC",
+          "cases": []
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": []
+        },
+        {
+          "block": 14,
+          "order": "ACB",
+          "cases": []
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": []
+        },
+        {
+          "block": 16,
+          "order": "BCA",
+          "cases": []
+        },
+        {
+          "block": 17,
+          "order": "CBA",
+          "cases": []
+        },
+        {
+          "block": 18,
+          "order": "CBA",
+          "cases": []
+        },
+        {
+          "block": 19,
+          "order": "ABC",
+          "cases": []
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": []
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": []
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": []
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": []
+        }
+      ],
+      "seed": 968408800480677734
+    }
+  }
+}
