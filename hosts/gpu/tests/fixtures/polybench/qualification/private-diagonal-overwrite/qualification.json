@@ -1,0 +1,154 @@
+{
+  "dynamic_native_calls": {
+    "previous": 240,
+    "candidate": 240
+  },
+  "source_bounded_denials": {
+    "previous": {
+      "bytes-0": [
+        103426,
+        2
+      ],
+      "bytes-220": [
+        103426,
+        2
+      ],
+      "bytes-50100": [
+        103426,
+        61
+      ],
+      "bytes-56000": [
+        103426,
+        34
+      ],
+      "bytes-56920": [
+        103426,
+        34
+      ],
+      "bytes-56928": [
+        0,
+        0
+      ],
+      "bytes-100000": [
+        0,
+        0
+      ],
+      "slots-1": [
+        103426,
+        3
+      ],
+      "slots-10": [
+        103426,
+        32
+      ],
+      "slots-15": [
+        103426,
+        61
+      ],
+      "slots-44": [
+        103426,
+        61
+      ],
+      "slots-45": [
+        103426,
+        34
+      ],
+      "slots-46": [
+        0,
+        0
+      ]
+    },
+    "candidate": {
+      "bytes-0": [
+        103426,
+        2
+      ],
+      "bytes-220": [
+        103426,
+        2
+      ],
+      "bytes-50100": [
+        103426,
+        61
+      ],
+      "bytes-56000": [
+        103426,
+        34
+      ],
+      "bytes-56920": [
+        103426,
+        34
+      ],
+      "bytes-56928": [
+        0,
+        0
+      ],
+      "bytes-100000": [
+        0,
+        0
+      ],
+      "slots-1": [
+        103426,
+        3
+      ],
+      "slots-10": [
+        103426,
+        32
+      ],
+      "slots-15": [
+        103426,
+        61
+      ],
+      "slots-44": [
+        103426,
+        61
+      ],
+      "slots-45": [
+        103426,
+        34
+      ],
+      "slots-46": [
+        0,
+        0
+      ]
+    }
+  },
+  "fixture": {
+    "previous": {
+      "correlation": {
+        "payload_requests": 46,
+        "requested_bytes": 56928,
+        "heap_copy_bytes": 6944,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 6272,
+        "peak_payload_bytes": 17280
+      },
+      "covariance": {
+        "payload_requests": 5,
+        "requested_bytes": 20160,
+        "heap_copy_bytes": 0,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 6272,
+        "peak_payload_bytes": 13440
+      }
+    },
+    "candidate": {
+      "correlation": {
+        "payload_requests": 11,
+        "requested_bytes": 29376,
+        "heap_copy_bytes": 0,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 6272,
+        "peak_payload_bytes": 14560
+      },
+      "covariance": {
+        "payload_requests": 5,
+        "requested_bytes": 20160,
+        "heap_copy_bytes": 0,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 6272,
+        "peak_payload_bytes": 13440
+      }
+    }
+  }
+}
