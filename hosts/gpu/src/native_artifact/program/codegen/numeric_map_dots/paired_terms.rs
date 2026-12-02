@@ -5,7 +5,7 @@ use crate::native_artifact::{
     NativeCompileError, program::codegen::numeric_transaction::LoopBound,
 };
 use cranelift_codegen::ir::{
-    ConstantData, Endianness, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+    Block, ConstantData, Endianness, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
 };
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul, U64Add, U64Sub};
@@ -100,14 +100,44 @@ fn load_pair(b: &mut FunctionBuilder<'_>, base: Value, direction: Direction) -> 
     }
 }
 
-/// The extracted loop above retains its separate count header. This version
-/// makes the pair count an induction carried by the backward branch.
+/// A closed numeric transaction records the exact bound of the paired loop.
 pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,
-    [left, right]: [(Value, Direction); 2],
+    streams: [(Value, Direction); 2],
     count: Value,
     maximum: u64,
 ) -> (Value, LoopBound) {
+    let (sum, body) = emit_loop(b, streams, count);
+    (
+        sum,
+        LoopBound {
+            header: body,
+            latches: BTreeSet::from([body]),
+            maximum: maximum / 2,
+        },
+    )
+}
+
+/// Both caller-admitted banks cover the whole forward contiguous range.
+pub(in crate::native_artifact::program::codegen) fn emit_contiguous(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    count: Value,
+) -> Value {
+    emit_loop(
+        b,
+        [(left, Direction::Forward), (right, Direction::Forward)],
+        count,
+    )
+    .0
+}
+
+fn emit_loop(
+    b: &mut FunctionBuilder<'_>,
+    [left, right]: [(Value, Direction); 2],
+    count: Value,
+) -> (Value, Block) {
     let pairs = b.ins().ushr_imm(count, 1);
     let one = b.ins().band_imm(count, 1);
     let zero = b.ins().f64const(0.0);
@@ -163,12 +193,5 @@ pub(super) fn emit(
     let sum = f64_arithmetic(b, F64Add, sum, product);
     b.ins().jump(done, &[sum.into()]);
     b.switch_to_block(done);
-    (
-        b.block_params(done)[0],
-        LoopBound {
-            header: body,
-            latches: BTreeSet::from([body]),
-            maximum: maximum / 2,
-        },
-    )
+    (b.block_params(done)[0], body)
 }

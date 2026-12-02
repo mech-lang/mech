@@ -1,6 +1,7 @@
 //! Row-streamed X' ** (Y ** Z). The first ordered dot feeds each consumer
 //! once. Only the final, zero-initialized private matrix has storeable cells.
 use super::super::numeric_dot_core::{self, Stream};
+use super::super::numeric_map_dots::paired_terms;
 use super::{address, finite, get};
 use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::protocol::abi::{NumericProductFrame, NumericProductLeaf};
@@ -159,8 +160,15 @@ impl Chain {
             let lhs_start = b.ins().imul(shared, self.producer_inner);
             let lhs = address(b, self.producer_left, lhs_start);
             if one_column {
-                let zero = b.ins().iconst(types::I64, 0);
-                let dot = self.dot(b, lhs, zero, false);
+                // The left row is packed and the right matrix has one column.
+                // Multiply neighboring terms together, then add them in order.
+                let dot = paired_terms::emit_contiguous(
+                    b,
+                    lhs,
+                    self.producer_right,
+                    self.producer_inner,
+                );
+                finite(b, dot, false, self.cancelled);
                 self.column_updates(b, view, dot);
             } else {
                 pairs_and_tail(b, self.columns, |b, column, vector| {

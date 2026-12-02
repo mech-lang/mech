@@ -1,0 +1,139 @@
+{
+  "schema": "mech.polybench.contiguous-chain-dot-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "492e004654b223a371dcd4b695627b37733ed6320cd942024a9bc2c5ac108b9c",
+  "driver_sha256": "14a4f25985fc821a21df90181395ee8a637cd3deb4d68c2e035d7b8e75251c15",
+  "tests": {
+    "compiler_fingerprint": "492e004654b223a371dcd4b695627b37733ed6320cd942024a9bc2c5ac108b9c",
+    "passed": 70,
+    "failed": 0,
+    "commands": [
+      [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "numeric_product_epilogues",
+        "numeric_product_views",
+        "numeric_product_chains",
+        "numeric_product_tiles",
+        "numeric_phase_reductions",
+        "numeric_dot_core",
+        "numeric_product_input_coverage",
+        "numeric_output_regions",
+        "numeric_reduction_producers",
+        "--test-threads=1"
+      ],
+      [
+        "cargo",
+        "check",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program-runtime"
+      ]
+    ],
+    "logs": {
+      "focused-tests.log": "a817c6a278d5dcc10fb7f7f07e1dcb6d69d7ea99074efb07c20cc9ca9fc5a2c3",
+      "runtime-only.log": "0de31bb8485638adca3b21dd27a3da83f5bdd092455b92448f3a6f4e707f716b"
+    }
+  },
+  "programs_bit_and_resource_verified": 30,
+  "optimization_objects_changed": [
+    "atax"
+  ],
+  "live_contiguous_producer": {
+    "complete": true,
+    "holdout_observations": 0,
+    "elapsed_observations": 0,
+    "program": "atax",
+    "input_shape": [
+      38,
+      42
+    ],
+    "producer_body_visits": {
+      "working_scalar": 1596,
+      "paired_pair": 798,
+      "paired_backedge": 760
+    },
+    "original_ordered_additions_both": 1596,
+    "executed_producer_body_instructions": {
+      "previous": 15960,
+      "paired": 10298,
+      "by_span": {
+        "working_scalar": 15960,
+        "paired_pair": 8778,
+        "paired_backedge": 1520
+      }
+    },
+    "sites": {
+      "working_scalar": {
+        "offset": 4852,
+        "word": "dd0b7d1e",
+        "instruction": "fmul\td29, d30, d29",
+        "body": [
+          "lsl\tx8, x15, #3",
+          "mul\tx8, x7, x8",
+          "ldr\td29, [x2, x8]",
+          "mul\tx8, x6, x5",
+          "add\tx8, x1, x8, lsl #3",
+          "ldr\td30, [x8, x7, lsl #3]",
+          "add\tx7, x7, #1",
+          "fmul\td29, d30, d29",
+          "fadd\td22, d22, d29",
+          "b\t0x404 <_mech_canonical_program_entry_v1+0x404>"
+        ],
+        "expected": 1596
+      },
+      "paired_pair": {
+        "offset": 1088,
+        "word": "9cdf7d6e",
+        "instruction": "fmul.2d\tv28, v28, v29",
+        "body": [
+          "ldr\tq28, [x11]",
+          "ldr\tq29, [x10]",
+          "add\tx11, x11, #16",
+          "add\tx10, x10, #16",
+          "sub\tx12, x9, #1",
+          "fmul.2d\tv28, v28, v29",
+          "fadd\td29, d30, d28",
+          "mov\td28, v28[1]",
+          "fadd\td30, d29, d28",
+          "cmp\tx9, #1",
+          "b.eq\t0x460 <_mech_canonical_program_entry_v1+0x460>"
+        ],
+        "expected": 798
+      },
+      "paired_backedge": {
+        "offset": 1112,
+        "word": "e9030caa",
+        "instruction": "mov\tx9, x12",
+        "body": [
+          "mov\tx9, x12",
+          "b\t0x42c <_mech_canonical_program_entry_v1+0x42c>"
+        ],
+        "expected": 760
+      }
+    },
+    "scope": "Reached scalar or vector producer loop body through its back edge. Excludes entry tests, consumer updates, and checked helper spans.",
+    "trace_sha256": "449c2afd4af136392aa2a5dd28d108344a9fc8c2d69503d95ea715ff725baea6"
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-212-contiguous-chain-dot/qualification.tar.gz",
+    "sha256": "8d5fea6b871d0e7cc7fb96351bb49031938b623d2280b73374e8a19df90912f3"
+  }
+}

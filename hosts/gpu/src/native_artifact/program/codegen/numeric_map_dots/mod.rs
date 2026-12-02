@@ -19,7 +19,7 @@ use std::{collections::BTreeMap, mem::offset_of};
 mod batch;
 pub(super) mod cells;
 pub(super) use cells::SameCell;
-mod paired_terms;
+pub(super) mod paired_terms;
 mod streams;
 mod windows;
 
