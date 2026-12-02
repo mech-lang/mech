@@ -8,7 +8,6 @@ use mech_gpu::native_artifact::{
 mod compact_backing_probe;
 use compact_backing_probe::measured;
 use std::path::Path;
-include!("header.rs");
 const BUDGET: u64 = 8 * 1024 * 1024;
 macro_rules! bind {
     ($name:ident) => {{
