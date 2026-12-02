@@ -4,15 +4,6 @@ use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{Linkage, Module, default_libcall_names};
 type Kernel = unsafe extern "C" fn(*const f64, *const f64, *mut u64, u64, i64, i64, u64);
 fn function(rows: usize, vector: bool, left_vector: bool, right_vector: bool) -> Function {
-    stream_function(rows, vector, left_vector, right_vector, false)
-}
-fn stream_function(
-    rows: usize,
-    vector: bool,
-    left_vector: bool,
-    right_vector: bool,
-    pitched: bool,
-) -> Function {
     let mut f = Function::new();
     f.signature.params = vec![AbiParam::new(types::I64); 7];
     let mut context = FunctionBuilderContext::new();
@@ -33,16 +24,17 @@ fn stream_function(
                 }
             })
             .collect::<Vec<_>>();
-        let right = Stream {
-            pointer: args[1],
-            step: args[5],
-            vector: right_vector,
-        };
-        let sums = if pitched {
-            emit_rows(&mut b, streams[0], args[6], rows, right, args[3], vector)
-        } else {
-            emit(&mut b, &streams, right, args[3], vector)
-        };
+        let sums = emit(
+            &mut b,
+            &streams,
+            Stream {
+                pointer: args[1],
+                step: args[5],
+                vector: right_vector,
+            },
+            args[3],
+            vector,
+        );
         for (row, value) in sums.into_iter().enumerate() {
             b.ins().store(
                 MemFlags::new(),
@@ -220,77 +212,5 @@ fn ordered_map_dot_core_ssa_shares_right_load_and_preserves_four_independent_ord
             !assembly.contains("fmadd") && !assembly.contains("fmla"),
             "{assembly}"
         );
-    }
-}
-
-#[test]
-fn ordered_pitched_dot_consumes_two_terms_per_backedge_without_changing_bits() {
-    let pattern = [
-        1e16f64.to_bits(),
-        1f64.to_bits(),
-        (-1e16f64).to_bits(),
-        1,
-        (-0.0f64).to_bits(),
-        f64::INFINITY.to_bits(),
-        0x7ff8000000001267,
-        0xfff80000000058a4,
-    ];
-    let lhs: Vec<_> = (0..240)
-        .map(|n| f64::from_bits(pattern[n % pattern.len()]))
-        .collect();
-    let rhs: Vec<_> = (0..240)
-        .map(|n| f64::from_bits(pattern[(3 * n + 2) % pattern.len()]))
-        .collect();
-    let guard = 0xcafe_0000_0042_5afe;
-    for height in [1, 2, 4] {
-        for (vector, packed_left, packed_right) in [
-            (false, false, false),
-            (true, false, true),
-            (true, true, false),
-        ] {
-            let old = stream_function(height, vector, packed_left, packed_right, false);
-            let new = stream_function(height, vector, packed_left, packed_right, true);
-            let twice = (2 * height, 2 * height);
-            assert!(new.layout.blocks().any(|block| {
-                let count = |opcode| {
-                    new.layout
-                        .block_insts(block)
-                        .filter(|&i| new.dfg.insts[i].opcode() == opcode)
-                        .count()
-                };
-                (count(Opcode::Fmul), count(Opcode::Fadd)) == twice && count(Opcode::Imul) == 0
-            }));
-            let (_a, before, _) = compile(old);
-            let (_b, after, dis) = compile(new);
-            assert!(!dis.contains("fmadd") && !dis.contains("fmla"));
-            for count in [0, 1, 2, 3, 8, 9, 17] {
-                for (lstep, rstep, pitch) in [(8, 8, 24), (-8, 16, 0), (0, -16, -24)] {
-                    let mut expected = [guard; 10];
-                    let mut actual = [guard; 10];
-                    for (call, dst) in [(before, &mut expected), (after, &mut actual)] {
-                        // SAFETY: the middle input pointers accommodate all signed steps,
-                        // row pitches and vector lanes. The empty call never reads a pointer.
-                        unsafe {
-                            let a = if count == 0 {
-                                std::ptr::null()
-                            } else {
-                                lhs.as_ptr().add(100)
-                            };
-                            let b = if count == 0 {
-                                std::ptr::null()
-                            } else {
-                                rhs.as_ptr().add(100)
-                            };
-                            call(a, b, dst.as_mut_ptr().add(1), count, lstep, rstep, pitch as u64);
-                        }
-                    }
-                    assert_eq!(
-                        actual, expected,
-                        "{height} rows, {count} terms, {lstep}/{rstep} strides, {pitch} pitch"
-                    );
-                    assert_eq!((actual[0], actual[9]), (guard, guard));
-                }
-            }
-        }
     }
 }

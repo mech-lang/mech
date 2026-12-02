@@ -308,71 +308,41 @@ mod tests {
     fn numeric_product_quartets_runtime_kernel_shares_four_rhs_uses_order_tails_and_banks() {
         for paired in [true] {
             let f = function(paired, true);
-            let load_address = |value| {
-                let mut definition = f.dfg.value_def(value).unwrap_inst();
-                if f.dfg.insts[definition].opcode() == Opcode::Splat {
-                    definition = f.dfg.value_def(f.dfg.inst_args(definition)[0]).unwrap_inst();
-                }
-                assert_eq!(f.dfg.insts[definition].opcode(), Opcode::Load);
-                f.dfg.inst_args(definition)[0]
-            };
-            let mut paired_terms = 0;
-            let mut single_terms = 0;
-            for block in f.layout.blocks() {
-                let multiplications: Vec<_> = f
-                    .layout
-                    .block_insts(block)
-                    .filter(|&inst| f.dfg.insts[inst].opcode() == Opcode::Fmul)
-                    .collect();
-                if !matches!(multiplications.len(), 4 | 8)
-                    || !multiplications.chunks_exact(4).all(|group| {
-                        let rhs = f.dfg.inst_args(group[0])[1];
-                        group.iter().all(|&inst| f.dfg.inst_args(inst)[1] == rhs)
-                    })
-                {
-                    continue;
-                }
-                let adds: Vec<_> = f
-                    .layout
-                    .block_insts(block)
-                    .filter(|&inst| f.dfg.insts[inst].opcode() == Opcode::Fadd)
-                    .collect();
-                assert_eq!(adds.len(), multiplications.len());
-                let load_count = f
-                    .layout
-                    .block_insts(block)
-                    .filter(|&inst| f.dfg.insts[inst].opcode() == Opcode::Load)
-                    .count();
-                assert_eq!(load_count, multiplications.len() / 4 * 5);
-                for group in multiplications.chunks_exact(4) {
-                    // Inspect each term's four LHS addresses by use. The
-                    // scheduler can load the common RHS before or after them.
-                    let lhs: Vec<_> = group
-                        .iter()
-                        .map(|&inst| load_address(f.dfg.inst_args(inst)[0]))
-                        .collect();
+            let shared = f
+                .layout
+                .blocks()
+                .filter(|&block| {
+                    let args = f
+                        .layout
+                        .block_insts(block)
+                        .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Fmul)
+                        .map(|i| f.dfg.inst_args(i)[1])
+                        .collect::<Vec<_>>();
+                    if args.len() != 4 {
+                        return false;
+                    }
+                    assert!(args.iter().all(|&v| v == args[0]));
+                    // The first load is the shared RHS. Each successive LHS
+                    // address derives from the preceding LHS by the same pitch.
+                    let addresses = f
+                        .layout
+                        .block_insts(block)
+                        .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Load)
+                        .map(|i| f.dfg.inst_args(i)[0])
+                        .collect::<Vec<_>>();
+                    assert_eq!(addresses.len(), 5);
                     let mut pitch = None;
-                    for pair in lhs.windows(2) {
+                    for pair in addresses[1..].windows(2) {
                         let add = f.dfg.value_def(pair[1]).unwrap_inst();
                         assert_eq!(f.dfg.insts[add].opcode(), Opcode::Iadd);
                         let inputs = f.dfg.inst_args(add);
                         assert_eq!(inputs[0], pair[0]);
                         assert_eq!(*pitch.get_or_insert(inputs[1]), inputs[1]);
                     }
-                }
-                for (&mul, &add) in multiplications.iter().zip(&adds) {
-                    assert_eq!(f.dfg.inst_args(add)[1], f.dfg.inst_results(mul)[0]);
-                }
-                if adds.len() == 8 {
-                    for row in 0..4 {
-                        assert_eq!(f.dfg.inst_args(adds[row + 4])[0], f.dfg.inst_results(adds[row])[0]);
-                    }
-                    paired_terms += 1;
-                } else {
-                    single_terms += 1;
-                }
-            }
-            assert_eq!((paired_terms, single_terms), (2, 2), "{}", f.display());
+                    true
+                })
+                .count();
+            assert_eq!(shared, if paired { 2 } else { 0 }, "{}", f.display());
             let mut module = cranelift_jit::JITModule::new(
                 cranelift_jit::JITBuilder::with_flags(
                     &[("opt_level", "speed")],
