@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1050,
+  "new_performance_observations": 600,
   "latest_experiment": "training-experiments/product-registry-layout-formal.json",
   "latest_experiment_selected": true,
   "latest_experiment_promoted": true,
@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/product-registry-layout-qualification.json",
+  "latest_diagnostic": "training-experiments/product-registry-layout-doitgen-recheck.json",
   "latest_diagnostic_compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -282,7 +282,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "525 optimization and 525 reporting-only holdout observations.",
+  "new_performance_observations_scope": "Optimization-only Doitgen recheck with fresh strict C and all frozen binary controls.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -371,10 +371,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "Repeated product geometry derivations across optimization fell from 14 to 0.",
-    "Reusable checked geometry was reached by 8 optimization programs."
+    "Doitgen 3.659x to 3.888x strict C, -5.90% speedup against accepted.",
+    "Doitgen 3.682x to 3.888x strict C, -5.30% speedup against working.",
+    "Doitgen 4.523x to 3.888x strict C, +16.34% speedup against compact."
   ],
-  "next_source_question": "Trace the remaining product and recurrence costs after reusing the precise shape geometry.",
+  "next_source_question": "Use the accepted geometry build for the next shared native optimization. Preserve the verified exact-shape reuse and the existing ordered recurrence code.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-102-holdout.json",
