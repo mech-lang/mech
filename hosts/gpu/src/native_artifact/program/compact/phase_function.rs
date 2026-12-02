@@ -2766,6 +2766,7 @@ fn finish_preparation(
     let ordered_folds = report.ordered_folds.clone();
     let contiguous_row_folds = report.contiguous_row_folds.clone();
     let cell_windows = report.cell_windows.clone();
+    let row_runs = report.row_runs.clone();
     let reflected_maps = report.reflected_maps.clone();
     let pack_sites = report.read_pack_sites.clone();
     let read_guards = report.proven_scalar_read_guards.clone();
@@ -2795,6 +2796,9 @@ fn finish_preparation(
             summary["reflected_maps"] = serde_json::json!(reflected_maps.iter().map(|&(site, header, elements)| {
                 serde_json::json!({"site":site,"source_header":header,"bank_elements":elements,"publication":"load old partner pair before either write"})
             }).collect::<Vec<_>>());
+        }
+        if !row_runs.is_empty() {
+            summary["row_runs"] = serde_json::json!(row_runs);
         }
         if !cell_windows.is_empty() {
             summary["cell_windows"] = serde_json::json!(cell_windows);

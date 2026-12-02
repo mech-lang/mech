@@ -14,6 +14,9 @@ use mech_engine::native_artifact::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "numeric_row_runs.rs"]
+pub(super) mod row_runs;
+
 #[path = "numeric_cell_windows.rs"]
 pub(super) mod windows;
 

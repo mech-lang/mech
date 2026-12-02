@@ -1,6 +1,9 @@
 //! A rectangular admission for all reads in a source-closed compact expression.
 //! The slow edge precedes every load and scalar export, so the ordinary source
 //! still reports the first invalid arithmetic operation or cell coordinate.
+#[path = "numeric_window_rows.rs"]
+mod rows;
+
 use super::{Prefix, Step};
 use crate::native_artifact::{
     codegen::common::ssa_words::Words, compiler::primitive,

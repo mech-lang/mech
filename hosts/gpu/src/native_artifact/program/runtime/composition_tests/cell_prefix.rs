@@ -400,3 +400,38 @@ fn compact_cell_windows_require_bounded_offsets_for_each_integer_subexpression()
         }
     }
 }
+
+#[test]
+fn compact_row_runs_require_a_stable_full_carrier_and_exclusive_column_guard() {
+    use crate::native_artifact::{
+        NativeCompilerConfiguration, emit_compact_closed_object_with_configuration_for_diagnostic,
+    };
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    let base = source("(a[r,c - 1u64] + a[r,c] + a[r,c + 1u64]) / gain", [5,7]);
+    for (label, text, expect) in [
+        ("matching tagged carry", base.clone(), true),
+        ("other live scalar changes", base.replace("1u64,end,offset,gain)", "1u64,end,offset + 1u64,gain)"), false),
+        // No extra scalar operation: reusing an already available column
+        // as a different payload field still changes the visible source state.
+        ("other carried scalar replaced", base.replace("1u64,end,offset,gain)", "1u64,end,c,gain)"), false),
+        ("second column-dependent guard", base.replace("    | c >= end", "    | c == 4u64 -> :Done(a)\n    | c >= end"), false),
+        ("changes row", base.replace(":Sweep(next,r,c +", ":Sweep(next,r + 1u64,c +"), false),
+        ("column skips a point", base.replace("c + 1u64,end,offset", "c + 2u64,end,offset"), false),
+        ("inclusive final point", base.replace("c >= end", "c > end"), false),
+        ("wrong result carried", base.replace(":Sweep(next,r,c +", ":Sweep(a,r,c +"), false),
+    ] {
+        for artifact in artifacts(&text) {
+            let (_, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            ).unwrap();
+            let runs: Vec<_> = metadata["numeric_phases"].as_array().unwrap().iter()
+                .filter_map(|p| p["row_runs"].as_array()).flatten().collect();
+            assert_eq!(runs.len(), usize::from(expect), "{label}");
+            if expect {
+                assert_eq!(runs[0][2], 3);
+                assert_eq!(runs[0][3], 1);
+            }
+        }
+    }
+}

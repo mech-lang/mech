@@ -60,6 +60,8 @@ pub(in crate::native_artifact) struct Report {
     pub contiguous_row_folds: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cell_windows: Vec<(usize, usize)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub row_runs: Vec<(usize, usize, usize, usize)>,
     /// Exact callback instructions for source-work Objects only. These are
     /// counted separately from arithmetic and storage-service calls.
     #[serde(skip)]
@@ -222,15 +224,30 @@ pub(in crate::native_artifact) fn emit(
             },
         )
     };
+    let facts = program.metadata().plan.facts();
+    let row_runs = cell_windows.iter().filter_map(|window| {
+        let run = super::numeric_cell_prefix::row_runs::RowRun::derive(
+            &facts, &program.metadata().buffer_frames, proof, &region.tail, window,
+        )?;
+        Some((window.prefix.first, run))
+    }).collect::<BTreeMap<_, _>>();
     // Packing can bypass every original scalar definition in these regions.
     // Source confinement does not account for uses introduced by read/operand
     // reuse. Do not publish fallback-only CLIF values into the snapshot cache:
     // they would not dominate a later use reached through the packed arm.
     // The ordinary source read/check remains when no safe snapshot is cached.
+    // A row run also bypasses the writer and defines its column/result for the
+    // last successful point. A snapshot taken on the original path cannot
+    // substitute the first column for that last column in the source suffix.
+    let row_run_words: BTreeSet<_> = cell_windows.iter().filter_map(|window| {
+        let run = row_runs.get(&window.prefix.first)?;
+        Some([run.column as usize, window.prefix.exports[0] as usize])
+    }).flatten().collect();
     let pack_snapshot_sites = read_packs
         .iter()
         .flat_map(|pack| pack.sites())
         .chain(cell_windows.iter().flat_map(|window| window.prefix.sites.iter().copied()))
+        .chain(row_runs.values().map(|run| run.write))
         .collect::<BTreeSet<_>>();
     let versions = super::numeric_loop_windows::derive(
         code,
@@ -327,6 +344,7 @@ pub(in crate::native_artifact) fn emit(
         ordered_folds: Vec::new(),
         contiguous_row_folds: Vec::new(),
         cell_windows: Vec::new(),
+        row_runs: Vec::new(),
         store_observers: BTreeSet::new(),
         reflected_maps: Vec::new(),
         typed_stores: Vec::new(),
@@ -447,6 +465,13 @@ pub(in crate::native_artifact) fn emit(
         }
 
         if let Some(window) = cell_windows.iter().find(|w| w.prefix.first == site && version.is_none()) {
+            if let Some(run) = row_runs.get(&site) {
+                let ordinary_window = b.create_block();
+                b.set_cold_block(ordinary_window);
+                window.emit_row(b, &words, shadow, proof, run, ordinary_window, target(run.after_write));
+                report.row_runs.push((site, run.write, window.prefix.read_sites.len(), run.fresh));
+                b.switch_to_block(ordinary_window);
+            }
             let slow = b.create_block();
             b.set_cold_block(slow);
             window.emit(b, &words, shadow, proof, slow, target(window.prefix.next));
@@ -490,7 +515,7 @@ pub(in crate::native_artifact) fn emit(
             for snapshot in traversal
                 .snapshots_at(site)
                 .into_iter()
-                .filter(|snapshot| !pack_snapshot_sites.contains(&snapshot.site))
+                .filter(|snapshot| !pack_snapshot_sites.contains(&snapshot.site) && !row_run_words.contains(&snapshot.word))
             {
                 let value = traversal
                     .reused_operand(site, snapshot.word)
@@ -874,7 +899,7 @@ pub(in crate::native_artifact) fn emit(
                         for snapshot in traversal
                             .snapshots_at(site)
                             .into_iter()
-                            .filter(|snapshot| !pack_snapshot_sites.contains(&snapshot.site))
+                            .filter(|snapshot| !pack_snapshot_sites.contains(&snapshot.site) && !row_run_words.contains(&snapshot.word))
                         {
                             read_snapshots.insert((version.map(|v| v.header), snapshot), value);
                         }
