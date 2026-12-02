@@ -1,0 +1,117 @@
+{
+  "strict_worker_sha256": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f",
+  "source_sha256": "94b3838ec1e63da2dde8e2eff4c08e15f075796c8546bf1a4864667de840d429",
+  "symbol": "main",
+  "inlined": true,
+  "arithmetic": "Pinned native C uses separate scalar FMUL and FSUB inside loops to update A in place. Mech must add in source order to an independent sum, then subtract once; cross-language checks retain the existing suite tolerance. Both visit 10,660 terms, 780 divisions and 40 square roots.",
+  "arithmetic_in_main": [
+    [
+      180,
+      "1e61c000",
+      "fsqrt",
+      "d0, d0"
+    ],
+    [
+      244,
+      "1e611800",
+      "fdiv",
+      "d0, d0, d1"
+    ],
+    [
+      300,
+      "1e620821",
+      "fmul",
+      "d1, d1, d2"
+    ],
+    [
+      304,
+      "1e613800",
+      "fsub",
+      "d0, d0, d1"
+    ],
+    [
+      348,
+      "1e610821",
+      "fmul",
+      "d1, d1, d1"
+    ],
+    [
+      352,
+      "1e613800",
+      "fsub",
+      "d0, d0, d1"
+    ],
+    [
+      536,
+      "1e620821",
+      "fmul",
+      "d1, d1, d2"
+    ],
+    [
+      540,
+      "1e602820",
+      "fadd",
+      "d0, d1, d0"
+    ],
+    [
+      544,
+      "1e693800",
+      "fsub",
+      "d0, d0, d9"
+    ],
+    [
+      620,
+      "1e612800",
+      "fadd",
+      "d0, d0, d1"
+    ],
+    [
+      732,
+      "1e620821",
+      "fmul",
+      "d1, d1, d2"
+    ],
+    [
+      736,
+      "1e602829",
+      "fadd",
+      "d9, d1, d0"
+    ],
+    [
+      756,
+      "1e61c000",
+      "fsqrt",
+      "d0, d0"
+    ],
+    [
+      820,
+      "1e611800",
+      "fdiv",
+      "d0, d0, d1"
+    ],
+    [
+      876,
+      "1e620821",
+      "fmul",
+      "d1, d1, d2"
+    ],
+    [
+      880,
+      "1e613800",
+      "fsub",
+      "d0, d0, d1"
+    ],
+    [
+      924,
+      "1e610821",
+      "fmul",
+      "d1, d1, d1"
+    ],
+    [
+      928,
+      "1e613800",
+      "fsub",
+      "d0, d0, d1"
+    ]
+  ]
+}

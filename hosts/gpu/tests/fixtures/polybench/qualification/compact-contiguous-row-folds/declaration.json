@@ -1,0 +1,10 @@
+{
+  "base": "d3abf1ad563a6d2cb8d1d6529839cab48dd7e342",
+  "selection": "Optimization15 only, current compact Cholesky",
+  "changed": [
+    "cholesky"
+  ],
+  "mechanism": "Pure multiply/add reduction over two row slices: validate the current fixed dense banks and contiguous span once, feed the existing ordered two-term SIMD kernel, leave the sum in SSA. Preserve +0 and separate rounding, immutable input, sequential pivot publications, exact cold state and ordinary source error. No program/shape/constants special cases.",
+  "scope_justification": "One numeric private phase, 780 nonempty source folds over 10,660 product terms at MINI. Expected change for Cholesky; unrelated optimization Objects to be checked. No holdout information is available to this experiment.",
+  "measurement": "Use fresh comparator/candidate paired complete-call and prepared-entry ratios against original strict C on unchanged sources. 24 balanced blocks screen and independent confirmation by coordinator. No time forecasts. C accumulates subtraction into each A cell, while Mech subtracts its ordered complete sum once. Neither variant changes this semantic difference."
+}
