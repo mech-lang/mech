@@ -201,6 +201,72 @@ fn emit_inner(
     (sums, loops)
 }
 
+/// Traverse the common reduction dimension once for a bounded output tile.
+/// Each accumulator keeps the original order and holds one scalar or pair.
+pub(super) fn emit_register_tile(
+    b: &mut FunctionBuilder<'_>,
+    left: Stream,
+    row_pitch: Value,
+    height: usize,
+    right: Stream,
+    packs: usize,
+    count: Value,
+) -> Vec<Value> {
+    debug_assert!((1..=4).contains(&height));
+    debug_assert!(packs == 1 || (packs == 2 && right.vector));
+    let vector = right.vector;
+    let kind = if vector { types::F64X2 } else { types::F64 };
+    let zero = b.ins().f64const(0.0);
+    let identity = if vector {
+        b.ins().splat(kind, zero)
+    } else {
+        zero
+    };
+    let body = b.create_block();
+    let done = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(body, types::I64);
+    }
+    for _ in 0..height * packs {
+        b.append_block_param(body, kind);
+        b.append_block_param(done, kind);
+    }
+    let initial = vec![identity.into(); height * packs];
+    let mut first = vec![left.pointer.into(), right.pointer.into(), count.into()];
+    first.extend_from_slice(&initial);
+    b.ins().brif(count, body, &first, done, &initial);
+    b.switch_to_block(body);
+    let params = b.block_params(body).to_vec();
+    let [lhs, rhs, remaining] = [params[0], params[1], params[2]];
+    let mut left_row = lhs;
+    let factors = (0..height)
+        .map(|row| {
+            if row > 0 {
+                left_row = b.ins().iadd(left_row, row_pitch);
+            }
+            left.load_at(b, left_row, vector)
+        })
+        .collect::<Vec<_>>();
+    let mut sums = Vec::with_capacity(height * packs);
+    for (pack, group) in params[3..].chunks_exact(height).enumerate() {
+        let right_at = b.ins().iadd_imm(rhs, 16 * pack as i64);
+        let right_term = right.load_at(b, right_at, vector);
+        for (&left_term, &sum) in factors.iter().zip(group) {
+            let term = f64_arithmetic(b, NativeScalarOp::F64Mul, left_term, right_term);
+            let sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
+            sums.push(sum.into());
+        }
+    }
+    let next = b.ins().iadd_imm(remaining, -1);
+    let lhs = b.ins().iadd(lhs, left.step);
+    let rhs = b.ins().iadd(rhs, right.step);
+    let mut update = vec![lhs.into(), rhs.into(), next.into()];
+    update.extend_from_slice(&sums);
+    b.ins().brif(next, body, &update, done, &sums);
+    b.switch_to_block(done);
+    b.block_params(done).to_vec()
+}
+
 #[cfg(test)]
 #[path = "numeric_dot_core_tests.rs"]
 mod tests;

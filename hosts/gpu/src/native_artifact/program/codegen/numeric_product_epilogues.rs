@@ -27,8 +27,8 @@ use std::mem::offset_of;
 mod broadcasts;
 #[path = "numeric_product_chains.rs"]
 mod chains;
-#[path = "numeric_product_sweep.rs"]
-mod sweep;
+#[path = "numeric_product_epilogue_tiles.rs"]
+mod epilogue_tiles;
 #[path = "numeric_shared_matvec.rs"]
 pub(super) mod shared_matvec;
 #[path = "numeric_product_tiles.rs"]
@@ -292,7 +292,7 @@ pub(super) fn emit_at(
                 let four_pairs = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, columns, 8);
                 b.ins().brif(four_pairs, wide, &[], narrow, &[]);
                 b.switch_to_block(wide);
-                sweep::emit(b, left, right, output, count, columns, inner, &epilogue);
+                epilogue_tiles::emit(b, left, right, output, count, columns, inner, &epilogue);
                 b.ins().jump(complete, &[]);
                 b.switch_to_block(narrow);
             }
