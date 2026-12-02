@@ -55,6 +55,11 @@ impl Default for NativeCompileLimits {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NativeCompileError {
     UnsupportedHost,
+    DefinitionTableLimit {
+        stage: &'static str,
+        required: u64,
+        limit: u64,
+    },
     Limit {
         dimension: &'static str,
         required: u64,

@@ -26,7 +26,10 @@ fn reachable_read(role: Role, blocks: &BTreeSet<usize>, live_loop: impl Fn(u32) 
 
 // Two traversals over reachable edges. Store representatives instead of copying
 // thousands of block IDs for the large acyclic portion.
-fn components(edges: &[Vec<usize>], entry: usize) -> (BTreeSet<usize>, Vec<Vec<usize>>) {
+fn components(
+    edges: &[Vec<usize>],
+    roots: impl IntoIterator<Item = usize>,
+) -> (BTreeSet<usize>, Vec<Vec<usize>>) {
     let mut incoming = vec![Vec::new(); edges.len()];
     for (s, destinations) in edges.iter().enumerate() {
         for &d in destinations {
@@ -35,7 +38,7 @@ fn components(edges: &[Vec<usize>], entry: usize) -> (BTreeSet<usize>, Vec<Vec<u
     }
     let mut seen = BTreeSet::new();
     let mut post = Vec::new();
-    let mut stack = vec![(entry, false)];
+    let mut stack: Vec<_> = roots.into_iter().map(|site| (site, false)).collect();
     while let Some((s, after)) = stack.pop() {
         if after {
             post.push(s)
@@ -62,13 +65,44 @@ fn components(edges: &[Vec<usize>], entry: usize) -> (BTreeSet<usize>, Vec<Vec<u
     }
     (seen, out)
 }
+fn layout_family(body: &mech_core::SchemaBody) -> String {
+    use mech_core::SchemaBody as B;
+    match body {
+        B::Matrix { element, .. } => format!("Matrix<{}>", layout_family(element)),
+        B::Record(_) => "Record".into(),
+        B::Tuple(_) => "Tuple".into(),
+        B::Enum { .. } => "Enum".into(),
+        B::UnsignedInteger(width) => format!("U{}", format!("{width:?}").trim_start_matches('W')),
+        other => format!("{other:?}"),
+    }
+}
+
+fn operation_label(action: &Action) -> String {
+    match action {
+        Action::LibraryCall { template, .. } => format!("{:?}", template.primitive()),
+        Action::Scalar(Scalar::Primitive { op, .. }) => format!("{op:?}"),
+        Action::Scalar(Scalar::Copy { .. }) => "Copy".into(),
+        Action::Scalar(Scalar::None) => "None".into(),
+        a => format!("{a:?}")
+            .split([' ', '{', '('])
+            .next()
+            .unwrap()
+            .to_owned(),
+    }
+}
+
 pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
     let edges: Vec<_> = plan
         .blocks()
         .iter()
         .map(|b| successors(b.terminator()))
         .collect();
-    let (reachable, scc) = components(&edges, plan.entry() as usize);
+    let (reachable, scc) = components(&edges, [plan.entry() as usize]);
+    let total_scc = if reachable.len() == edges.len() {
+        scc.len()
+    } else {
+        components(&edges, 0..edges.len()).1.len()
+    };
     let facts = plan.facts();
     let frames = facts.buffer_frame_owner_layouts().map(|p| p.0);
     let layout = Layout::derive(plan);
@@ -110,22 +144,18 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
             );
         }
     }
+    let external_values: BTreeMap<_, _> = plan
+        .inputs()
+        .iter()
+        .map(|p| p.value())
+        .chain(plan.constants().iter().map(|c| c.value()))
+        .map(|value| (value.get(), value))
+        .collect();
     let mut value_layouts = BTreeMap::new();
     for id in &values {
         let body = plan.values()[*id as usize].definition().body();
         let supported = bounded::supported_layout(body);
-        let full = format!("{body:?}");
-        let family = if matches!(
-            body,
-            mech_core::SchemaBody::Matrix { .. }
-                | mech_core::SchemaBody::Record(_)
-                | mech_core::SchemaBody::Tuple(_)
-                | mech_core::SchemaBody::Enum { .. }
-        ) {
-            full.split([' ', '{', '(']).next().unwrap()
-        } else {
-            &full
-        };
+        let family = layout_family(body);
         let producers: Vec<_> = facts
             .definition_sites(*id)
             .unwrap_or(&[])
@@ -134,56 +164,87 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
             .filter(|s| reachable.contains(&(*s as usize)))
             .take(2)
             .collect();
+        let origin = producers
+            .first()
+            .map(|&site| (site, "producer"))
+            .or_else(|| {
+                facts
+                    .read_roles(*external_values.get(id)?)
+                    .ok()?
+                    .iter()
+                    .find_map(|role| {
+                        let site = match *role {
+                            Role::Action(s) | Role::Terminator(s) => s,
+                            Role::CollectionSource(i)
+                            | Role::LoopSeed(i)
+                            | Role::LoopNext(i)
+                            | Role::LoopReturned(i) => {
+                                plan.iterations().get(i as usize)?.as_ref().header()
+                            }
+                            _ => return None,
+                        };
+                        reachable
+                            .contains(&(site as usize))
+                            .then_some((site, "use"))
+                    })
+            });
         count(
             &mut value_layouts,
             format!("{family} (supported={supported})"),
-            json!({"value":id, "producer_sites":producers,
-                "origin":producers.first().map(|s| plan.blocks()[*s as usize].origin())}),
+            json!({"value":id, "schema":body, "producer_sites":producers,
+                "origin":origin.map(|(s,_)|plan.blocks()[s as usize].origin()),"origin_kind":origin.map(|(_,k)|k),
+                "public_port":plan.inputs().iter().position(|p|p.value().get()==*id)}),
         )
     }
     let mut families = BTreeMap::new();
     let mut operation_counts = BTreeMap::new();
+    let mut total_operations = BTreeMap::new();
+    for block in plan.blocks() {
+        *total_operations
+            .entry(operation_label(block.action()))
+            .or_insert(0u64) += 1;
+    }
     let mut layout_counts = BTreeMap::new();
     let mut buffer_transitions = BTreeMap::new();
     let mut unsupported_transitions = BTreeMap::new();
     let ports = plan.inputs().iter().enumerate().map(|(index, port)| {
-        json!({"port":index, "value":port.value().get(), "name":port.name(), "entry_fact":"borrowed"})
+        json!({"port":index, "value":port.value().get(), "name":port.name(), "entry_fact":if super::admission::bytes(port.ty().definition().body()) {"borrowed byte row"} else {"input"}})
     }).collect::<Vec<_>>();
     for &site in &reachable {
         let b = &plan.blocks()[site];
         let origin = json!({"site":site,"source":b.origin()});
-        let label = match b.action() {
-            Action::LibraryCall { template, .. } => format!("{:?}", template.primitive()),
-            Action::Scalar(Scalar::Primitive { op, .. }) => format!("{op:?}"),
-            Action::Scalar(Scalar::Copy { .. }) => "Copy".into(),
-            Action::Scalar(Scalar::None) => "None".into(),
-            a => format!("{a:?}")
-                .split([' ', '{', '('])
-                .next()
-                .unwrap()
-                .to_owned(),
-        };
+        let label = operation_label(b.action());
         *operation_counts.entry(label.clone()).or_insert(0u64) += 1;
-        let result = match &layout {
-            Ok(layout) => recipes::derive(plan, layout, site)
-                .map_err(|e| e.to_string())
-                .and_then(|recipe| {
-                    let class = bounded::classify(plan, site, &recipe);
-                    if let recipes::Recipe::Buffer { operation, operands, output } = &recipe {
-                        let sample = json!({
-                            "site":site, "source":b.origin(), "iteration":b.iteration(),
-                            "operands":operands.iter().map(|v|v.get()).collect::<Vec<_>>(), "output":output.get()
-                        });
-                        let family = format!("{operation:?}");
-                        count(&mut buffer_transitions, family.clone(), sample.clone());
-                        if class.is_err() {
-                            count(&mut unsupported_transitions, family, sample);
-                        }
-                    }
-                    class.map_err(str::to_owned)
-                }),
-            Err(e) => Err(e.to_string()),
-        };
+        if let Action::LibraryCall {
+            template,
+            operands,
+            output,
+        } = b.action()
+            && recipes::uses_buffer_recipe(template.primitive())
+        {
+            count(
+                &mut buffer_transitions,
+                label.clone(),
+                json!({"site":site, "source":b.origin(),
+                "iteration":b.iteration(),"operands":operands.iter().map(|v|v.get()).collect::<Vec<_>>(),"output":output.get()}),
+            );
+        }
+        let Ok(layout) = &layout else { continue };
+        let result = recipes::derive(plan, layout, site)
+            .map_err(|e| e.to_string())
+            .and_then(|recipe| {
+                let class = bounded::classify(plan, site, &recipe);
+                if let recipes::Recipe::Buffer { operation, .. } = &recipe
+                    && class.is_err()
+                {
+                    count(
+                        &mut unsupported_transitions,
+                        format!("{operation:?}"),
+                        origin.clone(),
+                    );
+                }
+                class.map_err(str::to_owned)
+            });
         match result {
             Ok(class) => count(&mut layout_counts, format!("{class:?}"), origin),
             Err(reason) => count(&mut families, format!("{label}: {reason}"), origin),
@@ -212,9 +273,9 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         nested += usize::from(depth > 0);
         let proof = match (&frames, l) {
             (Ok(frames), Loop::Tail(_)) => {
-                ClippedProgress::derive(&facts, frames, facts.scalar_aggregates(), id as u32)
+                ClippedProgress::derive_roles(&facts, frames, facts.scalar_aggregates(), id as u32)
                     .map(|p| json!({
-                        "status":"established", "K":p.chunk, "cursor_field":p.cursor_field, "guard":p.guard
+                        "status":"established", "input_port":p.input_port, "K":p.chunk, "cursor_field":p.cursor_field, "guard":p.guard
                     }))
             }
             (Err(_), _) => Err((h, "semantic buffer frames unavailable")),
@@ -234,11 +295,13 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         .filter(|c| c.len() > 1 || edges[c[0]].contains(&c[0]))
         .map(|c| json!({"blocks":c.len(),"representative":c.iter().min()}))
         .collect();
-    json!({"total_blocks":plan.blocks().len(),"reachable_blocks":reachable.len(),"total_scc":scc.len(),"cyclic_scc":cycles,
-        "reachable_value_layouts":value_layouts,"reachable_values":values.len(),"reachable_operations":operation_counts,"layout_and_action_counts":layout_counts,"unsupported_action_families":families,
-        "loops":loops,"nested_loops":nested,"loop_bound_families":loop_gaps,
+    json!({"total_blocks":plan.blocks().len(),"reachable_blocks":reachable.len(),"total_scc":total_scc,"reachable_scc":scc.len(),"cyclic_scc":cycles,
+        "total_values":plan.values().len(),
+        "recipe_analysis":match &layout { Ok(_) => json!({"status":"assessed"}), Err(e) => json!({"status":"not assessed","dependency":e.to_string()}) },
+        "reachable_value_layouts":value_layouts,"reachable_values":values.len(),"total_operations":total_operations,"reachable_operations":operation_counts,"layout_and_action_counts":layout_counts,"unsupported_action_families":families,
+        "total_loops":plan.iterations().len(),"reachable_loops":loops.len(),"loops":loops,"nested_loops":nested,"loop_bound_families":loop_gaps,
         "ownership":{"public_inputs":ports,"buffer_transition_sites":buffer_transitions,"unsupported_transition_families":unsupported_transitions,
-            "whole_program_lineage":"not assessed","dependency":"single public loan, one certified loop and supported source actions are required for accumulator lineage"},
+            "whole_program_lineage":"not assessed","dependency":"checked layouts, one certified loop and consistent destination ownership are required for whole-program lineage"},
         "work_resources":{"status":"not assessed","dependency":"source extent and accumulator lineage must be certified before collecting selected code"},
         "generated_helpers":{"status":"not assessed","dependency":"checked source admission refused before physical selection"}})
 }

@@ -16,6 +16,8 @@ pub(super) struct Bounded {
     pub sites: LoopSites,
     pub proof: ClippedProgress,
     pub growth: u64,
+    pub outside_growth: u64,
+    pub prefix_port: Option<usize>,
 }
 pub(super) fn refuse(plan: &Plan, site: usize, reason: &'static str) -> NativeCompileError {
     NativeCompileError::InvalidPlan {
@@ -47,6 +49,7 @@ pub(super) enum Operation {
     Length,
     Read,
     Seed,
+    Reserve,
     Byte,
     LittleEndian,
     Span,
@@ -151,6 +154,9 @@ pub(super) fn classify(
             {
                 Operation::Seed
             }
+            (Op::SequenceReserve, [dest, count]) if bytes(body(*dest)) && body(*count) == &u64_ => {
+                Operation::Reserve
+            }
             (Op::SequenceAppend, [dest, value]) if bytes(body(*dest)) && body(*value) == &u8_ => {
                 Operation::Byte
             }
@@ -201,7 +207,13 @@ impl Bounded {
         let plan = prepared.plan();
         let meta = prepared.metadata();
         let facts = plan.facts();
-        let proof = ClippedProgress::derive(
+        let borrowed = plan.inputs().len() > 1;
+        let derive = if borrowed {
+            ClippedProgress::derive_roles
+        } else {
+            ClippedProgress::derive
+        };
+        let proof = derive(
             &facts,
             &meta.buffer_frames,
             &meta.scalar_aggregates,
@@ -212,7 +224,33 @@ impl Bounded {
             unreachable!()
         };
         let mut seed = None;
-        let mut growth = 0u64;
+        let prefix_port = if borrowed {
+            let span = *proof.spans.first().expect("progress proves a span") as usize;
+            let port = super::prefix::role(plan, flow, layout, actions, tail, span)
+                .filter(|&i| i != proof.input_port)
+                .ok_or_else(|| {
+                    refuse(
+                        plan,
+                        span,
+                        "destination requires one distinct public prefix loan",
+                    )
+                })?;
+            for index in [port, proof.input_port] {
+                if !super::admission::port(plan.inputs()[index].ty().definition())?
+                    .admits_byte_row()
+                {
+                    return Err(refuse(
+                        plan,
+                        span,
+                        "payload and prefix must admit a byte row",
+                    ));
+                }
+            }
+            Some(port)
+        } else {
+            None
+        };
+        let mut fixed_growth = Vec::new();
         let mut mutations = BTreeSet::new();
         for (s, recipe) in actions
             .iter()
@@ -224,7 +262,8 @@ impl Bounded {
                 continue;
             };
             if op == Operation::Seed {
-                if seed.replace(s).is_some()
+                if borrowed
+                    || seed.replace(s).is_some()
                     || plan.blocks()[s].iteration().is_some()
                     || constant(plan, &facts, operands[1]) != Some(0)
                 {
@@ -235,7 +274,8 @@ impl Bounded {
                     ));
                 }
             } else {
-                if plan.blocks()[s].iteration() != Some(iteration) {
+                let inside = plan.blocks()[s].iteration() == Some(iteration);
+                if !borrowed && !inside {
                     return Err(refuse(
                         plan,
                         s,
@@ -243,26 +283,27 @@ impl Bounded {
                     ));
                 }
                 let extra = match op {
+                    Operation::Reserve if borrowed => 0,
                     Operation::Byte => 1,
                     Operation::LittleEndian => constant(plan, &facts, operands[2])
                         .filter(|&n| n <= 8)
                         .unwrap_or(8),
-                    Operation::Span if proof.spans.contains(&(s as u32)) => 0,
+                    Operation::Span if inside && proof.spans.contains(&(s as u32)) => 0,
                     _ => return Err(refuse(plan, s, "uncertified payload span")),
                 };
                 mutations.insert(s as u32);
-                growth = growth
-                    .checked_add(extra)
-                    .ok_or_else(|| refuse(plan, s, "fixed accumulator growth overflow"))?;
+                if extra != 0 {
+                    fixed_growth.push((s, extra));
+                }
             }
         }
-        let seed = seed.ok_or_else(|| {
-            refuse(
+        if !borrowed && seed.is_none() {
+            return Err(refuse(
                 plan,
                 proof.header,
                 "bounded accumulator requires a zero-capacity U8 seed",
-            )
-        })?;
+            ));
+        }
         let sites = LoopSites::new(
             iteration,
             proof.header,
@@ -272,11 +313,22 @@ impl Bounded {
             mutations,
             actions.len(),
         )?;
-        super::lineage::check(plan, flow, layout, actions, tail, &sites)?;
+        let [outside_growth, growth] = super::lineage::check(
+            plan,
+            flow,
+            layout,
+            actions,
+            tail,
+            &sites,
+            prefix_port,
+            &fixed_growth,
+        )?;
         Ok(Self {
             sites,
             proof,
             growth,
+            outside_growth,
+            prefix_port,
         })
     }
 }

@@ -17,7 +17,7 @@ use mech_gpu::native_artifact::{
 use std::{fs, path::PathBuf};
 
 const ENTRY: &str = "empty := sequence/with-capacity(0u8, 0u64)\nwritten := block-write-stored(empty, 0u64, 0u64, input<[u8]>, 0u64, sequence/length(input), 1u64)\nwritten.bytes\n";
-const FRAME: &str = r#"+> sequence
+pub(super) const FRAME: &str = r#"+> sequence
 frame-chunks-at(bytes<[u8]>, input<[u8]>, at<u64>, end<u64>) => (out<[u8]>) :=
   remaining := end - at
   length := ((remaining < 7u64)? | true => remaining | false => 7u64)
@@ -28,7 +28,7 @@ frame-chunks-at(bytes<[u8]>, input<[u8]>, at<u64>, end<u64>) => (out<[u8]>) :=
 empty := sequence/with-capacity(0u8, 0u64)
 frame-chunks-at(empty, input<[u8]>, 0u64, sequence/length(input))
 "#;
-const SIZES: &[usize] = &[0, 1, 65_535, 65_536, 131_071, 1_769_446];
+pub(super) const SIZES: &[usize] = &[0, 1, 65_535, 65_536, 131_071, 1_769_446];
 fn stored() -> String {
     let text = format!("{}{ENTRY}", super::stored_writer_qualification::COMPONENTS);
     assert_eq!(text.len(), 28_305);
@@ -38,7 +38,7 @@ fn stored() -> String {
     );
     text
 }
-fn config() -> NativeCompilerConfiguration {
+pub(super) fn config() -> NativeCompilerConfiguration {
     NativeCompilerConfiguration::capture([
         ("MECH_COMPACT_BRANCH_ON_ZERO".into(), "".into()),
         ("MECH_TERMINAL_BYTE_APPENDS".into(), "".into()),
@@ -66,10 +66,10 @@ fn compile(
         report,
     )
 }
-fn data(n: usize) -> Vec<u8> {
+pub(super) fn data(n: usize) -> Vec<u8> {
     (0..n).map(|i| ((i + 3) & 255) as u8).collect()
 }
-fn reference(input: &[u8], chunk: usize, header: usize, stored: bool) -> Vec<u8> {
+pub(super) fn reference(input: &[u8], chunk: usize, header: usize, stored: bool) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut at = 0;
     loop {
@@ -91,16 +91,32 @@ fn reference(input: &[u8], chunk: usize, header: usize, stored: bool) -> Vec<u8>
 }
 #[test]
 fn linked_stored_and_framing_programs() {
-    let mut host = Host::new(
-        "bounded-iteration-witness",
-        include_str!("compact_checked_iteration_driver.rs"),
-        LINK,
-    );
+    let driver = include_str!("compact_checked_iteration_driver.rs");
+    let mut host = Host::new("bounded-iteration-witness", driver, LINK);
     fs::write(
         host.project().join("src/compact_backing_probe.rs"),
         include_str!("compact_backing_probe.rs"),
     )
     .unwrap();
+    let parent = std::env::var_os("MECH_TEST_COMPACT_PARENT_ITERATION_OBJECTS").map(PathBuf::from);
+    if let Some(parent) = &parent {
+        for form in ["source", "bytecode"] {
+            let dir = parent.join(form);
+            super::compact_linked_host::check_retained(
+                &dir,
+                ["stored.o", "frame.o", "plain.o", "header.rs"].map(str::to_owned),
+            );
+            host.write_driver_with_constants(
+                driver,
+                &fs::read_to_string(dir.join("header.rs")).unwrap(),
+            );
+            for name in ["stored", "frame", "plain"] {
+                let file = format!("{name}.o");
+                fs::copy(dir.join(&file), host.project().join(file)).unwrap();
+            }
+            host.run(&format!("parent-{form}"));
+        }
+    }
     let sources = [
         ("stored", stored()),
         ("frame", FRAME.into()),
@@ -162,6 +178,21 @@ fn linked_stored_and_framing_programs() {
                 compact.object_bytes(),
             )
             .unwrap();
+            if let Some(parent) = &parent {
+                let dir = parent.join(form);
+                assert_eq!(
+                    compact.object_bytes(),
+                    fs::read(dir.join(format!("{name}.o"))).unwrap()
+                );
+                assert_eq!(
+                    mbc.as_slice(),
+                    fs::read(dir.join(format!("{name}.mbc"))).unwrap()
+                );
+                println!(
+                    "v2-compatible form={form} witness={name} object={}",
+                    digest(compact.object_bytes())
+                );
+            }
             if let Some(dest) = &export {
                 fs::write(dest.join(format!("{name}.o")), compact.object_bytes()).unwrap();
                 fs::write(dest.join(format!("{name}.mbc")), mbc).unwrap();
@@ -188,7 +219,7 @@ fn linked_stored_and_framing_programs() {
                     panic!("header-append sites {origins:?}")
                 };
                 let header = format!("const HEADER_ORIGIN: u64 = {origin};\n");
-                fs::write(host.project().join("src/header.rs"), &header).unwrap();
+                host.write_driver_with_constants(driver, &header);
                 if let Some(dest) = &export {
                     fs::write(dest.join("header.rs"), header).unwrap();
                 }
@@ -243,181 +274,6 @@ fn main(){
         println!("cargo:rustc-link-arg={}",object.canonicalize().unwrap().display());
     }
 }"#;
-
-#[path = "compact_checked_iteration_inventory.rs"]
-mod artifact_inventory;
-#[path = "../fixtures/native/deflate_assembly.rs"]
-mod assembly;
-
-#[test]
-fn full_encoder_admission_inventory() {
-    let src = format!(
-        "{}deflate-compress-into(input<[u8]>, output<[u8]>)\n",
-        assembly::COMPONENTS
-    );
-    let sha = digest(src.as_bytes());
-    assert_eq!(
-        sha,
-        "55cb2e698afb73da536164504b991dd514be855c9f4da9c3aadd046a55e1dba4"
-    );
-    let mut first = None;
-    let limits = NativeCompileLimits {
-        max_inputs: 2,
-        ..limits()
-    };
-    for (form, a) in ["source", "bytecode"].into_iter().zip(&artifacts(&src).0) {
-        let mut report = NativeCompilationReport::default();
-        let refused = emit_checked_compact_object(
-            a,
-            &mech_stdlib::source_catalog(),
-            &config(),
-            limits,
-            "encoder",
-            Some(&mut report),
-        )
-        .err()
-        .expect("complete encoder remains outside bounded domain");
-        let json = report.json(&serde_json::Value::Null);
-        let census = match json.get("checked_admission_inventory") {
-            Some(census) => census.clone(),
-            None => {
-                use mech_engine::native_artifact::{
-                    NativeArtifactLoweringError,
-                    lower_native_program_artifact_with_definition_table_limit,
-                };
-                let failure = lower_native_program_artifact_with_definition_table_limit(
-                    a,
-                    &mech_stdlib::source_catalog(),
-                    limits.max_definition_table_bytes,
-                )
-                .expect_err("checked lowering stopped before returning an admission plan");
-                let NativeArtifactLoweringError::DefinitionTableLimit {
-                    stage,
-                    required,
-                    limit,
-                } = &failure
-                else {
-                    panic!("unexpected inventory gate: {failure}");
-                };
-                assert_eq!(*limit, limits.max_definition_table_bytes);
-                assert!(*required > *limit);
-                assert_eq!(refused, NativeCompileError::Backend(failure.to_string()));
-                serde_json::json!({
-                    "definition_table_gate": {"stage":stage, "required_bytes":required, "limit_bytes":limit},
-                    "canonical_plan": {"status":"not assessed", "dependency":stage},
-                    "layout_structural_actions": {"status":"not assessed", "dependency":stage},
-                    "loop_bounds": {"status":"not assessed", "dependency":stage},
-                    "ownership_transitions": {"status":"not assessed", "dependency":stage},
-                    "work_resources": {"status":"not assessed", "dependency":"source admission"},
-                    "generated_helpers": {"status":"not assessed", "dependency":"selected code publication"}
-                })
-            }
-        };
-        let bytecode = digest(&mech_engine::encode_program_artifact_bytecode_v1(a).unwrap());
-        let record = serde_json::json!({
-            "source_sha256":sha, "bytecode_sha256":bytecode, "artifact_nodes":a.nodes().len(),
-            "artifact_inputs":a.inputs().len(), "artifact_outputs":a.outputs().len(),
-            "artifact_slots":a.slots().len(), "artifact_bindings":a.bindings().len(),
-            "artifact_lexical_inventory":artifact_inventory::inspect(a),
-            "artifact_operation_references":a.operation_references().iter().map(|r|r.canonical_name()).collect::<Vec<_>>(),
-            "limits":{
-                "max_nodes":limits.max_nodes, "max_inputs":limits.max_inputs,
-                "max_outputs":limits.max_outputs, "max_code_bytes":limits.max_code_bytes,
-                "max_stack_bytes":limits.max_stack_bytes, "max_definition_table_bytes":limits.max_definition_table_bytes
-            },
-            "settings":{"MECH_COMPACT_BRANCH_ON_ZERO":"", "MECH_TERMINAL_BYTE_APPENDS":""},
-            "checked_refusal":refused.to_string(), "inventory":census
-        });
-        println!(
-            "encoder-inventory form={form} nodes={} refusal={refused}",
-            a.nodes().len()
-        );
-        if let Some(prior) = &first {
-            assert_eq!(&record, prior)
-        } else {
-            first = Some(record)
-        }
-    }
-    if let Some(path) = std::env::var_os("MECH_TEST_COMPACT_INVENTORY") {
-        fs::write(path, serde_json::to_vec_pretty(&first.unwrap()).unwrap()).unwrap();
-    }
-}
-#[test]
-fn rejected_two_loan_loop_reports_reachable_plan_families() {
-    let source = FRAME.replace(
-        "frame-chunks-at(empty, input<[u8]>",
-        "frame-chunks-at(initial<[u8]>, input<[u8]>",
-    );
-    let mut previous = None;
-    for artifact in artifacts(&source).0 {
-        let mut report = NativeCompilationReport::default();
-        let refusal = emit_checked_compact_object(
-            &artifact,
-            &mech_stdlib::source_catalog(),
-            &config(),
-            NativeCompileLimits {
-                max_inputs: 2,
-                ..limits()
-            },
-            "two_loans",
-            Some(&mut report),
-        )
-        .err()
-        .expect("bounded invocation requires one input");
-        assert!(
-            matches!(refusal, NativeCompileError::InvalidPlan { reason, .. }
-            if reason.contains("one public byte input"))
-        );
-        let report = report.json(&serde_json::Value::Null);
-        let plans = &report["checked_admission_inventory"];
-        let operations = plans["reachable_operations"].as_object().unwrap();
-        assert_eq!(
-            operations
-                .values()
-                .map(|v| v.as_u64().unwrap())
-                .sum::<u64>(),
-            plans["reachable_blocks"]
-        );
-        let plan =
-            lower_native_program_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
-        let facts = plan.facts();
-        let layouts = plans["reachable_value_layouts"].as_object().unwrap();
-        assert_eq!(
-            layouts
-                .values()
-                .map(|v| v[0].as_u64().unwrap())
-                .sum::<u64>(),
-            plans["reachable_values"]
-        );
-        for entry in layouts.values() {
-            let example = &entry[1];
-            let value = example["value"].as_u64().unwrap() as u32;
-            for site in example["producer_sites"].as_array().unwrap() {
-                let site = site.as_u64().unwrap() as u32;
-                assert!(facts.is_reachable(site).unwrap());
-                assert!(
-                    facts
-                        .definition_sites(value)
-                        .unwrap()
-                        .iter()
-                        .any(|d| d.site() == Some(site))
-                );
-            }
-        }
-        assert_eq!(plans["loops"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            plans["ownership"]["public_inputs"]
-                .as_array()
-                .unwrap()
-                .len(),
-            2
-        );
-        assert_eq!(plans["generated_helpers"]["status"], "not assessed");
-        if let Some(prior) = previous.replace(plans.clone()) {
-            assert_eq!(prior, *plans);
-        }
-    }
-}
 
 #[test]
 fn unsupported_recurrences_and_accumulator_paths_are_refused() {

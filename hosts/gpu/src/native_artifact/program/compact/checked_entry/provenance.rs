@@ -15,7 +15,7 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     pub(super) iteration: u32,
     pub(super) header: usize,
     pub(super) latch: usize,
-    pub(super) constructor: u32,
+    pub(super) constructor: Option<u32>,
     pub(super) spans: BTreeSet<u32>,
     pub(super) mutations: BTreeSet<u32>,
 }
@@ -24,14 +24,14 @@ impl LoopSites {
         iteration: u32,
         header: usize,
         latch: usize,
-        constructor: usize,
+        constructor: Option<usize>,
         spans: BTreeSet<u32>,
         mutations: BTreeSet<u32>,
         blocks: usize,
     ) -> Result<Self, NativeCompileError> {
         if iteration > SITE_MASK
             || blocks.saturating_sub(1) > SITE_MASK as usize
-            || constructor >= blocks
+            || constructor.is_some_and(|s| s >= blocks)
         {
             return Err(invalid("bounded compact provenance ID exceeds 29 bits"));
         }
@@ -39,7 +39,7 @@ impl LoopSites {
             iteration,
             header,
             latch,
-            constructor: constructor as u32,
+            constructor: constructor.map(|s| s as u32),
             spans,
             mutations,
         })
@@ -49,7 +49,7 @@ impl LoopSites {
         site: usize,
     ) -> Option<SourceLoc> {
         let i = u32::try_from(site).ok()?;
-        if i == self.constructor {
+        if Some(i) == self.constructor {
             Some(SourceLoc::new(SEED | i))
         } else if self.mutations.contains(&i) {
             Some(SourceLoc::new(PREFIX | i))
@@ -83,7 +83,7 @@ impl LoopSites {
         match bits & !SITE_MASK {
             PREFIX if self.mutations.contains(&site) => Origin::Prefix,
             SPAN if self.spans.contains(&site) => Origin::Span,
-            SEED if self.constructor == site => Origin::Seed,
+            SEED if self.constructor == Some(site) => Origin::Seed,
             0 => inherited,
             _ if bits == u32::MAX => inherited,
             _ => Origin::None,

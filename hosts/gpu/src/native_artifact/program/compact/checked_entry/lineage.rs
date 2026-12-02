@@ -14,8 +14,12 @@ struct State {
     current: BTreeSet<Lane>,
     // Sets of possible per-traversal counts. A join can carry both zero and one.
     spans: u8,
-    finished: bool,
+    // Union of possible phases; a rule must hold for every incoming path.
+    phases: u8,
 }
+const BEFORE: u8 = 1;
+const INSIDE: u8 = 2;
+const AFTER: u8 = 4;
 const NO_SPAN: u8 = 1;
 const ONE_SPAN: u8 = 2;
 
@@ -25,18 +29,18 @@ impl State {
             self.owned.len(),
             self.current.len(),
             self.spans,
-            self.finished,
+            self.phases,
         );
         self.owned.retain(|l| other.owned.contains(l));
         self.current.retain(|l| other.current.contains(l));
         self.spans |= other.spans;
-        self.finished &= other.finished;
+        self.phases |= other.phases;
         before
             != (
                 self.owned.len(),
                 self.current.len(),
                 self.spans,
-                self.finished,
+                self.phases,
             )
     }
     fn transport(&mut self, output: u32, lanes: &[usize], source: impl Fn(usize) -> Option<Lane>) {
@@ -71,12 +75,27 @@ pub(super) fn check(
     actions: &[Recipe],
     tail: &NativeTailLoop,
     sites: &LoopSites,
-) -> Result<(), NativeCompileError> {
+    prefix_port: Option<usize>,
+    fixed_growth: &[(usize, u64)],
+) -> Result<[u64; 2], NativeCompileError> {
     let mut states = vec![None; actions.len()];
-    states[flow.entry] = Some(State {
+    let mut initial = State {
         spans: NO_SPAN,
+        phases: BEFORE,
         ..Default::default()
-    });
+    };
+    if let Some(port) = prefix_port {
+        let value = plan.inputs()[port].value().get();
+        let [owner] = layout.ty(value).owners.as_slice() else {
+            return Err(refuse(
+                plan,
+                flow.entry,
+                "prefix requires one byte owner lane",
+            ));
+        };
+        initial.current.insert((value, *owner));
+    }
+    states[flow.entry] = Some(initial);
     let mut todo = VecDeque::from([flow.entry]);
     let mut carrier_lane = None;
     while let Some(s) = todo.pop_front() {
@@ -106,19 +125,33 @@ pub(super) fn check(
                 Some((source.get(), offset + l))
             }),
             Recipe::Buffer {
-                operands, output, ..
+                operands,
+                output,
+                operation,
             } => {
-                if s != sites.constructor as usize {
+                let inside = plan.blocks()[s].iteration() == Some(sites.iteration);
+                if (inside && st.phases != INSIDE) || (!inside && st.phases & INSIDE != 0) {
+                    return Err(err("mutation crosses its certified execution phase"));
+                }
+                let mut owned = true;
+                if Some(s as u32) != sites.constructor {
                     let [lane] = lanes(operands[0].get()) else {
                         return Err(err("bounded append requires one U8 owner lane"));
                     };
                     let src = (operands[0].get(), *lane);
-                    if !st.owned.contains(&src) || !st.current.contains(&src) {
+                    if !st.current.contains(&src)
+                        || (prefix_port.is_none() && !st.owned.contains(&src))
+                    {
                         return Err(err("mutation must extend the current owned accumulator"));
+                    }
+                    if *operation
+                        == mech_engine::native_artifact::NativeCollectionPrimitive::SequenceReserve
+                    {
+                        owned = st.owned.contains(&src);
                     }
                 }
                 if sites.spans.contains(&(s as u32)) {
-                    if st.spans != NO_SPAN {
+                    if st.phases != INSIDE || st.spans != NO_SPAN {
                         return Err(err("multiple payload spans on a traversal path"));
                     }
                     st.spans = ONE_SPAN;
@@ -128,7 +161,10 @@ pub(super) fn check(
                 };
                 st.current.clear();
                 st.current.insert((output.get(), *l));
-                st.owned.insert((output.get(), *l));
+                st.owned.remove(&(output.get(), *l));
+                if owned {
+                    st.owned.insert((output.get(), *l));
+                }
             }
             _ => {}
         }
@@ -136,6 +172,9 @@ pub(super) fn check(
             action @ (Action::Initialize { .. } | Action::Latch { .. }) => {
                 let init = matches!(action, Action::Initialize { .. });
                 let src = if init { tail.seed() } else { tail.next() }.get();
+                if (init && st.phases != BEFORE) || (!init && st.phases != INSIDE) {
+                    return Err(err("unexpected initialization or latch phase"));
+                }
                 if !init && st.spans != ONE_SPAN {
                     return Err(err(
                         "continuing traversal must append exactly one payload span",
@@ -147,28 +186,30 @@ pub(super) fn check(
                         .filter(|&&l| st.current.contains(&(src, l)));
                     carrier_lane = current.next().copied();
                     if carrier_lane.is_none() || current.next().is_some() {
-                        return Err(err("tail seed must carry exactly one owned accumulator"));
+                        return Err(err("tail seed must carry exactly one current accumulator"));
                     }
                 }
-                if !carrier_lane
-                    .is_some_and(|l| st.current.contains(&(src, l)) && st.owned.contains(&(src, l)))
-                {
+                if !carrier_lane.is_some_and(|l| {
+                    st.current.contains(&(src, l))
+                        && ((init && prefix_port.is_some()) || st.owned.contains(&(src, l)))
+                }) {
                     return Err(err("tail backedge must carry the latest owned accumulator"));
                 }
                 let dst = tail.carrier().get();
                 st.transport(dst, lanes(dst), |l| Some((src, l)));
                 st.spans = NO_SPAN;
+                st.phases = INSIDE;
             }
             _ => {}
         }
         if s == tail.finish() as usize {
-            if st.spans != ONE_SPAN {
+            if st.phases != INSIDE || st.spans != ONE_SPAN {
                 return Err(err("normal traversal must append exactly one payload span"));
             }
-            st.finished = true;
+            st.phases = AFTER;
         }
         if flow.complete[s] {
-            if !st.finished {
+            if st.phases & INSIDE != 0 || (prefix_port.is_none() && st.phases != AFTER) {
                 return Err(err(
                     "bounded result must follow the certified traversal finish",
                 ));
@@ -194,5 +235,18 @@ pub(super) fn check(
             }
         }
     }
-    Ok(())
+    // A growth site contributes once to each region in which it can execute.
+    // Count after convergence so revisiting a block never double-counts a site.
+    let mut growth = [0u64; 2];
+    for &(site, bytes) in fixed_growth {
+        let phases = states[site].as_ref().expect("reachable mutation").phases;
+        for (total, region) in growth.iter_mut().zip([BEFORE | AFTER, INSIDE]) {
+            if phases & region != 0 {
+                *total = total
+                    .checked_add(bytes)
+                    .ok_or_else(|| refuse(plan, site, "fixed accumulator growth overflow"))?;
+            }
+        }
+    }
+    Ok(growth)
 }

@@ -34,6 +34,14 @@ mod compilation_boundary;
 ))]
 #[path = "support/compact_bounded_memory.rs"]
 mod compact_bounded_memory;
+#[path = "support/compact_checked_destinations.rs"]
+mod compact_checked_destinations;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_checked_invocation.rs"]
+mod compact_checked_invocation;
 #[cfg(all(
     any(target_os = "linux", target_os = "macos"),
     any(target_arch = "x86_64", target_arch = "aarch64")

@@ -80,6 +80,13 @@ impl Host {
     pub(super) fn project(&self) -> &Path {
         self.project.path()
     }
+    pub(super) fn write_driver_with_constants(&self, driver: &str, constants: &str) {
+        fs::write(
+            self.project().join("src/main.rs"),
+            format!("{driver}\n{constants}"),
+        )
+        .unwrap();
+    }
     pub(super) fn run(&mut self, form: &str) {
         let messages = capture(&mut self.build);
         let mut libraries = std::collections::BTreeSet::new();
@@ -142,6 +149,25 @@ impl Host {
         print!("{}", String::from_utf8(stdout).unwrap());
     }
 }
+/// Validate the imported link inputs before building or executing the retained object.
+pub(super) fn check_retained(dir: &Path, names: impl IntoIterator<Item = String>) {
+    let Some(root) = std::env::var_os("MECH_PARENT_RECORD") else {
+        return;
+    };
+    let root = Path::new(&root);
+    let receipt: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("receipts.json")).unwrap()).unwrap();
+    for name in names {
+        let path = dir.join(name);
+        let relative = path.strip_prefix(root).unwrap().to_str().unwrap();
+        let expected = receipt["artifacts_sha256"][relative]
+            .as_str()
+            .expect("retained hash");
+        assert_eq!(digest(&fs::read(&path).unwrap()), expected, "{relative}");
+        println!("retained-input file={relative} sha256={expected}");
+    }
+}
+
 pub(super) fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()

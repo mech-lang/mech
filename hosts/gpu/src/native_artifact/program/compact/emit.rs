@@ -1980,13 +1980,23 @@ fn define_entry<M: ResourceModule>(
                             target,
                         );
                         if let Some(proof) = &shared.bounded {
-                            let location = proof.header(site).or_else(|| match block.terminator() {
-                                Term::Scalar(mech_engine::native_artifact::NativeMatchTerminator::Jump(to))
-                                    if !edges.contains_key(&(to as usize)) => proof.latch(site, to as usize),
-                                _ => None,
-                            });
+                            let location =
+                                proof.header(site).or_else(|| match block.terminator() {
+                                    Term::Scalar(
+                                        mech_engine::native_artifact::NativeMatchTerminator::Jump(
+                                            to,
+                                        ),
+                                    ) if !edges.contains_key(&(to as usize)) => {
+                                        proof.latch(site, to as usize)
+                                    }
+                                    _ => None,
+                                });
                             if let Some(location) = location {
-                                let terminator = b.func.layout.last_inst(actual.expect("source block")).expect("source terminator");
+                                let terminator = b
+                                    .func
+                                    .layout
+                                    .last_inst(actual.expect("source block"))
+                                    .expect("source terminator");
                                 b.func.set_srcloc(terminator, location);
                             }
                         }
@@ -2001,7 +2011,11 @@ fn define_entry<M: ResourceModule>(
                                 error,
                             );
                             let jump = b.ins().jump(blocks[source_routes[next]].unwrap(), &[]);
-                            if let Some(location) = shared.bounded.as_ref().and_then(|proof| proof.latch(site, next)) {
+                            if let Some(location) = shared
+                                .bounded
+                                .as_ref()
+                                .and_then(|proof| proof.latch(site, next))
+                            {
                                 b.func.set_srcloc(jump, location);
                             }
                         }

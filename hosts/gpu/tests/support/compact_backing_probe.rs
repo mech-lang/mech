@@ -70,3 +70,15 @@ pub fn measured<T>(run: impl FnOnce() -> T) -> (T, Backing) {
     let backing = BACKING.with(|state| state.get().unwrap());
     (result, backing)
 }
+
+/// Measure the empty bounded heap against the caller's current account.
+pub fn infrastructure(account: &mech_core::ManagedMemoryBudget) -> u64 {
+    use mech_gpu::native_artifact::compact_runtime::{Heap, OwnerStorage};
+    let before = account.used_bytes();
+    let mut storage = OwnerStorage::default();
+    let heap = Heap::try_with_owner_storage_and_budget(&mut storage, account).unwrap();
+    let bytes = account.used_bytes() - before;
+    drop(heap);
+    assert_eq!(account.used_bytes(), before);
+    bytes
+}

@@ -8,7 +8,16 @@ use cranelift_codegen::ir::{AbiParam, InstBuilder, SourceLoc, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 fn sites() -> LoopSites {
-    LoopSites::new(3, 1, 4, 0, BTreeSet::from([2]), BTreeSet::from([1, 2]), 6).unwrap()
+    LoopSites::new(
+        3,
+        1,
+        4,
+        Some(0),
+        BTreeSet::from([2]),
+        BTreeSet::from([1, 2]),
+        6,
+    )
+    .unwrap()
 }
 #[test]
 fn full_kind_and_site_membership_control_extent_provenance() {
@@ -220,7 +229,7 @@ fn retained_cyclic_helper_counts_physical_calls_to_a_shared_copy_body() {
             ..
         })
     ));
-    let empty = LoopSites::new(3, 1, 4, 0, BTreeSet::new(), BTreeSet::new(), 6).unwrap();
+    let empty = LoopSites::new(3, 1, 4, Some(0), BTreeSet::new(), BTreeSet::new(), 6).unwrap();
     assert!(
         module
             .resource_totals(root, &empty.mutations, Some(&empty), None)

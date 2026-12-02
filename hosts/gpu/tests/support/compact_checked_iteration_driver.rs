@@ -2,13 +2,11 @@ use mech_core::ManagedMemoryBudget;
 use mech_gpu::native_artifact::{
     CompactInput, CompactInvocationError as Error, CompactInvocationLimits as Limits,
     CompactOutput, LinkedCompactProgram as Program, NativeCompactModule, NativeScalarValue,
-    NativeWorkMeter as Meter,
-    compact_runtime::{ALLOCATION, Heap, OwnerStorage},
+    NativeWorkMeter as Meter, compact_runtime::ALLOCATION,
 };
 mod compact_backing_probe;
 use compact_backing_probe::measured;
 use std::path::Path;
-include!("header.rs");
 const BUDGET: u64 = 8 * 1024 * 1024;
 macro_rules! bind {
     ($name:ident) => {{
@@ -118,13 +116,7 @@ fn run(name: &str, p: &Program, sizes: &[usize]) {
 }
 fn late_denial(p: &Program) {
     let m = ManagedMemoryBudget::new(BUDGET);
-    let infrastructure = {
-        let mut storage = OwnerStorage::default();
-        let heap = Heap::try_with_owner_storage_and_budget(&mut storage, &m).unwrap();
-        let used = m.used_bytes();
-        drop(heap);
-        used
-    };
+    let infrastructure = compact_backing_probe::infrastructure(&m);
     let input = data(65_536);
     let schedule = [65_535, 65_535, 65_536, 65_536];
     let allowance = sum(schedule.iter().map(|&n| work(p, &input[..n])));
