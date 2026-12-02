@@ -11,9 +11,9 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 0,
-  "latest_experiment": "training-experiments/reduction-epilogues-formal.json",
-  "latest_experiment_selected": true,
+  "new_performance_observations": 1920,
+  "latest_experiment": "training-experiments/reused-product-geometry-screen.json",
+  "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
   "policy_changed_at": "2026-11-30T04:54:24.577160+00:00",
   "remaining_cases_by_margin": [
@@ -137,7 +137,7 @@
   "latest_training_diagnostic_at": "2026-12-01T12:21:21.413530+00:00",
   "latest_training_diagnostic_scope": "Wide product epilogues share each left matrix load across an output row. A matched current and previous GEMM trace checks both the removed left loads and added private accumulator accesses.",
   "latest_source_candidate": "training-experiments/reused-product-geometry-qualification.json",
-  "latest_source_candidate_status": "A checked product reuses geometry at the first observed exact extents.",
+  "latest_source_candidate_status": "Exact product geometry reuse completed the optimization comparison.",
   "working_compiler_fingerprint": "d048693fc0b3875d99c426a930824f2c6abe5551e4276b590a9b14ac2225f037",
   "working_foundation_recovery_receipt": null,
   "previous_exclusive_target": {
@@ -147,10 +147,17 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "Ordered reduction epilogue confirmation classified inconclusive.",
+    "status": "Exact product geometry reuse completed the optimization comparison.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
-      "correlation"
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "gemm",
+      "mvt"
     ],
     "holdout_used": false,
     "performance_observations": 1920,
@@ -160,7 +167,7 @@
       "new_mech_over_c": 3.3070938759576713,
       "speedup_percent": -0.21354875153520858
     },
-    "training_comparison": "training-experiments/reduction-epilogues-screen.json",
+    "training_comparison": "training-experiments/reused-product-geometry-screen.json",
     "equal_weight_ratios": {
       "previous_mech_over_c": 5.564054339299365,
       "new_mech_over_c": 5.492247145852932,
@@ -172,7 +179,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/reduction-epilogues-qualification.json",
+    "phase_diagnostic": "training-experiments/reused-product-geometry-qualification.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -275,7 +282,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Untimed output, per-operator resource, fallback and reached-allocation verification.",
+  "new_performance_observations_scope": "Optimization-only timing against fresh strict C, accepted and immediate working.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -367,7 +374,7 @@
     "Repeated product geometry derivations across optimization fell from 14 to 0.",
     "Reusable checked geometry was reached by 8 optimization programs."
   ],
-  "next_source_question": "Measure the reused checked geometry against fresh original C, working and accepted controls.",
+  "next_source_question": "Check the full-region gain and explain any measured optimization loss.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-101-holdout.json",
@@ -2402,102 +2409,102 @@
     "previous_fresh_winner_receipt": "training-experiments/transaction-funding-screen.json"
   },
   "immediate_working_comparison": {
-    "receipt": "training-experiments/reduction-epilogues-screen.json",
-    "baseline": "Fresh working reductions",
+    "receipt": "training-experiments/reused-product-geometry-screen.json",
+    "baseline": "Fresh working compiler with dynamic product geometry derived on every call",
     "comparison": {
-      "previous_mech_over_c": 5.358146365742267,
-      "new_mech_over_c": 5.434014730929441,
-      "speedup_percent": -1.3961751843502457,
+      "previous_mech_over_c": 5.449579615785588,
+      "new_mech_over_c": 5.7251463364201545,
+      "speedup_percent": -4.813269468442516,
       "programs": [
         {
           "program": "durbin",
-          "previous_mech_over_c": 16.096658737213403,
-          "new_mech_over_c": 16.04395007036802,
-          "speedup_percent": 0.3285267444376627
+          "previous_mech_over_c": 15.653175027449858,
+          "new_mech_over_c": 15.946610060264044,
+          "speedup_percent": -1.8401091624192345
         },
         {
           "program": "gramschmidt",
-          "previous_mech_over_c": 9.60016761485557,
-          "new_mech_over_c": 9.871803126727189,
-          "speedup_percent": -2.751630156968843
+          "previous_mech_over_c": 9.618421995713426,
+          "new_mech_over_c": 9.872163469352545,
+          "speedup_percent": -2.5702722045359394
         },
         {
           "program": "atax",
-          "previous_mech_over_c": 8.681065255390994,
-          "new_mech_over_c": 9.14506641937415,
-          "speedup_percent": -5.0737867031796835
+          "previous_mech_over_c": 9.106856009407432,
+          "new_mech_over_c": 9.842339146333442,
+          "speedup_percent": -7.472645739910311
         },
         {
           "program": "mvt",
-          "previous_mech_over_c": 8.804468065174115,
-          "new_mech_over_c": 8.909048656437626,
-          "speedup_percent": -1.1738693467336914
+          "previous_mech_over_c": 9.51409947782159,
+          "new_mech_over_c": 9.578342095512705,
+          "speedup_percent": -0.670707070707055
         },
         {
           "program": "bicg",
-          "previous_mech_over_c": 7.773230964415642,
-          "new_mech_over_c": 7.622967094632402,
-          "speedup_percent": 1.971199244570343
+          "previous_mech_over_c": 7.389474258926137,
+          "new_mech_over_c": 8.072232415206324,
+          "speedup_percent": -8.458108255084673
         },
         {
           "program": "2mm",
-          "previous_mech_over_c": 7.336606616622803,
-          "new_mech_over_c": 7.426399692311401,
-          "speedup_percent": -1.2091064231509296
+          "previous_mech_over_c": 7.451045573077868,
+          "new_mech_over_c": 7.747504873047409,
+          "speedup_percent": -3.826513243004015
         },
         {
           "program": "correlation",
-          "previous_mech_over_c": 7.203376587094053,
-          "new_mech_over_c": 6.9675473779637285,
-          "speedup_percent": 3.384680380878091
-        },
-        {
-          "program": "3mm",
-          "previous_mech_over_c": 5.1819866429389885,
-          "new_mech_over_c": 5.583282323001631,
-          "speedup_percent": -7.187450980392162
+          "previous_mech_over_c": 6.976620296773347,
+          "new_mech_over_c": 7.36041233175147,
+          "speedup_percent": -5.214273571638294
         },
         {
           "program": "cholesky",
-          "previous_mech_over_c": 5.576087026101716,
-          "new_mech_over_c": 5.451702921457949,
-          "speedup_percent": 2.2815642458100527
+          "previous_mech_over_c": 5.538219232726731,
+          "new_mech_over_c": 5.767847509886696,
+          "speedup_percent": -3.9811780177329226
         },
         {
           "program": "nussinov",
-          "previous_mech_over_c": 5.306991601094539,
-          "new_mech_over_c": 5.32771177555644,
-          "speedup_percent": -0.38891320204230695
+          "previous_mech_over_c": 5.696178909289713,
+          "new_mech_over_c": 5.712073646608722,
+          "speedup_percent": -0.2782656230009617
+        },
+        {
+          "program": "3mm",
+          "previous_mech_over_c": 5.383177740012681,
+          "new_mech_over_c": 5.383177740012681,
+          "speedup_percent": 0.0
         },
         {
           "program": "doitgen",
-          "previous_mech_over_c": 3.329591331362334,
-          "new_mech_over_c": 3.515135528228082,
-          "speedup_percent": -5.27843650339358
+          "previous_mech_over_c": 3.3989443156742944,
+          "new_mech_over_c": 4.3988271025524215,
+          "speedup_percent": -22.730668052352964
         },
         {
           "program": "covariance",
-          "previous_mech_over_c": 3.3419366154695838,
-          "new_mech_over_c": 3.2364156326715077,
-          "speedup_percent": 3.260427422635259
+          "previous_mech_over_c": 3.3259100884882806,
+          "new_mech_over_c": 3.4954188361191347,
+          "speedup_percent": -4.849454545454557
         },
         {
           "program": "gemm",
-          "previous_mech_over_c": 2.6756971192880177,
-          "new_mech_over_c": 2.908680903511737,
-          "speedup_percent": -8.009946499886977
+          "previous_mech_over_c": 2.9368979451051147,
+          "new_mech_over_c": 3.1485760050519533,
+          "speedup_percent": -6.722977612965253
         },
         {
           "program": "deriche",
-          "previous_mech_over_c": 2.6232820755239286,
-          "new_mech_over_c": 2.6360902352992395,
-          "speedup_percent": -0.4858771374287585
+          "previous_mech_over_c": 2.646413460231522,
+          "new_mech_over_c": 2.657014748295249,
+          "speedup_percent": -0.39899244332493033
         },
         {
           "program": "seidel-2d",
-          "previous_mech_over_c": 1.482346236881154,
-          "new_mech_over_c": 1.4773339716163822,
-          "speedup_percent": 0.33927773686051044
+          "previous_mech_over_c": 1.4850229395228316,
+          "new_mech_over_c": 1.4930738410954758,
+          "speedup_percent": -0.5392165712807095
         }
       ]
     }
