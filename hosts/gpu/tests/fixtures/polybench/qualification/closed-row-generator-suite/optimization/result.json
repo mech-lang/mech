@@ -1,0 +1,166 @@
+{
+  "aggregate": {
+    "previous_ratio": 2.1071918759172483,
+    "new_ratio": 2.023734655591781,
+    "speedup_percent": 4.1239210928599945,
+    "speedup_interval95": [
+      1.0253312832559371,
+      1.0587648373863052
+    ]
+  },
+  "programs": {
+    "gramschmidt": {
+      "previous_ratio": 5.589922549597261,
+      "new_ratio": 5.578407520022741,
+      "speedup_percent": 0.2064214479345461,
+      "speedup_interval95": [
+        0.9532845691851088,
+        1.070087415300264
+      ]
+    },
+    "correlation": {
+      "previous_ratio": 3.0140904764776213,
+      "new_ratio": 3.083972722339658,
+      "speedup_percent": -2.2659813219431,
+      "speedup_interval95": [
+        0.9076928490990992,
+        1.0485630454408665
+      ]
+    },
+    "cholesky": {
+      "previous_ratio": 2.984673014283339,
+      "new_ratio": 2.951162025840954,
+      "speedup_percent": 1.1355184211831348,
+      "speedup_interval95": [
+        0.946549257560061,
+        1.0476521739130433
+      ]
+    },
+    "2mm": {
+      "previous_ratio": 2.9544453219979445,
+      "new_ratio": 2.9428581800123332,
+      "speedup_percent": 0.393737695696994,
+      "speedup_interval95": [
+        0.9440265090453162,
+        1.0708616780045352
+      ]
+    },
+    "deriche": {
+      "previous_ratio": 5.809520912167958,
+      "new_ratio": 2.9141813008064137,
+      "speedup_percent": 99.35344827586205,
+      "speedup_interval95": [
+        1.96348487262959,
+        2.015988372093023
+      ]
+    },
+    "seidel-2d": {
+      "previous_ratio": 2.470925784757949,
+      "new_ratio": 2.4696075542005747,
+      "speedup_percent": 0.053378139175697115,
+      "speedup_interval95": [
+        0.9963269054178147,
+        1.0025972693870224
+      ]
+    },
+    "mvt": {
+      "previous_ratio": 2.078476139925952,
+      "new_ratio": 1.9532125111393643,
+      "speedup_percent": 6.41321044546852,
+      "speedup_interval95": [
+        0.9410726887791109,
+        1.1867371847030106
+      ]
+    },
+    "3mm": {
+      "previous_ratio": 1.858166729213657,
+      "new_ratio": 1.9528419586793382,
+      "speedup_percent": -4.848074317785955,
+      "speedup_interval95": [
+        0.8923312296806272,
+        1.0256516342573438
+      ]
+    },
+    "atax": {
+      "previous_ratio": 1.8379364554954956,
+      "new_ratio": 1.950534246769009,
+      "speedup_percent": -5.772664153937701,
+      "speedup_interval95": [
+        0.8842746400885937,
+        1.0375735626980533
+      ]
+    },
+    "nussinov": {
+      "previous_ratio": 1.83861330795724,
+      "new_ratio": 1.8599958229086657,
+      "speedup_percent": -1.1496001597459338,
+      "speedup_interval95": [
+        0.9702164876709237,
+        1.0068613124558465
+      ]
+    },
+    "durbin": {
+      "previous_ratio": 1.7878119582672312,
+      "new_ratio": 1.7878119582672312,
+      "speedup_percent": 0.0,
+      "speedup_interval95": [
+        0.942273358460623,
+        1.0820602357049325
+      ]
+    },
+    "bicg": {
+      "previous_ratio": 1.5065344978071822,
+      "new_ratio": 1.5468538152931008,
+      "speedup_percent": -2.6065370293752665,
+      "speedup_interval95": [
+        0.8826396700412448,
+        1.0350657482780212
+      ]
+    },
+    "covariance": {
+      "previous_ratio": 1.2533743723425392,
+      "new_ratio": 1.2533743723425392,
+      "speedup_percent": 0.0,
+      "speedup_interval95": [
+        0.9568614942987003,
+        1.056278519520027
+      ]
+    },
+    "gemm": {
+      "previous_ratio": 1.0287610609129778,
+      "new_ratio": 1.0046476621446772,
+      "speedup_percent": 2.400184629586888,
+      "speedup_interval95": [
+        0.9477048836721862,
+        1.08399685993047
+      ]
+    },
+    "doitgen": {
+      "previous_ratio": 0.7417876104951695,
+      "new_ratio": 0.7547932793078587,
+      "speedup_percent": -1.723076923076916,
+      "speedup_interval95": [
+        0.9120583717357912,
+        1.1138707640496737
+      ]
+    }
+  },
+  "stage": "milestone",
+  "lane": "compact-system-entry",
+  "count": 15,
+  "observations": 1080,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/milestone/plan.json",
+    "sha256": "ca05b10d741ae18badd5cc8f84373715ace8495151c6563714c5a6e498611dfb"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/milestone/observations.jsonl",
+    "sha256": "a9300325e9e6e9f1a43876ce8b089ea74a9fd9d9b7dd784ef752256e99a91b5e"
+  },
+  "finish_unix": 1796243376.019098,
+  "finish_load": [
+    5.84228515625,
+    9.01806640625,
+    8.47802734375
+  ]
+}
