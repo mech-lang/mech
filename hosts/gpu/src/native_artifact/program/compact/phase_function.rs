@@ -2918,6 +2918,7 @@ fn phase_ir<M: Module>(
             &mut b,
             args[1],
             args[2],
+            code,
             region,
             Some(&storage),
             private,

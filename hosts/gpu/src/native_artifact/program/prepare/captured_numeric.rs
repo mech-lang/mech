@@ -16,7 +16,7 @@ pub(super) fn immutable_source(
     immutable_source_id(plan, tail, source.get())
 }
 
-pub(super) fn immutable_source_id(
+pub(in crate::native_artifact) fn immutable_source_id(
     plan: &Plan,
     tail: &NativeTailLoop,
     source: u32,

@@ -2,8 +2,12 @@
 //! The generic source CFG remains the fallback when an actual writable owner
 //! is shared. Real unit append growth uses the existing concrete array helper.
 use super::{
-    arrays::Arrays, immutable_arrays::LiteralViews, layout::Layout, owner_flow::OwnerFlow,
-    phase_bodies::PhaseBodies, phase_storage, vector_guard_facts,
+    arrays::Arrays,
+    immutable_arrays::LiteralViews,
+    layout::{Layout, LayoutKind, Type},
+    owner_flow::OwnerFlow,
+    phase_bodies::PhaseBodies,
+    phase_storage, vector_guard_facts,
 };
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::codegen::{
@@ -13,7 +17,10 @@ use crate::native_artifact::codegen::{
 };
 use crate::native_artifact::program::{
     codegen::{cfg_cleanup, numeric_minimal},
-    prepare::{PreparedNativeProgram, readonly_numeric::Operation},
+    prepare::{
+        PreparedNativeProgram,
+        readonly_numeric::{ArrayStorage, Operation, Proof},
+    },
 };
 use crate::native_artifact::{
     NativeCompileError,
@@ -24,7 +31,10 @@ use cranelift_codegen::ir::{AbiParam, Block, FuncRef, InstBuilder, MemFlags, Val
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::NativeProgramFacts;
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 #[path = "phase_function.rs"]
 mod function;
 #[path = "private_phase.rs"]
@@ -168,6 +178,83 @@ struct NoGrowthAlternative {
     refuse_growth: bool,
 }
 
+/// Bind the complete prefix proof to one actual compact entry variant. The
+/// source loop may still transition to any of its proved variants.
+struct TaggedEntry {
+    tag_slot: usize,
+    ordinal: u32,
+    fields: Vec<(usize, Arc<Type>)>,
+    bindings: BTreeMap<usize, usize>,
+    captures: Vec<usize>,
+}
+
+impl TaggedEntry {
+    fn derive(
+        layout: &Layout,
+        code: CodePlan<'_>,
+        region: &crate::native_artifact::program::prepare::tail::Region,
+        proof: &Proof,
+    ) -> Option<Self> {
+        let variant = proof.tagged.as_deref()?;
+        let prefix = variant.prefix.as_deref()?;
+        let phase = proof.phase.as_ref()?;
+        let carrier = region.tail.carrier().get();
+        if variant.carrier != carrier
+            || phase.loops.len() != 1
+            || phase.checked_children
+            || !phase.cold.is_empty()
+            || !proof.exits.is_empty()
+            || proof.result.direct_array().is_none()
+            || !proof.scalar_captures.is_empty()
+            || !proof.map_banks.is_empty()
+            || proof.arrays.iter().any(|array| {
+                array.appends || matches!(array.storage, ArrayStorage::PhaseLocal { .. })
+            })
+            || proof.actions.iter().any(|(_, action)| {
+                matches!(
+                    action,
+                    Operation::Map { .. } | Operation::Reduce { .. } | Operation::Fallback
+                )
+            })
+        {
+            return None;
+        }
+        let LayoutKind::Tagged(variants) = &layout.ty(carrier).kind else {
+            return None;
+        };
+        let ordinal = prefix.longest;
+        let payload = variants.get(ordinal as usize)?;
+        let tag_slot = layout.slot(carrier);
+        let mut fields = payload.ty.as_ref()?.leaves();
+        for (offset, _) in &mut fields {
+            *offset += tag_slot + payload.offset;
+        }
+        let tag = prefix.tag(carrier)?;
+        let mut bindings = BTreeMap::from([(tag, tag_slot)]);
+        for (path, word) in &proof.frame(carrier)?.scalar_paths {
+            if *word == tag {
+                continue;
+            }
+            let [field] = path.as_slice() else {
+                return None;
+            };
+            let (slot, ty) = fields.get(*field)?;
+            if !matches!(ty.kind, LayoutKind::Scalar { .. }) {
+                return None;
+            }
+            bindings.insert(*word, *slot);
+        }
+        let captures = numeric_minimal::compact_scalar_captures(code, region).ok()?;
+        Some(Self {
+            tag_slot,
+            ordinal,
+            fields,
+            bindings,
+            captures,
+        })
+    }
+}
+
 enum Output {
     Stack(usize),
     Word(usize),
@@ -181,6 +268,7 @@ pub(super) struct Phase {
     vector: Option<VectorAlternative>,
     refuse_general_vector: bool,
     no_growth: Option<NoGrowthAlternative>,
+    entry_tag: Option<(usize, u32)>,
     inputs: Vec<usize>,
     arrays: Vec<(usize, bool)>,
     fixed_arrays: Vec<usize>,
@@ -450,6 +538,13 @@ impl Phase {
     ) -> Result<(), NativeCompileError> {
         let observe = observer(module, b, self.observe)?;
         let fallback = b.create_block();
+        if let Some((slot, ordinal)) = self.entry_tag {
+            let tag = words.read(b, slot);
+            let matches = b.ins().icmp_imm(IntCC::Equal, tag, i64::from(ordinal));
+            let admitted = b.create_block();
+            b.ins().brif(matches, admitted, &[], fallback, &[]);
+            b.switch_to_block(admitted);
+        }
         if self.refuse_general_vector
             && let Some(vector) = &self.vector
         {
@@ -1072,13 +1167,23 @@ pub(super) fn define<M: Module>(
     let fixed_packets = compiler_inputs.var_os("MECH_COMPACT_FIXED_PHASE_PACKET");
     let selected_outputs = compiler_inputs.var_os("MECH_COMPACT_SELECT_PHASE_OUTPUT_WORDS");
     let mut candidates = Vec::new();
+    let code = CodePlan::Program(prepared);
     for (id, region) in closed.regions.iter().enumerate() {
         let Some(proof) = region.numeric.as_ref() else {
             continue;
         };
-        let private = if compiler_inputs
-            .var_os("MECH_PRIVATE_NESTED_PHASES")
-            .is_some()
+        let tagged = if proof.tagged.is_some() {
+            let Some(entry) = TaggedEntry::derive(layout, code, region, proof) else {
+                continue;
+            };
+            Some(entry)
+        } else {
+            None
+        };
+        let private = if tagged.is_none()
+            && compiler_inputs
+                .var_os("MECH_PRIVATE_NESTED_PHASES")
+                .is_some()
         {
             let compact_packet = fixed_packets.as_deref().is_some_and(|scope| {
                 scope != "refused" || refuse_general.contains(&(region.tail.header() as usize))
@@ -1102,24 +1207,24 @@ pub(super) fn define<M: Module>(
                 },
                 |phase| phase.loops.len() > 1 && !phase.checked_children,
             );
-        if ((proof.exits.is_empty() && computation) || private.is_some())
+        if (tagged.is_some() || (proof.exits.is_empty() && computation) || private.is_some())
             && (proof.result.direct_array().is_some() || proof.result.frame().is_some())
             && !proof
                 .actions
                 .iter()
                 .any(|(_, a)| matches!(a, Operation::AppendLeBytes { .. }))
         {
-            candidates.push((id, private));
+            candidates.push((id, private, tagged));
         }
     }
-    candidates.sort_by_key(|(id, _)| {
+    candidates.sort_by_key(|(id, _, _)| {
         (
             std::cmp::Reverse(closed.regions[*id].numeric.as_ref().unwrap().sites.len()),
             closed.regions[*id].tail.header(),
         )
     });
     let mut covered = BTreeSet::new();
-    for (id, private) in candidates {
+    for (id, private, tagged) in candidates {
         let region = &closed.regions[id];
         let header = region.tail.header() as usize;
         let pool = pool.filter(|_| {
@@ -1135,27 +1240,37 @@ pub(super) fn define<M: Module>(
         });
         let proof = region.numeric.as_ref().unwrap();
         if proof.sites.iter().any(|site| covered.contains(site))
-            || (region.cold_resume().is_some() && private.is_none())
+            || (region.cold_resume().is_some() && private.is_none() && tagged.is_none())
         {
             continue;
         }
         let carrier = region.tail.carrier().get();
-        let carrier_words = proof
-            .frames
-            .iter()
-            .find(|f| f.value == carrier)
-            .ok_or_else(|| backend("compact numeric phase lost its current carrier"))?;
-        let mut bindings = BTreeMap::new();
-        for (path, word) in &carrier_words.scalar_paths {
-            let (offset, ty) = layout.ty(carrier).at_path(path)?;
-            if ty.words != 1 {
-                return Err(backend("compact numeric scalar carrier width differs"));
+        let mut bindings = if let Some(entry) = &tagged {
+            entry.bindings.clone()
+        } else {
+            let carrier_words = proof
+                .frame(carrier)
+                .ok_or_else(|| backend("compact numeric phase lost its current carrier"))?;
+            let mut bindings = BTreeMap::new();
+            for (path, word) in &carrier_words.scalar_paths {
+                let (offset, ty) = layout.ty(carrier).at_path(path)?;
+                if ty.words != 1 {
+                    return Err(backend("compact numeric scalar carrier width differs"));
+                }
+                bindings.insert(*word, layout.slot(carrier) + offset);
             }
-            bindings.insert(*word, layout.slot(carrier) + offset);
-        }
+            bindings
+        };
         let mut arrays = vec![];
         for (array, definition) in proof.arrays.iter().enumerate() {
-            let (base, ty) = layout.array_field(definition, carrier)?;
+            let (base, ty) = match definition.storage {
+                ArrayStorage::TaggedCarrier { value, field } if value == carrier => tagged
+                    .as_ref()
+                    .and_then(|entry| entry.fields.get(field))
+                    .cloned()
+                    .ok_or_else(|| backend("compact numeric array lacks its tagged field"))?,
+                _ => layout.array_field(definition, carrier)?,
+            };
             if ty.words != 6 || ty.element()?.packed_bytes != Some(definition.width.into()) {
                 return Err(backend("compact numeric array physical element differs"));
             }
@@ -1174,7 +1289,7 @@ pub(super) fn define<M: Module>(
             .enumerate()
             .filter_map(|(a, d)| (d.writable && proof.capacity(a).is_none()).then_some(a))
             .collect::<Vec<_>>();
-        let inputs = entry
+        let mut inputs = entry
             .iter()
             .map(|word| {
                 bindings
@@ -1183,14 +1298,24 @@ pub(super) fn define<M: Module>(
                     .ok_or_else(|| backend("compact numeric input lacks a current typed binding"))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let entry_tag = tagged.as_ref().map(|entry| (entry.tag_slot, entry.ordinal));
+        if let Some(entry) = &tagged {
+            inputs.extend(
+                entry
+                    .captures
+                    .iter()
+                    .map(|&value| layout.slot(value as u32)),
+            );
+        }
         let compact_packet = private.as_ref().is_some_and(PrivatePhase::compact_packet);
         let result_words = numeric_minimal::output_words(proof, compact_packet)?.len();
         // Only the admitted same-Plan proof constructs this contract. Unknown
         // operations/rebinding already decline that proof. All append/bulk
         // append arrays keep the original refresh, even on zero-trip visits.
-        let invariant_views = if compiler_inputs
-            .var_os("MECH_PHASE_INVARIANT_VIEWS")
-            .is_some()
+        let invariant_views = if tagged.is_some()
+            || compiler_inputs
+                .var_os("MECH_PHASE_INVARIANT_VIEWS")
+                .is_some()
         {
             proof
                 .arrays
@@ -1282,30 +1407,31 @@ pub(super) fn define<M: Module>(
         // Each synchronous alternative returns to this same reader. Retain
         // the existing packet offsets while selecting only the normal-return
         // words the reader can consume. Failure and handoff have separate layouts.
-        let selected_output = selected_outputs
-            .as_deref()
-            .is_some_and(|scope| scope != "non-private" || private.is_none())
-            .then(|| {
-                let mut selected = outputs
-                    .iter()
-                    .filter_map(|(_, source)| match *source {
-                        Output::Stack(at) => Some(at),
-                        Output::Word(_) => None,
-                    })
-                    .collect::<BTreeSet<_>>();
-                for (ordinal, (array, _)) in arrays
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, view)| view.1)
-                    .enumerate()
-                {
-                    if !invariant_views.contains(&array) {
-                        let first = 1 + result_words + ordinal * 6;
-                        selected.extend(first..first + 6);
-                    }
+        let selected_output = (tagged.is_some()
+            || selected_outputs
+                .as_deref()
+                .is_some_and(|scope| scope != "non-private" || private.is_none()))
+        .then(|| {
+            let mut selected = outputs
+                .iter()
+                .filter_map(|(_, source)| match *source {
+                    Output::Stack(at) => Some(at),
+                    Output::Word(_) => None,
+                })
+                .collect::<BTreeSet<_>>();
+            for (ordinal, (array, _)) in arrays
+                .iter()
+                .enumerate()
+                .filter(|(_, view)| view.1)
+                .enumerate()
+            {
+                if !invariant_views.contains(&array) {
+                    let first = 1 + result_words + ordinal * 6;
+                    selected.extend(first..first + 6);
                 }
-                selected
-            });
+            }
+            selected
+        });
         let relative_error_origins = share_phase_bodies
             && !observe
             && private
@@ -1820,6 +1946,12 @@ pub(super) fn define<M: Module>(
         if let Some(scalars) = fixed_transform_scalars {
             summary["fixed_transform_scalar_words"] = serde_json::json!(scalars);
         }
+        if let Some(entry) = &tagged {
+            summary["tagged_entry"] = serde_json::json!({
+                "ordinal": entry.ordinal,
+                "captured_scalars": entry.captures,
+            });
+        }
         result.push(Phase {
             compiler_inputs: compiler_inputs.clone(),
             header,
@@ -1828,6 +1960,7 @@ pub(super) fn define<M: Module>(
             vector,
             refuse_general_vector,
             no_growth,
+            entry_tag,
             inputs,
             arrays,
             fixed_arrays,
