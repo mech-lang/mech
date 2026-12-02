@@ -11,7 +11,7 @@
   "active_target": null,
   "maintained_parity_wins": [],
   "holdout_used_for_target_selection": false,
-  "new_performance_observations": 1920,
+  "new_performance_observations": 960,
   "latest_experiment": "training-experiments/contiguous-chain-dot-screen.json",
   "latest_experiment_selected": false,
   "latest_experiment_promoted": false,
@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/contiguous-chain-dot-qualification.json",
+  "latest_diagnostic": "training-experiments/contiguous-chain-dot-matched-cases.json",
   "latest_diagnostic_compiler_fingerprint": "492e004654b223a371dcd4b695627b37733ed6320cd942024a9bc2c5ac108b9c",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -275,7 +275,7 @@
   },
   "measurement_controls": "optimization-confirmation-v1.json",
   "selection_policy": "performance-selection-policy-v5.json",
-  "new_performance_observations_scope": "Optimization-only matched timing with both accepted and working comparators.",
+  "new_performance_observations_scope": "Five fixed optimization case repeats with matched working and accepted comparators and original C.",
   "component_research": {
     "campaign_id": "r158-typed-f64-residence-component-v1",
     "status": "Supported typed-F64 component retained; complete host integration blocked. No formal or holdout run selected.",
@@ -364,11 +364,9 @@
     }
   },
   "latest_diagnostic_findings": [
-    "ATAX reaches the maintained ordered pair emitter on both admitted contiguous input streams.",
-    "The producer executes 798 packed multiplies and the original 1,596 ordered scalar additions.",
-    "The reached producer bodies execute 15,960 to 10,298 instructions. The grouped consumer and other optimization Objects are retained."
+    "Both ATAX screens improve the median against the matched working build. The fresh interval spans zero, and other cases vary despite unchanged Objects. The candidate remains a working diagnostic; no suite baseline changed."
   ],
-  "next_source_question": "Reuse ordered terms for both cells of a source-proved symmetric Gram product.",
+  "next_source_question": "Ablate the ordered paired dot in Durbin to distinguish the isolated dot from the checked recurrence and checked call.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-98-holdout.json",

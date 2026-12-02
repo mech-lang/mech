@@ -1,0 +1,180 @@
+{
+  "schema": "mech.polybench.contiguous-chain-dot-matched-cases.v1",
+  "complete": true,
+  "initial_screen": "training-experiments/contiguous-chain-dot-screen.json",
+  "initial_screen_sha256": "6ad2c71e39ae6ba78827f62bcf2e4627117195b406190715845d13795ad83c00",
+  "source_commit": "2c90264bbea3fb0b28f2863bcd58a0f792c98637",
+  "observations": 960,
+  "changed_optimization_objects": [
+    "atax"
+  ],
+  "cases_sorted_by_new_ratio": [
+    {
+      "program": "durbin",
+      "previous_mech_over_c": 16.68500052570353,
+      "new_mech_over_c": 15.645681601355294,
+      "speedup_percent": 6.642848492188436
+    },
+    {
+      "program": "atax",
+      "previous_mech_over_c": 9.727442692904214,
+      "new_mech_over_c": 9.399012083902939,
+      "speedup_percent": 3.494309892033831
+    },
+    {
+      "program": "2mm",
+      "previous_mech_over_c": 7.920935730788548,
+      "new_mech_over_c": 8.30302818799799,
+      "speedup_percent": -4.601844634970121
+    },
+    {
+      "program": "bicg",
+      "previous_mech_over_c": 7.455344025517296,
+      "new_mech_over_c": 7.864952900092072,
+      "speedup_percent": -5.208027050867403
+    },
+    {
+      "program": "covariance",
+      "previous_mech_over_c": 3.487173752602923,
+      "new_mech_over_c": 3.696506741692999,
+      "speedup_percent": -5.66299492244945
+    }
+  ],
+  "fresh_comparisons": {
+    "accepted": {
+      "previous_mech_over_c": 7.922935355786112,
+      "new_mech_over_c": 8.129056973634142,
+      "speedup_percent": -2.5356153673982917,
+      "programs": [
+        {
+          "program": "durbin",
+          "previous_mech_over_c": 17.040598553298825,
+          "new_mech_over_c": 15.645681601355294,
+          "speedup_percent": 8.9156675144322
+        },
+        {
+          "program": "atax",
+          "previous_mech_over_c": 9.71338668562963,
+          "new_mech_over_c": 9.399012083902939,
+          "speedup_percent": 3.344762182667038
+        },
+        {
+          "program": "2mm",
+          "previous_mech_over_c": 7.819817402310397,
+          "new_mech_over_c": 8.30302818799799,
+          "speedup_percent": -5.819693426864103
+        },
+        {
+          "program": "bicg",
+          "previous_mech_over_c": 7.226691506259255,
+          "new_mech_over_c": 7.864952900092072,
+          "speedup_percent": -8.115260217583064
+        },
+        {
+          "program": "covariance",
+          "previous_mech_over_c": 3.3376355369765975,
+          "new_mech_over_c": 3.696506741692999,
+          "speedup_percent": -9.708387669598528
+        }
+      ]
+    },
+    "working": {
+      "previous_mech_over_c": 8.031719526629827,
+      "new_mech_over_c": 8.129056973634142,
+      "speedup_percent": -1.197401461448988,
+      "programs": [
+        {
+          "program": "durbin",
+          "previous_mech_over_c": 16.68500052570353,
+          "new_mech_over_c": 15.645681601355294,
+          "speedup_percent": 6.642848492188436
+        },
+        {
+          "program": "atax",
+          "previous_mech_over_c": 9.727442692904214,
+          "new_mech_over_c": 9.399012083902939,
+          "speedup_percent": 3.494309892033831
+        },
+        {
+          "program": "2mm",
+          "previous_mech_over_c": 7.920935730788548,
+          "new_mech_over_c": 8.30302818799799,
+          "speedup_percent": -4.601844634970121
+        },
+        {
+          "program": "bicg",
+          "previous_mech_over_c": 7.455344025517296,
+          "new_mech_over_c": 7.864952900092072,
+          "speedup_percent": -5.208027050867403
+        },
+        {
+          "program": "covariance",
+          "previous_mech_over_c": 3.487173752602923,
+          "new_mech_over_c": 3.696506741692999,
+          "speedup_percent": -5.66299492244945
+        }
+      ]
+    }
+  },
+  "duplicate_label_median_ratios": {
+    "durbin": {
+      "accepted": 1.0046739372356999,
+      "working": 1.0047431129999242,
+      "paired": 0.9470317848410758,
+      "C": 0.986790535636522
+    },
+    "atax": {
+      "accepted": 1.0500764804428582,
+      "working": 0.9228827251918674,
+      "paired": 0.9699364804388625,
+      "C": 1.0140485312899106
+    },
+    "bicg": {
+      "accepted": 1.0066799999999998,
+      "working": 1.034767751420511,
+      "paired": 0.9696980733510581,
+      "C": 1.0607795039520305
+    },
+    "covariance": {
+      "accepted": 1.0313312654698121,
+      "working": 1.0415106871150825,
+      "paired": 0.9908411266517698,
+      "C": 0.9831431657040898
+    },
+    "2mm": {
+      "accepted": 1.0114644842708658,
+      "working": 1.0085814899654688,
+      "paired": 0.8990965258157656,
+      "C": 0.9888247112004018
+    }
+  },
+  "bootstrap_95_percent_speedup": {
+    "durbin": [
+      -3.5738947054102965,
+      17.938060830828917
+    ],
+    "atax": [
+      -3.650760283091581,
+      12.181970076706916
+    ],
+    "bicg": [
+      -10.11926673047191,
+      0.14977168949770192
+    ],
+    "covariance": [
+      -10.7189748437582,
+      1.6199414190925854
+    ],
+    "2mm": [
+      -9.084872248924846,
+      1.8593760760278188
+    ]
+  },
+  "holdout_observations": 0,
+  "promotion": false,
+  "finding": "Both ATAX screens improve the median against the matched working build. The fresh interval spans zero, and other cases vary despite unchanged Objects. The candidate remains a working diagnostic; no suite baseline changed.",
+  "archive": {
+    "path": "qualification/round-212-contiguous-chain-dot/matched-cases.tar.gz",
+    "sha256": "9d50382f9912561d323ca0c95c48b2c4c55434b93c6ed30c48142f83c38831c9"
+  }
+}
