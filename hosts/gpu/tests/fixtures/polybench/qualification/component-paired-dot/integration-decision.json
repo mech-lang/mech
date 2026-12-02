@@ -1,0 +1,190 @@
+{
+  "cases": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "correlation",
+    "covariance",
+    "doitgen",
+    "gemm",
+    "mvt"
+  ],
+  "decision": "Exclude this two-term schedule from the assembled compiler. Doitgen and 3mm regressed in both prepared comparisons. The new hot blocks split broadcast loads and are larger. Warm sampling leaves the fresh-process cause unresolved. A one-term variant tests carried addresses while preserving the previous load and accumulation sequence.",
+  "retained_for_suite": false,
+  "measured_source": "8beb47b59b5c05e4362f6030865f43db1865d0b9",
+  "previous_source": "fb7311bd77b4c8452850b5c08642f8175a430fac",
+  "physical_compatibility": {
+    "calls_per_profile": 180000,
+    "cases": {
+      "doitgen": {
+        "A": {
+          "from_scored_object": "135d1e4b6b71a6e14e5d3c7f80076a50f841e9c618a46c553b6b15826bb944d4",
+          "kernel_pc": 1792,
+          "kernel_size": 892,
+          "steady_blocks_weighted_by_reach": {
+            "ld1r.2d": 5760
+          },
+          "cases": {
+            "127": {
+              "all": 2453,
+              "external/_xzm_xzone_malloc_small_freelist": 5,
+              "external/mech_compact_allocate": 1,
+              "external/_malloc_zone_malloc": 3,
+              "external/_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 9,
+              "external/xzm_malloc": 1,
+              "external/_xzm_xzone_malloc": 5,
+              "kernel": 2415,
+              "dot": 2018,
+              "insn/cmp": 1416,
+              "insn/ld1r.2d": 601,
+              "insn/b": 1,
+              "external/unknown": 1
+            },
+            "223": {
+              "all": 1219,
+              "external/_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 3,
+              "external/mech_compact_allocate": 1,
+              "external/_malloc_zone_malloc": 2,
+              "kernel": 1199,
+              "dot": 997,
+              "insn/cmp": 668,
+              "insn/ld1r.2d": 329,
+              "external/_xzm_xzone_malloc_small_freelist": 3,
+              "external/_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2": 1,
+              "external/xzm_malloc": 3,
+              "external/_xzm_xzone_malloc": 1,
+              "external/_RNvCstlmcjI6hCd_4main3run": 1
+            }
+          },
+          "loaded_code_sha256": "564273aa5c64ed40477966ebeac1eb5e1e9df87185e26b577e4dd8fa47dc52d4"
+        },
+        "B": {
+          "from_scored_object": "edfeb7d00289207d86c55200e1af807aabdce1dbba1cc444f349e586b49b780b",
+          "kernel_pc": 2432,
+          "kernel_size": 1516,
+          "steady_blocks_weighted_by_reach": {
+            "dup.2d": 5760
+          },
+          "cases": {
+            "127": {
+              "all": 2115,
+              "external/mech_compact_allocate": 2,
+              "external/_xzm_xzone_malloc": 3,
+              "external/xzm_malloc": 3,
+              "external/_xzm_xzone_malloc_small_freelist": 9,
+              "external/_malloc_zone_malloc": 2,
+              "external/_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 3,
+              "kernel": 2089,
+              "dot": 1858,
+              "insn/ldr": 321,
+              "insn/add": 1,
+              "insn/cbnz": 643,
+              "insn/fadd.2d": 498,
+              "insn/fmul.2d": 243,
+              "insn/dup.2d": 152
+            },
+            "223": {
+              "all": 1045,
+              "external/_xzm_xzone_malloc_small_freelist": 4,
+              "external/_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc": 1,
+              "external/_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 2,
+              "kernel": 1037,
+              "dot": 939,
+              "insn/ldr": 157,
+              "insn/cbnz": 358,
+              "insn/fadd.2d": 252,
+              "insn/fmul.2d": 102,
+              "insn/dup.2d": 70
+            }
+          },
+          "loaded_code_sha256": "99552cbcc901c9ee8362b3a0e912e7ae8137f3301a66e0c24077cf0ece83d96d"
+        }
+      },
+      "3mm": {
+        "A": {
+          "from_scored_object": "230029e05fe98b3ade8c44b0be346013a296f28ae9726eea6f7f04286ba765ef",
+          "kernel_pc": 4992,
+          "kernel_size": 2684,
+          "steady_blocks_weighted_by_reach": {
+            "ld1r.2d": 10800
+          },
+          "cases": {
+            "127": {
+              "all": 3957,
+              "kernel": 3926,
+              "dot": 3611,
+              "insn/cmp": 2542,
+              "insn/ld1r.2d": 1063,
+              "insn/b.lo": 6,
+              "external/_xzm_xzone_malloc": 1,
+              "external/xzm_malloc": 3,
+              "external/_RNvCstlmcjI6hCd_4main3run": 1,
+              "external/_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 4,
+              "external/_malloc_zone_malloc": 2,
+              "external/unknown": 1,
+              "external/_xzm_xzone_malloc_tiny": 9
+            },
+            "223": {
+              "all": 2031,
+              "external/mech_compact_allocate": 1,
+              "kernel": 2017,
+              "dot": 1841,
+              "insn/cmp": 1304,
+              "insn/ld1r.2d": 536,
+              "insn/b.lo": 1,
+              "external/_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 2,
+              "external/_malloc_zone_malloc": 2,
+              "external/_xzm_xzone_malloc_tiny": 2
+            }
+          },
+          "loaded_code_sha256": "f9d6e8e61a55f3307f4f327ab5a78875a7f9be98527510e48740e91bca4884e6"
+        },
+        "B": {
+          "from_scored_object": "d92e3380a0c4b3c888a4498125e75e1f47ef9ea2f499ba351d02d0a0be057f9f",
+          "kernel_pc": 6912,
+          "kernel_size": 4604,
+          "steady_blocks_weighted_by_reach": {
+            "dup.2d": 10800
+          },
+          "cases": {
+            "127": {
+              "all": 3680,
+              "external/_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 6,
+              "external/_malloc_zone_malloc": 2,
+              "external/_xzm_xzone_malloc_tiny": 5,
+              "external/_xzm_xzone_malloc": 1,
+              "external/xzm_malloc": 1,
+              "kernel": 3646,
+              "dot": 3361,
+              "insn/ldr": 561,
+              "insn/dup.2d": 283,
+              "insn/fadd.2d": 844,
+              "external/_RNvCstlmcjI6hCd_4main3run": 2,
+              "insn/fmul.2d": 530,
+              "insn/cbnz": 1142,
+              "insn/add": 1
+            },
+            "223": {
+              "all": 1917,
+              "kernel": 1905,
+              "dot": 1767,
+              "insn/dup.2d": 124,
+              "insn/ldr": 300,
+              "insn/fadd.2d": 437,
+              "insn/fmul.2d": 294,
+              "insn/cbnz": 612,
+              "external/_xzm_xzone_malloc": 1,
+              "external/xzm_malloc": 1,
+              "external/_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 2,
+              "external/_xzm_xzone_malloc_tiny": 2
+            }
+          },
+          "loaded_code_sha256": "3a9ce0aa2c471cb50010349b76aaba8546ac0a48bc43fe1410a2520e107ac140"
+        }
+      }
+    }
+  },
+  "matched_component_plan": "3675f2de9824e4fd0da120dfed8f05806d00f6c278de7e64f9c70c0acc4d0c54",
+  "physical_evidence_sha256": "5eafa22e4477da71a1cdb1509198221e7c36dd49d09c4690121cf6231474c97f"
+}

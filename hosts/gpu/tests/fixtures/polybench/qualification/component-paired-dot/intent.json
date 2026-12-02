@@ -1,0 +1,44 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "pitched-dot",
+  "optimization_cases": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "correlation",
+    "covariance",
+    "doitgen",
+    "gemm",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/corrected-scope.json",
+      "sha256": "b0324b9d7e616179e9a0970e174f1861d66776509909f5277b698626c9f97e85"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/declarations/pitched-dot/3mm-profile.json",
+      "sha256": "fdb780e2f1e0a87f24fac2f77c6aeba288f21c3a925feeb16573641a5a05c12a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/declarations/pitched-dot/atax-profile.json",
+      "sha256": "f1ae9151681f9dcf2a6474b9acda72e5206385efde40ce4b595bac388ee79afe"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/declarations/pitched-dot/covariance-profile.json",
+      "sha256": "7cf22701e0a02ed588cda5a05910ed407e75b6082e9e23be98a8ddb51e0071d4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/declarations/pitched-dot/doitgen-profile.json",
+      "sha256": "539a6fbf73d66859aca28f296461464600fa8eab5906d52ba88656ee61b55276"
+    }
+  ],
+  "hypothesis": "Carry prevalidated operand addresses and process two consecutive terms per loop iteration. Keep every rounded multiply and ordered addition. Compare every changed optimization program found by an untimed original and decoded actor census.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
