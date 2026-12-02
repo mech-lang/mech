@@ -1,0 +1,250 @@
+{
+  "covariance": {
+    "unchanged_object": "360cd8afafdc989b68ab830f3c116ae41dc42b32bfa5e7e689204cdb428e58d5",
+    "unmodified_worker": "6e0049058f9ccc1b17d17f8fdaa3284b2eff1cf332573677ccafcd49b7c8676a",
+    "instrumented_worker": "7e4cfe4f71625d2fd3f43cfc44b77b2c2b4d5870bf742e9cb051bc2807dc2ce2",
+    "full_call_stdout_equal": true,
+    "warm_actual_calls": 2,
+    "fmul_terms_total": 50176,
+    "fmul_terms_per_call": 25088,
+    "entry_bytes_unchanged_outside_four_byte_probes": true,
+    "sites": [
+      {
+        "site": 3840,
+        "lanes": 1,
+        "old": "0x1e610841",
+        "branch": "0x1400016f",
+        "stub": 5308,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 3916,
+        "lanes": 2,
+        "old": "0x6e61dc41",
+        "branch": "0x14000167",
+        "stub": 5352,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 4048,
+        "lanes": 1,
+        "old": "0x1e630884",
+        "branch": "0x14000151",
+        "stub": 5396,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 4056,
+        "lanes": 1,
+        "old": "0x1e6308a3",
+        "branch": "0x1400015a",
+        "stub": 5440,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 4152,
+        "lanes": 2,
+        "old": "0x6e70de31",
+        "branch": "0x1400014d",
+        "stub": 5484,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 4164,
+        "lanes": 2,
+        "old": "0x6e70de30",
+        "branch": "0x14000155",
+        "stub": 5528,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 4336,
+        "lanes": 1,
+        "old": "0x1e790b7b",
+        "branch": "0x14000135",
+        "stub": 5572,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 4344,
+        "lanes": 1,
+        "old": "0x1e790b9b",
+        "branch": "0x1400013e",
+        "stub": 5616,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 4352,
+        "lanes": 1,
+        "old": "0x1e790bbb",
+        "branch": "0x14000147",
+        "stub": 5660,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 4360,
+        "lanes": 1,
+        "old": "0x1e790bd9",
+        "branch": "0x14000150",
+        "stub": 5704,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 4496,
+        "lanes": 2,
+        "old": "0x6e64dca5",
+        "branch": "0x14000139",
+        "stub": 5748,
+        "hits_across_two_calls": 6272
+      },
+      {
+        "site": 4508,
+        "lanes": 2,
+        "old": "0x6e64dca5",
+        "branch": "0x14000141",
+        "stub": 5792,
+        "hits_across_two_calls": 6272
+      },
+      {
+        "site": 4520,
+        "lanes": 2,
+        "old": "0x6e64dca5",
+        "branch": "0x14000149",
+        "stub": 5836,
+        "hits_across_two_calls": 6272
+      },
+      {
+        "site": 4532,
+        "lanes": 2,
+        "old": "0x6e64dca4",
+        "branch": "0x14000151",
+        "stub": 5880,
+        "hits_across_two_calls": 6272
+      }
+    ]
+  },
+  "correlation": {
+    "unchanged_object": "c9f37a5fe3d17556d6217883a287b1bee8335922b8be1f153074c79946a666ba",
+    "unmodified_worker": "bf4d5f7b4390349296d1325ca33484a6bedd1869d72615fd2931176942882165",
+    "instrumented_worker": "b933ec58e0a1d2a17d65cc5c03a8ede2e631650abbceca99fe7a7dc39dc1f4b7",
+    "full_call_stdout_equal": true,
+    "warm_actual_calls": 2,
+    "fmul_terms_total": 50176,
+    "fmul_terms_per_call": 25088,
+    "entry_bytes_unchanged_outside_four_byte_probes": true,
+    "sites": [
+      {
+        "site": 9860,
+        "lanes": 1,
+        "old": "0x1e7e0bfe",
+        "branch": "0x140003a4",
+        "stub": 13588,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 9952,
+        "lanes": 2,
+        "old": "0x6e61dc41",
+        "branch": "0x14000398",
+        "stub": 13632,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 10108,
+        "lanes": 1,
+        "old": "0x1e630884",
+        "branch": "0x1400037c",
+        "stub": 13676,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 10116,
+        "lanes": 1,
+        "old": "0x1e6308a3",
+        "branch": "0x14000385",
+        "stub": 13720,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 10228,
+        "lanes": 2,
+        "old": "0x6e61dc42",
+        "branch": "0x14000374",
+        "stub": 13764,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 10240,
+        "lanes": 2,
+        "old": "0x6e61dc41",
+        "branch": "0x1400037c",
+        "stub": 13808,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 10436,
+        "lanes": 1,
+        "old": "0x1e700a31",
+        "branch": "0x14000356",
+        "stub": 13852,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 10444,
+        "lanes": 1,
+        "old": "0x1e700a51",
+        "branch": "0x1400035f",
+        "stub": 13896,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 10452,
+        "lanes": 1,
+        "old": "0x1e700a71",
+        "branch": "0x14000368",
+        "stub": 13940,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 10460,
+        "lanes": 1,
+        "old": "0x1e700a90",
+        "branch": "0x14000371",
+        "stub": 13984,
+        "hits_across_two_calls": 0
+      },
+      {
+        "site": 10608,
+        "lanes": 2,
+        "old": "0x6e74deb5",
+        "branch": "0x14000357",
+        "stub": 14028,
+        "hits_across_two_calls": 6272
+      },
+      {
+        "site": 10620,
+        "lanes": 2,
+        "old": "0x6e74deb5",
+        "branch": "0x1400035f",
+        "stub": 14072,
+        "hits_across_two_calls": 6272
+      },
+      {
+        "site": 10632,
+        "lanes": 2,
+        "old": "0x6e74deb5",
+        "branch": "0x14000367",
+        "stub": 14116,
+        "hits_across_two_calls": 6272
+      },
+      {
+        "site": 10644,
+        "lanes": 2,
+        "old": "0x6e74deb4",
+        "branch": "0x1400036f",
+        "stub": 14160,
+        "hits_across_two_calls": 6272
+      }
+    ]
+  }
+}

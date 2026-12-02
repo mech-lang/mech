@@ -1,0 +1,176 @@
+{
+  "driver": "dd61796ce1b2dcde0dbcdb26a73203208d01927a47865e3f905a011d210c244e",
+  "benchmark_observations": 0,
+  "forms": {
+    "covariance": {
+      "original": {
+        "object": "360cd8afafdc989b68ab830f3c116ae41dc42b32bfa5e7e689204cdb428e58d5",
+        "worker": "6e0049058f9ccc1b17d17f8fdaa3284b2eff1cf332573677ccafcd49b7c8676a",
+        "metadata": "f24fce01cb7d11c156bdf70777e7681dbcae0a0423e97fb0bc16e2903843014a",
+        "selected_product": {
+          "consumer": 6,
+          "producer": 5,
+          "selected": true
+        },
+        "status": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "storage": {
+            "requests": 5,
+            "requested_bytes": 20160,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 13440
+          },
+          "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+        },
+        "qualification_input_sha256": "032e18e9293ec11509ffeaa48a6212747514d5e91fd1c989990709951777b60c",
+        "file": "/private/tmp/mech-polybench-optimization/gram-next/guard/all/covariance/original/worker",
+        "worker_kernel_addr": 4295197824,
+        "product_fmul_lanes": {
+          "3840": 1,
+          "3916": 2,
+          "4048": 1,
+          "4056": 1,
+          "4152": 2,
+          "4164": 2,
+          "4336": 1,
+          "4344": 1,
+          "4352": 1,
+          "4360": 1,
+          "4496": 2,
+          "4508": 2,
+          "4520": 2,
+          "4532": 2
+        },
+        "annotated_object": "360cd8afafdc989b68ab830f3c116ae41dc42b32bfa5e7e689204cdb428e58d5",
+        "source_map_sha256": "21e51d060bb4f835e30cdda7375907973dd0f2442350296b4195994ede45c1a9"
+      },
+      "decoded": {
+        "object": "360cd8afafdc989b68ab830f3c116ae41dc42b32bfa5e7e689204cdb428e58d5",
+        "worker": "6e0049058f9ccc1b17d17f8fdaa3284b2eff1cf332573677ccafcd49b7c8676a",
+        "metadata": "f24fce01cb7d11c156bdf70777e7681dbcae0a0423e97fb0bc16e2903843014a",
+        "selected_product": {
+          "consumer": 6,
+          "producer": 5,
+          "selected": true
+        },
+        "status": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "storage": {
+            "requests": 5,
+            "requested_bytes": 20160,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 13440
+          },
+          "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+        },
+        "qualification_input_sha256": "032e18e9293ec11509ffeaa48a6212747514d5e91fd1c989990709951777b60c",
+        "file": "/private/tmp/mech-polybench-optimization/gram-next/guard/all/covariance/decoded/worker"
+      }
+    },
+    "correlation": {
+      "original": {
+        "object": "c9f37a5fe3d17556d6217883a287b1bee8335922b8be1f153074c79946a666ba",
+        "worker": "bf4d5f7b4390349296d1325ca33484a6bedd1869d72615fd2931176942882165",
+        "metadata": "30297d14e894c10f2f896ca8aab8291d7cbbfe10049b036c862740e686ca5445",
+        "selected_product": {
+          "consumer": 32,
+          "producer": 31,
+          "selected": true
+        },
+        "status": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "storage": {
+            "requests": 46,
+            "requested_bytes": 56928,
+            "copied_bytes_runtime_counter": 6944,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 17280
+          },
+          "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+        },
+        "qualification_input_sha256": "a7e8edbcfcf62a9bb118ee8dba59fce004552b6eaa1086bb9fbbc4a76165d245",
+        "file": "/private/tmp/mech-polybench-optimization/gram-next/guard/all/correlation/original/worker",
+        "worker_kernel_addr": 4295205888,
+        "product_fmul_lanes": {
+          "9860": 1,
+          "9952": 2,
+          "10108": 1,
+          "10116": 1,
+          "10228": 2,
+          "10240": 2,
+          "10436": 1,
+          "10444": 1,
+          "10452": 1,
+          "10460": 1,
+          "10608": 2,
+          "10620": 2,
+          "10632": 2,
+          "10644": 2
+        },
+        "annotated_object": "c9f37a5fe3d17556d6217883a287b1bee8335922b8be1f153074c79946a666ba",
+        "source_map_sha256": "f255a8ae4892a21813928dd2cfa942defd1f5900264726c8758f86737e8138fa"
+      },
+      "decoded": {
+        "object": "c9f37a5fe3d17556d6217883a287b1bee8335922b8be1f153074c79946a666ba",
+        "worker": "bf4d5f7b4390349296d1325ca33484a6bedd1869d72615fd2931176942882165",
+        "metadata": "30297d14e894c10f2f896ca8aab8291d7cbbfe10049b036c862740e686ca5445",
+        "selected_product": {
+          "consumer": 32,
+          "producer": 31,
+          "selected": true
+        },
+        "status": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "storage": {
+            "requests": 46,
+            "requested_bytes": 56928,
+            "copied_bytes_runtime_counter": 6944,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 17280
+          },
+          "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+        },
+        "qualification_input_sha256": "a7e8edbcfcf62a9bb118ee8dba59fce004552b6eaa1086bb9fbbc4a76165d245",
+        "file": "/private/tmp/mech-polybench-optimization/gram-next/guard/all/correlation/decoded/worker"
+      }
+    }
+  }
+}

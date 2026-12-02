@@ -1,0 +1,317 @@
+{
+  "basis": "The arm64 backedge at 10656 targets the untagged load at 10496, immediately before the tagged product loop test. Its body executes the four ordered SIMD .2d dot increments. Count this instruction in addition to source-attributed PCs. Other unattributed PCs remain unassigned. Arithmetic order comes from source and disassembly; percentages describe warm stage-one execution only.",
+  "periods": [
+    {
+      "period": "127",
+      "stage_one": 12960,
+      "tagged_source_32": 1480,
+      "unmapped_proved_header": 3061,
+      "total_lower_bound": 4541,
+      "lower_bound_percent": 35.03858024691358
+    },
+    {
+      "period": "223",
+      "stage_one": 7220,
+      "tagged_source_32": 810,
+      "unmapped_proved_header": 1705,
+      "total_lower_bound": 2515,
+      "lower_bound_percent": 34.83379501385041
+    }
+  ],
+  "disassembly": [
+    [
+      10464,
+      "1e702821",
+      "fadd",
+      "\td1, d1, d16"
+    ],
+    [
+      10468,
+      "17ffffdd",
+      "b",
+      "\t0x1000361d8 <_mech_compact_closed_v2+0x2858>"
+    ],
+    [
+      10472,
+      "d2800008",
+      "mov",
+      "\tx8, #0"
+    ],
+    [
+      10476,
+      "f940cbe5",
+      "ldr",
+      "\tx5, [sp, #400]"
+    ],
+    [
+      10480,
+      "4ea01c10",
+      "mov.16b",
+      "\tv16, v0"
+    ],
+    [
+      10484,
+      "4ea01c11",
+      "mov.16b",
+      "\tv17, v0"
+    ],
+    [
+      10488,
+      "4ea01c12",
+      "mov.16b",
+      "\tv18, v0"
+    ],
+    [
+      10492,
+      "4ea01c13",
+      "mov.16b",
+      "\tv19, v0"
+    ],
+    [
+      10496,
+      "f940cbe5",
+      "ldr",
+      "\tx5, [sp, #400]"
+    ],
+    [
+      10500,
+      "eb05011f",
+      "cmp",
+      "\tx8, x5"
+    ],
+    [
+      10504,
+      "54000203",
+      "b.lo",
+      "\t0x1000362c8 <_mech_compact_closed_v2+0x2948>"
+    ],
+    [
+      10508,
+      "f84e83e7",
+      "ldur",
+      "\tx7, [sp, #232]"
+    ],
+    [
+      10512,
+      "9b07102c",
+      "madd",
+      "\tx12, x1, x7, x4"
+    ],
+    [
+      10516,
+      "d37df18d",
+      "lsl",
+      "\tx13, x12, #3"
+    ],
+    [
+      10520,
+      "3cad6ab3",
+      "str",
+      "\tq19, [x21, x13]"
+    ],
+    [
+      10524,
+      "8b07018d",
+      "add",
+      "\tx13, x12, x7"
+    ],
+    [
+      10528,
+      "d37df1ae",
+      "lsl",
+      "\tx14, x13, #3"
+    ],
+    [
+      10532,
+      "3cae6ab2",
+      "str",
+      "\tq18, [x21, x14]"
+    ],
+    [
+      10536,
+      "8b0701ae",
+      "add",
+      "\tx14, x13, x7"
+    ],
+    [
+      10540,
+      "d37df1cf",
+      "lsl",
+      "\tx15, x14, #3"
+    ],
+    [
+      10544,
+      "3caf6ab1",
+      "str",
+      "\tq17, [x21, x15]"
+    ],
+    [
+      10548,
+      "8b0701cf",
+      "add",
+      "\tx15, x14, x7"
+    ],
+    [
+      10552,
+      "d37df1ef",
+      "lsl",
+      "\tx15, x15, #3"
+    ],
+    [
+      10556,
+      "3caf6ab0",
+      "str",
+      "\tq16, [x21, x15]"
+    ],
+    [
+      10560,
+      "91000884",
+      "add",
+      "\tx4, x4, #2"
+    ],
+    [
+      10564,
+      "17ffffb5",
+      "b",
+      "\t0x100036198 <_mech_compact_closed_v2+0x2818>"
+    ],
+    [
+      10568,
+      "8b040f25",
+      "add",
+      "\tx5, x25, x4, lsl #3"
+    ],
+    [
+      10572,
+      "9b027d06",
+      "mul",
+      "\tx6, x8, x2"
+    ],
+    [
+      10576,
+      "3ce668b4",
+      "ldr",
+      "\tq20, [x5, x6]"
+    ],
+    [
+      10580,
+      "8b010f25",
+      "add",
+      "\tx5, x25, x1, lsl #3"
+    ],
+    [
+      10584,
+      "9b031509",
+      "madd",
+      "\tx9, x8, x3, x5"
+    ],
+    [
+      10588,
+      "91002127",
+      "add",
+      "\tx7, x9, #8"
+    ],
+    [
+      10592,
+      "91004126",
+      "add",
+      "\tx6, x9, #16"
+    ],
+    [
+      10596,
+      "91006125",
+      "add",
+      "\tx5, x9, #24"
+    ],
+    [
+      10600,
+      "91000508",
+      "add",
+      "\tx8, x8, #1"
+    ],
+    [
+      10604,
+      "4d40cd35",
+      "ld1r.2d",
+      "\t{ v21 }, [x9]"
+    ],
+    [
+      10608,
+      "6e74deb5",
+      "fmul.2d",
+      "\tv21, v21, v20"
+    ],
+    [
+      10612,
+      "4e75d673",
+      "fadd.2d",
+      "\tv19, v19, v21"
+    ],
+    [
+      10616,
+      "4d40ccf5",
+      "ld1r.2d",
+      "\t{ v21 }, [x7]"
+    ],
+    [
+      10620,
+      "6e74deb5",
+      "fmul.2d",
+      "\tv21, v21, v20"
+    ],
+    [
+      10624,
+      "4e75d652",
+      "fadd.2d",
+      "\tv18, v18, v21"
+    ],
+    [
+      10628,
+      "4d40ccd5",
+      "ld1r.2d",
+      "\t{ v21 }, [x6]"
+    ],
+    [
+      10632,
+      "6e74deb5",
+      "fmul.2d",
+      "\tv21, v21, v20"
+    ],
+    [
+      10636,
+      "4e75d631",
+      "fadd.2d",
+      "\tv17, v17, v21"
+    ],
+    [
+      10640,
+      "4d40ccb5",
+      "ld1r.2d",
+      "\t{ v21 }, [x5]"
+    ],
+    [
+      10644,
+      "6e74deb4",
+      "fmul.2d",
+      "\tv20, v21, v20"
+    ],
+    [
+      10648,
+      "4e74d610",
+      "fadd.2d",
+      "\tv16, v16, v20"
+    ],
+    [
+      10652,
+      "f940cbe5",
+      "ldr",
+      "\tx5, [sp, #400]"
+    ],
+    [
+      10656,
+      "17ffffd8",
+      "b",
+      "\t0x100036280 <_mech_compact_closed_v2+0x2900>"
+    ]
+  ]
+}
