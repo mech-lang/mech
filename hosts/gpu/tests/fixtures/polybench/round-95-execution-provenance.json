@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-02T04:50:25.731531+00:00",
+  "freeze_sha256": "4cb10d3d6be937a5874e60a622c1a3b072a4e33fc8390e9e9e52e9a9cf4c67c8",
+  "selection": "training-experiments/numeric-output-handoff-screen.json",
+  "selection_sha256": "44db2a5a182a0c3a6631e7080f64a03610f67f721afb8608e88a0efac1468906",
+  "qualification": "training-experiments/numeric-output-handoff-qualification.json",
+  "qualification_sha256": "ff2b9ae35e485112f574017addfbb7545d3c2cb59ea4cdfea3e8344f1a7fbcb3",
+  "adapter_sha256": "da28f73f230918941d69461ac4f1091faf2899a47169597888f66fa3672c1b39",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}
