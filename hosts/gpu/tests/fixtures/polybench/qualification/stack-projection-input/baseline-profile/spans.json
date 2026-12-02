@@ -1,0 +1,109 @@
+{
+  "scope": "Intervals are inclusive at start, exclusive at end. Each denominator is all stage-one samples for a single actor and interval. These hand-labeled regions are disjoint within actor. All offsets are bytes from the matched function entry.",
+  "actors": {
+    "compact": {
+      "127": {
+        "compiled_entry_samples": 15617,
+        "segments": {
+          "publish Q selected column in private owner": {
+            "offset_bytes": [
+              10632,
+              10712
+            ],
+            "samples": 434,
+            "percent": 2.7790228597041686
+          },
+          "publish A trailing columns in private owner": {
+            "offset_bytes": [
+              10880,
+              10960
+            ],
+            "samples": 2171,
+            "percent": 13.901517576999424
+          },
+          "vector projection finite check": {
+            "offset_bytes": [
+              11864,
+              11892
+            ],
+            "samples": 345,
+            "percent": 2.2091310751104567
+          },
+          "vector updated A finite checks": {
+            "offset_bytes": [
+              12460,
+              12716
+            ],
+            "samples": 1414,
+            "percent": 9.054235768713582
+          }
+        }
+      },
+      "223": {
+        "compiled_entry_samples": 8508,
+        "segments": {
+          "publish Q selected column in private owner": {
+            "offset_bytes": [
+              10632,
+              10712
+            ],
+            "samples": 222,
+            "percent": 2.609308885754584
+          },
+          "publish A trailing columns in private owner": {
+            "offset_bytes": [
+              10880,
+              10960
+            ],
+            "samples": 1200,
+            "percent": 14.104372355430183
+          },
+          "vector projection finite check": {
+            "offset_bytes": [
+              11864,
+              11892
+            ],
+            "samples": 203,
+            "percent": 2.385989656793606
+          },
+          "vector updated A finite checks": {
+            "offset_bytes": [
+              12460,
+              12716
+            ],
+            "samples": 757,
+            "percent": 8.89750822755054
+          }
+        }
+      }
+    },
+    "strict": {
+      "127": {
+        "compiled_entry_samples": 22749,
+        "segments": {
+          "two-column projection and residual loop": {
+            "offset_bytes": [
+              992,
+              1688
+            ],
+            "samples": 17712,
+            "percent": 77.85836740076486
+          }
+        }
+      },
+      "223": {
+        "compiled_entry_samples": 12669,
+        "segments": {
+          "two-column projection and residual loop": {
+            "offset_bytes": [
+              992,
+              1688
+            ],
+            "samples": 9790,
+            "percent": 77.27523877180519
+          }
+        }
+      }
+    }
+  }
+}
