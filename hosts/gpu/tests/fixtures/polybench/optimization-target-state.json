@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/durbin-ordered-dot-checked-ablation.json",
+  "latest_diagnostic": "training-experiments/scalar-setup-entry-attribution.json",
   "latest_diagnostic_compiler_fingerprint": "492e004654b223a371dcd4b695627b37733ed6320cd942024a9bc2c5ac108b9c",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -364,11 +364,11 @@
     }
   },
   "latest_diagnostic_findings": [
-    "The isolated dot and the complete checked Durbin use different timing boundaries.",
-    "The checked same-source ablation verifies the indexed, packed and scalar-tail routes in the live generated text.",
-    "Whole Durbin checked dot ablation +2.841%; paired block 95% interval [-2.597, +6.577]%."
+    "durbin reached 7 independent native-word claims.",
+    "cholesky reached 4 independent native-word claims.",
+    "correlation reached 5 independent native-word claims."
   ],
-  "next_source_question": "Use the measured split to reduce source-proved fixed setup and generated callback costs around ordered phases.",
+  "next_source_question": "Bulk-admit consecutive word-only literal claims under the same peak resource bound.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-98-holdout.json",
