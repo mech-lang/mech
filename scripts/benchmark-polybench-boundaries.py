@@ -13,7 +13,7 @@ import subprocess
 
 FIXTURE = Path("hosts/gpu/tests/fixtures/polybench")
 KEYS = ("status", "origin", "shapes", "cells", "liveout_sha256", "max_absolute_error")
-LANES = ("whole", "inner")
+LANES = ("whole", "entry", "direct")
 SETS = ("optimization", "holdout")
 
 
@@ -55,9 +55,16 @@ def bind_mech(case, role, form, declared, frozen):
     require(declared["object_sha256"] == obj["object"]["sha256"], f"{case}/{role}/{form}: changed Object")
     bound = {}
     for lane in LANES:
-        actor = declared.get(lane)
+        if lane == "entry":
+            pin = obj["worker"]
+            require(sha(pin["path"]) == pin["sha256"], f"{case}: compiled-entry worker changed")
+            expected = output(obj["qualified"]["actual"])
+            require(output(obj["qualified"]["warm"]) == expected, f"{case}: compiled-entry qualification differs")
+            bound[lane] = {"argv": [pin["path"], "sample"], "sha256": pin["sha256"], "expected": expected}
+            continue
+        actor = declared.get("inner" if lane == "direct" else lane)
         if actor is None:
-            require(lane == "inner", f"{case}: missing whole call")
+            require(lane == "direct", f"{case}: missing whole call")
             continue
         argv = actor["argv"]
         require(sha(argv[0]) == actor["sha256"], f"{case}: worker changed")
@@ -96,12 +103,13 @@ def make_plan(args):
                      for form in ("original", "decoded")]
             require(bound[0].keys() == bound[1].keys(), f"{name}: inconsistent entry availability")
             chosen[role] = bound[0]
-        for lane, key in (("whole", "control"), ("inner", "strict_kernel")):
+        for lane in LANES:
+            key = "control" if lane == "whole" else "strict_kernel"
             if not all(lane in arm for arm in chosen.values()):
                 continue
             pin = c[key]
             require(sha(pin["path"]) == pin["sha256"], f"{name}: C binary changed")
-            if lane == "inner":
+            if lane != "whole":
                 require(pin["sha256"] == c_pins[name+"-mini"]["c_binary_sha256"], f"{name}: wrong strict kernel")
             require(all(arm[lane]["expected"]["shapes"] == c["calls"]["actual"]["shapes"]
                         and arm[lane]["expected"]["cells"] == c["calls"]["actual"]["cells"]
@@ -125,7 +133,8 @@ def make_plan(args):
             "host": {"system": platform.system(), "release": platform.release(), "machine": platform.machine()},
             "boundaries": {
                 "whole": "External inputs ready. Charge ordinary Mech binding, context, numerical work and reclamation; C uses its published in-place inputs and pays for private arrays, computation and release. Pause both clocks for live-out inspection.",
-                "inner": "Mech direct-output entry with bound inputs and a caller-visible destination. Charge current geometry checks, compiler-selected scratch and all numerical work. C uses its published kernel with externally declared arrays ready.",
+                "entry": "One complete compiled Mech entry after host setup. The heap context and input/output descriptors are ready. The timer includes numerical work and every allocation performed by that entry. Compare with the pinned C kernel after declared buffers are prepared.",
+                "direct": "Mech direct-output entry with bound inputs and a caller-visible destination. Charge current geometry checks, compiler-selected scratch and all numerical work. C uses its published kernel with externally declared arrays ready.",
             },
             "actors": actors, "stages": stages}
     write(args.out / "plan.json", plan)
@@ -191,7 +200,7 @@ def measure(args):
                         if run.returncode:
                             (folder / "failed.stderr").write_bytes(run.stderr)
                             run.check_returncode()
-                        if stage["lane"] == "inner" and role == "C":
+                        if stage["lane"] != "whole" and role == "C":
                             result = json.loads(run.stdout.splitlines()[-1])
                             values = expected[name]
                             require(len(values) == len(result["values"]) and all(math.isclose(x,y,abs_tol=1e-9,rel_tol=1e-10)
