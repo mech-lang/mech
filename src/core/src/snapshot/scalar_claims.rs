@@ -100,6 +100,82 @@ impl Value {
     }
 }
 
+/// Closed, consecutive imports for source-proved primitive word literals.
+/// This recipe retains its exact immutable sources and supplies only pooled
+/// byte and node obligations. The compiler proves all native word readers.
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct ScalarSnapshotImportRun {
+    sources: Box<[Value]>,
+    peak: u64,
+    capacity: u64,
+    nodes: u64,
+    retained: u64,
+}
+
+impl ScalarSnapshotImportRun {
+    pub fn prepare<'a>(
+        sources: impl IntoIterator<Item = (&'a Value, &'a ScalarSnapshotImportWitness, u64)>,
+    ) -> Option<Self> {
+        let (mut peak, mut capacity, mut nodes, mut retained) = (0u64, 0u64, 0u64, 0u64);
+        let mut exact = Vec::new();
+        for (source, witness, bound) in sources {
+            if !witness.matches(source)
+                || matches!(source.data(), ValueData::Index(_))
+                || !Self::independent(source)
+            {
+                return None;
+            }
+            let admitted = witness
+                .retained
+                .checked_add(Value::budget_registration_allocation_bytes())?;
+            if admitted > bound {
+                return None;
+            }
+            peak = peak.max(capacity.checked_add(bound)?);
+            capacity = capacity.checked_add(admitted)?;
+            nodes = nodes.checked_add(witness.nodes)?;
+            retained = retained.checked_add(witness.retained)?;
+            exact.push(source.clone());
+        }
+        (exact.len() > 1).then(|| Self {
+            sources: exact.into_boxed_slice(),
+            peak,
+            capacity,
+            nodes,
+            retained,
+        })
+    }
+
+    fn independent(source: &Value) -> bool {
+        source.root.memory_budget.is_none() && source.root.data.ownership.get().is_none()
+    }
+
+    pub fn retained_bytes(&self) -> u64 {
+        self.retained
+    }
+
+    /// Admit the original peak temporary capacity and the final live nodes in
+    /// one step. A refused claim releases its reservation before ordered replay.
+    #[inline(never)]
+    pub fn try_claim(
+        &self,
+        budget: &crate::ManagedMemoryBudget,
+    ) -> Option<crate::ScalarSnapshotClaimPool> {
+        if budget.snapshot_import_failure_armed() || !self.sources.iter().all(Self::independent) {
+            return None;
+        }
+        let mut reservation = budget.reserve_capacity(self.peak).ok()?;
+        let claim = reservation
+            .split_scalar_snapshot_capacity(self.capacity, self.nodes, self.retained)
+            .ok()?;
+        let mut pool = crate::ScalarSnapshotClaimPool::default();
+        pool.retain(claim).ok()?;
+        Some(pool)
+    }
+}
+
+
 #[cfg(test)]
 #[path = "scalar_claims_tests.rs"]
 mod tests;

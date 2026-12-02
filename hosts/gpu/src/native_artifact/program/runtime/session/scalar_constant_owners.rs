@@ -12,6 +12,10 @@ fn scalar_constant_owners_prove_words_and_additional_fixed_index_owners() {
         for descriptor in [jit.descriptor(), &restored] {
             let metadata = descriptor.metadata();
             let constants = metadata.plan.constants();
+            assert!(
+                metadata.constant_scalar_runs.iter().any(|run| run.end - run.start >= 2),
+                "the descriptor must prove a consecutive scalar run",
+            );
             assert_eq!(constants.len(), 10);
             assert_eq!(
                 metadata

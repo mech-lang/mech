@@ -380,3 +380,63 @@ fn scalar_claims_pool_holds_every_paid_word_and_rejects_a_different_account() {
     drop(pooled);
     assert_eq!(counters(&budget), (0, 0, 0));
 }
+
+#[test]
+fn scalar_import_run_preserves_peak_capacity_nodes_and_ordered_failure_route() {
+    let sources = kinds();
+    let sources = &sources[1..];
+    let witnesses = sources
+        .iter()
+        .map(|source| source.scalar_snapshot_import_witness().unwrap().unwrap())
+        .collect::<Vec<_>>();
+    let bounds = witnesses
+        .iter()
+        .map(|w| w.retained + 4096)
+        .collect::<Vec<_>>();
+    let run = ScalarSnapshotImportRun::prepare(
+        sources.iter().zip(&witnesses).zip(&bounds)
+            .map(|((source, witness), &bound)| (source, witness, bound)),
+    )
+    .unwrap();
+    assert_eq!(run.sources.len(), sources.len());
+    let old = crate::ManagedMemoryBudget::new(run.peak).with_limits(run.peak, run.nodes);
+    let new = crate::ManagedMemoryBudget::new(run.peak).with_limits(run.peak, run.nodes);
+    let separate = sources
+        .iter()
+        .zip(&witnesses)
+        .zip(&bounds)
+        .map(|((source, witness), &bound)| {
+            source
+                .claim_scalar_snapshot_import(witness, &mut old.reserve_capacity(bound).unwrap())
+                .unwrap()
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    let grouped = run.try_claim(&new).unwrap();
+    let census = |budget: &crate::ManagedMemoryBudget| {
+        (budget.used_bytes(), budget.retained_nodes(), budget.retained_snapshot_nodes())
+    };
+    assert_eq!(census(&old), census(&new));
+    assert_eq!(census(&new), (run.capacity, run.nodes, run.nodes));
+    drop((separate, grouped));
+    assert_eq!(census(&old), (0, 0, 0));
+    assert_eq!(census(&new), (0, 0, 0));
+
+    for cap in [
+        crate::ManagedMemoryBudget::new(run.peak - 1),
+        crate::ManagedMemoryBudget::new(run.peak).with_limits(run.peak, run.nodes - 1),
+    ] {
+        assert!(run.try_claim(&cap).is_none());
+        assert_eq!(census(&cap), (0, 0, 0));
+    }
+    new.inject_snapshot_import_failure_after(0);
+    assert!(run.try_claim(&new).is_none());
+    assert_eq!(census(&new), (0, 0, 0));
+    let failure = sources[0].claim_scalar_snapshot_import(
+        &witnesses[0], &mut new.reserve_capacity(bounds[0]).unwrap(),
+    );
+    assert!(matches!(failure, Err(crate::MemoryRuntimeError::AllocationFailed { .. })));
+    let group = run.try_claim(&new).unwrap();
+    drop(group);
+    assert_eq!(census(&new), (0, 0, 0));
+}

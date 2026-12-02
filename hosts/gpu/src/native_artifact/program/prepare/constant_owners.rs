@@ -140,6 +140,53 @@ pub(in crate::native_artifact) fn scalar_claims(
         .collect()
 }
 
+/// An uninterrupted run of live constants already proved to be native words.
+#[derive(Debug)]
+pub(in crate::native_artifact) struct ScalarRun {
+    pub start: usize,
+    pub end: usize,
+    pub import: mech_core::snapshot::ScalarSnapshotImportRun,
+    pub work: u64,
+}
+
+pub(in crate::native_artifact) fn scalar_runs(
+    facts: &NativeProgramFacts<'_>,
+    bounds: &[u64],
+    claims: &[Option<mech_core::snapshot::ScalarSnapshotImportWitness>],
+) -> Box<[ScalarRun]> {
+    use mech_core::snapshot::ScalarSnapshotImportRun;
+    let constants = facts.plan().constants();
+    // Capture pruning can leave an empty recipe for a nonempty literal table.
+    if claims.len() != constants.len() || bounds.len() != constants.len() {
+        return Box::default();
+    }
+    let eligible = |i: usize| claims[i].is_some() && bounds[i] != 0;
+    let mut runs = Vec::new();
+    let mut start = 0;
+    while start < constants.len() {
+        if !eligible(start) {
+            start += 1;
+            continue;
+        }
+        let end = (start + 1..constants.len())
+            .find(|&i| !eligible(i))
+            .unwrap_or(constants.len());
+        if end - start > 1
+            && let Some(import) = ScalarSnapshotImportRun::prepare((start..end).map(|i| {
+                (constants[i].constant(), claims[i].as_ref().unwrap(), bounds[i])
+            }))
+            && let Some(work) = bounds[start..end]
+                .iter()
+                .try_fold(0u64, |sum, bound| sum.checked_add(bound.checked_mul(8)?.checked_add(192)?))
+                .and_then(|n| n.checked_add(import.retained_bytes().checked_mul(4)?))
+        {
+            runs.push(ScalarRun { start, end, import, work });
+        }
+        start = end;
+    }
+    runs.into_boxed_slice()
+}
+
 /// An Index is resource-only only when EVERY source reader is an exact fixed
 /// selector of the selected private EnumPack. Ordinals and calls are rederived
 /// from genuine source on all image paths; serialized data grants no authority.

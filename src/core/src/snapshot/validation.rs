@@ -13,7 +13,7 @@ use core::cell::{Cell, OnceCell};
 
 #[path = "scalar_claims.rs"]
 mod scalar_claims;
-pub use scalar_claims::ScalarSnapshotImportWitness;
+pub use scalar_claims::{ScalarSnapshotImportRun, ScalarSnapshotImportWitness};
 
 #[path = "index_claims.rs"]
 mod index_claims;

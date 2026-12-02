@@ -64,6 +64,21 @@ impl ConstantClaims {
         Ok(())
     }
 
+    pub(super) fn push_scalar_run(
+        owner: &mut Option<Box<Self>>,
+        claims: ScalarSnapshotClaimPool,
+        words: usize,
+    ) -> Result<(), Error> {
+        let owner = Self::owner(owner);
+        let count = owner
+            .word_count
+            .checked_add(words)
+            .ok_or_else(|| invalid("literal word count overflows"))?;
+        owner.words.retain_pool(claims)?;
+        owner.word_count = count;
+        Ok(())
+    }
+
     pub(super) fn push_index(
         owner: &mut Option<Box<Self>>,
         slot: u32,

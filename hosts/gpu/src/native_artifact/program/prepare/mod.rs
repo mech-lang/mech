@@ -99,6 +99,7 @@ pub(in crate::native_artifact) struct ProgramMetadata {
     pub(in crate::native_artifact) constant_bytes: Box<[u64]>,
     pub(in crate::native_artifact) constant_scalar_claims:
         Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
+    pub(in crate::native_artifact) constant_scalar_runs: Box<[constant_owners::ScalarRun]>,
     pub(in crate::native_artifact) constant_index_claims:
         Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
     // Derived cache, recomputed from the exact bounds when an image is loaded.
@@ -573,6 +574,8 @@ impl PreparedNativeProgram {
             &mut constant_scalar_claims,
             &mut constant_index_claims,
         )?;
+        let constant_scalar_runs =
+            constant_owners::scalar_runs(&facts, &constant_bytes, &constant_scalar_claims);
         let call_cache = call_cache::Layout::derive(&plan, &calls)?;
         let numeric_generators = numeric_generators::funding::Layout::derive(
             numeric_generator_candidates,
@@ -599,6 +602,7 @@ impl PreparedNativeProgram {
             retirements,
             constant_bytes,
             constant_scalar_claims,
+            constant_scalar_runs,
             constant_index_claims,
             constant_admission_bytes,
             scalar_bytes,

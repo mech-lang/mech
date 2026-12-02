@@ -828,8 +828,25 @@ impl<'a> Prepared<'a> {
             && constant_claims::ConstantClaims::supported();
         let mut constant_claims = None;
         let constant_count = worker_constants.map_or(plan.constants().len(), <[u32]>::len);
-        for ordinal in 0..constant_count {
+        let mut runs = descriptor.metadata().constant_scalar_runs.iter().peekable();
+        let mut ordinal = 0;
+        while ordinal < constant_count {
+            if literal_claims
+                && let Some(run) = runs.next_if(|run| run.start == ordinal)
+                && let Some(claims) = run.import.try_claim(memory)
+                && work.charge(NativeExecutionPhase::Setup, run.work).is_ok()
+            {
+                constant_claims::ConstantClaims::push_scalar_run(
+                    &mut constant_claims,
+                    claims,
+                    run.end - run.start,
+                )?;
+                ordinal = run.end;
+                continue;
+            }
+            // Declined runs leave no outstanding debit or reservation.
             let index = worker_constants.map_or(ordinal, |indices| indices[ordinal] as usize);
+            ordinal += 1;
             let constant = plan
                 .constants()
                 .get(index)

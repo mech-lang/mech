@@ -174,6 +174,12 @@ impl ManagedMemoryBudget {
             .store(u64::from(successful_steps) + 1, Ordering::Release);
     }
 
+    pub(crate) fn snapshot_import_failure_armed(&self) -> bool {
+        self.account
+            .snapshot_import_failure_countdown
+            .load(Ordering::Acquire) != 0
+    }
+
     pub(crate) fn check_snapshot_import_allocation(
         &self,
         requested: u64,
@@ -479,6 +485,14 @@ pub struct ScalarSnapshotClaimPool {
 }
 
 impl ScalarSnapshotClaimPool {
+    #[doc(hidden)]
+    pub fn retain_pool(&mut self, other: Self) -> MemoryRuntimeResult<()> {
+        if let Some(claim) = other.combined {
+            self.retain(claim)?;
+        }
+        Ok(())
+    }
+
     pub fn retain(&mut self, mut claim: ScalarSnapshotClaim) -> MemoryRuntimeResult<()> {
         let Some(total) = &mut self.combined else {
             self.combined = Some(claim);

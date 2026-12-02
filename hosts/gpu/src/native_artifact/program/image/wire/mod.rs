@@ -926,6 +926,11 @@ fn decode_inner<
         &mut constant_scalar_claims,
         &mut constant_index_claims,
     )?;
+    let constant_scalar_runs = native::program::prepare::constant_owners::scalar_runs(
+        &plan.facts(),
+        &w.constant_bytes,
+        &constant_scalar_claims,
+    );
     let mut descriptor = NativeProgramDescriptor {
         metadata: native::program::prepare::ProgramMetadata {
             plan,
@@ -946,6 +951,7 @@ fn decode_inner<
                 )?,
             constant_bytes: w.constant_bytes,
             constant_scalar_claims,
+            constant_scalar_runs,
             constant_index_claims,
             scalar_bytes: w.scalar_bytes,
             observation_schema_bytes: w.observation_schema_bytes,
