@@ -1,0 +1,852 @@
+{
+  "schema": "mech.polybench.3mm-placement-phase-counters.v1",
+  "complete": true,
+  "case": "3mm",
+  "arms": {
+    "accepted": {
+      "checked": {
+        "ri_instructions": {
+          "median": 108092.5,
+          "blocks": [
+            108069,
+            105971,
+            107150,
+            110555,
+            107592,
+            109356,
+            108249,
+            106815,
+            108116,
+            108452,
+            108211,
+            110412,
+            107283,
+            108310,
+            106843,
+            109309,
+            107272,
+            109480,
+            107083,
+            107026
+          ]
+        },
+        "ri_cycles": {
+          "median": 72190.5,
+          "blocks": [
+            82481,
+            81237,
+            87068,
+            79624,
+            61358,
+            69336,
+            90602,
+            80152,
+            76125,
+            59756,
+            64427,
+            69980,
+            66512,
+            83331,
+            74401,
+            63179,
+            74944,
+            63926,
+            50864,
+            55364
+          ]
+        }
+      },
+      "before_first_jit": {
+        "ri_instructions": {
+          "median": 13469.0,
+          "blocks": [
+            12368,
+            13215,
+            10382,
+            13543,
+            13547,
+            14909,
+            13139,
+            13822,
+            13395,
+            13599,
+            15017,
+            10808,
+            12992,
+            11820,
+            14329,
+            14558,
+            12946,
+            10938,
+            15163,
+            14486
+          ]
+        },
+        "ri_cycles": {
+          "median": 22021.5,
+          "blocks": [
+            22061,
+            20568,
+            16999,
+            24373,
+            30018,
+            36978,
+            19531,
+            33248,
+            18876,
+            22207,
+            28340,
+            13888,
+            23769,
+            31648,
+            24168,
+            21952,
+            18675,
+            17648,
+            21982,
+            18930
+          ]
+        }
+      },
+      "jit_root": {
+        "ri_instructions": {
+          "median": 98223.0,
+          "blocks": [
+            99392,
+            99254,
+            98643,
+            98051,
+            98314,
+            96213,
+            97738,
+            97943,
+            97164,
+            98294,
+            98687,
+            97271,
+            97864,
+            98113,
+            99122,
+            99046,
+            96970,
+            98152,
+            98815,
+            100554
+          ]
+        },
+        "ri_cycles": {
+          "median": 58300.0,
+          "blocks": [
+            42660,
+            39605,
+            60055,
+            47224,
+            43503,
+            72403,
+            55509,
+            100858,
+            54577,
+            56545,
+            63169,
+            43431,
+            62232,
+            66361,
+            45471,
+            61339,
+            50767,
+            60173,
+            65470,
+            60633
+          ]
+        }
+      },
+      "product": {
+        "ri_instructions": {
+          "median": 23760.0,
+          "blocks": [
+            21254,
+            26372,
+            22816,
+            20902,
+            22681,
+            25425,
+            24217,
+            24002,
+            25058,
+            23214,
+            23687,
+            22322,
+            23862,
+            24584,
+            25708,
+            22231,
+            25004,
+            23439,
+            23833,
+            22516
+          ]
+        },
+        "ri_cycles": {
+          "median": 45086.5,
+          "blocks": [
+            46725,
+            50802,
+            43111,
+            50709,
+            50582,
+            51270,
+            39934,
+            43448,
+            12122,
+            48308,
+            40219,
+            40944,
+            57700,
+            32761,
+            41296,
+            48658,
+            56247,
+            26729,
+            52419,
+            26781
+          ]
+        }
+      },
+      "after_last_jit": {
+        "ri_instructions": {
+          "median": 8303.5,
+          "blocks": [
+            10302,
+            7553,
+            8226,
+            7620,
+            10734,
+            7558,
+            7484,
+            8313,
+            8095,
+            7118,
+            8447,
+            10591,
+            7498,
+            9344,
+            6449,
+            8495,
+            9198,
+            8294,
+            9745,
+            9701
+          ]
+        },
+        "ri_cycles": {
+          "median": 12321.0,
+          "blocks": [
+            12075,
+            12615,
+            9991,
+            12615,
+            14307,
+            10871,
+            2112,
+            9019,
+            16101,
+            7048,
+            12567,
+            12909,
+            8847,
+            7385,
+            11294,
+            9554,
+            15789,
+            33452,
+            16031,
+            21817
+          ]
+        }
+      }
+    },
+    "working": {
+      "checked": {
+        "ri_instructions": {
+          "median": 107950.0,
+          "blocks": [
+            107299,
+            107021,
+            107065,
+            107464,
+            115415,
+            116186,
+            108507,
+            113533,
+            113598,
+            108146,
+            113396,
+            108365,
+            107387,
+            110177,
+            107754,
+            113598,
+            106673,
+            107059,
+            106107,
+            107708
+          ]
+        },
+        "ri_cycles": {
+          "median": 79419.5,
+          "blocks": [
+            80847,
+            70434,
+            84006,
+            59823,
+            93270,
+            97722,
+            63012,
+            78190,
+            74951,
+            71137,
+            83051,
+            90412,
+            86092,
+            127227,
+            58833,
+            75139,
+            68273,
+            72460,
+            83210,
+            80649
+          ]
+        }
+      },
+      "before_first_jit": {
+        "ri_instructions": {
+          "median": 12019.5,
+          "blocks": [
+            13092,
+            11776,
+            11850,
+            14494,
+            14346,
+            12177,
+            11461,
+            11993,
+            14205,
+            12046,
+            5120,
+            11222,
+            11746,
+            10983,
+            11896,
+            13029,
+            13366,
+            11836,
+            12903,
+            13515
+          ]
+        },
+        "ri_cycles": {
+          "median": 19074.5,
+          "blocks": [
+            21783,
+            12990,
+            1956,
+            13692,
+            24498,
+            16908,
+            17113,
+            12972,
+            29521,
+            13198,
+            15547,
+            21834,
+            20670,
+            27489,
+            32238,
+            21792,
+            23328,
+            17479,
+            14750,
+            23747
+          ]
+        }
+      },
+      "jit_root": {
+        "ri_instructions": {
+          "median": 97591.0,
+          "blocks": [
+            97970,
+            96552,
+            96414,
+            117254,
+            97404,
+            98637,
+            96457,
+            97452,
+            96599,
+            97467,
+            106116,
+            96224,
+            104091,
+            97891,
+            97715,
+            98592,
+            97987,
+            98016,
+            96150,
+            97021
+          ]
+        },
+        "ri_cycles": {
+          "median": 59391.0,
+          "blocks": [
+            57656,
+            55706,
+            68047,
+            60268,
+            50708,
+            52447,
+            47727,
+            59695,
+            70413,
+            58152,
+            84356,
+            59087,
+            61162,
+            63705,
+            60131,
+            54403,
+            38164,
+            66808,
+            55716,
+            63047
+          ]
+        }
+      },
+      "product": {
+        "ri_instructions": {
+          "median": 24392.5,
+          "blocks": [
+            22417,
+            30903,
+            24252,
+            24993,
+            24783,
+            31896,
+            24825,
+            32043,
+            23306,
+            23882,
+            24072,
+            23392,
+            25421,
+            21034,
+            32411,
+            30331,
+            21510,
+            23898,
+            24533,
+            21420
+          ]
+        },
+        "ri_cycles": {
+          "median": 37784.5,
+          "blocks": [
+            37328,
+            41733,
+            42438,
+            33418,
+            46099,
+            50223,
+            35179,
+            61989,
+            36666,
+            40956,
+            33446,
+            57764,
+            33835,
+            30913,
+            36845,
+            38241,
+            36573,
+            59726,
+            52100,
+            15999
+          ]
+        }
+      },
+      "after_last_jit": {
+        "ri_instructions": {
+          "median": 8490.0,
+          "blocks": [
+            8813,
+            8414,
+            8850,
+            8358,
+            9164,
+            9042,
+            9915,
+            8309,
+            8307,
+            9333,
+            8316,
+            9509,
+            9527,
+            8566,
+            8405,
+            8155,
+            6310,
+            8165,
+            9016,
+            8029
+          ]
+        },
+        "ri_cycles": {
+          "median": 10897.0,
+          "blocks": [
+            12056,
+            6222,
+            31838,
+            10790,
+            20855,
+            7228,
+            12376,
+            1232,
+            14797,
+            5644,
+            19640,
+            7888,
+            15121,
+            11004,
+            6335,
+            17714,
+            9965,
+            5426,
+            6276,
+            24395
+          ]
+        }
+      }
+    },
+    "C": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 40411.0,
+          "blocks": [
+            40356,
+            39281,
+            40602,
+            38141,
+            42794,
+            40013,
+            40516,
+            41932,
+            41298,
+            36978,
+            37955,
+            44227,
+            38249,
+            40120,
+            40362,
+            41235,
+            41494,
+            40553,
+            40460,
+            40232
+          ]
+        },
+        "ri_cycles": {
+          "median": 15005.5,
+          "blocks": [
+            1578,
+            10111,
+            26947,
+            10214,
+            32051,
+            15607,
+            14584,
+            18101,
+            18217,
+            4553,
+            8818,
+            63189,
+            22204,
+            17156,
+            15427,
+            13729,
+            17857,
+            7571,
+            13989,
+            6139
+          ]
+        }
+      }
+    }
+  },
+  "counter_observations": 440,
+  "calibration": "One-instruction process bracket per matched arm and scope.",
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "plan_sha256": "79fd9643508107c84fc309a49dbf1559907956122bf10636443c04eef5157b9b",
+  "cycle_comparison_accepted_to_working": {
+    "checked": {
+      "median_ratio_speedup_percent": -9.102298553881605,
+      "paired_block_percentile_95": [
+        -21.169522341693657,
+        5.656294306395049
+      ]
+    },
+    "before_first_jit": {
+      "median_ratio_speedup_percent": 15.449946263335868,
+      "paired_block_percentile_95": [
+        -10.33833723545884,
+        50.061016949152545
+      ]
+    },
+    "jit_root": {
+      "median_ratio_speedup_percent": -1.83697866680137,
+      "paired_block_percentile_95": [
+        -17.503493795356196,
+        7.475390301188171
+      ]
+    },
+    "product": {
+      "median_ratio_speedup_percent": 19.325384747714015,
+      "paired_block_percentile_95": [
+        -1.8534623942532469,
+        35.50157702863228
+      ]
+    },
+    "after_last_jit": {
+      "median_ratio_speedup_percent": 13.067816830320279,
+      "paired_block_percentile_95": [
+        -25.105149967357274,
+        76.56336469286109
+      ]
+    }
+  },
+  "scope": "Second checked 3mm call of each compiler and the authenticated timed kernel of the strict C driver.",
+  "archive": {
+    "path": "qualification/round-221-matrix-loan-placement/3mm-phase-counters.tar.gz",
+    "sha256": "43ea9a76636dcfd6c07c57a78bd42c1606bb548fc9ab530a2d924f07b8436af5"
+  },
+  "cycles_relative_to_whole_strict_c": {
+    "accepted": {
+      "checked": {
+        "ratio_to_whole_strict_c_kernel": 4.81093599013695,
+        "paired_block_percentile_95": [
+          3.9189113512908103,
+          7.1397982395410935
+        ]
+      },
+      "before_first_jit": {
+        "ratio_to_whole_strict_c_kernel": 1.4675618939722102,
+        "paired_block_percentile_95": [
+          1.1322624975858955,
+          2.174172704131584
+        ]
+      },
+      "jit_root": {
+        "ratio_to_whole_strict_c_kernel": 3.8852420779047683,
+        "paired_block_percentile_95": [
+          3.0258217466521433,
+          5.71362835324065
+        ]
+      },
+      "product": {
+        "ratio_to_whole_strict_c_kernel": 3.004664956182733,
+        "paired_block_percentile_95": [
+          2.3968290976917697,
+          4.6212046286222925
+        ]
+      },
+      "after_last_jit": {
+        "ratio_to_whole_strict_c_kernel": 0.8210989303921895,
+        "paired_block_percentile_95": [
+          0.5949444430432715,
+          1.2389667896678966
+        ]
+      }
+    },
+    "working": {
+      "checked": {
+        "ratio_to_whole_strict_c_kernel": 5.292692679350905,
+        "paired_block_percentile_95": [
+          4.368792259267894,
+          7.82545023431789
+        ]
+      },
+      "before_first_jit": {
+        "ratio_to_whole_strict_c_kernel": 1.271167238679151,
+        "paired_block_percentile_95": [
+          0.9779025872387442,
+          1.8199567723342942
+        ]
+      },
+      "jit_root": {
+        "ratio_to_whole_strict_c_kernel": 3.957948752124221,
+        "paired_block_percentile_95": [
+          3.2978840948013923,
+          5.9002157193782265
+        ]
+      },
+      "product": {
+        "ratio_to_whole_strict_c_kernel": 2.5180433840924996,
+        "paired_block_percentile_95": [
+          2.093821164675057,
+          3.896531365313653
+        ]
+      },
+      "after_last_jit": {
+        "ratio_to_whole_strict_c_kernel": 0.726200393189164,
+        "paired_block_percentile_95": [
+          0.452855815283437,
+          1.1349037296913502
+        ]
+      }
+    }
+  },
+  "scope_limits": [
+    "Each scope was measured and calibrated in separately launched processes. Report ratios to C independently.",
+    "JIT-root cycles include its synchronous fused-product callbacks."
+  ],
+  "linked_exact_3mm_trace": "training-experiments/invocation-matrix-loan-3mm-trace.json",
+  "linked_exact_3mm_trace_sha256": "21efea868332393d34aed1cb6c4ce46485e057aa0954bdfd1c1a5142b2cc31de",
+  "exact_product_host_cost": {
+    "accepted": {
+      "total_owned_executable_instructions": 7713,
+      "most_reached_functions": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          1436
+        ],
+        [
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+          640
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          552
+        ],
+        [
+          "mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::dims",
+          308
+        ],
+        [
+          "<mech_gpu::native_artifact::values::NativeValueArena>::copy_current",
+          268
+        ],
+        [
+          "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+          200
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          184
+        ],
+        [
+          "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+          150
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge::{closure#0}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          150
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget",
+          144
+        ],
+        [
+          "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once",
+          143
+        ],
+        [
+          "<mech_core::schema::Schema>::validate_parameter_bounds",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::program::protocol::abi::NumericProductFrame as core::cmp::PartialEq>::eq",
+          137
+        ],
+        [
+          "mech_core::schema::shape::evaluate_body_extents",
+          126
+        ]
+      ]
+    },
+    "working": {
+      "total_owned_executable_instructions": 7715,
+      "most_reached_functions": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          1436
+        ],
+        [
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+          640
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          552
+        ],
+        [
+          "mech_gpu::native_artifact::program::runtime::invocation::numeric_binary::dims",
+          308
+        ],
+        [
+          "<mech_gpu::native_artifact::values::NativeValueArena>::copy_current",
+          268
+        ],
+        [
+          "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+          200
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          184
+        ],
+        [
+          "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+          150
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge::{closure#0}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          150
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget",
+          144
+        ],
+        [
+          "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once",
+          143
+        ],
+        [
+          "<mech_core::schema::Schema>::validate_parameter_bounds",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::program::protocol::abi::NumericProductFrame as core::cmp::PartialEq>::eq",
+          137
+        ],
+        [
+          "mech_core::schema::shape::evaluate_body_extents",
+          126
+        ]
+      ]
+    }
+  },
+  "findings": [
+    "Every compiler-to-compiler cycle-change interval includes zero. The placement slowdown's cause remains unresolved.",
+    "The working checked call measured 5.293 times the full strict C kernel's cycles.",
+    "The working fused-product helpers measured 2.518 times the full strict C kernel's cycles.",
+    "The exact callback trace ties that work to immutable input admission, scratch initialization, work charging and final publication."
+  ]
+}

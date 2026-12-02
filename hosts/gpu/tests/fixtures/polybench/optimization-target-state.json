@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/matrix-loan-placement-screen.json",
+  "latest_diagnostic": "training-experiments/matrix-loan-placement-3mm-phases.json",
   "latest_diagnostic_compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -147,7 +147,7 @@
     "c_median_seconds": 1.2917444109916687e-06
   },
   "research_focus": {
-    "status": "The placement screen kept the current working compiler pending independent case diagnosis.",
+    "status": "Placement variants finished. Checked fused-product callbacks are the next measured target.",
     "source_plan": "training-experiments/matrix-product-cost-plan.json",
     "cases": [
       "doitgen",
@@ -175,7 +175,7 @@
       "checked_and_host_counter_brackets": 84,
       "checked_control_executions": 75
     },
-    "phase_diagnostic": "training-experiments/matrix-loan-placement-preflight.json",
+    "phase_diagnostic": "training-experiments/matrix-loan-placement-3mm-phases.json",
     "phase_hardware_brackets": 126,
     "loss_diagnostics": [
       "training-experiments/phase-state-borrow-doitgen-counters.json",
@@ -367,11 +367,12 @@
     }
   },
   "latest_diagnostic_findings": [
-    "Both 3mm drivers reached two fused product callbacks and identical generated arithmetic.",
-    "They made the same allocation requests and differed by seven executed Mech host instructions.",
-    "The observed counts leave the repeated 3mm latency regression unexplained."
+    "Every compiler-to-compiler cycle-change interval includes zero. The placement slowdown's cause remains unresolved.",
+    "The working checked call measured 5.293 times the full strict C kernel's cycles.",
+    "The working fused-product helpers measured 2.518 times the full strict C kernel's cycles.",
+    "The exact callback trace ties that work to immutable input admission, scratch initialization, work charging and final publication."
   ],
-  "next_source_question": "Use matched allocation and case effects to preserve the Doitgen gain while removing shared invocation cost.",
+  "next_source_question": "Remove a whole operation from fused-product setup or publication while preserving checked numeric execution. Begin with the repeated external-operand pass and preserve its source debits. Compare against the working build with current 3mm and other optimization controls.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-103-holdout.json",
