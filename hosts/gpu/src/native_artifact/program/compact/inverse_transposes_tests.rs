@@ -57,13 +57,7 @@ fn inverse_transposes_require_a_local_bank_and_sole_use_of_the_noncanonical_view
     let source = "base := data<[f64]> * scale<f64>\nturned := base'\nback := turned'\nback\n";
     for (text, expected) in [
         (source.to_owned(), 2),
-        (
-            source.replace(
-                "data<[f64]> * scale<f64>",
-                "[[data<[f64]:3,5>[i,j] * scale<f64> | i <- 1u64..=3u64]' | j <- 1u64..=5u64]",
-            ),
-            2,
-        ),
+        ("a := data<[f64]:3,5>\nfactor := scale<f64>\nbase := [[a[i,j] * factor | i <- 1u64..=3u64]' | j <- 1u64..=5u64]\nturned := base'\nback := turned'\nback\n".to_owned(), 2),
         (
             include_str!("../../../../tests/fixtures/polybench/deriche.mec").to_owned(),
             4,
