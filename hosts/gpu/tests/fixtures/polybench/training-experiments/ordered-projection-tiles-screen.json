@@ -1,0 +1,275 @@
+{
+  "plan_sha256": "a03d937407c67aed4b25bee75005fa6a197801cd88382353d65d6bdbb6b8b65f",
+  "raw_observations": 1080,
+  "complete": {
+    "processes": 1080,
+    "started_at": "2026-12-02T06:17:03.665319+00:00",
+    "completed_at": "2026-12-02T06:18:40.534366+00:00",
+    "events_sha256": "1f81a0e1ecbf727f29d268d3c276ed23af4ca3e4a7781626d3f7d0d7a8a25b53"
+  },
+  "aggregate_ratios": {
+    "accepted": 5.529182201669075,
+    "tiles": 5.632315884187113
+  },
+  "cases": {
+    "2mm": {
+      "accepted": 7.104195905147382,
+      "tiles": 7.364443923490571,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9543960558751028,
+        "tiles": 1.024068164844864,
+        "C": 1.0429034971758202
+      }
+    },
+    "3mm": {
+      "accepted": 5.034344724544815,
+      "tiles": 5.300158126000782,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.096877643078658,
+        "tiles": 0.9855681172235203,
+        "C": 1.0724003887269193
+      }
+    },
+    "atax": {
+      "accepted": 10.337213399107313,
+      "tiles": 10.411325406680033,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9802148490617353,
+        "tiles": 1.0662501764788932,
+        "C": 0.9998356614626129
+      }
+    },
+    "bicg": {
+      "accepted": 7.347932740652666,
+      "tiles": 8.058845811523963,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9014909090909092,
+        "tiles": 1.0464390533863357,
+        "C": 0.8975498286149549
+      }
+    },
+    "cholesky": {
+      "accepted": 5.457886909511282,
+      "tiles": 5.694147912551768,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0216274611563596,
+        "tiles": 1.0008348672762204,
+        "C": 1.0143720617864338
+      }
+    },
+    "correlation": {
+      "accepted": 7.847440777883881,
+      "tiles": 7.714073026448831,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.023137524299516,
+        "tiles": 0.995078769248958,
+        "C": 0.9905113336847654
+      }
+    },
+    "covariance": {
+      "accepted": 3.5124874580660186,
+      "tiles": 3.4871778653699588,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0306470588235292,
+        "tiles": 1.0244395012585612,
+        "C": 0.9750962296526458
+      }
+    },
+    "deriche": {
+      "accepted": 2.8074554675520202,
+      "tiles": 2.7391765002822765,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0014016389129403,
+        "tiles": 0.9474282589298564,
+        "C": 1.0124463492183895
+      }
+    },
+    "doitgen": {
+      "accepted": 3.6310931267440125,
+      "tiles": 3.839384183076105,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0,
+        "tiles": 0.9124412476855149,
+        "C": 0.9883597883597883
+      }
+    },
+    "durbin": {
+      "accepted": 16.255303209906373,
+      "tiles": 15.444889190523707,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9257874439637453,
+        "tiles": 0.9174451049375228,
+        "C": 1.0270351910587525
+      }
+    },
+    "gemm": {
+      "accepted": 2.8493363514372576,
+      "tiles": 3.1647913512949826,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9620077445751443,
+        "tiles": 1.028682597617244,
+        "C": 1.0133220237501248
+      }
+    },
+    "gramschmidt": {
+      "accepted": 10.193751493670886,
+      "tiles": 9.88249003665093,
+      "duplicate_label_speed_ratios": {
+        "accepted": 0.9787299703264096,
+        "tiles": 0.9912152450810329,
+        "C": 1.026117674310864
+      }
+    },
+    "mvt": {
+      "accepted": 9.216826975989779,
+      "tiles": 9.302218772277229,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0493360805860805,
+        "tiles": 1.0045924225028704,
+        "C": 1.0003193867773874
+      }
+    },
+    "nussinov": {
+      "accepted": 5.084750685807795,
+      "tiles": 5.095705071077809,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.007704502860311,
+        "tiles": 0.9708263642806522,
+        "C": 1.1307220115285803
+      }
+    },
+    "seidel-2d": {
+      "accepted": 1.4970814452963286,
+      "tiles": 1.5074472671320982,
+      "duplicate_label_speed_ratios": {
+        "accepted": 1.0039037459027298,
+        "tiles": 0.9954,
+        "C": 1.0056521556079487
+      }
+    }
+  },
+  "comparisons": {
+    "tiles": {
+      "accepted": {
+        "previous_mech_over_c": 5.529182201669075,
+        "new_mech_over_c": 5.632315884187113,
+        "speedup_percent": -1.8311061495607683,
+        "programs": [
+          {
+            "program": "durbin",
+            "previous_mech_over_c": 16.255303209906373,
+            "new_mech_over_c": 15.444889190523707,
+            "speedup_percent": 5.24713391844791
+          },
+          {
+            "program": "atax",
+            "previous_mech_over_c": 10.337213399107313,
+            "new_mech_over_c": 10.411325406680033,
+            "speedup_percent": -0.7118402766008058
+          },
+          {
+            "program": "gramschmidt",
+            "previous_mech_over_c": 10.193751493670886,
+            "new_mech_over_c": 9.88249003665093,
+            "speedup_percent": 3.1496258115676135
+          },
+          {
+            "program": "mvt",
+            "previous_mech_over_c": 9.216826975989779,
+            "new_mech_over_c": 9.302218772277229,
+            "speedup_percent": -0.9179723502304338
+          },
+          {
+            "program": "bicg",
+            "previous_mech_over_c": 7.347932740652666,
+            "new_mech_over_c": 8.058845811523963,
+            "speedup_percent": -8.821524663677105
+          },
+          {
+            "program": "correlation",
+            "previous_mech_over_c": 7.847440777883881,
+            "new_mech_over_c": 7.714073026448831,
+            "speedup_percent": 1.7288888888889131
+          },
+          {
+            "program": "2mm",
+            "previous_mech_over_c": 7.104195905147382,
+            "new_mech_over_c": 7.364443923490571,
+            "speedup_percent": -3.5338447959807118
+          },
+          {
+            "program": "cholesky",
+            "previous_mech_over_c": 5.457886909511282,
+            "new_mech_over_c": 5.694147912551768,
+            "speedup_percent": -4.1491897763964
+          },
+          {
+            "program": "3mm",
+            "previous_mech_over_c": 5.034344724544815,
+            "new_mech_over_c": 5.300158126000782,
+            "speedup_percent": -5.015197568389063
+          },
+          {
+            "program": "nussinov",
+            "previous_mech_over_c": 5.084750685807795,
+            "new_mech_over_c": 5.095705071077809,
+            "speedup_percent": -0.21497290595150487
+          },
+          {
+            "program": "doitgen",
+            "previous_mech_over_c": 3.6310931267440125,
+            "new_mech_over_c": 3.839384183076105,
+            "speedup_percent": -5.425116279069786
+          },
+          {
+            "program": "covariance",
+            "previous_mech_over_c": 3.5124874580660186,
+            "new_mech_over_c": 3.4871778653699588,
+            "speedup_percent": 0.725790128097592
+          },
+          {
+            "program": "gemm",
+            "previous_mech_over_c": 2.8493363514372576,
+            "new_mech_over_c": 3.1647913512949826,
+            "speedup_percent": -9.96763972224095
+          },
+          {
+            "program": "deriche",
+            "previous_mech_over_c": 2.8074554675520202,
+            "new_mech_over_c": 2.7391765002822765,
+            "speedup_percent": 2.4926822810690474
+          },
+          {
+            "program": "seidel-2d",
+            "previous_mech_over_c": 1.4970814452963286,
+            "new_mech_over_c": 1.5074472671320982,
+            "speedup_percent": -0.6876407594336942
+          }
+        ]
+      }
+    }
+  },
+  "selected_optimization_arm": null,
+  "holdout_observations": 0,
+  "schema": "mech.polybench.ordered-projection-tiles-screen.v1",
+  "source_commit": "24d232b1d42e3613f6200264614bce0b338f624d",
+  "holdout_used_for_selection": false,
+  "selected_executable": null,
+  "qualification": "training-experiments/ordered-projection-tiles-qualification.json",
+  "archive": {
+    "path": "qualification/round-205-ordered-projection-tiles/observations.tar.gz",
+    "sha256": "d7f28d75b40d4aef16cf910492503025a483f03812c7beca07715b0c81cfb838"
+  },
+  "regression_object_audit": {
+    "unchanged_object_count": 14,
+    "changed_programs": [
+      "gramschmidt"
+    ],
+    "scope": "Each identical object has exact source, exported object bytes, and output bits in both executables. The elapsed screen also includes checked host execution and can respond to host layout and measurement variation.",
+    "archive": {
+      "path": "qualification/round-205-ordered-projection-tiles/object-census.tar.gz",
+      "sha256": "909cf4a6751481fa787ca57bd5aa9e9141f408d7cf16a53ab995d86ca3536170"
+    },
+    "archive_summary_sha256": "436186855518885ae3aeec230a0ea76e6df1dd545b148b379fd0918f6842e3df"
+  }
+}
