@@ -1,0 +1,2169 @@
+{
+  "purpose": "isolated, optimization-only 3mm complete-call crossover; diagnostic only",
+  "official_plan_sha256": "958bb2d91e63cf5e9b58d8fb56f21120d68182f9be566c4cf104b8e0b877f6b3",
+  "official_result_sha256": "7ef4e084bcd570bf6a7f31bc857e84951e45e8ef911b9c60d8a9b3e3a65214ec",
+  "official_raw_sha256": "6c56eb30105e7379a2ae8570ffc71babf6e065fa0801d672062ab1f77f5dd47f",
+  "original_study_dir": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite",
+  "child_cwd": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech",
+  "sanitization": "same canonical filter removing prefixes MECH_, DYLD_, LD_; one identical dictionary for every actor; PWD fixed to original scoring caller",
+  "historical_environment": "The previous study pinned host source and platform and used a common filtered environment; it did not save its variable values.",
+  "actors": {
+    "old": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/row-run-projection-suite/arms/final-selected-candidate/arm/whole/arm/3mm/original/worker",
+        "whole"
+      ],
+      "sha256": "1d617ccffd6aa4df7300a93e1a73c1146250466aa189d64ea799f5d3d36a9a86",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            22
+          ]
+        ],
+        "cells": 352,
+        "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+        "max_absolute_error": 0.0
+      }
+    },
+    "new": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/arms/corrected-full-candidate/arm/whole/arm/3mm/original/worker",
+        "whole"
+      ],
+      "sha256": "1d617ccffd6aa4df7300a93e1a73c1146250466aa189d64ea799f5d3d36a9a86",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            22
+          ]
+        ],
+        "cells": 352,
+        "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+        "max_absolute_error": 0.0
+      }
+    },
+    "strict-C": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/strict-complete",
+        "whole"
+      ],
+      "sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            22
+          ]
+        ],
+        "cells": 352,
+        "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+        "max_absolute_error": 0.0
+      }
+    }
+  },
+  "label_assignments": {
+    "forward": {
+      "A": "old",
+      "B": "new"
+    },
+    "reverse": {
+      "A": "new",
+      "B": "old"
+    },
+    "old-duplicate": {
+      "A": "old",
+      "B": "old"
+    },
+    "new-duplicate": {
+      "A": "new",
+      "B": "new"
+    }
+  },
+  "official_validation": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+    "sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938"
+  },
+  "official_statistics": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+    "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+  },
+  "official_sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "bd6d2880bd742d59dcbe6715e58cd53a0b4f1062a1de4fc0aa8327899ec31c44"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "historical_schedule": [
+    {
+      "block": 0,
+      "order": "ABC",
+      "cases": [
+        "mvt",
+        "durbin",
+        "2mm",
+        "correlation",
+        "gemm",
+        "cholesky",
+        "atax",
+        "bicg",
+        "deriche",
+        "gramschmidt",
+        "covariance",
+        "seidel-2d",
+        "doitgen",
+        "nussinov",
+        "3mm"
+      ]
+    },
+    {
+      "block": 1,
+      "order": "ACB",
+      "cases": [
+        "nussinov",
+        "doitgen",
+        "cholesky",
+        "2mm",
+        "gramschmidt",
+        "deriche",
+        "gemm",
+        "correlation",
+        "seidel-2d",
+        "mvt",
+        "covariance",
+        "3mm",
+        "durbin",
+        "atax",
+        "bicg"
+      ]
+    },
+    {
+      "block": 2,
+      "order": "CAB",
+      "cases": [
+        "3mm",
+        "mvt",
+        "cholesky",
+        "durbin",
+        "seidel-2d",
+        "nussinov",
+        "2mm",
+        "gramschmidt",
+        "deriche",
+        "bicg",
+        "atax",
+        "doitgen",
+        "gemm",
+        "covariance",
+        "correlation"
+      ]
+    },
+    {
+      "block": 3,
+      "order": "BCA",
+      "cases": [
+        "covariance",
+        "cholesky",
+        "gemm",
+        "durbin",
+        "nussinov",
+        "seidel-2d",
+        "doitgen",
+        "deriche",
+        "2mm",
+        "correlation",
+        "3mm",
+        "bicg",
+        "mvt",
+        "gramschmidt",
+        "atax"
+      ]
+    },
+    {
+      "block": 4,
+      "order": "CBA",
+      "cases": [
+        "seidel-2d",
+        "durbin",
+        "covariance",
+        "2mm",
+        "deriche",
+        "bicg",
+        "doitgen",
+        "atax",
+        "nussinov",
+        "mvt",
+        "3mm",
+        "gramschmidt",
+        "cholesky",
+        "gemm",
+        "correlation"
+      ]
+    },
+    {
+      "block": 5,
+      "order": "BAC",
+      "cases": [
+        "gemm",
+        "durbin",
+        "correlation",
+        "bicg",
+        "doitgen",
+        "cholesky",
+        "3mm",
+        "seidel-2d",
+        "gramschmidt",
+        "mvt",
+        "atax",
+        "nussinov",
+        "deriche",
+        "2mm",
+        "covariance"
+      ]
+    },
+    {
+      "block": 6,
+      "order": "ACB",
+      "cases": [
+        "covariance",
+        "mvt",
+        "cholesky",
+        "deriche",
+        "2mm",
+        "gemm",
+        "doitgen",
+        "durbin",
+        "3mm",
+        "bicg",
+        "atax",
+        "nussinov",
+        "seidel-2d",
+        "correlation",
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 7,
+      "order": "BCA",
+      "cases": [
+        "cholesky",
+        "correlation",
+        "gramschmidt",
+        "durbin",
+        "nussinov",
+        "2mm",
+        "covariance",
+        "atax",
+        "bicg",
+        "seidel-2d",
+        "3mm",
+        "deriche",
+        "mvt",
+        "doitgen",
+        "gemm"
+      ]
+    },
+    {
+      "block": 8,
+      "order": "BAC",
+      "cases": [
+        "gramschmidt",
+        "durbin",
+        "nussinov",
+        "seidel-2d",
+        "cholesky",
+        "mvt",
+        "2mm",
+        "bicg",
+        "covariance",
+        "doitgen",
+        "deriche",
+        "gemm",
+        "correlation",
+        "atax",
+        "3mm"
+      ]
+    },
+    {
+      "block": 9,
+      "order": "CAB",
+      "cases": [
+        "mvt",
+        "gemm",
+        "covariance",
+        "bicg",
+        "3mm",
+        "correlation",
+        "cholesky",
+        "durbin",
+        "deriche",
+        "atax",
+        "gramschmidt",
+        "nussinov",
+        "doitgen",
+        "seidel-2d",
+        "2mm"
+      ]
+    },
+    {
+      "block": 10,
+      "order": "CBA",
+      "cases": [
+        "nussinov",
+        "durbin",
+        "covariance",
+        "3mm",
+        "doitgen",
+        "seidel-2d",
+        "cholesky",
+        "bicg",
+        "atax",
+        "2mm",
+        "correlation",
+        "mvt",
+        "gemm",
+        "deriche",
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 11,
+      "order": "ABC",
+      "cases": [
+        "atax",
+        "gramschmidt",
+        "seidel-2d",
+        "covariance",
+        "cholesky",
+        "3mm",
+        "bicg",
+        "nussinov",
+        "2mm",
+        "gemm",
+        "deriche",
+        "correlation",
+        "mvt",
+        "durbin",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 12,
+      "order": "BCA",
+      "cases": [
+        "atax",
+        "durbin",
+        "covariance",
+        "mvt",
+        "correlation",
+        "gemm",
+        "doitgen",
+        "3mm",
+        "seidel-2d",
+        "deriche",
+        "nussinov",
+        "bicg",
+        "gramschmidt",
+        "cholesky",
+        "2mm"
+      ]
+    },
+    {
+      "block": 13,
+      "order": "CBA",
+      "cases": [
+        "gemm",
+        "cholesky",
+        "bicg",
+        "3mm",
+        "deriche",
+        "doitgen",
+        "nussinov",
+        "mvt",
+        "covariance",
+        "seidel-2d",
+        "2mm",
+        "durbin",
+        "correlation",
+        "gramschmidt",
+        "atax"
+      ]
+    },
+    {
+      "block": 14,
+      "order": "ABC",
+      "cases": [
+        "cholesky",
+        "gemm",
+        "mvt",
+        "2mm",
+        "bicg",
+        "atax",
+        "correlation",
+        "seidel-2d",
+        "durbin",
+        "covariance",
+        "deriche",
+        "3mm",
+        "gramschmidt",
+        "nussinov",
+        "doitgen"
+      ]
+    },
+    {
+      "block": 15,
+      "order": "ACB",
+      "cases": [
+        "gramschmidt",
+        "atax",
+        "gemm",
+        "doitgen",
+        "durbin",
+        "2mm",
+        "mvt",
+        "bicg",
+        "cholesky",
+        "seidel-2d",
+        "correlation",
+        "nussinov",
+        "3mm",
+        "deriche",
+        "covariance"
+      ]
+    },
+    {
+      "block": 16,
+      "order": "BAC",
+      "cases": [
+        "durbin",
+        "bicg",
+        "gemm",
+        "cholesky",
+        "2mm",
+        "deriche",
+        "covariance",
+        "doitgen",
+        "seidel-2d",
+        "3mm",
+        "nussinov",
+        "correlation",
+        "atax",
+        "mvt",
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 17,
+      "order": "CAB",
+      "cases": [
+        "covariance",
+        "bicg",
+        "3mm",
+        "correlation",
+        "gemm",
+        "seidel-2d",
+        "cholesky",
+        "doitgen",
+        "atax",
+        "gramschmidt",
+        "2mm",
+        "mvt",
+        "deriche",
+        "nussinov",
+        "durbin"
+      ]
+    },
+    {
+      "block": 18,
+      "order": "BCA",
+      "cases": [
+        "correlation",
+        "gemm",
+        "bicg",
+        "atax",
+        "durbin",
+        "gramschmidt",
+        "covariance",
+        "seidel-2d",
+        "3mm",
+        "nussinov",
+        "mvt",
+        "2mm",
+        "doitgen",
+        "cholesky",
+        "deriche"
+      ]
+    },
+    {
+      "block": 19,
+      "order": "ACB",
+      "cases": [
+        "correlation",
+        "2mm",
+        "deriche",
+        "gramschmidt",
+        "3mm",
+        "gemm",
+        "cholesky",
+        "durbin",
+        "mvt",
+        "atax",
+        "bicg",
+        "doitgen",
+        "covariance",
+        "nussinov",
+        "seidel-2d"
+      ]
+    },
+    {
+      "block": 20,
+      "order": "CAB",
+      "cases": [
+        "gemm",
+        "covariance",
+        "seidel-2d",
+        "2mm",
+        "cholesky",
+        "nussinov",
+        "durbin",
+        "doitgen",
+        "gramschmidt",
+        "deriche",
+        "atax",
+        "mvt",
+        "3mm",
+        "bicg",
+        "correlation"
+      ]
+    },
+    {
+      "block": 21,
+      "order": "CBA",
+      "cases": [
+        "doitgen",
+        "covariance",
+        "gemm",
+        "nussinov",
+        "mvt",
+        "seidel-2d",
+        "2mm",
+        "3mm",
+        "gramschmidt",
+        "deriche",
+        "bicg",
+        "atax",
+        "durbin",
+        "cholesky",
+        "correlation"
+      ]
+    },
+    {
+      "block": 22,
+      "order": "ABC",
+      "cases": [
+        "mvt",
+        "covariance",
+        "seidel-2d",
+        "2mm",
+        "durbin",
+        "doitgen",
+        "deriche",
+        "nussinov",
+        "cholesky",
+        "3mm",
+        "gramschmidt",
+        "gemm",
+        "correlation",
+        "bicg",
+        "atax"
+      ]
+    },
+    {
+      "block": 23,
+      "order": "BAC",
+      "cases": [
+        "cholesky",
+        "covariance",
+        "gramschmidt",
+        "3mm",
+        "2mm",
+        "gemm",
+        "atax",
+        "mvt",
+        "durbin",
+        "correlation",
+        "nussinov",
+        "deriche",
+        "seidel-2d",
+        "bicg",
+        "doitgen"
+      ]
+    }
+  ],
+  "schedule": [
+    [
+      {
+        "block": 0,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 1,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          },
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 2,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          }
+        ]
+      },
+      {
+        "block": 3,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 4,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 5,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 6,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          }
+        ]
+      },
+      {
+        "block": 7,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          }
+        ]
+      },
+      {
+        "block": 8,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 9,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 10,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 11,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          }
+        ]
+      },
+      {
+        "block": 12,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 13,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 14,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 15,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 16,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          }
+        ]
+      },
+      {
+        "block": 17,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 18,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 19,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 20,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 21,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "CBA"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 22,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 23,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "block": 0,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 1,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 2,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          }
+        ]
+      },
+      {
+        "block": 3,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 4,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "forward",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 5,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 6,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 7,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 8,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          }
+        ]
+      },
+      {
+        "block": 9,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 10,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 11,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 12,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          }
+        ]
+      },
+      {
+        "block": 13,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 14,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 15,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 16,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 17,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          }
+        ]
+      },
+      {
+        "block": 18,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 19,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 20,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 21,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 22,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 23,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "block": 0,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 1,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 2,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          }
+        ]
+      },
+      {
+        "block": 3,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 4,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 5,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 6,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 7,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 8,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          },
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 9,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "forward",
+            "order": "ABC"
+          }
+        ]
+      },
+      {
+        "block": 10,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          }
+        ]
+      },
+      {
+        "block": 11,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          }
+        ]
+      },
+      {
+        "block": 12,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          }
+        ]
+      },
+      {
+        "block": 13,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 14,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          }
+        ]
+      },
+      {
+        "block": 15,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 16,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "CBA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 17,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "BCA"
+          }
+        ]
+      },
+      {
+        "block": 18,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "forward",
+            "order": "CAB"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CBA"
+          },
+          {
+            "condition": "reverse",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 19,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BAC"
+          },
+          {
+            "condition": "forward",
+            "order": "CBA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "BAC"
+          }
+        ]
+      },
+      {
+        "block": 20,
+        "tests": [
+          {
+            "condition": "reverse",
+            "order": "ABC"
+          },
+          {
+            "condition": "forward",
+            "order": "BAC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "CAB"
+          }
+        ]
+      },
+      {
+        "block": 21,
+        "tests": [
+          {
+            "condition": "forward",
+            "order": "BCA"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "CAB"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "reverse",
+            "order": "BCA"
+          }
+        ]
+      },
+      {
+        "block": 22,
+        "tests": [
+          {
+            "condition": "old-duplicate",
+            "order": "BCA"
+          },
+          {
+            "condition": "new-duplicate",
+            "order": "ABC"
+          },
+          {
+            "condition": "reverse",
+            "order": "CAB"
+          },
+          {
+            "condition": "forward",
+            "order": "ACB"
+          }
+        ]
+      },
+      {
+        "block": 23,
+        "tests": [
+          {
+            "condition": "new-duplicate",
+            "order": "ACB"
+          },
+          {
+            "condition": "reverse",
+            "order": "CBA"
+          },
+          {
+            "condition": "forward",
+            "order": "ABC"
+          },
+          {
+            "condition": "old-duplicate",
+            "order": "ABC"
+          }
+        ]
+      }
+    ]
+  ],
+  "rules": "3 independent 24-block batches. Each batch interleaves four conditions Latin-balanced by condition position. All six actor orders in every six-block epoch; no early stopping. The first forward batch repeats the official 3mm actor order. Only 3mm runs here. Primary per-condition estimator equals the original median/C, ratio of Mech medians, 10,000 paired bootstrap resamples within six-block epochs. Secondary path/ordinal analyses use matched C and epoch-level resampling of complete triples.",
+  "required_output": {
+    "shape": [
+      16,
+      22
+    ],
+    "verified_cells": 352,
+    "warm_and_actual_identical": true
+  },
+  "calls_before_plan": 0,
+  "plan_generator_sha256": "ac156c66bf595379faf818736fdd78a4a071fc2981d9225c67fa3200f1c19eef"
+}

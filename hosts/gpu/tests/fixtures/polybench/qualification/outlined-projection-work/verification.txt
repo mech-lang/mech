@@ -1,0 +1,2 @@
+Full typed source/decoded work, normal and fallback status, all output bits, journal bytes and storage are identical on both compilers.
+594 file hashes, both artifact forms, complete live-outs, exact rollback/source work, both counted vector blocks, full caller and callee frame loads/stores verified.

@@ -1,0 +1,8 @@
+{
+  "files": {
+    "hosts/gpu/src/native_artifact/program/compact/projection_transition.rs": "99dc486901d9ea6965d06d538c44c15a296055f67472a83fe97a05e3e20f02ff",
+    "hosts/gpu/src/native_artifact/program/compact/projection_pivot.rs": "4f42c9d1c839141222632f6823f20f7d82a9814f63876052abe6b9d02145b2fc"
+  },
+  "previous": "99bf868bc787a6ea3900bbb0a71f0c68b3a4f9bb0cee61e10e121648c10489a3",
+  "candidate": "c15dc6697ce68860662521a54701c553295568d55c7540e715514d57b8d23049"
+}
