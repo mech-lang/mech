@@ -1,0 +1,25 @@
+{
+  "scope": "optimization only",
+  "expected_changed": [
+    "seidel-2d"
+  ],
+  "mode": "untimed feasibility of row-run proof",
+  "frozen_previous_pr_commit": "ff1a8de927",
+  "expected_remaining_work": [
+    "distinct source-order F64 operations; one store per source cell",
+    "one initial window fill and three fresh F64 loads per following point on this source",
+    "single full-domain admission on row entry",
+    "one source state reconstruction on row exit or checked failure"
+  ],
+  "source_numerical_contract": [
+    "borrowed inputs retained without modification",
+    "one-based coordinate check with intermediate arithmetic and exact first error site",
+    "source-ordered stores on unique private view",
+    "mid-row first-unprocessed point and its canonical carrier survive cold replay"
+  ],
+  "native_evidence_pending": [
+    "both unchanged Objects and independent generic row stencil, all source error sites and zero work",
+    "successful steady-loop instruction trace versus exact strict C, including no per-cell tag/cache probe",
+    "same-build paired full call and ordinary entry screen and confirmation; no use of holdout for selection"
+  ]
+}

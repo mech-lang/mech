@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "row-run",
+  "optimization_cases": [
+    "seidel-2d"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-row-run/prospective.json",
+      "sha256": "6de18c7052dfe9c184ebbf2b2ec936d96be26a54a659c0e93792a1f0e3199cea"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/baseline/seidel-2d/attribution.json",
+      "sha256": "eb7f2a896179d2f87e4e8ba6c434e185669e2ed24858e6c14c51b418d6b88088"
+    }
+  ],
+  "hypothesis": "Use the proven horizontal continuation to move row bounds to entry and carry overlapping values through the steady cell loop.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

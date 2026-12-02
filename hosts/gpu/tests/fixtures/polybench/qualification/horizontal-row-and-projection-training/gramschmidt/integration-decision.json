@@ -1,0 +1,272 @@
+{
+  "name": "gramschmidt",
+  "decision": "Restore the accepted Gram path for the suite. All four point estimates went backward. The complete-call confirmation was inconclusive and the prepared-entry confirmation regressed by 13.07% (95% interval \u221216.13% to \u22124.73%). The candidate removed journal work but increased load instructions in the selected vector blocks.",
+  "retained_for_suite": false,
+  "measured_source": "d0839dff278ee250bf3ad9031d5cf07333637108",
+  "previous_source": "e7659044134f6ffd8bebf4f2b6cbf9bea010cddb",
+  "physical_compatibility": {
+    "source_case": "gramschmidt",
+    "physical_prototype_driver_sha256": "6f1eee10fb522a17306af79848ad8a446dd05da5a85e720e68024eb0b289d99c",
+    "final_driver_sha256": "8a102068165600e900a212701e00e2e57735ce34026230a60afb7a0a0831a752",
+    "prototype": {
+      "original": {
+        "object": "1402a1fb917a5f2237e8b227d3f7d7a9c131108c7144b4da602716603738065e",
+        "entry": "3a3280c3455ee7367be7bffbaa4f2ac8d051dfad6b47a5bc394b160ecc8fd14a",
+        "whole": "7b4f8e7f51d18c603890b8eb94a5603fc72a215a27f9893eb74e7d6c15cba457",
+        "arguments": [
+          "whole"
+        ],
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        },
+        "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+        "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+      },
+      "decoded": {
+        "object": "1402a1fb917a5f2237e8b227d3f7d7a9c131108c7144b4da602716603738065e",
+        "entry": "3a3280c3455ee7367be7bffbaa4f2ac8d051dfad6b47a5bc394b160ecc8fd14a",
+        "whole": "7b4f8e7f51d18c603890b8eb94a5603fc72a215a27f9893eb74e7d6c15cba457",
+        "arguments": [
+          "whole"
+        ],
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        },
+        "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+        "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+      }
+    },
+    "integrated": {
+      "original": {
+        "object": "1402a1fb917a5f2237e8b227d3f7d7a9c131108c7144b4da602716603738065e",
+        "entry": "3a3280c3455ee7367be7bffbaa4f2ac8d051dfad6b47a5bc394b160ecc8fd14a",
+        "whole": "7b4f8e7f51d18c603890b8eb94a5603fc72a215a27f9893eb74e7d6c15cba457",
+        "arguments": [
+          "whole"
+        ],
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        },
+        "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+        "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+      },
+      "decoded": {
+        "object": "1402a1fb917a5f2237e8b227d3f7d7a9c131108c7144b4da602716603738065e",
+        "entry": "3a3280c3455ee7367be7bffbaa4f2ac8d051dfad6b47a5bc394b160ecc8fd14a",
+        "whole": "7b4f8e7f51d18c603890b8eb94a5603fc72a215a27f9893eb74e7d6c15cba457",
+        "arguments": [
+          "whole"
+        ],
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        },
+        "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+        "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+      }
+    },
+    "equivalent": true,
+    "baseline_published": {
+      "original": {
+        "object": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+        "entry": "22a0ab1cb504190cba9ced6feb44f42f2053db1087809e9716c563eb0a02f3aa",
+        "whole": "bbc7c3884ad83f1edf991221d2229965acaab02f2cf79955bd6e138216f08376",
+        "arguments": [
+          "whole"
+        ],
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        },
+        "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+        "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+      },
+      "decoded": {
+        "object": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+        "entry": "22a0ab1cb504190cba9ced6feb44f42f2053db1087809e9716c563eb0a02f3aa",
+        "whole": "bbc7c3884ad83f1edf991221d2229965acaab02f2cf79955bd6e138216f08376",
+        "arguments": [
+          "whole"
+        ],
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        },
+        "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+        "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+      }
+    },
+    "baseline_rebound": {
+      "original": {
+        "object": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+        "entry": "22a0ab1cb504190cba9ced6feb44f42f2053db1087809e9716c563eb0a02f3aa",
+        "whole": "bbc7c3884ad83f1edf991221d2229965acaab02f2cf79955bd6e138216f08376",
+        "arguments": [
+          "whole"
+        ],
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        },
+        "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+        "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+      },
+      "decoded": {
+        "object": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+        "entry": "22a0ab1cb504190cba9ced6feb44f42f2053db1087809e9716c563eb0a02f3aa",
+        "whole": "bbc7c3884ad83f1edf991221d2229965acaab02f2cf79955bd6e138216f08376",
+        "arguments": [
+          "whole"
+        ],
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        },
+        "inputs": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e",
+        "mech_source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd"
+      }
+    },
+    "baseline_full_identity": true
+  },
+  "matched_component_plan": "246d6a8a30440ea920f0708e6f492bf613bbd14839042f7fa280e00e728f813d",
+  "physical_evidence_sha256": "dc1c6ec7fd153a826a649250fe792965a8d07bddeb485fbb1b2c50bf0692c0b0"
+}
