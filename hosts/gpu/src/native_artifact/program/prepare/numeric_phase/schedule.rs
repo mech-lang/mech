@@ -213,6 +213,41 @@ impl Schedule {
         })
     }
 
+    /// After the first root debit, the transaction admits N visits only with
+    /// N * (base + replay + all summary prices) available in each ledger.
+    /// Every summary is on an acyclic path between consecutive root latches.
+    /// Even if every site runs on every visit, the already-paid first base and
+    /// at least one replay allowance remain after every subsequent debit.
+    pub fn transaction_covers_debits(
+        &self,
+        root: &super::super::numeric_transaction::RootBound,
+        header: usize,
+        compute: u64,
+        comparison: u64,
+    ) -> bool {
+        let [debit] = self.loops.as_slice() else {
+            return false;
+        };
+        root.padding > 0
+            && !self.checked_children
+            && self.cold.is_empty()
+            && debit.parent.is_none()
+            && debit.iteration == root.iteration
+            && debit.header == header
+            && debit.compute == compute
+            && debit.comparison == comparison
+            && compute
+                .checked_add(self.replay_credit)
+                .map(Bound::Constant)
+                .as_ref()
+                == Some(&self.compute_bound)
+            && comparison
+                .checked_add(self.replay_comparison)
+                .map(Bound::Constant)
+                .as_ref()
+                == Some(&self.comparison_bound)
+    }
+
     pub fn counters(&self) -> impl Iterator<Item = usize> + '_ {
         self.loops
             .iter()

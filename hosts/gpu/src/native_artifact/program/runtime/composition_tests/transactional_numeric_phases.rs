@@ -193,6 +193,64 @@ fn assert_admitted_root(jit: &JitProgramArtifact) {
 }
 
 #[test]
+fn transactional_numeric_phases_entry_funding_requires_the_exact_paid_root_and_both_reserves() {
+    use crate::native_artifact::program::prepare::numeric_phase::Bound;
+    for artifact in artifacts(&source()) {
+        let (jit, _) = pair(&artifact);
+        let m = jit.descriptor().metadata();
+        let (region, root, phase) = m
+            .closed_tails
+            .regions
+            .iter()
+            .find_map(|region| {
+                let phase = region.numeric.as_ref()?.phase.as_ref()?;
+                let root = derive_root(
+                    &m.plan.facts(),
+                    &m.buffer_frames,
+                    &m.scalar_aggregates,
+                    &region.tail,
+                )
+                .ok()?;
+                Some((region, root, phase))
+            })
+            .unwrap();
+        let covers =
+            |schedule: &crate::native_artifact::program::prepare::numeric_phase::Schedule| {
+                schedule.transaction_covers_debits(
+                    &root,
+                    region.tail.header() as usize,
+                    region.compute,
+                    region.comparison,
+                )
+            };
+        assert!(covers(phase));
+        let mut wrong = phase.clone();
+        wrong.loops[0].compute += 1;
+        assert!(!covers(&wrong));
+        let mut wrong = phase.clone();
+        wrong.comparison_bound = Bound::Root(0);
+        assert!(!covers(&wrong));
+        let mut wrong = phase.clone();
+        wrong.replay_credit = u64::MAX;
+        assert!(!covers(&wrong));
+        let mut wrong = phase.clone();
+        wrong.loops.push(wrong.loops[0].clone());
+        assert!(!covers(&wrong));
+        let mut wrong_root = root.clone();
+        wrong_root.padding = 0;
+        assert!(!phase.transaction_covers_debits(
+            &wrong_root,
+            region.tail.header() as usize,
+            region.compute,
+            region.comparison
+        ));
+        let mut wrong = phase.clone();
+        wrong.checked_children = true;
+        assert!(!covers(&wrong));
+    }
+}
+
+#[test]
 fn transactional_numeric_phases_original_decoded_restored_reports_finite_caps_and_aliases() {
     for artifact in artifacts(&source()) {
         let (fast, baseline) = pair(&artifact);
@@ -513,7 +571,10 @@ fn transactional_numeric_phases_full_shape_rank_deficiency_preserves_bits_and_re
         let rows = metadata["compiled_numeric_write_loops"].as_array().unwrap();
         assert!(
             rows.iter()
-                .any(|row| row["transactional_phase_certified"] == true),
+                .any(|row| row["transactional_phase_certified"] == true
+                    && row["transaction_entry_funded_sites"]
+                        .as_array()
+                        .is_some_and(|sites| sites.len() == 7 && sites[0] == row["header"])),
             "the full-shape witness must exercise a certified transaction: {rows:?}"
         );
         let (fast, baseline) = pair(&artifact);
@@ -828,6 +889,9 @@ fn transactional_numeric_phases_post_write_recurrence_keeps_paid_prefix_and_alia
         assert!(
             rows.iter()
                 .any(|r| r["transactional_phase_certified"] == true
+                    && r["transaction_entry_funded_sites"]
+                        .as_array()
+                        .is_some_and(|sites| sites.len() == 3 && sites[0] == r["header"])
                     && r["transactional_post_write_recurrence"]
                         .as_array()
                         .is_some_and(|sites| sites.len() == 2)),

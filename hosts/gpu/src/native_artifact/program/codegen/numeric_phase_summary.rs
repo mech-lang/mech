@@ -7,6 +7,11 @@ use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{Block, InstBuilder, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 
+pub(super) enum Funding {
+    CheckAtSite(Block),
+    CoveredAtEntry,
+}
+
 pub(super) fn debit(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
@@ -16,7 +21,7 @@ pub(super) fn debit(
     code: CodePlan<'_>,
     carrier: u32,
     site: usize,
-    miss: Block,
+    funding: Funding,
 ) -> Result<(), NativeCompileError> {
     let phase = proof
         .phase
@@ -27,48 +32,54 @@ pub(super) fn debit(
         .iter()
         .find(|debit| debit.site == site)
         .ok_or_else(|| backend("summary lacks its source-derived price"))?;
-    // Keep enough for every still possible base traversal and the complete
-    // source replay after this attempt. Root inputs remain current throughout
-    // the traversal; mutable descendants already use checked child funding.
-    let (reserve, work_valid) = super::numeric_fuel::envelope(
-        b,
-        words,
-        code,
-        proof,
-        shadow,
-        carrier,
-        &phase.compute_bound,
-    )?;
-    let (reserve_comparison, comparison_valid) = super::numeric_fuel::envelope(
-        b,
-        words,
-        code,
-        proof,
-        shadow,
-        carrier,
-        &phase.comparison_bound,
-    )?;
-    let work = b.ins().iconst(types::I64, debit.compute as i64);
-    let compare = b.ins().iconst(types::I64, debit.comparison as i64);
-    let (work, work_overflow) = b.ins().uadd_overflow(reserve, work);
-    let (compare, comparison_overflow) = b.ins().uadd_overflow(reserve_comparison, compare);
-    let compute = words.read(b, fuel + 1);
-    let comparison = words.read(b, fuel + 2);
-    let enough = b
-        .ins()
-        .icmp(IntCC::UnsignedGreaterThanOrEqual, compute, work);
-    let enough_comparison = b
-        .ins()
-        .icmp(IntCC::UnsignedGreaterThanOrEqual, comparison, compare);
-    let enough = b.ins().band(enough, enough_comparison);
-    let valid = b.ins().band(work_valid, comparison_valid);
-    let overflow = b.ins().bor(work_overflow, comparison_overflow);
-    let no_overflow = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-    let valid = b.ins().band(valid, no_overflow);
-    let enough = b.ins().band(enough, valid);
-    let funded = b.create_block();
-    b.ins().brif(enough, funded, &[], miss, &[]);
-    b.switch_to_block(funded);
+    let (compute, comparison) = match funding {
+        Funding::CoveredAtEntry => (words.read(b, fuel + 1), words.read(b, fuel + 2)),
+        Funding::CheckAtSite(miss) => {
+            // Keep enough for every still possible base traversal and the complete
+            // source replay after this attempt. Root inputs remain current throughout
+            // the traversal; mutable descendants already use checked child funding.
+            let (reserve, work_valid) = super::numeric_fuel::envelope(
+                b,
+                words,
+                code,
+                proof,
+                shadow,
+                carrier,
+                &phase.compute_bound,
+            )?;
+            let (reserve_comparison, comparison_valid) = super::numeric_fuel::envelope(
+                b,
+                words,
+                code,
+                proof,
+                shadow,
+                carrier,
+                &phase.comparison_bound,
+            )?;
+            let work = b.ins().iconst(types::I64, debit.compute as i64);
+            let compare = b.ins().iconst(types::I64, debit.comparison as i64);
+            let (work, work_overflow) = b.ins().uadd_overflow(reserve, work);
+            let (compare, comparison_overflow) = b.ins().uadd_overflow(reserve_comparison, compare);
+            let compute = words.read(b, fuel + 1);
+            let comparison = words.read(b, fuel + 2);
+            let enough = b
+                .ins()
+                .icmp(IntCC::UnsignedGreaterThanOrEqual, compute, work);
+            let enough_comparison =
+                b.ins()
+                    .icmp(IntCC::UnsignedGreaterThanOrEqual, comparison, compare);
+            let enough = b.ins().band(enough, enough_comparison);
+            let valid = b.ins().band(work_valid, comparison_valid);
+            let overflow = b.ins().bor(work_overflow, comparison_overflow);
+            let no_overflow = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            let valid = b.ins().band(valid, no_overflow);
+            let enough = b.ins().band(enough, valid);
+            let funded = b.create_block();
+            b.ins().brif(enough, funded, &[], miss, &[]);
+            b.switch_to_block(funded);
+            (compute, comparison)
+        }
+    };
     let work = b.ins().iconst(types::I64, debit.compute as i64);
     let compare = b.ins().iconst(types::I64, debit.comparison as i64);
     let compute = b.ins().isub(compute, work);

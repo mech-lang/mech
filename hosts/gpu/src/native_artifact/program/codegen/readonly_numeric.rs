@@ -20,16 +20,16 @@ use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeScalarOp as Op,
 };
 use std::collections::{BTreeMap, BTreeSet};
-#[path = "numeric_post_write_calls.rs"]
-pub(super) mod post_write_calls;
-#[path = "numeric_post_write_bank.rs"]
-mod post_write_bank;
 #[path = "numeric_boundary.rs"]
 mod boundary;
 #[path = "numeric_child_fuel.rs"]
 mod child_fuel;
 #[path = "numeric_region_outlined.rs"]
 pub(in crate::native_artifact) mod outlined;
+#[path = "numeric_post_write_bank.rs"]
+mod post_write_bank;
+#[path = "numeric_post_write_calls.rs"]
+pub(super) mod post_write_calls;
 #[path = "numeric_snapshots.rs"]
 pub(super) mod snapshots;
 
@@ -246,6 +246,9 @@ pub(in crate::native_artifact) struct Report {
     pub maximum_source_instructions: usize,
     /// True only when the complete optional transaction was certified and enabled.
     pub transactional_phase_certified: bool,
+    /// Source debits whose availability the certified transaction entry covers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transaction_entry_funded_sites: Vec<usize>,
     /// Source write and reflected map, populated only for a certified paid continuation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transactional_post_write_recurrence: Option<(usize, usize)>,
@@ -913,6 +916,7 @@ pub(in crate::native_artifact) fn emit_entry(
     } else {
         None
     };
+    let mut entry_covers_debits = false;
     let transaction = if let Some(root) = transaction_recipe {
         let phase = proof.phase.as_ref().unwrap();
         let per_compute = phase.loops[0]
@@ -934,6 +938,12 @@ pub(in crate::native_artifact) fn emit_entry(
                     .try_fold(start, |n, debit| n.checked_add(debit.comparison))
             });
         if let (Some(per_compute), Some(per_comparison)) = (per_compute, per_comparison) {
+            entry_covers_debits = phase.transaction_covers_debits(
+                &root,
+                region.tail.header() as usize,
+                region.compute,
+                region.comparison,
+            );
             let transaction_blocks = proof
                 .sites
                 .iter()
@@ -1037,6 +1047,7 @@ pub(in crate::native_artifact) fn emit_entry(
         successful_backedge_helpers: 0,
         maximum_source_instructions: 0,
         transactional_phase_certified: false,
+        transaction_entry_funded_sites: Vec::new(),
         transactional_post_write_recurrence: None,
         transactional_phase_decline: transaction_decline.map(str::to_owned),
         transactional_phase_prices: Vec::new(),
@@ -1412,19 +1423,26 @@ pub(in crate::native_artifact) fn emit_entry(
                 .iter()
                 .position(|node| node.tail.header() as usize == site)
         });
-        if site == region.tail.header() as usize || tree_node.is_some() {
+        let funded_at_entry = transactional && entry_covers_debits;
+        let header_debit =
+            (site == region.tail.header() as usize || tree_node.is_some()).then(|| {
+                let (compute_cost, comparison_cost) =
+                    tree_node.map_or((region.compute, region.comparison), |node| {
+                        let n = &region.numeric_tree.as_ref().unwrap().nodes[node];
+                        (n.compute, n.comparison)
+                    });
+                let compute = words.read(b, region.words + 1);
+                let comparison = words.read(b, region.words + 2);
+                (compute, comparison, compute_cost, comparison_cost)
+            });
+        if let Some((compute, comparison, compute_cost, comparison_cost)) =
+            header_debit.filter(|_| !funded_at_entry)
+        {
             let bailout = if transactional {
                 transaction.as_ref().unwrap().1
             } else {
                 bailouts[&site]
             };
-            let (compute_cost, comparison_cost) =
-                tree_node.map_or((region.compute, region.comparison), |node| {
-                    let n = &region.numeric_tree.as_ref().unwrap().nodes[node];
-                    (n.compute, n.comparison)
-                });
-            let compute = words.read(b, region.words + 1);
-            let comparison = words.read(b, region.words + 2);
             let (compute_bound, comparison_bound, valid) = if let Some(phase) = &proof.phase {
                 let (work, a) = super::numeric_fuel::envelope(
                     b,
@@ -1555,6 +1573,8 @@ pub(in crate::native_artifact) fn emit_entry(
                 b.ins().brif(refined_enough, funded, &[], bailout, &[]);
             }
             b.switch_to_block(funded);
+        }
+        if let Some((compute, comparison, compute_cost, comparison_cost)) = header_debit {
             let cost = b.ins().iconst(types::I64, compute_cost as i64);
             let compute = b.ins().isub(compute, cost);
             let comparison = b.ins().iadd_imm(comparison, -(comparison_cost as i64));
@@ -1759,6 +1779,9 @@ pub(in crate::native_artifact) fn emit_entry(
             .action(site)
             .is_some_and(|action| action.summary_budget().is_some())
         {
+            use super::numeric_phase_summary::Funding;
+            let miss =
+                reduction_miss.ok_or_else(|| backend("phase summary lacks its exact cold edge"))?;
             super::numeric_phase_summary::debit(
                 b,
                 &words,
@@ -1768,7 +1791,11 @@ pub(in crate::native_artifact) fn emit_entry(
                 code,
                 region.tail.carrier().get(),
                 site,
-                reduction_miss.ok_or_else(|| backend("phase summary lacks its exact cold edge"))?,
+                if funded_at_entry {
+                    Funding::CoveredAtEntry
+                } else {
+                    Funding::CheckAtSite(miss)
+                },
             )?;
         }
         match proof.action(site) {
@@ -3161,6 +3188,15 @@ pub(in crate::native_artifact) fn emit_entry(
                 if let Some(gate) = gate_inst {
                     b.func.dfg.replace(gate).iconst(types::I8, 1);
                     report.transactional_phase_certified = true;
+                    if entry_covers_debits {
+                        let phase = proof.phase.as_ref().unwrap();
+                        report
+                            .transaction_entry_funded_sites
+                            .push(phase.loops[0].header);
+                        report
+                            .transaction_entry_funded_sites
+                            .extend(phase.summaries.iter().map(|s| s.site));
+                    }
                     report.transactional_post_write_recurrence = prefix_recipe
                         .as_ref()
                         .map(|(prefix, _)| (prefix.write_site, prefix.map_site));
