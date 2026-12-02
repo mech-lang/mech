@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-02T09:40:56.052508+00:00",
+  "freeze_sha256": "7496e4398c6b76c4a9d955107eb14439aaff4670c5c585cd32ed4660075d8939",
+  "selection": "training-experiments/closed-scalar-setup-screen.json",
+  "selection_sha256": "0d523977bfd653931bd2d7b0814a0b78a00a7ca0560265609bdb3c8b4a32ad49",
+  "qualification": "training-experiments/closed-scalar-setup-qualification.json",
+  "qualification_sha256": "526dfa537591c1eb06f84a902cd74da30b2bb381c0b7c54444e2ff3081993f5b",
+  "adapter_sha256": "a3a76e55bd85a5585712b2935a2476ffb406d8da0383b052d056406f2fe6056e",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}
