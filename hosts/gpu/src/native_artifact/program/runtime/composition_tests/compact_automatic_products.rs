@@ -560,3 +560,123 @@ fn compact_product_epilogue_trailing_scalar_and_first_unsupported_operation() {
         );
     }
 }
+
+#[test]
+fn compact_product_chain_keeps_stage_results_live_through_the_next_product() {
+    // The second stage must not overwrite its still-live left input during
+    // the dot. Its scratch address follows the *product* shapes in the packet.
+    let source = "a := A<[f64]>\nb := B<[f64]>\ns := scale<f64>\np := (a ** b) * s\nq := (p ** a) - a\n(q ** b) / s\n";
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in super::artifacts(source) {
+        let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
+            .unwrap();
+        let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
+        let mut module = test_module();
+        let meta =
+            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
+                .unwrap();
+        let route = &meta["automatic_matrix_storage"];
+        assert_eq!(route["selected"], true);
+        let steps = route["plan"]["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 6);
+        assert_eq!(steps[1]["storage"]["scratch_slot"], 0);
+        assert_eq!(steps[3]["storage"]["scratch_slot"], 1);
+        for i in [0, 2, 4] {
+            assert_eq!(steps[i]["storage"], "scalar or independent SIMD lanes");
+        }
+        module.finalize_definitions().unwrap();
+        let symbol = |name| {
+            let Some(FuncOrDataId::Func(id)) = module.get_name(name) else {
+                panic!("missing {name}")
+            };
+            module.get_finalized_function(id)
+        };
+        // SAFETY: the named entries were just emitted with the respective ABI.
+        let normal: Owned =
+            unsafe { std::mem::transmute(symbol(meta["symbol"].as_str().unwrap())) };
+        let ordinary: Owned = unsafe {
+            std::mem::transmute(symbol(
+                route["dynamic_fallback"]["symbol"].as_str().unwrap(),
+            ))
+        };
+        let direct: Direct = unsafe {
+            std::mem::transmute(symbol(route["direct_entry"]["symbol"].as_str().unwrap()))
+        };
+        let offsets: std::collections::BTreeMap<_, _> = meta["inputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                (
+                    mech_engine::decode_source_input_name(p["name"].as_str().unwrap()).unwrap(),
+                    p["input_offset"].as_u64().unwrap() as usize,
+                )
+            })
+            .collect();
+        for (m, n, special) in [
+            (3, 5, false),
+            (4, 2, true),
+            (2, 0, false),
+            (0, 2, false),
+            (33, 3, false),
+        ] {
+            let mut a: Vec<_> = (0..m * n)
+                .map(|i| ((i as f64 - 7.0) / 9.0).to_bits())
+                .collect();
+            let b: Vec<_> = (0..m * n)
+                .map(|i| ((i as f64 + 2.0) / 13.0).to_bits())
+                .collect();
+            if special {
+                a[..3].copy_from_slice(&[
+                    (-0.0_f64).to_bits(),
+                    f64::INFINITY.to_bits(),
+                    0x7ff8000000000081,
+                ]);
+            }
+            let mut packet = vec![0; meta["input_words"].as_u64().unwrap() as usize];
+            for (name, rows, cols, data) in [("A", m, n, &a), ("B", n, m, &b)] {
+                let at = offsets[name];
+                packet[at..at + 6].copy_from_slice(&[
+                    data.as_ptr() as u64,
+                    data.len() as u64,
+                    data.len() as u64,
+                    rows as u64,
+                    cols as u64,
+                    0,
+                ]);
+            }
+            packet[offsets["scale"]] = (-0.75_f64).to_bits();
+            let (expected, previous_requests) = run_epilogue_owned(ordinary, &packet);
+            let (result, requests) = run_epilogue_owned(normal, &packet);
+            assert_eq!(result, expected);
+            let mut destination = vec![u64::MAX; m * m + 2];
+            // SAFETY: all packet inputs and the disjoint destination cover their declared extents.
+            let status = unsafe {
+                direct(
+                    packet.as_ptr(),
+                    destination.as_mut_ptr().wrapping_add(1).cast(),
+                    (m * m) as u64,
+                )
+            };
+            if m == 33 {
+                assert_eq!(
+                    (status.status, status.origin),
+                    (0x19303, steps[1]["site"].as_u64().unwrap())
+                );
+                assert!(destination.iter().all(|&x| x == u64::MAX));
+                assert_eq!(requests, previous_requests);
+            } else {
+                assert_eq!(status.status, 0);
+                assert_eq!(&destination[1..destination.len() - 1], &expected);
+                assert_eq!(
+                    [destination[0], *destination.last().unwrap()],
+                    [u64::MAX; 2]
+                );
+                if m * n > 0 {
+                    assert_eq!(requests, 1);
+                    assert!(previous_requests > requests);
+                }
+            }
+        }
+    }
+}

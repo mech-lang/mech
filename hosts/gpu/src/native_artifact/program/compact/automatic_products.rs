@@ -37,11 +37,13 @@ pub(in crate::native_artifact::program::compact) const DYNAMIC: &str =
     "mech_compact_closed_dynamic";
 
 pub(in crate::native_artifact::program::compact) fn refusal(plan: &Plan) -> Option<&'static str> {
-    if plan.epilogue.is_none()
+    if plan.epilogues.is_empty()
         && (!plan.steps.iter().all(|s| matches!(s.op, Op::Product))
             || !plan.inputs.iter().all(|p| p.matrix))
     {
-        return Some("automatic lowering currently admits only matrix products");
+        return Some(
+            "automatic lowering requires a graph of ordered products with supported pointwise epilogues",
+        );
     }
     if plan
         .fixed_scratch_bytes
@@ -51,10 +53,17 @@ pub(in crate::native_artifact::program::compact) fn refusal(plan: &Plan) -> Opti
     }
     // The shape packet is also automatic storage. Bound it independently of
     // the source graph size before creating a stack slot in either adapter.
-    if plan.inputs.len() + 3 * plan.steps.len() + plan.scratch_slots.saturating_sub(1) > 256 {
+    if plan.inputs.len() + 3 * product_count(plan) + plan.scratch_slots.saturating_sub(1) > 256 {
         return Some("product shape packet exceeds the automatic stack tier");
     }
     None
+}
+
+fn product_count(plan: &Plan) -> usize {
+    plan.steps
+        .iter()
+        .filter(|s| matches!(s.op, Op::Product))
+        .count()
 }
 
 fn signature<M: Module>(module: &M, inputs: usize, results: usize) -> Signature {
@@ -121,7 +130,7 @@ fn prepare(
     let mut counts = Vec::new();
     let mut slot_bytes = vec![zero; plan.scratch_slots];
     let mut slot_sites = vec![0usize; plan.scratch_slots];
-    let reused = direct && plan.steps.len() - 1 > plan.scratch_slots;
+    let reused = direct && product_count(plan) - 1 > plan.scratch_slots;
     let mut growth = Vec::new();
     for step in &plan.steps {
         let error = checked_site(b, errors, step.site);
@@ -312,7 +321,7 @@ fn body<M: Module>(
             let base = frame(&mut b, bytes.max(8))?;
             slots.push(base);
             for i in 1..plan.scratch_slots {
-                let at = plan.inputs.len() + 3 * plan.steps.len() + i - 1;
+                let at = plan.inputs.len() + 3 * product_count(plan) + i - 1;
                 let offset = load(&mut b, packet, at)?;
                 slots.push(b.ins().iadd(base, offset));
             }
@@ -322,26 +331,30 @@ fn body<M: Module>(
             .iter()
             .map(|p| (pointers[&p.value], !p.matrix))
             .collect();
-        let epilogue = plan.epilogue.as_ref().map(|ops| CompactProductCell {
-            ops,
-            inputs: &leaves,
-        });
+        let mut at = plan.inputs.len();
         for (i, step) in plan.steps.iter().enumerate() {
             if !matches!(step.op, Op::Product) {
                 continue;
             }
-            let at = plan.inputs.len() + 3 * i;
+            let epilogue = plan.epilogues.get(&i);
+            let result = epilogue.map_or(step, |e| &plan.steps[e.last]);
             let count = load(&mut b, packet, at)?;
             let columns = load(&mut b, packet, at + 1)?;
             let inner = load(&mut b, packet, at + 2)?;
-            let destination = match step.placement {
+            at += 3;
+            let destination = match result.placement {
                 Placement::Scratch(s) => slots[s],
-                Placement::Result | Placement::Cell => out,
+                Placement::Result => out,
+                Placement::Cell => return Err(backend("product group has no materialized output")),
             };
             let done = b.create_block();
             let left = pointers[&step.operands[0]];
             let right = pointers[&step.operands[1]];
-            if let Some(cell) = &epilogue {
+            if let Some(epilogue) = epilogue {
+                let cell = CompactProductCell {
+                    ops: &epilogue.ops,
+                    inputs: &leaves,
+                };
                 numeric_product::emit_epilogue(
                     &mut b,
                     left,
@@ -350,7 +363,7 @@ fn body<M: Module>(
                     count,
                     columns,
                     inner,
-                    cell,
+                    &cell,
                     true,
                     true,
                     done,
@@ -371,7 +384,7 @@ fn body<M: Module>(
                 );
             }
             b.switch_to_block(done);
-            pointers.insert(step.output, destination);
+            pointers.insert(result.output, destination);
         }
         b.ins().return_(&[]);
         b.seal_all_blocks();
@@ -615,9 +628,11 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
-    if plan.epilogue.is_some() {
+    if !plan.epilogues.is_empty() {
         info["direct_refusals"]["matrix_operand_requires_broadcast"] = json!(UNSUPPORTED);
-        info["direct_refusal_order"] = json!("The direct entry returns at the first unsupported source operation encountered. Later operations may have invalid geometry. The ordinary entry replays source order on refusal.");
+        info["direct_refusal_order"] = json!(
+            "The direct entry returns at the first unsupported source operation encountered. Later operations may have invalid geometry. The ordinary entry replays source order on refusal."
+        );
     }
     Ok(info)
 }

@@ -59,11 +59,18 @@ pub(in crate::native_artifact::program::compact) struct Step {
 }
 
 #[derive(Clone, Debug)]
+pub(in crate::native_artifact::program::compact) struct ProductEpilogue {
+    /// Last pointwise step whose value is an actual matrix.
+    pub last: usize,
+    pub ops: Vec<(NativeScalarOp, [Source; 2])>,
+}
+
+#[derive(Clone, Debug)]
 pub(in crate::native_artifact::program::compact) struct Plan {
     pub inputs: Vec<Port>,
     pub steps: Vec<Step>,
-    /// Ordered cell operations after the unique product accumulator.
-    pub epilogue: Option<Vec<(NativeScalarOp, [Source; 2])>>,
+    /// Ordered cell operations keyed by the product that computes them.
+    pub epilogues: BTreeMap<usize, ProductEpilogue>,
     /// Canonical source value and the (possibly aliased) published result.
     pub result: u32,
     pub output_value: u32,
@@ -264,7 +271,7 @@ fn bytes([rows, columns]: [u64; 2]) -> Option<usize> {
     (size <= isize::MAX as u64).then_some(size as usize)
 }
 
-/// Close one product and the binary cell operators that feed the sole result.
+/// Close one product and the binary cell operators that feed its materialized result.
 /// Each removed definition has exactly one use, so neither an ordered product
 /// nor any other materialized producer is recomputed.
 fn single_product_epilogue(
@@ -291,11 +298,11 @@ fn single_product_epilogue(
     let mut uses = vec![0; steps.len()];
     let mut ops = Vec::new();
     for (at, s) in steps.iter().enumerate() {
-        let operands = [
-            *bindings.get(&s.operands[0])?,
-            *bindings.get(&s.operands[1])?,
-        ];
         if at != 0 {
+            let operands = [
+                *bindings.get(&s.operands[0])?,
+                *bindings.get(&s.operands[1])?,
+            ];
             let Op::Broadcast(op) = s.op else {
                 return None;
             };
@@ -328,6 +335,37 @@ fn single_product_epilogue(
         .iter()
         .all(|&count| count == 1)
         .then_some(ops)
+}
+
+/// Each segment starts with a product. Its result may feed as many later
+/// products as needed. Cell-only values must be consumed inside the segment.
+fn product_epilogues(steps: &[Step], ports: &[Port]) -> BTreeMap<usize, ProductEpilogue> {
+    let mut epilogues = BTreeMap::new();
+    let mut first = 0;
+    while first < steps.len() {
+        if !matches!(steps[first].op, Op::Product) {
+            return BTreeMap::new();
+        }
+        let end = steps[first + 1..]
+            .iter()
+            .position(|s| matches!(s.op, Op::Product))
+            .map_or(steps.len(), |next| first + 1 + next);
+        if end > first + 1 {
+            let segment = &steps[first..end];
+            if segment[..segment.len() - 1]
+                .iter()
+                .any(|s| s.last_use >= end)
+            {
+                return BTreeMap::new();
+            }
+            let Some(ops) = single_product_epilogue(segment, ports) else {
+                return BTreeMap::new();
+            };
+            epilogues.insert(first, ProductEpilogue { last: end - 1, ops });
+        }
+        first = end;
+    }
+    epilogues
 }
 
 impl Plan {
@@ -427,7 +465,12 @@ impl Plan {
         if steps.last()?.output != result {
             return None;
         }
-        let epilogue = single_product_epilogue(&steps, &graph.inputs);
+        let epilogues = product_epilogues(&steps, &graph.inputs);
+        for (&first, epilogue) in &epilogues {
+            for step in &mut steps[first..epilogue.last] {
+                step.placement = Placement::Cell;
+            }
+        }
         let mut slots = Vec::<(usize, Option<usize>)>::new();
         let count = steps.len();
         for (birth, step) in steps.iter_mut().enumerate() {
@@ -435,15 +478,19 @@ impl Plan {
                 step.last_use = count;
                 continue;
             }
-            if epilogue.is_some() {
-                step.placement = Placement::Cell;
+            if step.placement == Placement::Cell {
                 continue;
             }
             // An input remains live until its consuming kernel has completed.
             // Only previously retired allocations can share this destination.
+            let first = epilogues
+                .range(..=birth)
+                .next_back()
+                .filter(|(_, epilogue)| epilogue.last == birth)
+                .map_or(birth, |(&first, _)| first);
             let slot = slots
                 .iter()
-                .position(|&(death, _)| death < birth)
+                .position(|&(death, _)| death < first)
                 .unwrap_or(slots.len());
             let size = step.fixed_shape.and_then(bytes);
             if slot == slots.len() {
@@ -467,7 +514,7 @@ impl Plan {
         };
         Some(Self {
             inputs: graph.inputs,
-            epilogue,
+            epilogues,
             steps,
             result,
             output_value: *output_value,
