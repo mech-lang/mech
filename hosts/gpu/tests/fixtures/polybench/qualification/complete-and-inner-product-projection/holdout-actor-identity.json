@@ -1,0 +1,33 @@
+{
+  "holdout_programs": [
+    "adi",
+    "fdtd-2d",
+    "floyd-warshall",
+    "gemver",
+    "gesummv",
+    "heat-3d",
+    "jacobi-1d",
+    "jacobi-2d",
+    "lu",
+    "ludcmp",
+    "symm",
+    "syr2k",
+    "syrk",
+    "trisolv",
+    "trmm"
+  ],
+  "identical_objects": {
+    "original": 15,
+    "decoded": 15
+  },
+  "identical_timed_executables": {
+    "whole": 15,
+    "entry": 15
+  },
+  "direct_in_both_arms": [
+    "3mm",
+    "doitgen",
+    "gemm"
+  ],
+  "freeze_pushed_commit": "5ac02bb5cfb32029ae99b948a34fafe378e1c052"
+}
