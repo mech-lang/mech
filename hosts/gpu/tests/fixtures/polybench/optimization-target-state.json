@@ -130,7 +130,7 @@
     "accepted_round": 89
   },
   "previous_diagnostic_before_policy_change": "training-experiments/closest-parity-first-profile.json",
-  "latest_diagnostic": "training-experiments/closed-scalar-setup-matched-cases.json",
+  "latest_diagnostic": "training-experiments/checked-product-allocation-stacks.json",
   "latest_diagnostic_compiler_fingerprint": "bfa8f29eeb85fc0da69629890d84f755aa3800e6954e9f3e460fa2c6a9049aa1",
   "latest_diagnostic_official_performance_observations": 0,
   "latest_training_diagnostic": "training-experiments/matrix-product-cost-executed.json",
@@ -366,11 +366,10 @@
     }
   },
   "latest_diagnostic_findings": [
-    "3mm reached 0 grouped reservations with 5736 to 5896 host entry instructions.",
-    "covariance reached 0 grouped reservations with 5449 to 5625 host entry instructions.",
-    "doitgen reached 0 grouped reservations with 4731 to 4891 host entry instructions."
+    "3mm reaches 10 Rust allocation requests after the first generated instruction.",
+    "correlation reaches 67 Rust allocation requests after the first generated instruction."
   ],
-  "next_source_question": "Attribute remaining fixed entry allocations and source-proved helper overhead.",
+  "next_source_question": "Measure combined fixed arena ownership and compare the remaining checked matrix-product allocations.",
   "latest_formal_audit": "round-92-audit.json",
   "fresh_baseline_reporting": "fresh-baseline-reporting-v1.json",
   "latest_report_only_holdout": "round-99-holdout.json",

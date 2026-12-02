@@ -1,0 +1,201 @@
+{
+  "schema": "mech.polybench.checked-product-allocation-stacks.v1",
+  "complete": true,
+  "compiler_fingerprint": "bfa8f29eeb85fc0da69629890d84f755aa3800e6954e9f3e460fa2c6a9049aa1",
+  "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+  "scope": "The live second checked call. Count reached Rust allocation and deallocation entry points, then attribute allocations after the first generated entry to their recorded caller stacks.",
+  "before_and_whole_call": {
+    "3mm": {
+      "counts": {
+        "before_generated": {
+          "alloc": 9,
+          "dealloc": 0,
+          "realloc": 0,
+          "alloc_zeroed": 0
+        },
+        "full_checked": {
+          "alloc": 19,
+          "dealloc": 13,
+          "realloc": 0,
+          "alloc_zeroed": 0
+        }
+      },
+      "pid": 44035,
+      "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a"
+    },
+    "doitgen": {
+      "counts": {
+        "before_generated": {
+          "alloc": 9,
+          "dealloc": 0,
+          "realloc": 0,
+          "alloc_zeroed": 0
+        },
+        "full_checked": {
+          "alloc": 14,
+          "dealloc": 10,
+          "realloc": 0,
+          "alloc_zeroed": 0
+        }
+      },
+      "pid": 44040,
+      "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a"
+    },
+    "durbin": {
+      "counts": {
+        "before_generated": {
+          "alloc": 20,
+          "dealloc": 0,
+          "realloc": 2,
+          "alloc_zeroed": 0
+        },
+        "full_checked": {
+          "alloc": 25,
+          "dealloc": 21,
+          "realloc": 2,
+          "alloc_zeroed": 0
+        }
+      },
+      "pid": 44043,
+      "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a"
+    },
+    "correlation": {
+      "counts": {
+        "before_generated": {
+          "alloc": 14,
+          "dealloc": 0,
+          "realloc": 0,
+          "alloc_zeroed": 0
+        },
+        "full_checked": {
+          "alloc": 67,
+          "dealloc": 75,
+          "realloc": 0,
+          "alloc_zeroed": 14
+        }
+      },
+      "pid": 44047,
+      "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a"
+    }
+  },
+  "allocations_after_first_generated_instruction": {
+    "3mm": {
+      "calls": 10,
+      "requested_bytes": 9712,
+      "by_first_invocation_caller": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          10
+        ]
+      ],
+      "by_direct_caller": [
+        [
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+          2
+        ],
+        [
+          "alloc::boxed::box_new_uninit",
+          2
+        ],
+        [
+          "mech_core::snapshot::validation::new_frozen_value",
+          2
+        ],
+        [
+          "<mech_gpu::native_artifact::program::prepare::numeric_product_shape::OutputShape>::resolve",
+          1
+        ],
+        [
+          "<alloc::raw_vec::RawVecInner>::try_allocate_in",
+          1
+        ],
+        [
+          "mech_core::snapshot::validation::finalized_value_in_memory_budget::<mech_core::schema::shape::ShapeInstance>",
+          1
+        ],
+        [
+          "<mech_core::snapshot::validation::SnapshotBudgetRegistration>::allocate",
+          1
+        ]
+      ],
+      "pid": 44143,
+      "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a"
+    },
+    "correlation": {
+      "calls": 67,
+      "requested_bytes": 41080,
+      "by_first_invocation_caller": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          35
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+          12
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::collection_helper",
+          11
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_map_helper::{closure#5}",
+          9
+        ]
+      ],
+      "by_direct_caller": [
+        [
+          "mech_core::snapshot::validation::new_frozen_value",
+          16
+        ],
+        [
+          "mech_core::type_system::resolved_value::shape_for_declared_lower_bounds",
+          14
+        ],
+        [
+          "<mech_core::snapshot::validation::SnapshotBudgetRegistration>::allocate",
+          8
+        ],
+        [
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+          6
+        ],
+        [
+          "alloc::boxed::box_new_uninit",
+          6
+        ],
+        [
+          "mech_core::snapshot::validation::finalized_value_in_memory_budget::<mech_core::schema::shape::ShapeInstance>",
+          5
+        ],
+        [
+          "<alloc::raw_vec::RawVecInner>::try_allocate_in",
+          4
+        ],
+        [
+          "<mech_gpu::native_artifact::program::prepare::numeric_product_shape::OutputShape>::resolve",
+          2
+        ],
+        [
+          "<alloc::raw_vec::RawVecInner>::finish_grow",
+          2
+        ],
+        [
+          "mech_gpu::native_artifact::program::runtime::collections::utf8_read::boxed::<mech_gpu::native_artifact::program::runtime::collections::numeric_map::Loan>",
+          2
+        ],
+        [
+          "mech_core::snapshot::validation::finalized_value::<mech_core::schema::shape::ShapeInstance>",
+          2
+        ]
+      ],
+      "pid": 44146,
+      "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a"
+    }
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-216-adjacent-fixed-arena-owner/working-allocation-stacks.tar.gz",
+    "sha256": "91013001d39b720bc9a847ac07c4d374a787e0e55a14a72e0c6a94f5256ac78f"
+  }
+}
