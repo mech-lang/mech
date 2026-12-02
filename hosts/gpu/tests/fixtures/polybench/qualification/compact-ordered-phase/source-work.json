@@ -1,0 +1,999 @@
+{
+  "source_parent": "5a5952910059da6e0b889106a171766159609031",
+  "scope": "Full unmodified Cholesky. Source-work invocations are separate from score Objects.",
+  "static_instruction_scope": "Static AArch64 opcode counts from the exact complete score Object. Includes cold paths. Excludes alignment padding.",
+  "arms": {
+    "B0/original-score": {
+      "object_sha256": "4d4ef6c27325ee5c5cb9bc551edbd5963137a00307295a0b3f4c0b34c3e262e9",
+      "worker_sha256": "de81e1d29536396275f12a6b3278d8625b48ec258525c4725e31f7870bd9eaef",
+      "output_cells": 1600,
+      "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+      "heap_totals": {
+        "payload_requests": 1,
+        "requested_bytes": 12800,
+        "heap_copy_bytes": 12800,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800
+      },
+      "emitted_phase_headers": [],
+      "object_file_bytes": 9008,
+      "root_code_bytes": 8120,
+      "root_stack_bytes": 1664,
+      "static_symbols": {
+        "_mech_compact_closed_v2": {
+          "instruction_slots": 2030,
+          "loads": 583,
+          "stores": 210,
+          "conditional_branches": 233,
+          "call_instructions": 26,
+          "address_multiply_add": 16
+        }
+      }
+    },
+    "B0/original-work": {
+      "object_sha256": "f197abf9f16d3a62d9380fbae7a2745c6283b1a9fc93bde24644f25530b8fa13",
+      "worker_sha256": "ddc4a9b24b25479854f67f6978b039bdc41189a5c93796e621b3f4ab98f7fccf",
+      "output_cells": 1600,
+      "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+      "heap_totals": {
+        "payload_requests": 1,
+        "requested_bytes": 12800,
+        "heap_copy_bytes": 12800,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800
+      },
+      "emitted_phase_headers": [],
+      "object_file_bytes": 12000,
+      "root_code_bytes": 10124,
+      "root_stack_bytes": 1664,
+      "phase_calls_by_header": {},
+      "phase": {
+        "header": 5,
+        "selected": false,
+        "rejection": "canonical native compilation: Backend(\"tagged entry has checked exit obligations\")",
+        "proof_sites": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108
+        ],
+        "covered_sites": null,
+        "cold_exits": [
+          {
+            "aliases": [
+              [
+                21,
+                0
+              ]
+            ],
+            "frames": [],
+            "from": 34,
+            "kind": "Unsupported",
+            "retire_carrier": false,
+            "to": 35,
+            "values": [
+              2,
+              3,
+              21,
+              22,
+              23
+            ]
+          },
+          {
+            "aliases": [
+              [
+                44,
+                0
+              ]
+            ],
+            "frames": [],
+            "from": 77,
+            "kind": "Unsupported",
+            "retire_carrier": false,
+            "to": 78,
+            "values": [
+              2,
+              3,
+              44,
+              45
+            ]
+          }
+        ],
+        "current_unique_owner_guards": null,
+        "map_reduce_sites": [
+          {
+            "kind": "reduce",
+            "site": 35
+          },
+          {
+            "kind": "reduce",
+            "site": 78
+          }
+        ]
+      },
+      "compiled_folds": []
+    },
+    "B0/decoded-score": {
+      "object_sha256": "4d4ef6c27325ee5c5cb9bc551edbd5963137a00307295a0b3f4c0b34c3e262e9",
+      "worker_sha256": "de81e1d29536396275f12a6b3278d8625b48ec258525c4725e31f7870bd9eaef",
+      "output_cells": 1600,
+      "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+      "heap_totals": {
+        "payload_requests": 1,
+        "requested_bytes": 12800,
+        "heap_copy_bytes": 12800,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800
+      },
+      "emitted_phase_headers": [],
+      "object_file_bytes": 9008,
+      "root_code_bytes": 8120,
+      "root_stack_bytes": 1664,
+      "static_symbols": {
+        "_mech_compact_closed_v2": {
+          "instruction_slots": 2030,
+          "loads": 583,
+          "stores": 210,
+          "conditional_branches": 233,
+          "call_instructions": 26,
+          "address_multiply_add": 16
+        }
+      }
+    },
+    "B0/decoded-work": {
+      "object_sha256": "f197abf9f16d3a62d9380fbae7a2745c6283b1a9fc93bde24644f25530b8fa13",
+      "worker_sha256": "ddc4a9b24b25479854f67f6978b039bdc41189a5c93796e621b3f4ab98f7fccf",
+      "output_cells": 1600,
+      "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+      "heap_totals": {
+        "payload_requests": 1,
+        "requested_bytes": 12800,
+        "heap_copy_bytes": 12800,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800
+      },
+      "emitted_phase_headers": [],
+      "object_file_bytes": 12000,
+      "root_code_bytes": 10124,
+      "root_stack_bytes": 1664,
+      "phase_calls_by_header": {},
+      "phase": {
+        "header": 5,
+        "selected": false,
+        "rejection": "canonical native compilation: Backend(\"tagged entry has checked exit obligations\")",
+        "proof_sites": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108
+        ],
+        "covered_sites": null,
+        "cold_exits": [
+          {
+            "aliases": [
+              [
+                21,
+                0
+              ]
+            ],
+            "frames": [],
+            "from": 34,
+            "kind": "Unsupported",
+            "retire_carrier": false,
+            "to": 35,
+            "values": [
+              2,
+              3,
+              21,
+              22,
+              23
+            ]
+          },
+          {
+            "aliases": [
+              [
+                44,
+                0
+              ]
+            ],
+            "frames": [],
+            "from": 77,
+            "kind": "Unsupported",
+            "retire_carrier": false,
+            "to": 78,
+            "values": [
+              2,
+              3,
+              44,
+              45
+            ]
+          }
+        ],
+        "current_unique_owner_guards": null,
+        "map_reduce_sites": [
+          {
+            "kind": "reduce",
+            "site": 35
+          },
+          {
+            "kind": "reduce",
+            "site": 78
+          }
+        ]
+      },
+      "compiled_folds": []
+    },
+    "B1/original-score": {
+      "object_sha256": "6e2acbb4ca5168d86543ccc2d3c5768137b39933249de8e758968f012d532e78",
+      "worker_sha256": "aa150f86df62761b4f34dfff993defe328afa2e45862164c1bfb386951b435a8",
+      "output_cells": 1600,
+      "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+      "heap_totals": {
+        "payload_requests": 1,
+        "requested_bytes": 12800,
+        "heap_copy_bytes": 12800,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800
+      },
+      "emitted_phase_headers": [
+        5
+      ],
+      "object_file_bytes": 12280,
+      "root_code_bytes": 8480,
+      "root_stack_bytes": 1872,
+      "static_symbols": {
+        "_mech_compact_numeric_5": {
+          "instruction_slots": 679,
+          "loads": 77,
+          "stores": 66,
+          "conditional_branches": 103,
+          "call_instructions": 0,
+          "address_multiply_add": 9
+        },
+        "_mech_compact_closed_v2": {
+          "instruction_slots": 2120,
+          "loads": 662,
+          "stores": 230,
+          "conditional_branches": 247,
+          "call_instructions": 30,
+          "address_multiply_add": 16
+        }
+      }
+    },
+    "B1/original-work": {
+      "object_sha256": "06e9dc5118040241ddae43e102532e2235e6a864f0d1a455efbf34d80d8b3a08",
+      "worker_sha256": "1a30cb02e16cfbf7e11b2d57d01f418696bb4ef9e10ed0658bfe966d1ac47266",
+      "output_cells": 1600,
+      "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+      "heap_totals": {
+        "payload_requests": 1,
+        "requested_bytes": 12800,
+        "heap_copy_bytes": 12800,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800
+      },
+      "emitted_phase_headers": [
+        5
+      ],
+      "object_file_bytes": 16472,
+      "root_code_bytes": 11464,
+      "root_stack_bytes": 1856,
+      "phase_calls_by_header": {
+        "5": 1
+      },
+      "phase": {
+        "header": 5,
+        "selected": true,
+        "rejection": null,
+        "proof_sites": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108
+        ],
+        "covered_sites": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108
+        ],
+        "cold_exits": [
+          {
+            "aliases": [
+              [
+                21,
+                0
+              ]
+            ],
+            "frames": [],
+            "from": 34,
+            "kind": "Unsupported",
+            "retire_carrier": false,
+            "to": 35,
+            "values": [
+              2,
+              3,
+              21,
+              22,
+              23
+            ]
+          },
+          {
+            "aliases": [
+              [
+                44,
+                0
+              ]
+            ],
+            "frames": [],
+            "from": 77,
+            "kind": "Unsupported",
+            "retire_carrier": false,
+            "to": 78,
+            "values": [
+              2,
+              3,
+              44,
+              45
+            ]
+          }
+        ],
+        "current_unique_owner_guards": [
+          107
+        ],
+        "map_reduce_sites": [
+          {
+            "kind": "reduce",
+            "site": 35
+          },
+          {
+            "kind": "reduce",
+            "site": 78
+          }
+        ]
+      },
+      "compiled_folds": [
+        {
+          "maximum_terms": 40,
+          "site": 35,
+          "source_header": 40
+        },
+        {
+          "maximum_terms": 40,
+          "site": 78,
+          "source_header": 83
+        }
+      ]
+    },
+    "B1/decoded-score": {
+      "object_sha256": "6e2acbb4ca5168d86543ccc2d3c5768137b39933249de8e758968f012d532e78",
+      "worker_sha256": "aa150f86df62761b4f34dfff993defe328afa2e45862164c1bfb386951b435a8",
+      "output_cells": 1600,
+      "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+      "heap_totals": {
+        "payload_requests": 1,
+        "requested_bytes": 12800,
+        "heap_copy_bytes": 12800,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800
+      },
+      "emitted_phase_headers": [
+        5
+      ],
+      "object_file_bytes": 12280,
+      "root_code_bytes": 8480,
+      "root_stack_bytes": 1872,
+      "static_symbols": {
+        "_mech_compact_numeric_5": {
+          "instruction_slots": 679,
+          "loads": 77,
+          "stores": 66,
+          "conditional_branches": 103,
+          "call_instructions": 0,
+          "address_multiply_add": 9
+        },
+        "_mech_compact_closed_v2": {
+          "instruction_slots": 2120,
+          "loads": 662,
+          "stores": 230,
+          "conditional_branches": 247,
+          "call_instructions": 30,
+          "address_multiply_add": 16
+        }
+      }
+    },
+    "B1/decoded-work": {
+      "object_sha256": "06e9dc5118040241ddae43e102532e2235e6a864f0d1a455efbf34d80d8b3a08",
+      "worker_sha256": "1a30cb02e16cfbf7e11b2d57d01f418696bb4ef9e10ed0658bfe966d1ac47266",
+      "output_cells": 1600,
+      "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+      "heap_totals": {
+        "payload_requests": 1,
+        "requested_bytes": 12800,
+        "heap_copy_bytes": 12800,
+        "zeroed_bytes": 0,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800
+      },
+      "emitted_phase_headers": [
+        5
+      ],
+      "object_file_bytes": 16472,
+      "root_code_bytes": 11464,
+      "root_stack_bytes": 1856,
+      "phase_calls_by_header": {
+        "5": 1
+      },
+      "phase": {
+        "header": 5,
+        "selected": true,
+        "rejection": null,
+        "proof_sites": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108
+        ],
+        "covered_sites": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108
+        ],
+        "cold_exits": [
+          {
+            "aliases": [
+              [
+                21,
+                0
+              ]
+            ],
+            "frames": [],
+            "from": 34,
+            "kind": "Unsupported",
+            "retire_carrier": false,
+            "to": 35,
+            "values": [
+              2,
+              3,
+              21,
+              22,
+              23
+            ]
+          },
+          {
+            "aliases": [
+              [
+                44,
+                0
+              ]
+            ],
+            "frames": [],
+            "from": 77,
+            "kind": "Unsupported",
+            "retire_carrier": false,
+            "to": 78,
+            "values": [
+              2,
+              3,
+              44,
+              45
+            ]
+          }
+        ],
+        "current_unique_owner_guards": [
+          107
+        ],
+        "map_reduce_sites": [
+          {
+            "kind": "reduce",
+            "site": 35
+          },
+          {
+            "kind": "reduce",
+            "site": 78
+          }
+        ]
+      },
+      "compiled_folds": [
+        {
+          "maximum_terms": 40,
+          "site": 35,
+          "source_header": 40
+        },
+        {
+          "maximum_terms": 40,
+          "site": 78,
+          "source_header": 83
+        }
+      ]
+    }
+  }
+}

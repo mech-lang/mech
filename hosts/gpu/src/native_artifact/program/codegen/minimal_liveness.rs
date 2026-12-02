@@ -67,6 +67,9 @@ pub(super) fn required(
         let mut e = Effects::default();
         match proof.action(site) {
             Some(Operation::Reduce { fold }) => {
+                for &(_, source) in handoffs.get(&site).into_iter().flatten() {
+                    e.used(source);
+                }
                 e.used(fold.source.first as usize);
                 e.used(fold.source.last as usize);
                 for &value in &fold.source.region.captures {

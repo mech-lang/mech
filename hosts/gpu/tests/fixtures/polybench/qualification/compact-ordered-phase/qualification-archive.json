@@ -1,0 +1,11 @@
+{
+  "source_parent": "5a5952910059da6e0b889106a171766159609031",
+  "patch_sha256": "6231627d219880aef1f6009a487dc02b1a0826350d69b604dc4102a6f068b9ac",
+  "archive": "qualification-evidence.tar.gz",
+  "archive_sha256": "a38f5d96604aa50f7bcec95d8a0f4a2a59bd84884c9538400f55c7e96abdd0c1",
+  "archive_bytes": 5330118,
+  "verified_members": 298,
+  "member_manifest_sha256": "9d92c62323ca9af8b42a4ee94faafd5ec463632f430d542b7229558038cd8f51",
+  "qualification_sha256": "3078cd4fe12d0772164fa8f268f3f518c3dc31681570d7d30b19c11590ae45fb",
+  "source_work_sha256": "82c3c9bcfc961154d49e63ced10f3941e50c7e0362d57840a71cb0091a492dfb"
+}

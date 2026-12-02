@@ -202,18 +202,19 @@ impl TaggedEntry {
         let prefix = variant.prefix.as_deref().ok_or_else(|| backend("no common tagged prefix"))?;
         let phase = proof.phase.as_ref().ok_or_else(|| backend("no numeric phase schedule"))?;
         let carrier = region.tail.carrier().get();
+        let ordered_folds = PrivatePhase::supports_ordered_folds(proof);
         let refusal = if variant.carrier != carrier { Some("tagged proof belongs to a different carrier") }
             else if phase.loops.len() != 1 { Some("tagged entry requires exactly one loop") }
-            else if phase.checked_children { Some("tagged entry has checked children") }
+            else if phase.checked_children && !ordered_folds { Some("tagged entry has checked children") }
             else if !phase.cold.is_empty() { Some("tagged entry has cold transfers") }
-            else if !proof.exits.is_empty() { Some("tagged entry has checked exit obligations") }
+            else if !proof.exits.is_empty() && !ordered_folds { Some("tagged entry has checked exit obligations") }
             else if proof.result.direct_array().is_none() { Some("tagged publication requires a direct array result") }
             else if !proof.scalar_captures.is_empty() { Some("tagged carrier has unbound scalar capture lanes") }
             else if !proof.map_banks.is_empty() { Some("tagged map banks have no compact old/new binding") }
             else if proof.arrays.iter().any(|a| a.appends) { Some("tagged array appends require growing storage") }
             else if proof.arrays.iter().any(|a| matches!(a.storage, ArrayStorage::PhaseLocal { .. })) { Some("tagged phase-local array lacks an entry owner") }
             else if proof.actions.iter().any(|(_, a)| matches!(a, Operation::Map { .. })) { Some("tagged map operation lacks a compact destination") }
-            else if proof.actions.iter().any(|(_, a)| matches!(a, Operation::Reduce { .. })) { Some("tagged reduction lacks a compact fold binding") }
+            else if !ordered_folds && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Reduce { .. })) { Some("tagged reduction lacks a compact fold binding") }
             else if proof.actions.iter().any(|(_, a)| matches!(a, Operation::Fallback)) { Some("tagged source requires ordinary fallback") }
             else { None };
         if let Some(reason) = refusal { return Err(backend(reason)); }
@@ -242,7 +243,7 @@ impl TaggedEntry {
             }
             bindings.insert(*word, *slot);
         }
-        let captures = numeric_minimal::compact_scalar_captures(code, region)?;
+        let captures = numeric_minimal::compact_scalar_captures(code, region, None)?;
         Ok(Self {
             tag_slot,
             ordinal,
@@ -1266,7 +1267,7 @@ pub(super) fn define<M: Module>(
             }
         };
         let Some(proof) = region.numeric.as_ref() else { continue };
-        let tagged = if proof.tagged.is_some() {
+        let mut tagged = if proof.tagged.is_some() {
             match TaggedEntry::derive(layout, code, region, proof) {
                 Ok(entry) => Some(entry),
                 Err(error) => {
@@ -1279,7 +1280,20 @@ pub(super) fn define<M: Module>(
         } else {
             None
         };
-        let private = if tagged.is_none()
+        let private = if let Some(entry) = tagged.as_mut().filter(|_| !proof.exits.is_empty()) {
+            let Some(contract) = PrivatePhase::derive_tagged_folds(prepared, region, layout, entry)? else {
+                reject("ordered fold lacks an exact checked cold export");
+                continue;
+            };
+            match numeric_minimal::compact_scalar_captures(code, region, Some(&contract)) {
+                Ok(captures) => entry.captures = captures,
+                Err(error) => {
+                    if diagnostic_enabled { reject(&error.to_string()); }
+                    continue;
+                }
+            }
+            Some(contract)
+        } else if tagged.is_none()
             && compiler_inputs
                 .var_os("MECH_PRIVATE_NESTED_PHASES")
                 .is_some()
@@ -1346,7 +1360,18 @@ pub(super) fn define<M: Module>(
                 })
         });
         let proof = region.numeric.as_ref().unwrap();
-        if let Some(site) = proof.sites.iter().find(|site| covered.contains(*site)) {
+        let mut source_sites = proof.sites.clone();
+        let ordered_folds = tagged.is_some() && private.is_some();
+        if ordered_folds {
+            for (_, action) in &proof.actions {
+                if let Operation::Reduce { fold } = action {
+                    source_sites.extend(fold.source.source_sites().map(|site| site as usize));
+                }
+            }
+            source_sites.sort_unstable();
+            source_sites.dedup();
+        }
+        if let Some(site) = source_sites.iter().find(|site| covered.contains(*site)) {
             if let Some(rows) = diagnostics.as_deref_mut() {
                 let row = rows.get_mut(&region.tail.header()).unwrap();
                 row["rejection"] = "source site already covered by a larger selected phase".into();
@@ -2073,7 +2098,7 @@ pub(super) fn define<M: Module>(
             let row = rows.get_mut(&region.tail.header()).unwrap();
             row["selected"] = true.into();
             row["rejection"] = serde_json::Value::Null;
-            row["covered_sites"] = serde_json::json!(proof.sites);
+            row["covered_sites"] = serde_json::json!(source_sites);
             row["bound_input_slots"] = serde_json::json!(inputs);
             row["output_owner_slots"] = serde_json::json!(output_owners);
             row["current_unique_owner_guards"] = serde_json::json!(arrays.iter().filter(|(_, w)| *w).map(|(slot,_)| slot + super::layout::ARRAY_OWNER).collect::<Vec<_>>());
@@ -2083,7 +2108,7 @@ pub(super) fn define<M: Module>(
             header,
             exit: region.tail.exit() as usize,
             source_iteration: region.iteration,
-            source_sites: proof.sites.clone(),
+            source_sites: source_sites.clone(),
             function,
             vector,
             refuse_general_vector,
@@ -2108,7 +2133,7 @@ pub(super) fn define<M: Module>(
             seeded,
             fixed_transform_scalars,
         });
-        covered.extend(proof.sites.iter().copied());
+        covered.extend(source_sites);
     }
     if !refuse_general.is_empty() {
         return Err(backend(format!(

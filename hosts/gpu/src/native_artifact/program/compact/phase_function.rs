@@ -2763,6 +2763,7 @@ fn finish_preparation(
         window_bounds,
         append_previous: _,
     } = phase_cleanup;
+    let ordered_folds = report.ordered_folds.clone();
     let pack_sites = report.read_pack_sites.clone();
     let read_guards = report.proven_scalar_read_guards.clone();
     let write_guards = report.proven_scalar_write_guards.clone();
@@ -2787,6 +2788,11 @@ fn finish_preparation(
         "input_words":input_words,"output_words":output_words,
         "fixed_writable_capacities":fixed_count,"fixed_length_entry_gate":fixed_count != 0,
         "actual_unit_append_growth":actual_unit_append_growth,"unique_writable_owner_gate":true,"cleanup":cleanup});
+        if !ordered_folds.is_empty() {
+            summary["ordered_folds"] = serde_json::json!(ordered_folds.iter().map(|&(site, header, maximum)| {
+                serde_json::json!({"site":site,"source_header":header,"maximum_terms":maximum})
+            }).collect::<Vec<_>>());
+        }
         if admitted_index_guards != 0 {
             summary["admitted_masked_index_guards"] = serde_json::json!(admitted_index_guards);
         }

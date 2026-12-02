@@ -1,0 +1,15 @@
++> stats
+#Refine(seed<[f64]:4,4>, rounds<u64>, shift<u64>) => <[f64]:4,4>
+  | :Cell(a<[f64]:4,4>, i<u64>)
+  | :Done(a<[f64]:4,4>).
+#Refine(seed, rounds, shift) -> :Cell(seed, 1u64)
+  :Cell(a, i)
+    | i <= rounds -> {
+        total := (i == 1u64? | true => 0.0 | false => stats/sum/column([a[1u64,1u64] * a[1u64,((k - 1u64) % 4u64) + 1u64 + shift] | k <- 1u64..i])[1u64])
+        ~next := a
+        next[1u64,1u64] = (a[1u64,1u64] + total) + 1.0
+      } -> :Cell(next, i + 1u64)
+    | * -> :Done(a)
+  :Done(a) => a.
+a := matrix<[f64]:4,4>
+(#Refine(a, count<u64>, shift<u64>), a)

@@ -105,6 +105,7 @@ fn constants(code: CodePlan<'_>) -> Result<BTreeMap<usize, u64>, NativeCompileEr
 pub(in crate::native_artifact) fn compact_scalar_captures(
     code: CodePlan<'_>,
     region: &Region,
+    private: Option<&crate::native_artifact::program::compact::PrivatePhase>,
 ) -> Result<Vec<usize>, NativeCompileError> {
     let (Some(proof), CodePlan::Program(prepared)) = (&region.numeric, code) else {
         return Ok(Vec::new());
@@ -133,7 +134,7 @@ pub(in crate::native_artifact) fn compact_scalar_captures(
         region.tail.header() as usize,
         region.tail.exit() as usize,
         &result,
-        &BTreeMap::new(),
+        &private.map(|p| p.exports(shadow)).unwrap_or_default(),
     )?;
     let plan = prepared.plan();
     let mut captures = Vec::new();
@@ -206,7 +207,7 @@ impl<'a> Boundary<'a> {
         }
         let entry = input_words(proof, region.tail.carrier().get())?;
         let captures = if storage.is_some() {
-            compact_scalar_captures(code, region)?
+            compact_scalar_captures(code, region, private)?
         } else {
             Vec::new()
         };

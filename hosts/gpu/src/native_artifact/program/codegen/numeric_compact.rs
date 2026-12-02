@@ -55,6 +55,8 @@ pub(in crate::native_artifact) struct Report {
     pub phase_entry_bounds: Vec<(usize, u64)>,
     pub version_entry_gates: Vec<(usize, usize, Option<usize>)>,
     proven_child_entry_checks: Vec<(usize, super::traversal_facts::Check)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ordered_folds: Vec<(usize, u32, u64)>,
     pub typed_stores: Vec<(usize, u8)>,
     pub first_change_boundaries: Vec<usize>,
     pub cold_exits: Vec<(usize, usize)>,
@@ -305,6 +307,7 @@ pub(in crate::native_artifact) fn emit(
         phase_entry_bounds,
         version_entry_gates: Vec::new(),
         proven_child_entry_checks: Vec::new(),
+        ordered_folds: Vec::new(),
         typed_stores: Vec::new(),
         first_change_boundaries: Vec::new(),
         cold_exits: proof
@@ -471,7 +474,30 @@ pub(in crate::native_artifact) fn emit(
         }
         match proof.action(site) {
             Some(Operation::Fallback) => unreachable!("cold edge emitted above"),
-            Some(Operation::Reduce { .. } | Operation::Map { .. }) => {
+            Some(Operation::Reduce { fold }) => {
+                if !private.is_some_and(|p| p.permits(proof)) {
+                    return Err(backend("compact fold lacks a private checked handoff"));
+                }
+                let miss = b.create_block();
+                b.set_cold_block(miss);
+                boundaries.insert(miss);
+                super::numeric_phase_reductions::emit(
+                    b, &words, shadow, proof, fold, &program.metadata().plan,
+                    controls.enabled(OptimizationPass::TypedMapFolds),
+                    controls.enabled(OptimizationPass::OrderedMapDots),
+                    controls.enabled(OptimizationPass::AffineMapCells),
+                    None, miss,
+                )?;
+                b.ins().jump(target(fold.source.after), &[]);
+                b.switch_to_block(miss);
+                let exported = native.handoff(b, &words, site)?
+                    .ok_or_else(|| backend("compact fold lost its source continuation"))?;
+                report.boundary_spill_words.push(("ordered-fold-miss", site, exported));
+                report.ordered_folds.push((site, fold.source.region.header, fold.source.maximum));
+                report.source_instructions(b.func.dfg.num_insts() - before)?;
+                continue;
+            }
+            Some(Operation::Map { .. }) => {
                 return Err(backend(
                     "scalar fold requires canonical finite source admission",
                 ));

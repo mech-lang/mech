@@ -1,0 +1,40 @@
+{
+  "aggregate": {
+    "previous_ratio": 4.2672690286626835,
+    "new_ratio": 2.9150350889278136,
+    "speedup_percent": 46.38825600662799,
+    "speedup_interval95": [
+      1.4187499999999997,
+      1.5077561663518082
+    ]
+  },
+  "programs": {
+    "cholesky": {
+      "previous_ratio": 4.2672690286626835,
+      "new_ratio": 2.9150350889278136,
+      "speedup_percent": 46.38825600662799,
+      "speedup_interval95": [
+        1.4187499999999997,
+        1.5077561663518082
+      ]
+    }
+  },
+  "stage": "confirm",
+  "lane": "compact-system-entry",
+  "count": 1,
+  "observations": 72,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-b1/confirm/plan.json",
+    "sha256": "7030a79344be797860c655625c84d337bd97c53bd9496208794c92742deb6137"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-b1/confirm/observations.jsonl",
+    "sha256": "1a02b4e1a1155e0e62d364ddbb819af3c59659087ac27ab81238eab448b8f6a8"
+  },
+  "finish_unix": 1796238881.2551959,
+  "finish_load": [
+    5.36474609375,
+    6.9921875,
+    8.27197265625
+  ]
+}

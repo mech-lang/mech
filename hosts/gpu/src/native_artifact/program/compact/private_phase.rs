@@ -31,11 +31,60 @@ pub(in crate::native_artifact) struct PrivatePhase {
 }
 
 impl PrivatePhase {
+    /// All ordinary exits must precede an exact ordered fold. A rejected fold
+    /// has performed no writes; its cold source restarts only that operation.
+    pub(super) fn supports_ordered_folds(proof: &Proof) -> bool {
+        let Some(phase) = &proof.phase else { return false };
+        let folds: BTreeSet<_> = proof.actions.iter().filter_map(|(site, action)| {
+            matches!(action, Operation::Reduce { .. }).then_some(*site)
+        }).collect();
+        !folds.is_empty()
+            && proof.tagged.is_some()
+            && phase.loops.len() == 1
+            && phase.cold.is_empty()
+            && proof.prepaid_sites.is_empty()
+            && phase.summaries.iter().map(|s| s.site).collect::<BTreeSet<_>>() == folds
+            && proof.exits.iter().all(|e| e.kind == ExitKind::Unsupported
+                && !e.retire_carrier && e.frames.is_empty() && folds.contains(&e.to))
+            && folds.iter().all(|site| proof.exits.iter().filter(|e| e.to == *site).count() == 1)
+            && proof.actions.iter().all(|(site, action)| match action {
+                Operation::Map { .. } | Operation::Fallback => false,
+                Operation::Reduce { fold } => fold.source.entry as usize == *site
+                    && fold.source.region.nested.is_empty()
+                    && fold.source.region.reduction.is_some()
+                    && fold.arrays.len() == fold.source.region.matrices.len()
+                    && fold.arrays.iter().zip(&fold.source.region.matrices).all(|(&array, child)| {
+                        proof.arrays.get(array).is_some_and(|a| a.width == 8 && a.width == child.width
+                            && !a.appends && a.witness != usize::MAX)
+                    }),
+                action => !action.grows(),
+            })
+    }
+
+    pub(super) fn derive_tagged_folds(
+        prepared: &PreparedNativeProgram,
+        region: &Region,
+        layout: &Layout,
+        tagged: &TaggedEntry,
+    ) -> Result<Option<Self>, NativeCompileError> {
+        Self::derive_inner(prepared, region, layout, false, Some(tagged))
+    }
+
     pub(super) fn derive(
         prepared: &PreparedNativeProgram,
         region: &Region,
         layout: &Layout,
         compact_packet: bool,
+    ) -> Result<Option<Self>, NativeCompileError> {
+        Self::derive_inner(prepared, region, layout, compact_packet, None)
+    }
+
+    fn derive_inner(
+        prepared: &PreparedNativeProgram,
+        region: &Region,
+        layout: &Layout,
+        compact_packet: bool,
+        tagged: Option<&TaggedEntry>,
     ) -> Result<Option<Self>, NativeCompileError> {
         let Some(proof) = region.numeric.as_ref() else {
             return Ok(None);
@@ -43,12 +92,13 @@ impl PrivatePhase {
         // First scope: fixed storage, exact Tail descendants and complete
         // source exports. Growing buffers, prepaid fragments and summarized
         // children keep their original implementation.
-        if proof.tagged.is_some()
-            || !proof
-                .phase
-                .as_ref()
+        let eligible = if tagged.is_some() {
+            Self::supports_ordered_folds(proof)
+        } else {
+            proof.tagged.is_none() && proof.phase.as_ref()
                 .is_some_and(|phase| phase.checked_children && phase.cold.is_empty())
-            || !proof.prepaid_sites.is_empty()
+        };
+        if !eligible || !proof.prepaid_sites.is_empty()
             || proof.arrays.iter().any(|array| array.appends)
             || proof.actions.iter().any(|(_, action)| action.grows())
             || !proof.writes()
@@ -58,12 +108,24 @@ impl PrivatePhase {
         let plan = prepared.plan();
         let facts = plan.facts();
         let carrier = region.tail.carrier().get();
+        let binding = |array: usize| -> Result<usize, NativeCompileError> {
+            let definition = &proof.arrays[array];
+            if let ArrayStorage::TaggedCarrier { value, field } = definition.storage {
+                return tagged.filter(|_| value == carrier)
+                    .and_then(|entry| entry.fields.get(field))
+                    .filter(|(_, ty)| ty.words == 6)
+                    .map(|(slot, _)| *slot)
+                    .ok_or_else(|| backend("ordered fold handoff lacks a current tagged matrix"));
+            }
+            Ok(layout.array_field(definition, carrier)?.0)
+        };
         let mut handoffs = Vec::new();
         for exit in &proof.exits {
             if exit.kind != ExitKind::Unsupported {
                 continue;
             }
-            if proof.action(exit.to) != Some(&Operation::Fallback) {
+            if !matches!((tagged, proof.action(exit.to)),
+                (None, Some(Operation::Fallback)) | (Some(_), Some(Operation::Reduce { .. }))) {
                 return Ok(None);
             }
             let mut outputs = BTreeMap::new();
@@ -80,7 +142,19 @@ impl PrivatePhase {
                     });
                 // The callee never changes source homes defined wholly before
                 // this region. Those current bindings remain in its caller.
+                let defined = defined || tagged.is_some() && proof.actions.iter().any(|(_, action)| {
+                    matches!(action, Operation::Reduce { fold }
+                        if fold.source.region.reduction.as_ref().is_some_and(|sum| sum.scalar == value))
+                });
                 if !defined {
+                    // Omitted child-local homes cannot be recreated. The source
+                    // proof only publishes the extraction scalar from a fold.
+                    if tagged.is_some() && facts.definition_sites(value).map_err(backend)?.iter().any(|definition| {
+                        definition.site().is_some_and(|site| proof.actions.iter().any(|(_, action)| {
+                            matches!(action, Operation::Reduce { fold }
+                                if fold.source.source_sites().any(|old| old == site))
+                        }))
+                    }) { return Ok(None); }
                     continue;
                 }
                 if plan.values()[value as usize].scalar_kind().is_some() {
@@ -101,7 +175,7 @@ impl PrivatePhase {
                             if ty.words != 6 {
                                 return Ok(None);
                             }
-                            let from = layout.array_field(&proof.arrays[*array], carrier)?.0;
+                            let from = binding(*array)?;
                             let to = layout.slot(value) + offset;
                             for lane in 0..6 {
                                 outputs.insert(to + lane, Output::Word(from + lane));
@@ -130,7 +204,7 @@ impl PrivatePhase {
                     if layout.ty(value).words != 6 {
                         return Ok(None);
                     }
-                    let from = layout.array_field(&proof.arrays[array], carrier)?.0;
+                    let from = binding(array)?;
                     let to = layout.slot(value);
                     for lane in 0..6 {
                         outputs.insert(to + lane, Output::Word(from + lane));
