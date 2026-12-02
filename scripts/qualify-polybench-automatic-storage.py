@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 
 
@@ -61,6 +62,7 @@ def main():
     parser.add_argument('--driver',type=Path,required=True)
     parser.add_argument('--out',type=Path,required=True)
     parser.add_argument('--case',required=True)
+    parser.add_argument('--changed-control',type=Path,help="Qualified strict Durbin complete-control directory with the reversed-r oracle.")
     parser.add_argument('--direct-output',action='store_true',help='Require the compiler-generated output-only entry and validate its refusal contract.')
     args=parser.parse_args()
     repo,driver,out=(i.resolve() for i in (args.repo,args.driver,args.out))
@@ -78,10 +80,28 @@ def main():
     source=fixtures/(args.case+'.mec')
     assert digest(source)==case['mech_sha256']
     template=source_root/'polybench_compact'
+    worker=template/'worker.rs'
     receipt={'schema':'mech.polybench.automatic-storage-qualification.v2','complete':False,
              'case':args.case,'compiler_sha256':digest(driver),'source_sha256':digest(source),
              'calls_timed':0,'forms':{},'host_inputs':'typed inputs plus caller-visible final output in direct mode; generated temporary storage has no harness bindings',
-             'worker_source_sha256':{f.name:digest(f) for f in (helper.WORKER, template/'automatic.rs')}}
+             'worker_source_sha256':{f.name:digest(f) for f in (worker, template/'automatic.rs')}}
+    durbin=args.case=='durbin'
+    if durbin:
+        if not args.changed_control or args.direct_output:
+            parser.error("Durbin requires --changed-control and uses the ordinary entry")
+        control=args.changed_control.resolve()
+        cr=load(control/'qualification.json')
+        assert cr['case']=='durbin' and cr['complete'] and cr['calls_timed']==0
+        assert cr['published_sources'][case['upstream_c_path']]==case['upstream_c_sha256']
+        assert cr['strict_kernel_sha256']==load(fixtures/'baseline-m3-mini.json')['runs']['durbin-mini']['c_binary_sha256']
+        assert digest(control/'strict-complete')==cr['control_sha256']
+        assert digest(control/'changed.stdout')==cr['changed_oracle']['raw_sha256']
+        rows=[line.split() for line in (control/'changed.stdout').read_text().splitlines()]
+        assert [r for r,_ in rows]==[struct.pack(">d",v).hex() for v in reversed(case['inputs']['r']['values'])]
+        changed=[int(y,16) for _,y in rows]
+        assert len(changed)==len(case['expected']) and all(math.isfinite(struct.unpack(">d",y.to_bytes(8,'big'))[0]) for y in changed)
+        receipt['changed_control']={'receipt_sha256':digest(control/'qualification.json'),'raw_sha256':digest(control/'changed.stdout')}
+        receipt['worker_source_sha256']['durbin.rs']=digest(template/'durbin.rs')
     numeric_keys=('status','origin','cells','shapes','liveout_sha256','max_absolute_error')
     all_words={}
     for form in ('original','decoded'):
@@ -96,24 +116,34 @@ def main():
         assert meta['symbol']=='mech_compact_closed_v2' and meta['object_sha256']==digest(obj)
         assert not meta['phase_observer'] and 'source_work' not in meta
         (folder/'packets.rs').write_text(helper.packets(case,meta,shapes))
-        shutil.copyfile(helper.WORKER,folder/'main.rs')
+        shutil.copyfile(worker,folder/'main.rs')
         shutil.copyfile(template/'automatic.rs',folder/'automatic.rs')
+        if durbin:
+            ports=[p for p in meta['inputs'] if 'array_element' in p['type']['kind']]
+            names=[bytes.fromhex(p['name'].removeprefix('mech-source-input-')).decode() for p in ports]
+            assert sorted(names)==['r','y']
+            (folder/'durbin_oracle.rs').write_text(f"const R_INDEX:usize={names.index('r')};\nconst CHANGED:&[u64]=&{changed};\n")
+            shutil.copyfile(template/'durbin.rs',folder/'durbin.rs')
         shutil.copyfile(repo/'src/core/tests/support/allocation_probe.rs',folder/'allocation_probe.rs')
         shutil.copytree(helper.RUNTIME,folder/'compact_runtime')
         rec=receipt['forms'][form]={'object_sha256':digest(obj),'metadata_sha256':digest(folder/'entry.metadata.json'),'actors':{},'probe':{},'changes':{}}
         rec['packet_source_sha256'] = digest(folder/'packets.rs')
+        if durbin:
+            rec['changed_oracle_source_sha256']=digest(folder/'durbin_oracle.rs')
         if args.direct_output:
             route = meta['automatic_matrix_storage']
             assert route['selected'] and route['direct_entry']['symbol'] == 'mech_compact_f64_into_v1'
             rec['placement'] = route
         for kind in ('score','probe'):
-            for actor in (('whole','raw') if args.direct_output else ('whole',)):
+            for actor in (('whole','prepared') if durbin else ('whole','raw') if args.direct_output else ('whole',)):
                 # Both ordinary actors compile the identical host with identical flags.
-                stem = kind + ('-raw' if actor == 'raw' else '')
+                stem = kind if actor=='whole' else kind+'-'+actor
                 binary = folder/stem
                 cmd = ['rustc','--edition=2024','-C','opt-level=3','-C','panic=abort','-C','link-arg=entry.o','--cfg','automatic_storage']
                 if actor == 'raw':
                     cmd += ['--cfg','direct_output']
+                if durbin:
+                    cmd += ['--cfg','durbin_controls']
                 if kind == 'probe':
                     cmd += ['--cfg','allocation_probe']
                 cmd += ['main.rs','-o',stem]

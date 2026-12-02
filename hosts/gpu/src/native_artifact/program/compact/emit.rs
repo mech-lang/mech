@@ -255,7 +255,7 @@ fn define_with_pool<M: Module>(
             "site_key":"canonical plan block index; null is unscoped entry or exit work",
             "storage":"logical successful payload requests, bytes, heap-helper copies, zeroed bytes; independent of system allocator calls",
             "copies":"explicit compact array copies and committed masked write-back, in addition to heap-helper copies",
-            "materialized_cells":"completed compact F64 matrix-operator kernels, rectangular maps (selected cells), and uniform fills; excludes borrowed reshapes, partial failed maps, source fallback scalar appends and in-place writes inside phase bodies",
+            "materialized_cells":"completed compact F64 matrix-operator kernels, rectangular maps (selected cells), uniform fills, and actual paired/center/endpoint writes in completed reflected phase maps; excludes borrowed reshapes, source fallback scalar appends and other in-place phase writes",
             "peak_while_active":"whole heap live payload high-water within each source operation, not retained size per value",
             "phase_calls":"actual dispatched compact numeric bodies, attributed to source header",
             "source_actions":plan.blocks().iter().map(|block| match block.action() {

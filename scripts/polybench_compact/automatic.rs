@@ -254,3 +254,7 @@ pub(super) fn run() {
         }
     }
 }
+
+#[cfg(durbin_controls)]
+#[path = "durbin.rs"]
+pub(super) mod durbin;

@@ -30,6 +30,10 @@ SCOPE = {
         "visible":"C (caller-owned input/output)", "mutable_inputs":["C"], "c_scratch":[],
         "included":["call the published kernel_gemm on caller-owned C; scale C by beta, then accumulate (alpha*A[i,k])*B[k,j] in source order"],
         "prepared":"A, B, C, alpha and beta initialized by the published initializer; restore C from its snapshot before cache preparation"},
+    "durbin": {"header":"fa4fb13ad8dbf44edf1136ecdc9356bcb4ee62c1486432ef40b7dc1397a7f99c",
+        "visible":"y (returned vector)", "mutable_inputs":[], "c_scratch":["z (local to kernel_durbin)"],
+        "included":["allocate the published y array and call the original kernel_durbin, including its local prefix scratch","free y"],
+        "prepared":"r bound and initialized by the published initializer"},
 }
 
 def sha(path):
@@ -88,7 +92,7 @@ def main():
     calls=v.validation(check.stdout.decode(),len(values),False)
     mats=case["inputs"]
     shape=([mats["A"]["shape"][0],mats["D"]["shape"][1]] if name=="3mm"
-           else mats[scope["mutable_inputs"][0]]["shape"])
+           else mats["y"]["shape"] if name=="durbin" else mats[scope["mutable_inputs"][0]]["shape"])
     assert all(c["shapes"]==[shape] for c in calls.values())
     # Verify every live-out against the fixture in Python as well as in the C call.
     for segment in check.stdout.decode().split("call ")[1:]:
@@ -125,6 +129,15 @@ def main():
                        "command":[str(kernel),"1"]}}
     receipt["matrix_shapes"]={k:v["shape"] for k,v in mats.items() if isinstance(v,dict) and "shape" in v}
     receipt["visible_shape"]=shape
+    if name=="durbin":
+        changed=subprocess.run([str(target),"changed"],cwd=out,env=env,capture_output=True,check=True)
+        (out/"changed.stdout").write_bytes(changed.stdout)
+        rows=[line.split() for line in changed.stdout.decode().splitlines()]
+        assert len(rows)==len(values) and all(len(row)==2 for row in rows)
+        assert [r for r,_ in rows]==[struct.pack(">d",x).hex() for x in reversed(mats["r"]["values"])]
+        assert all(math.isfinite(struct.unpack(">d",bytes.fromhex(y))[0]) for _,y in rows)
+        receipt["changed_oracle"]={"method":"published strict kernel on reversed r","raw_sha256":sha(out/"changed.stdout"),
+                                   "rows":len(rows)}
     if name=="gemm":
         receipt["scalars"]={k:mats[k] for k in ("alpha","beta")}
         receipt["whole_timer_segments"]=["kernel_gemm"]

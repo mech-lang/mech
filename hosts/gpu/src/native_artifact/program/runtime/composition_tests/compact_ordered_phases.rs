@@ -81,3 +81,76 @@ fn compact_outer_phase_uses_source_ordered_folds_and_exact_cold_exports() {
         }
     }
 }
+
+#[test]
+fn compact_reflected_map_counts_only_completed_selected_stores_in_linked_objects() {
+    use std::{fs, path::Path, process::Command};
+    let config =
+        NativeCompilerConfiguration::capture([("MECH_COMPACT_SOURCE_WORK".into(), "1".into())]);
+    let catalog = mech_stdlib::source_catalog();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/polybench/durbin.mec"
+    ));
+    for artifact in super::artifacts(source) {
+        let (object, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+            &artifact, &catalog, &config, true, None,
+        )
+        .unwrap();
+        let phase = meta["numeric_phases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|phase| phase["reflected_maps"].is_array())
+            .unwrap();
+        let [map] = phase["reflected_maps"].as_array().unwrap().as_slice() else {
+            panic!("one selected map")
+        };
+        assert_eq!(map["bank_elements"], 40);
+        assert_eq!(meta["input_words"], 13);
+        assert_eq!(meta["output_words"], 6);
+        let mut args = vec![
+            phase["header"].as_u64().unwrap(),
+            map["site"].as_u64().unwrap(),
+        ];
+        for name in ["r", "y", "n"] {
+            let port = meta["inputs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| {
+                    mech_engine::decode_source_input_name(p["name"].as_str().unwrap()).as_deref()
+                        == Some(name)
+                })
+                .unwrap();
+            args.push(port["input_offset"].as_u64().unwrap());
+        }
+        let temp = tempfile::tempdir().unwrap();
+        fs::write(temp.path().join("entry.o"), object).unwrap();
+        let worker = temp
+            .path()
+            .join(format!("worker{}", std::env::consts::EXE_SUFFIX));
+        let link = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+            .current_dir(temp.path())
+            .args(["--edition=2024", "-C", "link-arg=entry.o", "-o"])
+            .arg(&worker)
+            .arg(root.join("tests/support/compact_reflected_map.rs"))
+            .output()
+            .unwrap();
+        assert!(
+            link.status.success(),
+            "{}",
+            String::from_utf8_lossy(&link.stderr)
+        );
+        let run = Command::new(worker)
+            .args(args.iter().map(u64::to_string))
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+    }
+}

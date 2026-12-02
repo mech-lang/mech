@@ -197,12 +197,13 @@ impl TaggedEntry {
         code: CodePlan<'_>,
         region: &crate::native_artifact::program::prepare::tail::Region,
         proof: &Proof,
+        reflected: Option<&private::ReflectedMap>,
     ) -> Result<Self, NativeCompileError> {
         let variant = proof.tagged.as_deref().ok_or_else(|| backend("no tagged carrier proof"))?;
         let prefix = variant.prefix.as_deref().ok_or_else(|| backend("no common tagged prefix"))?;
         let phase = proof.phase.as_ref().ok_or_else(|| backend("no numeric phase schedule"))?;
         let carrier = region.tail.carrier().get();
-        let ordered_folds = PrivatePhase::supports_ordered_folds(proof);
+        let ordered_folds = PrivatePhase::supports_summaries(proof, reflected);
         let refusal = if variant.carrier != carrier { Some("tagged proof belongs to a different carrier") }
             else if phase.loops.len() != 1 { Some("tagged entry requires exactly one loop") }
             else if phase.checked_children && !ordered_folds { Some("tagged entry has checked children") }
@@ -213,7 +214,7 @@ impl TaggedEntry {
             else if !proof.map_banks.is_empty() { Some("tagged map banks have no compact old/new binding") }
             else if proof.arrays.iter().any(|a| a.appends) { Some("tagged array appends require growing storage") }
             else if proof.arrays.iter().any(|a| matches!(a.storage, ArrayStorage::PhaseLocal { .. })) { Some("tagged phase-local array lacks an entry owner") }
-            else if proof.actions.iter().any(|(_, a)| matches!(a, Operation::Map { .. })) { Some("tagged map operation lacks a compact destination") }
+            else if reflected.is_none() && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Map { .. })) { Some("tagged map operation lacks a compact destination") }
             else if !ordered_folds && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Reduce { .. })) { Some("tagged reduction lacks a compact fold binding") }
             else if proof.actions.iter().any(|(_, a)| matches!(a, Operation::Fallback)) { Some("tagged source requires ordinary fallback") }
             else { None };
@@ -222,6 +223,9 @@ impl TaggedEntry {
             return Err(backend("carrier layout lacks tagged variants"));
         };
         let ordinal = prefix.longest;
+        if reflected.is_some_and(|map| map.post.recurring_tag != ordinal) {
+            return Err(backend("reflected map requires its proved post-write carrier"));
+        }
         let payload = variants.get(ordinal as usize).ok_or_else(|| backend("tagged prefix ordinal absent from carrier layout"))?;
         let tag_slot = layout.slot(carrier);
         let mut fields = payload.ty.as_ref().ok_or_else(|| backend("tagged payload lacks fields"))?.leaves();
@@ -243,7 +247,13 @@ impl TaggedEntry {
             }
             bindings.insert(*word, *slot);
         }
-        let captures = numeric_minimal::compact_scalar_captures(code, region, None)?;
+        // Checked summaries bind their cold continuation words once the
+        // concrete private contract has been assembled below.
+        let captures = if proof.exits.is_empty() {
+            numeric_minimal::compact_scalar_captures(code, region, None)?
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             tag_slot,
             ordinal,
@@ -648,6 +658,9 @@ impl Phase {
             let unique = b.ins().icmp_imm(IntCC::Equal, count, 1);
             b.ins().brif(unique, next, &[], fallback, &[]);
             b.switch_to_block(next);
+        }
+        if let Some(map) = self.private.as_ref().and_then(|p| p.reflected.as_ref()) {
+            map.guard_bank(b, words, &self.arrays, fallback);
         }
         for &array in &self.fixed_arrays {
             let base = self.arrays[array].0;
@@ -1267,8 +1280,11 @@ pub(super) fn define<M: Module>(
             }
         };
         let Some(proof) = region.numeric.as_ref() else { continue };
+        let reflected = if proof.actions.iter().any(|(_,op)| matches!(op, Operation::Map { .. })) {
+            PrivatePhase::reflected_map(prepared, region, proof)
+        } else { None };
         let mut tagged = if proof.tagged.is_some() {
-            match TaggedEntry::derive(layout, code, region, proof) {
+            match TaggedEntry::derive(layout, code, region, proof, reflected.as_ref()) {
                 Ok(entry) => Some(entry),
                 Err(error) => {
                     if diagnostic_enabled {
@@ -1281,7 +1297,7 @@ pub(super) fn define<M: Module>(
             None
         };
         let private = if let Some(entry) = tagged.as_mut().filter(|_| !proof.exits.is_empty()) {
-            let Some(contract) = PrivatePhase::derive_tagged_folds(prepared, region, layout, entry)? else {
+            let Some(contract) = PrivatePhase::derive_tagged_folds(prepared, region, layout, entry, reflected)? else {
                 reject("ordered fold lacks an exact checked cold export");
                 continue;
             };
@@ -1364,8 +1380,10 @@ pub(super) fn define<M: Module>(
         let ordered_folds = tagged.is_some() && private.is_some();
         if ordered_folds {
             for (_, action) in &proof.actions {
-                if let Operation::Reduce { fold } = action {
-                    source_sites.extend(fold.source.source_sites().map(|site| site as usize));
+                match action {
+                    Operation::Reduce { fold } => source_sites.extend(fold.source.source_sites().map(|site| site as usize)),
+                    Operation::Map { replacement } => source_sites.extend(replacement.source.source_sites().map(|site| site as usize)),
+                    _ => {}
                 }
             }
             source_sites.sort_unstable();

@@ -234,12 +234,27 @@ impl Arrays {
         &self, b: &mut FunctionBuilder<'_>, kind: u8,
         amount: impl FnOnce(&mut FunctionBuilder<'_>) -> Value,
     ) {
-        if let Some(callback) = self.work_observer {
-            let event = work_events::encode(kind, self.source_site.get());
+        let _ = self.work_at(b, self.source_site.get(), kind, amount);
+    }
+
+    /// Attribute physical writes inside a private map to its canonical site.
+    pub(in crate::native_artifact) fn map_stores(
+        &self, b: &mut FunctionBuilder<'_>, site: usize, cells: i64,
+    ) -> Option<Inst> {
+        let source = Some(u32::try_from(site).expect("canonical source site"));
+        self.work_at(b, source, work_events::CELLS, |b| b.ins().iconst(types::I64, cells))
+    }
+
+    fn work_at(
+        &self, b: &mut FunctionBuilder<'_>, source: Option<u32>, kind: u8,
+        amount: impl FnOnce(&mut FunctionBuilder<'_>) -> Value,
+    ) -> Option<Inst> {
+        self.work_observer.map(|callback| {
+            let event = work_events::encode(kind, source);
             let event = b.ins().iconst(types::I64, event as i64);
             let amount = amount(b);
-            b.ins().call(callback, &[self.heap, event, amount]);
-        }
+            b.ins().call(callback, &[self.heap, event, amount])
+        })
     }
     fn observe_backing(&self, b: &mut FunctionBuilder<'_>) {
         self.work(b, work_events::BACKING, |b| b.ins().iconst(types::I64, 0));

@@ -1910,6 +1910,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         scratch,
                         replacement.source.elements,
                         reduction_miss.ok_or_else(|| backend("post-write map lost rollback"))?,
+                        |_, _| {},
                     )?;
                     super::numeric_phase_maps::MapEmission {
                         mask: None,

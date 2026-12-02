@@ -161,7 +161,7 @@ pub(in crate::native_artifact) fn compact_scalar_captures(
 }
 
 pub(in crate::native_artifact) struct Boundary<'a> {
-    storage: Option<&'a crate::native_artifact::program::compact::arrays::Arrays>,
+    pub(super) storage: Option<&'a crate::native_artifact::program::compact::arrays::Arrays>,
     owners: Vec<Option<cranelift_frontend::Variable>>,
     fixed_capacities: Vec<Option<Value>>,
     no_growth: Option<&'a crate::native_artifact::program::compact::NoGrowth>,

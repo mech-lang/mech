@@ -149,7 +149,7 @@ fn main() { workspace::run(); }
 
 #[cfg(automatic_storage)]
 mod automatic;
-#[cfg(automatic_storage)]
+#[cfg(all(automatic_storage, not(durbin_controls)))]
 fn main() { automatic::run(); }
 
 #[cfg(not(any(workspace_graph, automatic_storage)))]
@@ -163,3 +163,6 @@ fn main() {
         invoke(label, &mut heap, &bindings, timed, EXPECTED);
     }
 }
+
+#[cfg(all(automatic_storage, durbin_controls))]
+fn main() { automatic::durbin::run(); }

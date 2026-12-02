@@ -61,6 +61,7 @@ pub(super) fn emit_private(
     base: Value,
     elements: u64,
     miss: Block,
+    stores: impl FnMut(&mut FunctionBuilder<'_>, i64),
 ) -> Result<super::numeric_transaction::LoopBound, NativeCompileError> {
     let cutoff = words.read(b, recipe.cutoff as usize);
     let low = b
@@ -80,7 +81,7 @@ pub(super) fn emit_private(
             });
         }
     }
-    let (header, latch) = emit_body(b, recipe, base, cutoff, &captures)?;
+    let (header, latch) = emit_body(b, recipe, base, cutoff, &captures, stores)?;
     Ok(super::numeric_transaction::LoopBound {
         header,
         latches: [latch].into_iter().collect(),
@@ -94,6 +95,7 @@ fn emit_body(
     base: Value,
     cutoff: Value,
     captures: &BTreeMap<u32, Value>,
+    mut stores: impl FnMut(&mut FunctionBuilder<'_>, i64),
 ) -> Result<(Block, Block), NativeCompileError> {
     // The interval1..cutoff is closed under p(i)=cutoff-i. Distinct
     // components never read one another. No helper/error/debit follows a store.
@@ -139,6 +141,7 @@ fn emit_body(
     b.ins().store(MemFlags::new(), left_result, left_pointer, 0);
     b.ins()
         .store(MemFlags::new(), right_result, right_pointer, 0);
+    stores(b, 2);
     let next = b.ins().iadd_imm(at, 1);
     b.def_var(index, next);
     b.ins().jump(head, &[]);
@@ -152,11 +155,13 @@ fn emit_body(
     let old = b.ins().load(types::F64, MemFlags::new(), pointer, 0);
     let result = expression(b, &recipe.active, &recipe.reads, captures, old, old)?;
     b.ins().store(MemFlags::new(), result, pointer, 0);
+    stores(b, 1);
     b.ins().jump(endpoint, &[]);
     b.switch_to_block(endpoint);
     let pointer = address(b, base, cutoff);
     let unused = b.ins().f64const(0.0);
     let result = expression(b, &recipe.endpoint, &[], captures, unused, unused)?;
     b.ins().store(MemFlags::new(), result, pointer, 0);
+    stores(b, 1);
     Ok((head, body))
 }

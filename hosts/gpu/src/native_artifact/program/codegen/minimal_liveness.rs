@@ -102,7 +102,13 @@ pub(super) fn required(
                         e.used(shadow + proof.view(array) + at);
                     }
                 }
-                e.used(shadow + proof.private_flag(replacement.target));
+                // A compact paired update has a checked handoff for this site,
+                // and its caller owns the exclusive bank throughout the call.
+                if let Some(exports) = handoffs.get(&site) {
+                    for &(_, source) in exports { e.used(source); }
+                } else {
+                    e.used(shadow + proof.private_flag(replacement.target));
+                }
                 if let Some(bank) = proof.map_bank(replacement.target) {
                     e.used(shadow + bank);
                     e.writes.insert(shadow + proof.view(replacement.target));

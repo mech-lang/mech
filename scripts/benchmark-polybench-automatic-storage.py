@@ -57,6 +57,8 @@ def validated_arm(folder, case_name, source, expected_count, required):
         files = [("entry.o","object_sha256"),("score","score_sha256"),("probe","probe_sha256"),("packets.rs","packet_source_sha256")]
         if "raw" in required:
             files.extend([("score-raw","score-raw_sha256"),("probe-raw","probe-raw_sha256")])
+        if "prepared" in required:
+            files.extend([("score-prepared","score-prepared_sha256"),("probe-prepared","probe-prepared_sha256")])
         for file,key in files:
             fingerprint=sha(folder/form/file)
             require(fingerprint==f[key],f"{folder}/{form}/{file} fingerprint changed")
@@ -84,8 +86,10 @@ def setup(args):
     source=sha(fixture/(case_name+".mec"))
     require(source==case["mech_sha256"],"source changed")
     n=len(case["expected"])
-    pf,pa=validated_arm(prev,case_name,source,n,["whole"])
-    modes=["whole","raw"] if args.lane=="kernel" else ["whole"]
+    prepared=args.lane=="prepared"
+    require(not (case_name=="durbin" and args.lane=="kernel"),"Durbin requires the prepared ordinary entry")
+    pf,pa=validated_arm(prev,case_name,source,n,["whole","prepared"] if prepared else ["whole"])
+    modes=["whole","raw"] if args.lane=="kernel" else ["whole","prepared"] if prepared else ["whole"]
     cf,ca=validated_arm(cand,case_name,source,n,modes)
     require(pa["whole"]["actual"]["liveout_sha256"]==ca["whole"]["actual"]["liveout_sha256"],"cross-compiler output disagreement")
     for form in ("original","decoded"):
@@ -95,6 +99,9 @@ def setup(args):
         require(older["worker_source_sha256"] == newer["worker_source_sha256"]
                 and older["forms"][form]["score_link"] == newer["forms"][form]["score_link"],
                 "ordinary workers require identical host sources and build flags")
+        if prepared:
+            require(older["forms"][form]["score-prepared_link"]==newer["forms"][form]["score-prepared_link"],
+                    "prepared entry requires identical mutually checked host flags")
     c=read(control/"qualification.json")
     pinned=read(fixture/"baseline-m3-mini.json")["runs"][case_name+"-mini"]["c_binary_sha256"]
     validation=repo/"scripts/qualify-polybench-compact-call.py"
@@ -112,6 +119,17 @@ def setup(args):
             "strict controls or qualification changed")
     require(all(c["calls"][name]["cells"]==n and c["calls"][name]["status"]==0 for name in ("warm","actual")),
             "missing complete C live-outs")
+    if case_name=="durbin":
+        require(c["upstream_mutated_inputs"]==[] and c["visible_shape"]==case["inputs"]["y"]["shape"]
+                and c["changed_oracle"]["raw_sha256"]==sha(control/"changed.stdout"),
+                "Durbin requires the checked strict recurrence and changed-r oracle")
+        for arm in (prev,cand):
+            receipt=read(arm/"qualification.json")
+            require(receipt["changed_control"]=={"receipt_sha256":sha(control/"qualification.json"),
+                                                 "raw_sha256":sha(control/"changed.stdout")},"changed control mismatch")
+            for form in ("original","decoded"):
+                require(receipt["forms"][form]["changed_oracle_source_sha256"]==
+                        sha(arm/form/"durbin_oracle.rs"),"changed input header mismatch")
     if case_name=="gemm":
         matrices={k:case["inputs"][k]["shape"] for k in ("A","B","C")}
         require(c["matrix_shapes"]==matrices and c["visible_shape"]==matrices["C"]
@@ -129,13 +147,18 @@ def setup(args):
     expected={"previous":pa["whole"]["actual"],"candidate":ca["whole"]["actual"],"complete-c":c["calls"]["actual"]}
     if "raw" in modes:
         expected["raw"]=ca["raw"]["actual"]
+    if prepared:
+        for role,folder,arm in [("previous-prepared",prev,pa),("candidate-prepared",cand,ca)]:
+            workers[role]=[str(folder/"original/score-prepared"),"prepared"]
+            expected[role]=arm["prepared"]["actual"]
     return workers,fingerprint,expected,case["expected"],checks(validation)
 
 
 def order(case,lane,phase):
     seed=int.from_bytes(hashlib.sha256((case+"/automatic-storage-uniform-host-v2/"+lane+"/"+phase).encode()).digest()[:8],"big")
     rng=random.Random(seed)
-    roles=["previous","candidate","complete-c"] if lane=="whole" else ["raw","pinned-c"]
+    roles=(["previous","candidate","complete-c"] if lane=="whole" else
+           ["previous-prepared","candidate-prepared","pinned-c"] if lane=="prepared" else ["raw","pinned-c"])
     permutations=list(itertools.permutations(roles))
     schedule=[]
     for _ in range(4):
@@ -179,10 +202,12 @@ def main():
     p.add_argument("action",choices=("plan","run"))
     for key in ("repo","previous","candidate","control","strict-kernel","out"):
         p.add_argument("--"+key,type=lambda arg:Path(arg).resolve(),required=True)
-    p.add_argument("--case",choices=("3mm","doitgen","gemm"),default="3mm")
-    p.add_argument("--lane",choices=("whole","kernel"),required=True)
+    p.add_argument("--case",choices=("3mm","doitgen","gemm","durbin"),default="3mm")
+    p.add_argument("--lane",choices=("whole","kernel","prepared"),required=True)
     p.add_argument("--phase",choices=("screen","confirm"),required=True)
     args=p.parse_args()
+    if args.lane=="prepared" and args.case!="durbin":
+        p.error("the prepared ordinary-entry lane currently has a complete Durbin control")
     workers,fingerprints,expected,values,validation=setup(args)
     roles,seed,schedule=order(args.case,args.lane,args.phase)
     whole=args.lane=="whole"
@@ -197,6 +222,9 @@ def main():
                        "candidate direct / pinned kernel C; absolute ratio only"),
            "uncertainty":"10,000 joint block bootstrap draws stratified by four balanced six-block epochs; percentile 95% limits",
            "calls_timed":0}
+    if args.lane=="prepared":
+        fixed["boundary"]="One complete ordinary mech_compact_closed_v2 call on a prepared packet, system heap and result descriptor. Source-required storage, allocation, numerical work and owned output construction are inside. Input setup, inspection and release are outside. Compare to the published strict C kernel with its returned y storage ready and recurrence scratch local to the kernel."
+        fixed["estimand"]="previous prepared ordinary / pinned kernel C and candidate prepared ordinary / pinned kernel C; previous/candidate speedup"
     out=args.out
     if args.action=="plan":
         out.mkdir(parents=True,exist_ok=False)
@@ -248,6 +276,10 @@ def main():
             for form in ("original","decoded"):
                 tar.add(folder/form/"entry.o",arcname=f"{role}/{form}/entry.o")
             tar.add(folder/"original/score",arcname=role+"/original/score")
+            if args.lane=="prepared":
+                tar.add(folder/"original/score-prepared",arcname=role+"/original/score-prepared")
+            if args.case=="durbin":
+                tar.add(folder/"original/durbin_oracle.rs",arcname=role+"/original/durbin_oracle.rs")
         if args.lane=="kernel":
             tar.add(args.candidate/"original/score-raw",arcname="candidate/original/score-raw")
         for f in sorted(args.control.rglob("*")):

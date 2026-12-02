@@ -24,31 +24,103 @@ pub(super) enum Export {
     Shadow(usize),
 }
 
+pub(in crate::native_artifact) struct ReflectedMap {
+    pub post: crate::native_artifact::program::prepare::numeric_phase::post_write::PostWrite,
+    pub recipe: crate::native_artifact::program::prepare::numeric_phase::paired_maps::Recipe,
+}
+
+impl ReflectedMap {
+    /// The post-write proof pins these fixed source views throughout the
+    /// recurring tag. Verify exact target geometry and disjoint captured spans
+    /// while fallback can still resume the untouched source header.
+    pub(super) fn guard_bank(
+        &self, b: &mut FunctionBuilder<'_>, words: &Words, arrays: &[(usize, bool)], fallback: Block,
+    ) {
+        let target = arrays[self.post.array].0;
+        let base = words.read(b, target);
+        let length = words.read(b, target + 1);
+        let capacity = words.read(b, target + 2);
+        let mut good = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+        for (lane, expected) in [(1, self.post.elements), (3, self.post.extents[0]), (4, self.post.extents[1])] {
+            let actual = words.read(b, target + lane);
+            let exact = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+            good = b.ins().band(good, exact);
+        }
+        let nonnull = b.ins().icmp_imm(IntCC::NotEqual, base, 0);
+        let low = b.ins().band_imm(base, 7);
+        let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
+        good = b.ins().band(good, nonnull);
+        good = b.ins().band(good, aligned);
+        let bytes = b.ins().iconst(types::I64, (self.post.elements * 8) as i64);
+        let (end, overflow) = b.ins().uadd_overflow(base, bytes);
+        let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+        good = b.ins().band(good, fits);
+        for (id, &(slot, _)) in arrays.iter().enumerate() {
+            if id == self.post.array { continue; }
+            let ptr = words.read(b, slot);
+            let count = words.read(b, slot + 1);
+            let empty = b.ins().icmp_imm(IntCC::Equal, count, 0);
+            let bounded = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, isize::MAX as i64 / 8);
+            let bytes = b.ins().imul_imm(count, 8);
+            let (other_end, overflow) = b.ins().uadd_overflow(ptr, bytes);
+            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, ptr);
+            let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, other_end, base);
+            let disjoint = b.ins().bor(before, after);
+            let disjoint = b.ins().bor(empty, disjoint);
+            good = b.ins().band(good, bounded);
+            good = b.ins().band(good, fits);
+            good = b.ins().band(good, disjoint);
+        }
+        let admitted = b.create_block();
+        b.ins().brif(good, admitted, &[], fallback, &[]);
+        b.switch_to_block(admitted);
+    }
+}
+
 pub(in crate::native_artifact) struct PrivatePhase {
     proof: *const Proof,
     compact_packet: bool,
+    pub(in crate::native_artifact) reflected: Option<ReflectedMap>,
     pub(super) handoffs: Vec<Handoff>,
 }
 
 impl PrivatePhase {
-    /// All ordinary exits must precede an exact ordered fold. A rejected fold
-    /// has performed no writes; its cold source restarts only that operation.
-    pub(super) fn supports_ordered_folds(proof: &Proof) -> bool {
+    /// A one-time source write creates the recurring state's only writable bank.
+    /// The paired recipe proves all active reads stay within one old pair.
+    pub(super) fn reflected_map(
+        prepared: &PreparedNativeProgram, region: &Region, proof: &Proof,
+    ) -> Option<ReflectedMap> {
+        use crate::native_artifact::program::prepare::numeric_phase::{paired_maps::Recipe, post_write::PostWrite};
+        if !proof.arrays.iter().all(|v| v.width == 8) {
+            return None;
+        }
+        let post = PostWrite::derive(&prepared.plan().facts(), &prepared.metadata().buffer_frames,
+            &prepared.metadata().scalar_aggregates, &region.tail, proof)?;
+        let Operation::Map { replacement } = proof.action(post.map_site)? else { return None };
+        let recipe = Recipe::derive(prepared.plan(), proof, replacement)?;
+        Some(ReflectedMap { post, recipe })
+    }
+
+    /// A rejected summary exposes the exact current word/owner packet; every
+    /// fallible check precedes its first mutation.
+    pub(super) fn supports_summaries(proof: &Proof, reflected: Option<&ReflectedMap>) -> bool {
         let Some(phase) = &proof.phase else { return false };
-        let folds: BTreeSet<_> = proof.actions.iter().filter_map(|(site, action)| {
-            matches!(action, Operation::Reduce { .. }).then_some(*site)
+        let summaries: BTreeSet<_> = proof.actions.iter().filter_map(|(site, action)| {
+            matches!(action, Operation::Reduce { .. } | Operation::Map { .. }).then_some(*site)
         }).collect();
-        !folds.is_empty()
+        !summaries.is_empty()
             && proof.tagged.is_some()
             && phase.loops.len() == 1
             && phase.cold.is_empty()
             && proof.prepaid_sites.is_empty()
-            && phase.summaries.iter().map(|s| s.site).collect::<BTreeSet<_>>() == folds
+            && phase.summaries.iter().map(|s| s.site).collect::<BTreeSet<_>>() == summaries
             && proof.exits.iter().all(|e| e.kind == ExitKind::Unsupported
-                && !e.retire_carrier && e.frames.is_empty() && folds.contains(&e.to))
-            && folds.iter().all(|site| proof.exits.iter().filter(|e| e.to == *site).count() == 1)
+                && !e.retire_carrier && e.frames.is_empty() && summaries.contains(&e.to))
+            && summaries.iter().all(|site| proof.exits.iter().filter(|e| e.to == *site).count() == 1)
             && proof.actions.iter().all(|(site, action)| match action {
-                Operation::Map { .. } | Operation::Fallback => false,
+                Operation::Map { .. } => reflected.is_some_and(|map| map.post.map_site == *site),
+                Operation::Fallback => false,
                 Operation::Reduce { fold } => fold.source.entry as usize == *site
                     && fold.source.region.nested.is_empty()
                     && fold.source.region.reduction.is_some()
@@ -66,8 +138,9 @@ impl PrivatePhase {
         region: &Region,
         layout: &Layout,
         tagged: &TaggedEntry,
+        reflected: Option<ReflectedMap>,
     ) -> Result<Option<Self>, NativeCompileError> {
-        Self::derive_inner(prepared, region, layout, false, Some(tagged))
+        Self::derive_inner(prepared, region, layout, false, Some(tagged), reflected)
     }
 
     pub(super) fn derive(
@@ -76,7 +149,7 @@ impl PrivatePhase {
         layout: &Layout,
         compact_packet: bool,
     ) -> Result<Option<Self>, NativeCompileError> {
-        Self::derive_inner(prepared, region, layout, compact_packet, None)
+        Self::derive_inner(prepared, region, layout, compact_packet, None, None)
     }
 
     fn derive_inner(
@@ -85,6 +158,7 @@ impl PrivatePhase {
         layout: &Layout,
         compact_packet: bool,
         tagged: Option<&TaggedEntry>,
+        reflected: Option<ReflectedMap>,
     ) -> Result<Option<Self>, NativeCompileError> {
         let Some(proof) = region.numeric.as_ref() else {
             return Ok(None);
@@ -93,7 +167,7 @@ impl PrivatePhase {
         // source exports. Growing buffers, prepaid fragments and summarized
         // children keep their original implementation.
         let eligible = if tagged.is_some() {
-            Self::supports_ordered_folds(proof)
+            Self::supports_summaries(proof, reflected.as_ref())
         } else {
             proof.tagged.is_none() && proof.phase.as_ref()
                 .is_some_and(|phase| phase.checked_children && phase.cold.is_empty())
@@ -125,7 +199,7 @@ impl PrivatePhase {
                 continue;
             }
             if !matches!((tagged, proof.action(exit.to)),
-                (None, Some(Operation::Fallback)) | (Some(_), Some(Operation::Reduce { .. }))) {
+                (None, Some(Operation::Fallback)) | (Some(_), Some(Operation::Reduce { .. } | Operation::Map { .. }))) {
                 return Ok(None);
             }
             let mut outputs = BTreeMap::new();
@@ -151,8 +225,11 @@ impl PrivatePhase {
                     // proof only publishes the extraction scalar from a fold.
                     if tagged.is_some() && facts.definition_sites(value).map_err(backend)?.iter().any(|definition| {
                         definition.site().is_some_and(|site| proof.actions.iter().any(|(_, action)| {
-                            matches!(action, Operation::Reduce { fold }
-                                if fold.source.source_sites().any(|old| old == site))
+                            match action {
+                                Operation::Reduce { fold } => fold.source.source_sites().any(|old| old == site),
+                                Operation::Map { replacement } => replacement.source.source_sites().any(|old| old == site),
+                                _ => false,
+                            }
                         }))
                     }) { return Ok(None); }
                     continue;
@@ -246,6 +323,7 @@ impl PrivatePhase {
             proof,
             compact_packet,
             handoffs,
+            reflected,
         }))
     }
 

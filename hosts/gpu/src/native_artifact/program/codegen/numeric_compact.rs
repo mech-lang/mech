@@ -57,6 +57,12 @@ pub(in crate::native_artifact) struct Report {
     proven_child_entry_checks: Vec<(usize, super::traversal_facts::Check)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ordered_folds: Vec<(usize, u32, u64)>,
+    /// Exact callback instructions for source-work Objects only. These are
+    /// counted separately from arithmetic and storage-service calls.
+    #[serde(skip)]
+    store_observers: BTreeSet<cranelift_codegen::ir::Inst>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reflected_maps: Vec<(usize, u32, u64)>,
     pub typed_stores: Vec<(usize, u8)>,
     pub first_change_boundaries: Vec<usize>,
     pub cold_exits: Vec<(usize, usize)>,
@@ -308,6 +314,8 @@ pub(in crate::native_artifact) fn emit(
         version_entry_gates: Vec::new(),
         proven_child_entry_checks: Vec::new(),
         ordered_folds: Vec::new(),
+        store_observers: BTreeSet::new(),
+        reflected_maps: Vec::new(),
         typed_stores: Vec::new(),
         first_change_boundaries: Vec::new(),
         cold_exits: proof
@@ -497,10 +505,31 @@ pub(in crate::native_artifact) fn emit(
                 report.source_instructions(b.func.dfg.num_insts() - before)?;
                 continue;
             }
-            Some(Operation::Map { .. }) => {
-                return Err(backend(
-                    "scalar fold requires canonical finite source admission",
-                ));
+            Some(Operation::Map { replacement }) => {
+                let map = private.filter(|p| p.permits(proof))
+                    .and_then(|p| p.reflected.as_ref())
+                    .filter(|m| m.post.map_site == site && m.post.array == replacement.target)
+                    .ok_or_else(|| backend("compact source map lacks a paired exclusive bank"))?;
+                let base = words.read(b, shadow + proof.view(replacement.target));
+                let miss = b.create_block();
+                b.set_cold_block(miss);
+                boundaries.insert(miss);
+                super::numeric_paired_maps::emit_private(
+                    b, &words, &map.recipe, base, map.post.elements, miss,
+                    |b, cells| {
+                        if let Some(call) = native.storage.and_then(|storage| storage.map_stores(b, site, cells)) {
+                            report.store_observers.insert(call);
+                        }
+                    },
+                )?;
+                b.ins().jump(target(replacement.source.after), &[]);
+                b.switch_to_block(miss);
+                let exported = native.handoff(b, &words, site)?
+                    .ok_or_else(|| backend("compact paired map lost its source continuation"))?;
+                report.boundary_spill_words.push(("reflected-map-miss", site, exported));
+                report.reflected_maps.push((site, replacement.source.region.header, map.post.elements));
+                report.source_instructions(b.func.dfg.num_insts() - before)?;
+                continue;
             }
             Some(Operation::Aggregate) => {
                 let layout = &program.metadata().scalar_aggregates;
@@ -1056,7 +1085,8 @@ pub(in crate::native_artifact) fn emit(
             .func
             .layout
             .block_insts(block)
-            .filter(|inst| b.func.dfg.insts[*inst].opcode().is_call())
+            .filter(|inst| b.func.dfg.insts[*inst].opcode().is_call()
+                && !report.store_observers.contains(inst))
             .count();
         pending.extend(cfg.succ_iter(block));
     }
