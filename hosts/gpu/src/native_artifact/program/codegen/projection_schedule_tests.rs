@@ -35,7 +35,7 @@ fn compile_mode(rows: usize, columns: usize, separate: bool, journal: bool) -> (
             q_is_left_operand: true,
         };
         if journal {
-            assert!(region.emit_exclusive(&mut b, rollback, |_, _| {}));
+            assert!(region.emit_exclusive(&mut b, rollback, |_, _, _| {}));
         } else {
             region.emit(&mut b, rollback);
         }
@@ -275,61 +275,6 @@ fn exclusive_projection_restores_completed_pairs_and_the_scalar_tail_before_repl
                 expected_r.as_mut_ptr(), pivot as u64, 5.0, std::ptr::null_mut()) },1);
             assert_eq!(raw(&a),raw(&expected));
             assert_eq!(raw(&r),raw(&expected_r));
-        }
-    }
-}
-
-#[test]
-fn projection_magnitude_certificate_uses_the_current_rectangle_and_keeps_the_checked_route() {
-    let half = 0.5_f64;
-    let two = 2_f64.to_bits();
-    let threshold = 0x6000_0000_0000_0000_u64; // 2^513
-    let sentinel = f64::from_bits(0x7ff8_0000_0000_37be);
-    let raw = |v: &[f64]| v.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
-    for (rows, columns) in [(1, 6), (3, 7), (6, 8)] {
-        let (_one, exclusive) = compile_mode(rows, columns, true, true);
-        let (_two, ordinary) = compile(rows, columns, false);
-        for pivot in [1, 2, columns - 1, columns] {
-            for (factor, last, in_range, succeeds) in [
-                (half, -0., true, true),
-                (-f64::from_bits(two - 1), -f64::from_bits(threshold - 1), true, true),
-                (f64::from_bits(1), -f64::from_bits(1), true, true),
-                (2., 1., false, true),
-                (-2., -1., false, true),
-                (half, f64::from_bits(threshold), false, true),
-                (half, -f64::from_bits(threshold), false, true),
-                (half, f64::from_bits(0x7ff8_0000_0000_0117), false, false),
-                (f64::INFINITY, 2., false, false),
-            ] {
-                let q = vec![factor; rows];
-                let mut initial = (0..rows * columns).map(|i| i as f64 / 8. - 2.).collect::<Vec<_>>();
-                initial[rows * columns - 1] = last;
-                let mut actual = initial.clone();
-                let mut expected = initial.clone();
-                let mut upper = vec![sentinel; columns * columns];
-                let mut expected_upper = upper.clone();
-                let mut backup = vec![sentinel; rows * columns + 2];
-                let empty = pivot == columns;
-                // An empty suffix must not inspect a factor or form an input pair.
-                let factors = if empty { std::ptr::null() } else { q.as_ptr() };
-                // SAFETY: the generated read, write and private backup spans are
-                // disjoint, aligned and sized for this exact geometry.
-                let got = unsafe { exclusive(factors, actual.as_mut_ptr(), upper.as_mut_ptr(), pivot as u64, 1., backup.as_mut_ptr().add(1)) };
-                // SAFETY: the reference mode uses only these complete private matrices.
-                let want = unsafe { ordinary(factors, expected.as_mut_ptr(), expected_upper.as_mut_ptr(), pivot as u64, 1., std::ptr::null_mut()) };
-                assert_eq!(got, want);
-                assert_eq!(got != 0, empty || succeeds);
-                assert_eq!(backup[0].to_bits(), sentinel.to_bits());
-                assert_eq!(backup.last().unwrap().to_bits(), sentinel.to_bits());
-                if got == 0 {
-                    assert_eq!(raw(&actual), raw(&initial));
-                } else {
-                    assert_eq!(raw(&actual), raw(&expected));
-                    assert_eq!(raw(&upper), raw(&expected_upper));
-                    let pristine = backup.iter().all(|v| v.to_bits() == sentinel.to_bits());
-                    assert_eq!(pristine, empty || in_range);
-                }
-            }
         }
     }
 }

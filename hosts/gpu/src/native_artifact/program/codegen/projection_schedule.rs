@@ -24,16 +24,6 @@ pub(super) struct AdmittedProjection {
     pub q_is_left_operand: bool,
 }
 
-#[path = "projection_range.rs"]
-mod range;
-
-pub(in crate::native_artifact::program) enum ProjectionWork {
-    ReadFactors,
-    ReadMatrix,
-    RangeCertified,
-    Journal { through: Value, restored: bool },
-}
-
 #[derive(Clone, Copy)]
 struct Journal {
     bits: Value,
@@ -68,7 +58,6 @@ impl AdmittedProjection {
         vector: bool,
         factors: &[Value],
         journal: Option<Journal>,
-        check_values: bool,
         rollback: Block,
     ) {
         let a_column = Self::advance(b, self.a, column);
@@ -95,7 +84,7 @@ impl AdmittedProjection {
             let term = f64_arithmetic(b, F64Mul, left, right);
             sum = f64_arithmetic(b, F64Add, sum, term);
         }
-        if check_values { finite(b, sum, vector, rollback); }
+        finite(b, sum, vector, rollback);
         b.ins().store(MemFlags::new(), sum, upper, 0);
 
         // This tile writes only disjoint, unpublished transaction storage.
@@ -118,10 +107,8 @@ impl AdmittedProjection {
             }
             let scaled = f64_arithmetic(b, F64Mul, q, sum);
             let updated = f64_arithmetic(b, F64Sub, old, scaled);
-            if check_values {
-                let invalid = nonfinite_mask(b, updated, vector);
-                bad = b.ins().bor(bad, invalid);
-            }
+            let invalid = nonfinite_mask(b, updated, vector);
+            bad = b.ins().bor(bad, invalid);
             b.ins()
                 .store(MemFlags::new(), updated, write_column, offset);
         }
@@ -130,7 +117,7 @@ impl AdmittedProjection {
             let end = b.ins().iadd_imm(column, if vector { 2 } else { 1 });
             b.def_var(journal.through, end);
         }
-        if check_values { require_finite_mask(b, bad, vector, rollback); }
+        require_finite_mask(b, bad, vector, rollback);
     }
 
     fn group(
@@ -213,7 +200,7 @@ impl AdmittedProjection {
     }
 
     pub(super) fn emit(&self, b: &mut FunctionBuilder<'_>, rollback: Block) -> Vec<LoopBound> {
-        self.emit_schedule(b, rollback, None, true, |_, _, _| {})
+        self.emit_with_journal(b, rollback, None, |_, _, _| {})
     }
 
     /// Fixed-row updates have one check before any cell of a tile changes and
@@ -222,41 +209,24 @@ impl AdmittedProjection {
         mut self,
         b: &mut FunctionBuilder<'_>,
         fallback: Block,
-        mut record: impl FnMut(&mut FunctionBuilder<'_>, ProjectionWork),
+        record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
     ) -> bool {
         if !self.use_fixed_rows() {
             self.emit(b, fallback);
             return false;
         }
         let bits = self.a_output.take().expect("exclusive update has backup storage");
-        let certified = b.create_block();
-        let checked = b.create_block();
-        let done = b.create_block();
-        self.choose_range(b, certified, checked, &mut record);
-        b.switch_to_block(certified);
-        // |q| < 2 and |A| < 2^513 bound every rounded product by 2^514.
-        // Adding at most 24 terms can at worst double that bound per term.
-        // Rescaling and subtracting remain below 2^541 under every IEEE
-        // rounding direction. Norm retains its checked guard in both routes.
-        self.emit_schedule(b, fallback, None, false, |_, _, _| {});
-        record(b, ProjectionWork::RangeCertified);
-        b.ins().jump(done, &[]);
-        b.switch_to_block(checked);
         let through = b.declare_var(types::I64);
         b.def_var(through, self.pivot);
-        self.emit_schedule(b, fallback, Some(Journal { bits, through }), true,
-            |b, through, restored| record(b, ProjectionWork::Journal { through, restored }));
-        b.ins().jump(done, &[]);
-        b.switch_to_block(done);
+        self.emit_with_journal(b, fallback, Some(Journal { bits, through }), record);
         true
     }
 
-    fn emit_schedule(
+    fn emit_with_journal(
         &self,
         b: &mut FunctionBuilder<'_>,
         fallback: Block,
         journal: Option<Journal>,
-        check_values: bool,
         mut record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
     ) -> Vec<LoopBound> {
         let rollback = journal.map_or(fallback, |_| b.create_block());
@@ -305,7 +275,7 @@ impl AdmittedProjection {
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
         if let Some(factors) = &factors {
-            self.fixed_group(b, column, r_row, true, factors, journal, check_values, rollback);
+            self.fixed_group(b, column, r_row, true, factors, journal, rollback);
         } else {
             self.group(b, column, r_row, true, rollback, &mut loops);
         }
@@ -319,7 +289,7 @@ impl AdmittedProjection {
         b.ins().brif(odd, tail, &[], done, &[]);
         b.switch_to_block(tail);
         if let Some(factors) = &factors {
-            self.fixed_group(b, column, r_row, false, factors, journal, check_values, rollback);
+            self.fixed_group(b, column, r_row, false, factors, journal, rollback);
         } else {
             self.group(b, column, r_row, false, rollback, &mut loops);
         }
