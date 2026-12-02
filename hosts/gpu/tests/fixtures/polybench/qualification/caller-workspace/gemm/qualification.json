@@ -1,0 +1,1349 @@
+{
+  "schema": "mech.polybench.caller-workspace-qualification.v1",
+  "complete": true,
+  "case": "gemm",
+  "compiler_sha256": "327638a038f880d91f6c23bb63c4c282f3b0f87b26d84e536a07d71b1939cc80",
+  "source_sha256": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111",
+  "worker_source_sha256": {
+    "worker.rs": "8b06cd3439045f3f4a84bc1dd158be04d3e2f51b93c928083658e449adfb5edc",
+    "workspace.rs": "15b79f41b0f9af75ceb7f8d4e4b62719285ae5a9053d89d2297f0ca370bd4a22"
+  },
+  "calls_timed": 0,
+  "changed_input_oracle": "reverse both matrix axes and permute pinned strict-C live-outs under the existing finite tolerances; also compare all four adapter/form outputs bit for bit",
+  "results": {
+    "original": {
+      "source_sha256": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111",
+      "object_sha256": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac",
+      "metadata_sha256": "3e6d788768eebbf0af06be75b897e7cdc328bcab8451792267cbede4de717a76",
+      "allocation_graph": {
+        "inputs": [
+          {
+            "matrix": true,
+            "value": 0
+          },
+          {
+            "matrix": true,
+            "value": 1
+          },
+          {
+            "matrix": true,
+            "value": 2
+          },
+          {
+            "matrix": false,
+            "value": 3
+          },
+          {
+            "matrix": false,
+            "value": 4
+          }
+        ],
+        "outputs": [
+          8
+        ],
+        "steps": [
+          {
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 5,
+            "site": 2
+          },
+          {
+            "op": "broadcast",
+            "operands": [
+              3,
+              5
+            ],
+            "output": 6,
+            "site": 3
+          },
+          {
+            "op": "broadcast",
+            "operands": [
+              4,
+              2
+            ],
+            "output": 7,
+            "site": 4
+          },
+          {
+            "op": "broadcast",
+            "operands": [
+              6,
+              7
+            ],
+            "output": 8,
+            "site": 5
+          }
+        ]
+      },
+      "packet_sha256": "b452a3e197e9b2e0634315649e0e8d09402adb9531b213d383db2620713c8609",
+      "workers": {
+        "score": {
+          "command": [
+            "rustc",
+            "--edition=2024",
+            "-Dwarnings",
+            "-C",
+            "opt-level=3",
+            "-C",
+            "panic=abort",
+            "--cfg",
+            "workspace_graph",
+            "-C",
+            "link-arg=entry.o",
+            "main.rs",
+            "-o",
+            "score"
+          ],
+          "sha256": "27ee29897e3cec280fd36615305139a03dad8ddd2d8652ed9b797a8a41540494",
+          "actors": {
+            "system": {
+              "check": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "actual": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "5f50a64437bf74acb624549a29ade5eb595e5c93e11f0c55ada20f10a37fb384"
+              },
+              "changed": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "changed": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "b87b20d6a9c672c43cb3366cdaa137ce2b1a4fbb92dbe83aee2da90fa39b121c"
+                  },
+                  "retry": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "40a7afbe5b14511f43353d7f5bfb79942db8863ccfbf2fb429b414084fa47627"
+              }
+            },
+            "workspace": {
+              "check": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "actual": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "5f50a64437bf74acb624549a29ade5eb595e5c93e11f0c55ada20f10a37fb384"
+              },
+              "changed": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "changed": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "b87b20d6a9c672c43cb3366cdaa137ce2b1a4fbb92dbe83aee2da90fa39b121c"
+                  },
+                  "retry": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {
+                  "payload": {
+                    "status": 103426,
+                    "origin": 5,
+                    "successful_requests": 3,
+                    "private_before_cleanup": 8000
+                  },
+                  "owners": {
+                    "status": 103426,
+                    "origin": 2,
+                    "successful_requests": 1,
+                    "private_before_cleanup": 1
+                  }
+                },
+                "stdout_sha256": "abbc19baf1b7b00373457bde8bccfa738fb54b48bf59aa2b6c221a503d581123"
+              }
+            }
+          }
+        },
+        "probe": {
+          "command": [
+            "rustc",
+            "--edition=2024",
+            "-Dwarnings",
+            "-C",
+            "opt-level=3",
+            "-C",
+            "panic=abort",
+            "--cfg",
+            "workspace_graph",
+            "-C",
+            "link-arg=entry.o",
+            "main.rs",
+            "-o",
+            "probe",
+            "--cfg",
+            "allocation_probe"
+          ],
+          "sha256": "016f40bb5ad1f38c59204242374260bf4c23a489583f191fd1e36cadb9d3d6a3",
+          "actors": {
+            "system": {
+              "check": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "actual": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "139bd3d8808338fda7a4afbef94a6584234c1f66f4c1b2eb29b3d486d540eb57"
+              },
+              "changed": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "changed": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "b87b20d6a9c672c43cb3366cdaa137ce2b1a4fbb92dbe83aee2da90fa39b121c"
+                  },
+                  "retry": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "8544ad7197a97de5ba0a6b2d5eb339bd18a3c3708004f4077db93ad77b7e119c"
+              }
+            },
+            "workspace": {
+              "check": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "actual": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "ff879e7e7cc51c4ab185fb921f0198f66f8c003d38f6def800eeaca6f3b73f69"
+              },
+              "changed": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "changed": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "b87b20d6a9c672c43cb3366cdaa137ce2b1a4fbb92dbe83aee2da90fa39b121c"
+                  },
+                  "retry": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {
+                  "payload": {
+                    "status": 103426,
+                    "origin": 5,
+                    "successful_requests": 3,
+                    "private_before_cleanup": 8000
+                  },
+                  "owners": {
+                    "status": 103426,
+                    "origin": 2,
+                    "successful_requests": 1,
+                    "private_before_cleanup": 1
+                  }
+                },
+                "stdout_sha256": "3360edf61f274d541dc6e85ea04f76990abf3135000521dccaceef89fb97bcfc"
+              }
+            }
+          }
+        }
+      }
+    },
+    "decoded": {
+      "source_sha256": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111",
+      "object_sha256": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac",
+      "metadata_sha256": "3e6d788768eebbf0af06be75b897e7cdc328bcab8451792267cbede4de717a76",
+      "allocation_graph": {
+        "inputs": [
+          {
+            "matrix": true,
+            "value": 0
+          },
+          {
+            "matrix": true,
+            "value": 1
+          },
+          {
+            "matrix": true,
+            "value": 2
+          },
+          {
+            "matrix": false,
+            "value": 3
+          },
+          {
+            "matrix": false,
+            "value": 4
+          }
+        ],
+        "outputs": [
+          8
+        ],
+        "steps": [
+          {
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 5,
+            "site": 2
+          },
+          {
+            "op": "broadcast",
+            "operands": [
+              3,
+              5
+            ],
+            "output": 6,
+            "site": 3
+          },
+          {
+            "op": "broadcast",
+            "operands": [
+              4,
+              2
+            ],
+            "output": 7,
+            "site": 4
+          },
+          {
+            "op": "broadcast",
+            "operands": [
+              6,
+              7
+            ],
+            "output": 8,
+            "site": 5
+          }
+        ]
+      },
+      "packet_sha256": "b452a3e197e9b2e0634315649e0e8d09402adb9531b213d383db2620713c8609",
+      "workers": {
+        "score": {
+          "command": [
+            "rustc",
+            "--edition=2024",
+            "-Dwarnings",
+            "-C",
+            "opt-level=3",
+            "-C",
+            "panic=abort",
+            "--cfg",
+            "workspace_graph",
+            "-C",
+            "link-arg=entry.o",
+            "main.rs",
+            "-o",
+            "score"
+          ],
+          "sha256": "27ee29897e3cec280fd36615305139a03dad8ddd2d8652ed9b797a8a41540494",
+          "actors": {
+            "system": {
+              "check": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "actual": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "5f50a64437bf74acb624549a29ade5eb595e5c93e11f0c55ada20f10a37fb384"
+              },
+              "changed": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "changed": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "b87b20d6a9c672c43cb3366cdaa137ce2b1a4fbb92dbe83aee2da90fa39b121c"
+                  },
+                  "retry": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "40a7afbe5b14511f43353d7f5bfb79942db8863ccfbf2fb429b414084fa47627"
+              }
+            },
+            "workspace": {
+              "check": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "actual": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "5f50a64437bf74acb624549a29ade5eb595e5c93e11f0c55ada20f10a37fb384"
+              },
+              "changed": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "changed": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "b87b20d6a9c672c43cb3366cdaa137ce2b1a4fbb92dbe83aee2da90fa39b121c"
+                  },
+                  "retry": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {
+                  "payload": {
+                    "status": 103426,
+                    "origin": 5,
+                    "successful_requests": 3,
+                    "private_before_cleanup": 8000
+                  },
+                  "owners": {
+                    "status": 103426,
+                    "origin": 2,
+                    "successful_requests": 1,
+                    "private_before_cleanup": 1
+                  }
+                },
+                "stdout_sha256": "abbc19baf1b7b00373457bde8bccfa738fb54b48bf59aa2b6c221a503d581123"
+              }
+            }
+          }
+        },
+        "probe": {
+          "command": [
+            "rustc",
+            "--edition=2024",
+            "-Dwarnings",
+            "-C",
+            "opt-level=3",
+            "-C",
+            "panic=abort",
+            "--cfg",
+            "workspace_graph",
+            "-C",
+            "link-arg=entry.o",
+            "main.rs",
+            "-o",
+            "probe",
+            "--cfg",
+            "allocation_probe"
+          ],
+          "sha256": "016f40bb5ad1f38c59204242374260bf4c23a489583f191fd1e36cadb9d3d6a3",
+          "actors": {
+            "system": {
+              "check": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "actual": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "139bd3d8808338fda7a4afbef94a6584234c1f66f4c1b2eb29b3d486d540eb57"
+              },
+              "changed": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "changed": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "b87b20d6a9c672c43cb3366cdaa137ce2b1a4fbb92dbe83aee2da90fa39b121c"
+                  },
+                  "retry": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 7,
+                    "global_allocated_bytes": 16368,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "8544ad7197a97de5ba0a6b2d5eb339bd18a3c3708004f4077db93ad77b7e119c"
+              }
+            },
+            "workspace": {
+              "check": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "actual": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {},
+                "stdout_sha256": "ff879e7e7cc51c4ab185fb921f0198f66f8c003d38f6def800eeaca6f3b73f69"
+              },
+              "changed": {
+                "bounds": {
+                  "payload_bytes": 16000,
+                  "alignment": 8,
+                  "owner_slots": 4,
+                  "owner_bytes": 224
+                },
+                "calls": {
+                  "warm": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  },
+                  "changed": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "b87b20d6a9c672c43cb3366cdaa137ce2b1a4fbb92dbe83aee2da90fa39b121c"
+                  },
+                  "retry": {
+                    "status": 0,
+                    "origin": 0,
+                    "shapes": [
+                      [
+                        20,
+                        25
+                      ]
+                    ],
+                    "cells": 500,
+                    "max_absolute_error": 7.105427357601002e-15,
+                    "global_allocations": 0,
+                    "global_allocated_bytes": 0,
+                    "storage": {
+                      "requests": 4,
+                      "requested_bytes": 16000,
+                      "copied_bytes_runtime_counter": 0,
+                      "zeroed_bytes": 0,
+                      "peak_payload_bytes": 12000
+                    },
+                    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+                  }
+                },
+                "denial": {
+                  "payload": {
+                    "status": 103426,
+                    "origin": 5,
+                    "successful_requests": 3,
+                    "private_before_cleanup": 8000
+                  },
+                  "owners": {
+                    "status": 103426,
+                    "origin": 2,
+                    "successful_requests": 1,
+                    "private_before_cleanup": 1
+                  }
+                },
+                "stdout_sha256": "3360edf61f274d541dc6e85ea04f76990abf3135000521dccaceef89fb97bcfc"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
