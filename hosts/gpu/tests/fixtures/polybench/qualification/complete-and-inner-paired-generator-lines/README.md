@@ -1,6 +1,6 @@
 # Complete-call and compiled-entry PolyBench timings
 
-The optimization set selected eliminating proved dead literal seeds from fixed private recurrences. The independent holdout ran after PR #1001 commit `d953edbed9` fixed the final compiler, all holdout actors, and every sampling schedule.
+The optimization set selected pairing independent scan lines in ordered F64 SIMD recurrences. The independent holdout ran after PR #1001 commit `d953edbed9` fixed the final compiler, all holdout actors, and every sampling schedule.
 
 The complete-call clock starts with source data available and includes argument binding, output and temporary preparation, numerical work, and cleanup. It excludes validation on both sides. The prepared Mech clock includes one compiled compact function with descriptors and heap already bound. Its strict C control runs the original numerical kernel with arrays ready. Direct measures an explicitly emitted numerical entry only where both compiler arms support it.
 
