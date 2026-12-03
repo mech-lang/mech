@@ -1,4 +1,4 @@
-//! Compact adapter for a source-closed pointwise expression and ordered sum.
+//! Compact adapter for source-closed ordered sums and their pointwise consumers.
 //! The same expression and sum emitter serves the resident compiler.
 use super::{
     Arrays, Kernel, Layout, Operation, OwnerFlow, PreparedNativeProgram, Recipe, View, Words,
@@ -9,11 +9,11 @@ use crate::native_artifact::{
     compact_runtime::INVALID,
     compiler::guard,
     program::{
-        codegen::numeric_product_epilogues::emit_compact_sum,
+        codegen::numeric_product_epilogues::{emit_compact_reduction_broadcast, emit_compact_sum},
         compact::layout::{ARRAY_OWNER, LayoutKind},
         prepare::{
             numeric_binary::Kind,
-            numeric_product_epilogues::{Candidate, Source, Step},
+            numeric_product_epilogues::{Candidate, ReductionBroadcast, Source, Step},
         },
     },
 };
@@ -27,6 +27,7 @@ pub(in crate::native_artifact::program::compact) struct Reduction<'a> {
     operators: Vec<Operation>,
     axis: usize,
     sum: usize,
+    broadcast: Option<ReductionBroadcast>,
     retire: Vec<usize>,
 }
 impl<'a> Reduction<'a> {
@@ -65,7 +66,9 @@ impl<'a> Reduction<'a> {
         owners: &OwnerFlow,
         actions: &[Recipe],
     ) -> Option<Self> {
-        let (sum, axis) = recipe.reduction()?;
+        let broadcast = recipe.reduction_broadcast()
+            .filter(|route| route.input == route.broadcast.external);
+        let (sum, axis) = broadcast.map(|route| (0, route.axis)).or_else(|| recipe.reduction())?;
         if recipe.nodes.len() < 2
             || recipe
                 .steps
@@ -122,6 +125,7 @@ impl<'a> Reduction<'a> {
             operators,
             axis,
             sum,
+            broadcast,
             retire,
         })
     }
@@ -135,14 +139,18 @@ impl<'a> Reduction<'a> {
     }
 
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> serde_json::Value {
-        serde_json::json!({
+        let mut report = serde_json::json!({
             "entry": self.entry(),
             "exit": self.exit(),
             "axis": self.axis,
             "sum": self.recipe.nodes[self.sum].site,
             "operations": self.recipe.nodes.iter().map(|node| node.site).collect::<Vec<_>>(),
             "elided_values": self.recipe.elided_values,
-        })
+        });
+        if self.broadcast.is_some() {
+            report["consumer_broadcast"] = true.into();
+        }
+        report
     }
 
     pub(in crate::native_artifact::program::compact) fn emit<M: Module>(
@@ -191,7 +199,9 @@ impl<'a> Reduction<'a> {
         let mut reduced = matrix;
         reduced[self.axis] = one;
         for (step, op) in self.operators.iter().enumerate() {
-            let axes = if step < self.sum { matrix } else { reduced };
+            let full = step < self.sum
+                || (self.broadcast.is_some() && step + 1 == self.operators.len());
+            let axes = if full { matrix } else { reduced };
             if matches!(op.kernel, Kernel::Elementwise(_)) {
                 for axis in axes {
                     let fits =
@@ -204,25 +214,26 @@ impl<'a> Reduction<'a> {
         }
 
         let result = self.recipe.output.get();
-        let count = cell_count(b, reduced[0], reduced[1], rejected);
+        let axes = if self.broadcast.is_some() { matrix } else { reduced };
+        let count = cell_count(b, axes[0], axes[1], rejected);
         arrays.source(self.recipe.nodes.last().expect("proved result").site as usize);
         let mut result_view =
             arrays.allocate(b, count, layout.ty(result).element()?, false, rejected)?;
         let done = b.create_block();
-        emit_compact_sum(
-            b,
-            self.recipe,
-            &inputs,
-            result_view[0],
-            count,
-            matrix[self.axis],
-            self.axis,
-            done,
-        );
+        if let Some(broadcast) = self.broadcast {
+            let scalar = broadcast.normalize.map(|operand| inputs[operand.external].0);
+            emit_compact_reduction_broadcast(
+                b, broadcast, inputs[broadcast.input].0, scalar, matrix, result_view[0], done,
+            );
+        } else {
+            emit_compact_sum(
+                b, self.recipe, &inputs, result_view[0], count, matrix[self.axis], self.axis, done,
+            );
+        }
         b.switch_to_block(done);
         arrays.work(b, arrays::work_events::CELLS, |_| count);
         result_view[1] = count;
-        [result_view[3], result_view[4]] = reduced;
+        [result_view[3], result_view[4]] = axes;
         arrays.retain(b, result_view[ARRAY_OWNER]);
         arrays::write(words, b, layout.slot(result), &result_view);
         arrays.retire(b, words, &self.retire, error);

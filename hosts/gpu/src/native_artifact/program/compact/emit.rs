@@ -466,6 +466,14 @@ fn define_entry<M: Module>(
             .is_ok_and(|value| value == "1"),
     );
     let transfers = owner_flow.transfers(&flow, &guards);
+    let division_reuses = if worker.is_none() && memory
+        && !(cfg!(feature = "early-region-emission")
+            && compiler_inputs.var_os("MECH_COMPACT_EARLY_SOURCE_REGION").is_some())
+    {
+        super::numeric_matrices::division_reuses(prepared, &flow, layout, actions, &owner_flow)
+    } else {
+        vec![None; actions.len()]
+    };
     let initial = &shared.initial;
     let reductions = if memory {
         widening_reduction::derive(prepared, &layout, &flow, &actions, &initial)
@@ -488,6 +496,7 @@ fn define_entry<M: Module>(
                     .flat_map(|pack| pack.sites().chain([pack.next as usize])),
             )
             .chain(reductions.values().flat_map(|r| [r.header, r.exit]))
+            .chain(division_reuses.iter().enumerate().filter_map(|(site, reuse)| reuse.map(|_| site)))
             .collect::<BTreeSet<_>>();
         owner_flow.borrow_read_copies(plan, layout, &flow, actions, &transfers, &boundaries)
     } else {
@@ -835,6 +844,8 @@ fn define_entry<M: Module>(
         } else {
             Vec::new()
         };
+        let reuse_dividends = !partitioned && !is_helper && automatic.is_none()
+            && division_reuses.iter().any(Option::is_some);
         let checked_symbol = if automatic.is_some() {
             super::numeric_matrices::automatic::DYNAMIC
         } else if terminal_appends.is_some() {
@@ -1011,6 +1022,9 @@ fn define_entry<M: Module>(
                 module, &mut b, zero, prepared, &flow, layout, actions, &owner_flow, &phases,
                 &product_views, worker.is_none() && !partitioned,
             )?;
+            let source_allocations = reuse_dividends.then(|| {
+                super::arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)
+            }).transpose()?.map(|id| module.declare_func_in_func(id, b.func));
             let histogram = shared
                 .histogram
                 .map(|id| module.declare_func_in_func(id, b.func));
@@ -1372,14 +1386,17 @@ fn define_entry<M: Module>(
                         }
                     }
                 }
+                let reuse_dividend = source_allocations
+                    .filter(|_| private.is_none() && division_reuses[site].is_some());
+                let result_storage = buffer_results[site].or(reuse_dividend.and(division_reuses[site]));
                 let observed_source = if observe {
-                    buffer_results[site].map(|(source, destination, allowed)| {
+                    result_storage.map(|(source, destination, allowed)| {
                         (words.read(b, source), destination, allowed)
                     })
                 } else {
                     None
                 };
-                let buffer_source = buffer_results[site]
+                let buffer_source = result_storage
                     .filter(|&(_, _, allowed)| allowed)
                     .map(|(source, destination, _)| (source, destination, words.read(b, source)));
                 match &actions[site] {
@@ -1521,6 +1538,7 @@ fn define_entry<M: Module>(
                             *output,
                             product_views.get(&site).copied(),
                             paired,
+                            reuse_dividend,
                             error,
                         )?;
                     }
@@ -1618,7 +1636,7 @@ fn define_entry<M: Module>(
                         types::I64,
                         (site as u64
                             | (1 << 55)
-                            | (u64::from(consuming[site]) << 54)
+                            | (u64::from(consuming[site] || reuse_dividend.is_some()) << 54)
                             | (u64::from(allowed) << 53)) as i64,
                     );
                     for (bit, value) in
@@ -2925,6 +2943,15 @@ fn define_entry<M: Module>(
             }
             if let Some(checked_phase_regions) = checked_phase_regions {
                 report["checked_phase_regions"] = checked_phase_regions;
+            }
+            if reuse_dividends {
+                report["pointwise_division_reuse"] = serde_json::json!(
+                    division_reuses.iter().enumerate().filter_map(|(site, candidate)| {
+                        candidate.map(|(from, to, _)| serde_json::json!({
+                            "site": site, "source_owner_slot": from, "result_owner_slot": to,
+                        }))
+                    }).collect::<Vec<_>>()
+                );
             }
             if !overwrite_reuse.is_empty() {
                 report["overwrite_result_reuse"] = serde_json::json!(

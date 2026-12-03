@@ -25,6 +25,7 @@ use mech_engine::native_artifact::NativeMatchValue;
 use std::mem::offset_of;
 #[path = "numeric_reduction_broadcasts.rs"]
 mod broadcasts;
+pub(in crate::native_artifact::program) use broadcasts::emit_compact as emit_compact_reduction_broadcast;
 #[path = "numeric_product_chains.rs"]
 mod chains;
 #[path = "numeric_product_epilogue_tiles.rs"]

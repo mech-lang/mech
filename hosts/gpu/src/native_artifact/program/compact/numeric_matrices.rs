@@ -1,6 +1,7 @@
 //! Dense F64 operations over the compact path's borrowed and private array views.
 use super::{
     arrays::{self, Arrays},
+    flow::Flow,
     layout::{ARRAY_OWNER, Layout, LayoutKind},
     owner_flow::OwnerFlow,
     phases::Phase,
@@ -18,7 +19,7 @@ use crate::native_artifact::{
         prepare::{PreparedNativeProgram, numeric_product_epilogues::{Source as ProductSource, Step as ProductStep}},
     },
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{Block, FuncRef, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
@@ -415,6 +416,56 @@ fn broadcast_axis(b: &mut FunctionBuilder<'_>, a: Value, c: Value, error: Block)
     extent
 }
 
+/// Division may overwrite its left operand after its final payload use.
+/// Limit the source to storage produced by this compact call. A transpose
+/// can be a view of an input, even when its array descriptor is locally defined.
+pub(super) fn division_reuses(
+    prepared: &PreparedNativeProgram,
+    flow: &Flow,
+    layout: &Layout,
+    actions: &[Recipe],
+    owners: &OwnerFlow,
+) -> Vec<Option<(usize, usize, bool)>> {
+    let facts = prepared.plan().facts();
+    actions
+        .iter()
+        .enumerate()
+        .map(|(site, action)| {
+            let Recipe::Numeric { operation, operands, output } = action else {
+                return None;
+            };
+            if !flow.reachable[site] || flow.skip_action[site]
+                || operation.kernel != Kernel::Elementwise(NativeScalarOp::F64Div)
+            {
+                return None;
+            }
+            let [source, right] = operands.as_ref() else { return None };
+            if source == right || ![source, right].into_iter().all(|value| {
+                matches!(layout.ty(value.get()).kind, LayoutKind::Array { .. })
+            }) {
+                return None;
+            }
+            let from = layout.slot(source.get()) + ARRAY_OWNER;
+            if owners.live_after(site, from) || !owners.can_finish_consumed_source(site, from) {
+                return None;
+            }
+            let [definition] = facts.definition_sites(source.get()).ok()? else {
+                return None;
+            };
+            let producer = definition.site()?;
+            if flow.skip_action[producer as usize]
+                || !facts.strictly_dominates(producer, site as u32).ok()?
+                || !matches!(&actions[producer as usize],
+                    Recipe::Numeric { operation, output, .. }
+                        if output == source && operation.kernel != Kernel::Transpose)
+            {
+                return None;
+            }
+            Some((from, layout.slot(output.get()) + ARRAY_OWNER, true))
+        })
+        .collect()
+}
+
 enum Computation {
     Product(View, View),
     Transpose(View),
@@ -433,6 +484,7 @@ pub(super) fn emit(
     output: Source,
     view: Option<ProductView>,
     paired: Option<Value>,
+    reuse_dividend: Option<FuncRef>,
     error: Block,
 ) -> Result<(), NativeCompileError> {
     let (computation, rows, columns) = match (operation.kernel, operands) {
@@ -518,7 +570,33 @@ pub(super) fn emit(
     let element = layout.ty(output.get()).element()?;
     // Every cell is initialized by the shared kernel before any result word
     // is installed. The compact heap retains ownership on every error exit.
-    let mut result = arrays.allocate(b, count, element, false, error)?;
+    let mut result = if let (
+        Some(requires_source_allocations),
+        Computation::Binary(_, Operand::Matrix(left), Operand::Matrix(right)),
+    ) = (reuse_dividend, &computation)
+    {
+        // Both original spans have already been validated for overflow. An
+        // exact left shape keeps every original read at its destination cell.
+        let same_rows = b.ins().icmp(IntCC::Equal, rows, left.rows);
+        let same_columns = b.ins().icmp(IntCC::Equal, columns, left.columns);
+        let same_shape = b.ins().band(same_rows, same_columns);
+        let left_bytes = b.ins().ishl_imm(left.len, 3);
+        let right_bytes = b.ins().ishl_imm(right.len, 3);
+        let left_end = b.ins().iadd(left.data, left_bytes);
+        let right_end = b.ins().iadd(right.data, right_bytes);
+        let left_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, left_end, right.data);
+        let right_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, right_end, left.data);
+        let disjoint = b.ins().bor(left_first, right_first);
+        let mode = b.ins().call(requires_source_allocations, &[arrays.heap]);
+        let bounded = b.inst_results(mode)[0];
+        let automatic = b.ins().icmp_imm(IntCC::Equal, bounded, 0);
+        let eligible = b.ins().band(same_shape, disjoint);
+        let eligible = b.ins().band(eligible, automatic);
+        let source = [left.data, left.len, left.capacity, left.rows, left.columns, left.owner];
+        arrays.pointwise_destination(b, &source, count, element, Some(eligible), error)?
+    } else {
+        arrays.allocate(b, count, element, false, error)?
+    };
     let done = b.create_block();
     match computation {
         Computation::Product(left, _) if view == Some(ProductView::SameSourceGram) => {

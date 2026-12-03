@@ -24,7 +24,7 @@ struct Broadcast {
     scalar: Option<Value>,
     columns: Value,
     output_rows: Value,
-    cancelled: Block,
+    cancelled: Option<Block>,
 }
 
 fn apply(
@@ -61,7 +61,9 @@ impl Terms for Broadcast {
         sum: Value,
         vector: bool,
     ) {
-        finite(b, sum, vector, self.cancelled);
+        if let Some(cancelled) = self.cancelled {
+            finite(b, sum, vector, cancelled);
+        }
         let kind = b.func.dfg.value_type(sum);
         let coefficient = if let Some(operand) = self.route.normalize {
             let scalar = self.scalar.expect("proved scalar normalization");
@@ -71,7 +73,9 @@ impl Terms for Broadcast {
                 scalar
             };
             let normalized = apply(b, operand, sum, scalar);
-            finite(b, normalized, vector, self.cancelled);
+            if let Some(cancelled) = self.cancelled {
+                finite(b, normalized, vector, cancelled);
+            }
             normalized
         } else {
             sum
@@ -153,19 +157,44 @@ pub(super) fn emit(
     } else {
         b.ins().udiv(count, columns)
     };
-    let sums = if route.axis == 0 {
-        columns
-    } else {
-        output_rows
-    };
-    let terms = Broadcast {
+    Broadcast {
         source: Input(input),
         matrix,
         route,
         scalar,
         columns,
         output_rows,
-        cancelled,
-    };
-    numeric_sum::emit_terms(b, output, sums, inner, route.axis, &terms, complete);
+        cancelled: Some(cancelled),
+    }.run(b, output, inner, complete);
+}
+
+impl Broadcast {
+    fn run(&self, b: &mut FunctionBuilder<'_>, output: Value, inner: Value, done: Block) {
+        let sums = if self.route.axis == 0 { self.columns } else { self.output_rows };
+        numeric_sum::emit_terms(b, output, sums, inner, self.route.axis, self, done);
+    }
+}
+
+/// The compact adapter checks both shapes and reads the sole immutable matrix
+/// through its exact row-major view. Its arithmetic admits raw nonfinite F64.
+pub(in crate::native_artifact::program) fn emit_compact(
+    b: &mut FunctionBuilder<'_>,
+    route: ReductionBroadcast,
+    matrix: Value,
+    scalar: Option<Value>,
+    [rows, columns]: [Value; 2],
+    output: Value,
+    done: Block,
+) {
+    let scalar = scalar.map(|bits| b.ins().bitcast(types::F64, MemFlags::new(), bits));
+    let inner = [rows, columns][route.axis];
+    Broadcast {
+        source: Input(matrix),
+        matrix,
+        route,
+        scalar,
+        columns,
+        output_rows: rows,
+        cancelled: None,
+    }.run(b, output, inner, done);
 }

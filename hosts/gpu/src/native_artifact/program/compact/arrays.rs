@@ -500,6 +500,7 @@ impl Arrays {
         source: &[Value],
         capacity: Value,
         element: &Type,
+        eligible: Option<Value>,
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
         let inspect = b.create_block();
@@ -510,7 +511,10 @@ impl Arrays {
         let owner = source[5];
         let present = b.ins().icmp_imm(IntCC::NotEqual, owner, 0);
         let capacity_matches = b.ins().icmp(IntCC::Equal, source[2], capacity);
-        let can_inspect = b.ins().band(present, capacity_matches);
+        let mut can_inspect = b.ins().band(present, capacity_matches);
+        if let Some(eligible) = eligible {
+            can_inspect = b.ins().band(can_inspect, eligible);
+        }
         b.ins().brif(can_inspect, inspect, &[], allocate, &[]);
         b.switch_to_block(inspect);
         let references = b.ins().load(types::I64, MemFlags::new(), owner, 0);
