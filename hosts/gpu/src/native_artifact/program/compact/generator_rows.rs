@@ -8,6 +8,7 @@ use crate::native_artifact::program::{
     prepare::numeric_generators::{
         banks::{Frame, MatrixView},
         funding::Selected,
+        paired_rows::{self, Pairing},
         rows, seed_banks,
     },
 };
@@ -23,15 +24,16 @@ const MAX_LOCAL_BYTES: usize = 64 * 1024;
 struct Offsets {
     scratch: usize,
     output: usize,
+    scratch_cells: u64,
     captures: usize,
     bytes: usize,
 }
 
 impl Offsets {
-    fn for_region(plan: &Plan, selected: &Selected) -> Option<Self> {
+    fn for_region(plan: &Plan, selected: &Selected, scratch_cells: u64) -> Option<Self> {
         let region = &selected.region;
         let scratch = size_of::<Frame>();
-        let bank_cells = usize::try_from(selected.banks.elements).ok()?;
+        let bank_cells = usize::try_from(scratch_cells).ok()?;
         let output = scratch.checked_add(bank_cells.checked_mul(8)?)?;
         let cells = usize::try_from(region.extents[0].checked_mul(region.extents[1])?).ok()?;
         let captures = output.checked_add(cells.checked_mul(8)?)?;
@@ -46,6 +48,7 @@ impl Offsets {
         (cells > 0 && bank_cells > 0 && bytes <= MAX_LOCAL_BYTES).then_some(Self {
             scratch,
             output,
+            scratch_cells,
             captures,
             bytes,
         })
@@ -57,6 +60,7 @@ struct Region {
     offsets: Offsets,
     canonical: Variable,
     row_sites: Vec<serde_json::Value>,
+    pairing: Option<Pairing>,
 }
 pub(super) struct Generators {
     regions: BTreeMap<u32, Region>,
@@ -115,10 +119,17 @@ impl Generators {
                         }));
                     }
                 }
-                if !repeated {
-                    continue;
-                }
-                let Some(offsets) = Offsets::for_region(plan, group) else {
+                let paired =
+                    paired_rows::prove(prepared, source, &group.banks).and_then(|pairing| {
+                        let offsets = Offsets::for_region(plan, group, pairing.scratch_cells)?;
+                        Some((offsets, Some(pairing)))
+                    });
+                let Some((offsets, pairing)) = paired.or_else(|| {
+                    repeated
+                        .then(|| Offsets::for_region(plan, group, group.banks.elements))
+                        .flatten()
+                        .map(|offsets| (offsets, None))
+                }) else {
                     continue;
                 };
                 bytes = bytes.max(offsets.bytes);
@@ -129,6 +140,7 @@ impl Generators {
                         offsets,
                         canonical: variable(b, zero),
                         row_sites,
+                        pairing,
                     },
                 );
             }
@@ -153,11 +165,18 @@ impl Generators {
             .map(|row| {
                 let group = &prepared.metadata().numeric_generators.regions[row.selected];
                 let seeds = seed_banks::derive(prepared, &group.region, &group.banks, true);
-                serde_json::json!({"header":group.region.header,"exit":group.region.exit,
+                let mut summary = serde_json::json!({"header":group.region.header,"exit":group.region.exit,
                 "borrowed_row_maps":row.row_sites,"source_children":group.banks.children,
                 "reused_seed_banks":seeds.reused,"overwritten_seed_maps":seeds.overwritten,
-                "source_sites":group.region.sites,"scratch_cells":group.banks.elements,
-                "private_extent_bytes":row.offsets.bytes,"destination_shape":group.region.extents})
+                "source_sites":group.region.sites,"scratch_cells":row.offsets.scratch_cells,
+                "private_extent_bytes":row.offsets.bytes,"destination_shape":group.region.extents});
+                if let Some(pairing) = &row.pairing {
+                    summary["paired_rows"] = serde_json::json!({
+                        "source_rows":group.region.count, "paired_groups":group.region.count/2,
+                        "one_row_tail":group.region.count%2, "proof":pairing,
+                    });
+                }
+                summary
             })
             .collect()
     }
@@ -215,7 +234,8 @@ impl Generators {
         // With append-only bounded storage their first failing source origin
         // depends on how many earlier allocations succeeded. Keep that order
         // until a funding proof covers the entire remaining computation.
-        let bounded = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
+        let bounded =
+            arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
         let bounded = module.declare_func_in_func(bounded, b.func);
         let call = b.ins().call(bounded, &[arrays.heap]);
         let ordered = b.inst_results(call)[0];
@@ -229,7 +249,7 @@ impl Generators {
         let locals = b.ins().iadd_imm(frame, row.offsets.captures as i64);
         let count = region.extents[0] * region.extents[1];
         let elements = b.ins().iconst(types::I64, count as i64);
-        let bank_count = b.ins().iconst(types::I64, group.banks.elements as i64);
+        let bank_count = b.ins().iconst(types::I64, row.offsets.scratch_cells as i64);
         let visits = b.ins().iconst(types::I64, region.count as i64);
         for (at, value) in [
             (offset_of!(Frame, output), staged),
@@ -302,6 +322,7 @@ impl Generators {
             CodePlan::Program(prepared),
             region,
             &group.banks,
+            row.pairing.as_ref(),
             frame,
             locals,
             complete,

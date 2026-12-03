@@ -153,6 +153,7 @@ pub(super) fn push_block(
     block: [u64; 2],
     column: Value,
     data: &[Value],
+    lanes: Option<Lanes>,
     bad: Block,
 ) {
     for (actual, expected) in [
@@ -183,10 +184,17 @@ pub(super) fn push_block(
     let at = b.ins().imul_imm(column, block[1] as i64);
     let at = b.ins().iadd(start, at);
     let at = b.ins().iadd(at, inner);
-    let from = address(b, data[0], index);
     let to = address(b, output, at);
-    let value = b.ins().load(types::I64, MemFlags::new(), from, 0);
-    b.ins().store(MemFlags::new(), value, to, 0);
+    if let Some(lanes) = lanes {
+        let pair_index = b.ins().ishl_imm(index, 1);
+        let from = address(b, data[0], pair_index);
+        let value = b.ins().load(types::F64X2, MemFlags::new(), from, 0);
+        lanes.publish(b, value, to);
+    } else {
+        let from = address(b, data[0], index);
+        let value = b.ins().load(types::I64, MemFlags::new(), from, 0);
+        b.ins().store(MemFlags::new(), value, to, 0);
+    }
     let next = b.ins().iadd_imm(index, 1);
     b.ins().jump(header, &[next.into()]);
     b.switch_to_block(done);
@@ -212,6 +220,48 @@ pub(super) fn transpose(
     );
     b.switch_to_block(done);
 }
+pub(super) fn binary_pairs(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    layout: &TypedLayout,
+    operation: &numeric_binary::Operation,
+    output: Value,
+    extents: [u64; 2],
+    bad: Block,
+) -> Result<(), NativeCompileError> {
+    let (numeric_binary::Kind::Elementwise(op), [left, right]) =
+        (&operation.kind, operation.operands.as_slice())
+    else {
+        return Err(backend(
+            "paired generator lost an exact pointwise operation",
+        ));
+    };
+    let left = words.read(b, layout.slot(*left));
+    let right = words.read(b, layout.slot(*right));
+    let count = b
+        .ins()
+        .iconst(types::I64, (extents[0] * extents[1] * 2) as i64);
+    let zero = b.ins().iconst(types::I64, 0);
+    let done = b.create_block();
+    super::super::numeric_binary::flat(
+        b,
+        *op,
+        left,
+        right,
+        zero,
+        zero,
+        output,
+        count,
+        false,
+        false,
+        Some(bad),
+        done,
+    );
+    b.switch_to_block(done);
+    describe(b, words, layout, operation.output, output, extents);
+    Ok(())
+}
+
 pub(super) fn binary(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
@@ -274,8 +324,18 @@ pub(super) fn binary(
         }
         let done = b.create_block();
         super::super::numeric_binary::flat(
-            b, op, buffer[0], buffer[1], scalar[0], scalar[1], output, count,
-            geometry[2] == 0, geometry[3] == 0, Some(bad), done,
+            b,
+            op,
+            buffer[0],
+            buffer[1],
+            scalar[0],
+            scalar[1],
+            output,
+            count,
+            geometry[2] == 0,
+            geometry[3] == 0,
+            Some(bad),
+            done,
         );
         b.switch_to_block(done);
         describe(b, words, layout, operation.output, output, extents);

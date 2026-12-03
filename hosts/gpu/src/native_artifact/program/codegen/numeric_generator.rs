@@ -2,7 +2,10 @@
 //! Source frames reuse the compact typed recipes; scalar arithmetic and array
 //! addressing use the maintained shared emitters. No body callback participates.
 use crate::native_artifact::codegen::common::{
-    aggregates, ssa_words::Words, terminators, word_access::SsaWords,
+    aggregates,
+    ssa_words::Words,
+    terminators,
+    word_access::{LocalWord, WordAccess},
 };
 use crate::native_artifact::codegen::control::plan::CodePlan;
 use crate::native_artifact::codegen::options::{OptimizationOptions, OptimizationPass};
@@ -15,6 +18,7 @@ use crate::native_artifact::program::{
         numeric_generators::{
             Region,
             banks::{Frame, Layout as Banks, MatrixView},
+            paired_rows::Pairing,
             rows, seed_banks,
         },
         readonly_numeric::{ArrayStorage, Operation},
@@ -22,7 +26,7 @@ use crate::native_artifact::program::{
 };
 use crate::native_artifact::{
     NativeCompileError,
-    compiler::{backend, guard, primitive},
+    compiler::{backend, f64_arithmetic, f64_unary, guard, primitive},
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::{FunctionBuilder, Switch, Variable};
@@ -36,7 +40,10 @@ use std::{
 };
 #[path = "numeric_generator_arrays.rs"]
 mod arrays;
+#[path = "numeric_generator_pairs.rs"]
+mod pairs;
 use arrays::{copy, describe, get, require, view, write_view};
+use pairs::{Homes, Lanes};
 
 pub(in crate::native_artifact) fn emit_entry(
     b: &mut FunctionBuilder<'_>,
@@ -77,6 +84,7 @@ pub(in crate::native_artifact) fn emit_entry(
         code,
         &selected.region,
         &selected.banks,
+        None,
         frame,
         locals,
         complete,
@@ -130,6 +138,7 @@ pub(in crate::native_artifact) fn emit(
     code: CodePlan<'_>,
     region: &Region,
     banks: &Banks,
+    pairing: Option<&Pairing>,
     frame: Value,
     locals: Value,
     complete: Block,
@@ -163,7 +172,7 @@ pub(in crate::native_artifact) fn emit(
         .filter_map(|(v, w)| w.map(|w| (v.get() as usize, w)))
         .collect::<BTreeMap<_, _>>();
     let zero = b.ins().iconst(types::I64, 0);
-    let f64_slots = if options.enabled(OptimizationPass::GeneratorF64Homes) {
+    let f64_slots = if pairing.is_some() || options.enabled(OptimizationPass::GeneratorF64Homes) {
         layout.f64_slots()
     } else {
         BTreeSet::new()
@@ -183,7 +192,7 @@ pub(in crate::native_artifact) fn emit(
         };
         Ok(Some(value))
     };
-    let words = if f64_slots.is_empty() {
+    let scalar = if f64_slots.is_empty() || pairing.is_some() {
         Words::new_with(b, locals, code, (0..layout.words).collect(), initial)?
     } else {
         Words::new_with_f64_homes(
@@ -195,6 +204,8 @@ pub(in crate::native_artifact) fn emit(
             initial,
         )?
     };
+    let words = Homes::new(b, scalar, &f64_slots, pairing.is_some());
+    let scratch_cells = pairing.map_or(banks.elements, |pair| pair.scratch_cells);
     for (field, expected) in [
         (
             offset_of!(Frame, output_elements),
@@ -202,7 +213,7 @@ pub(in crate::native_artifact) fn emit(
                 .checked_mul(region.extents[1])
                 .ok_or_else(|| backend("generator output span overflow"))?,
         ),
-        (offset_of!(Frame, scratch_elements), banks.elements),
+        (offset_of!(Frame, scratch_elements), scratch_cells),
         (offset_of!(Frame, source_count), region.count),
         (offset_of!(Frame, completed), 0),
     ] {
@@ -220,7 +231,7 @@ pub(in crate::native_artifact) fn emit(
     let scratch = get(b, frame, offset_of!(Frame, scratch));
     let output_count = region.extents[0] * region.extents[1];
     let out_end = arrays::span(b, output, output_count, malformed);
-    let scratch_end = arrays::span(b, scratch, banks.elements, malformed);
+    let scratch_end = arrays::span(b, scratch, scratch_cells, malformed);
     arrays::disjoint(b, output, out_end, scratch, scratch_end, malformed);
     for (index, input) in banks.inputs.iter().enumerate() {
         let at = offset_of!(Frame, inputs) + index * size_of::<MatrixView>();
@@ -238,12 +249,20 @@ pub(in crate::native_artifact) fn emit(
         let end = arrays::span(b, pointer, count, malformed);
         arrays::disjoint(b, pointer, end, output, out_end, malformed);
         arrays::disjoint(b, pointer, end, scratch, scratch_end, malformed);
-        describe(b, &words, &layout, input.value, pointer, input.extents);
+        describe(
+            b,
+            &words.scalar,
+            &layout,
+            input.value,
+            pointer,
+            input.extents,
+        );
     }
+    let stride = if pairing.is_some() { 16 } else { 8 };
     let private = banks
         .banks
         .iter()
-        .map(|bank| b.ins().iadd_imm(scratch, (bank.offset * 8) as i64))
+        .map(|bank| b.ins().iadd_imm(scratch, (bank.offset * stride) as i64))
         .collect::<Vec<_>>();
     let seeds = seed_banks::derive(
         program,
@@ -294,21 +313,30 @@ pub(in crate::native_artifact) fn emit(
         }
     };
     let bad = b.create_block();
+    let root_index = indices[&region.iteration];
+    let active_lanes = |b: &mut FunctionBuilder<'_>| {
+        pairing.map(|_| {
+            let index = b.use_var(root_index);
+            Lanes::at(b, index, region.count)
+        })
+    };
     b.ins().jump(target(region.header), &[]);
     for (&site, &native_block) in &blocks {
         b.switch_to_block(native_block);
         if let Some(seed) = seeds.overwritten.get(&site) {
             let map = region.maps.iter().find(|map| map.entry == site).unwrap();
+            let lanes = active_lanes(b);
             account_map(
                 b,
                 counts[&map.region.iteration],
                 seed.visits,
                 seed.previous_limit,
+                lanes,
                 bad,
             );
             describe(
                 b,
-                &words,
+                &words.scalar,
                 &layout,
                 map.output,
                 private[seed.bank],
@@ -318,11 +346,13 @@ pub(in crate::native_artifact) fn emit(
             continue;
         }
         if let Some((map, row)) = row_views.get(&site) {
+            let lanes = active_lanes(b);
             account_map(
                 b,
                 counts[&map.region.iteration],
                 row.visits,
                 row.previous_limit,
+                lanes,
                 bad,
             );
             let coordinate = words.read(b, region.element as usize);
@@ -331,7 +361,7 @@ pub(in crate::native_artifact) fn emit(
             let index = b.ins().iadd_imm(row_start, row.first_column as i64);
             let base = words.read(b, layout.slot(row.matrix));
             let pointer = arrays::address(b, base, index);
-            describe(b, &words, &layout, map.output, pointer, map.extents);
+            describe(b, &words.scalar, &layout, map.output, pointer, map.extents);
             b.ins().jump(target(map.after), &[]);
             continue;
         }
@@ -343,7 +373,21 @@ pub(in crate::native_artifact) fn emit(
         {
             let old = b.use_var(counts[&iteration]);
             let one = b.ins().iconst(types::I64, 1);
-            let (next, overflow) = b.ins().uadd_overflow(old, one);
+            let count = if let Some(lanes) = active_lanes(b) {
+                let count = lanes.amount(b, 1, 2);
+                if iteration == region.iteration {
+                    let index = b.use_var(root_index);
+                    let continuing =
+                        b.ins()
+                            .icmp_imm(IntCC::UnsignedLessThan, index, region.count as i64);
+                    b.ins().select(continuing, count, one)
+                } else {
+                    count
+                }
+            } else {
+                one
+            };
+            let (next, overflow) = b.ins().uadd_overflow(old, count);
             let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
             require(b, good, bad);
             let maximum = if iteration == region.iteration {
@@ -398,21 +442,26 @@ pub(in crate::native_artifact) fn emit(
                         return Err(backend("generator read lost source"));
                     };
                     let source = operands[0];
-                    let data = view(b, &words, &layout, source.get());
+                    let data = view(b, &words.scalar, &layout, source.get());
                     let address = match operation {
                         Operation::CellRead { row, column, .. } => {
-                            arrays::cell(b, &words, &data, *row, *column, bad)?
+                            arrays::cell(b, &words.scalar, &data, *row, *column, bad)?
                         }
                         _ => arrays::linear(
                             b,
-                            &words,
+                            &words.scalar,
                             &data,
                             *index,
                             plan.values()[source.get() as usize].definition().body(),
                             bad,
                         )?,
                     };
-                    let value = b.ins().load(types::I64, MemFlags::new(), address, 0);
+                    let value = if let Some(paired) = pairing {
+                        let lanes = active_lanes(b).expect("paired generator");
+                        lanes.load(b, address, paired.row_read_strides[&site])
+                    } else {
+                        b.ins().load(types::I64, MemFlags::new(), address, 0)
+                    };
                     words.write(b, *output as usize, value);
                     handled = true;
                 }
@@ -431,30 +480,36 @@ pub(in crate::native_artifact) fn emit(
                         return Err(backend("generator write lost source"));
                     };
                     let source = operands[0];
-                    let data = view(b, &words, &layout, source.get());
+                    let data = view(b, &words.scalar, &layout, source.get());
                     let address = match operation {
                         Operation::CellWrite { row, column, .. } => {
-                            arrays::cell(b, &words, &data, *row, *column, bad)?
+                            arrays::cell(b, &words.scalar, &data, *row, *column, bad)?
                         }
                         _ => arrays::linear(
                             b,
-                            &words,
+                            &words.scalar,
                             &data,
                             *index,
                             plan.values()[source.get() as usize].definition().body(),
                             bad,
                         )?,
                     };
+                    let address = if pairing.is_some() {
+                        let from_start = b.ins().isub(address, data[0]);
+                        b.ins().iadd(address, from_start)
+                    } else {
+                        address
+                    };
                     let value = words.read(b, *incoming as usize);
                     b.ins().store(MemFlags::new(), value, address, 0);
-                    write_view(b, &words, layout.slot(output.get()), &data);
+                    write_view(b, &words.scalar, layout.slot(output.get()), &data);
                     handled = true;
                 }
                 Operation::Length { output, .. } => {
                     let Action::LibraryCall { operands, .. } = block.action() else {
                         return Err(backend("generator length lost source"));
                     };
-                    let data = view(b, &words, &layout, operands[0].get());
+                    let data = view(b, &words.scalar, &layout, operands[0].get());
                     words.write(b, *output as usize, data[1]);
                     handled = true;
                 }
@@ -474,7 +529,19 @@ pub(in crate::native_artifact) fn emit(
                         .iter()
                         .map(|v| words.read(b, v.get() as usize))
                         .collect::<Vec<_>>();
-                    let value = primitive(b, *op, &values, miss);
+                    let value = if pairing.is_some()
+                        && values
+                            .first()
+                            .is_some_and(|&v| b.func.dfg.value_type(v) == types::F64X2)
+                    {
+                        match values.as_slice() {
+                            [value] => f64_unary(b, *op, *value),
+                            [left, right] => f64_arithmetic(b, *op, *left, *right),
+                            _ => return Err(backend("paired scalar signature differs")),
+                        }
+                    } else {
+                        primitive(b, *op, &values, miss)
+                    };
                     words.write(b, output.get() as usize, value);
                 }
                 Action::Initialize { iteration } | Action::Latch { iteration } => match &plan
@@ -485,7 +552,12 @@ pub(in crate::native_artifact) fn emit(
                             zero
                         } else {
                             let old = b.use_var(indices[iteration]);
-                            b.ins().iadd_imm(old, 1)
+                            let step = if *iteration == region.iteration && pairing.is_some() {
+                                2
+                            } else {
+                                1
+                            };
+                            b.ins().iadd_imm(old, step)
                         };
                         b.def_var(indices[iteration], next);
                     }
@@ -497,7 +569,7 @@ pub(in crate::native_artifact) fn emit(
                         };
                         aggregates::emit(
                             b,
-                            &mut SsaWords(&words),
+                            &mut &words,
                             &layout,
                             &Aggregate::Copy {
                                 source,
@@ -524,7 +596,7 @@ pub(in crate::native_artifact) fn emit(
                                 let shared = seeds.reused.get(&bank).map(|&bank| private[bank]);
                                 bind_child_bank(
                                     b,
-                                    &words,
+                                    &words.scalar,
                                     &layout,
                                     tail.carrier().get(),
                                     field,
@@ -569,8 +641,9 @@ pub(in crate::native_artifact) fn emit(
                 }
                 Action::CollectionPush { collection, value } => {
                     if *collection == region.collection {
-                        let data = view(b, &words, &layout, value.get());
+                        let data = view(b, &words.scalar, &layout, value.get());
                         let column = b.use_var(indices[&region.iteration]);
+                        let lanes = active_lanes(b);
                         arrays::push_block(
                             b,
                             output,
@@ -578,6 +651,7 @@ pub(in crate::native_artifact) fn emit(
                             region.block_extents,
                             column,
                             &data,
+                            lanes,
                             bad,
                         );
                     } else {
@@ -609,7 +683,7 @@ pub(in crate::native_artifact) fn emit(
                     let bank = banks.values[&map.output];
                     describe(
                         b,
-                        &words,
+                        &words.scalar,
                         &layout,
                         map.region.output,
                         private[bank],
@@ -619,24 +693,28 @@ pub(in crate::native_artifact) fn emit(
                 _ => {
                     if let Some(read) = region.maps.iter().flat_map(|m| m.region.reads.iter()).find(|read| read.site == site) {
                         let Action::LibraryCall { operands, .. } = block.action() else { return Err(backend("generator map read lost selected call")) };
-                        let data = view(b, &words, &layout, operands[0].get());
-                        let address = if read.indices.len() == 2 { arrays::cell(b, &words, &data, read.indices[0], read.indices[1], bad)? }
-                            else { arrays::linear(b, &words, &data, read.indices[0], plan.values()[operands[0].get() as usize].definition().body(), bad)? };
+                        let data = view(b, &words.scalar, &layout, operands[0].get());
+                        let address = if read.indices.len() == 2 { arrays::cell(b, &words.scalar, &data, read.indices[0], read.indices[1], bad)? }
+                            else { arrays::linear(b, &words.scalar, &data, read.indices[0], plan.values()[operands[0].get() as usize].definition().body(), bad)? };
                         let value = b.ins().load(types::I64, MemFlags::new(), address, 0); words.write(b, read.output as usize, value);
                     } else if let Some(binary) = m.numeric_binary.at(site as usize)
                         .filter(|op| matches!(op.kind, crate::native_artifact::program::prepare::numeric_binary::Kind::Elementwise(_))) {
                         let bank = banks.values[&binary.output];
-                        arrays::binary(b, &words, &layout, m.calls[site as usize].as_ref().unwrap(), binary, private[bank], banks.banks[bank].extents, bad)?;
+                        if pairing.is_some() {
+                            arrays::binary_pairs(b, &words.scalar, &layout, binary, private[bank], banks.banks[bank].extents, bad)?;
+                        } else {
+                            arrays::binary(b, &words.scalar, &layout, m.calls[site as usize].as_ref().unwrap(), binary, private[bank], banks.banks[bank].extents, bad)?;
+                        }
                     } else if let Action::LibraryCall { template, operands, output, .. } = block.action()
                         && template.primitive() == mech_engine::native_artifact::NativeCollectionPrimitive::MatrixTranspose {
-                        let source = view(b, &words, &layout, operands[0].get());
+                        let source = view(b, &words.scalar, &layout, operands[0].get());
                         let extents = super::super::prepare::numeric_generators::matrix(plan.values()[output.get() as usize].definition().body()).ok_or_else(|| backend("generator transpose lost fixed geometry"))?;
-                        if extents[0] == 1 || extents[1] == 1 { describe(b, &words, &layout, output.get(), source[0], extents); }
-                        else { let bank = banks.values[&output.get()]; arrays::transpose(b, private[bank], extents, &source); describe(b, &words, &layout, output.get(), private[bank], extents); }
+                        if extents[0] == 1 || extents[1] == 1 { describe(b, &words.scalar, &layout, output.get(), source[0], extents); }
+                        else { let bank = banks.values[&output.get()]; arrays::transpose(b, private[bank], extents, &source); describe(b, &words.scalar, &layout, output.get(), private[bank], extents); }
                     } else {
                         let recipe = recipes::derive(plan, &layout, site as usize)?;
                         let Recipe::Aggregate(action) = recipe else { return Err(backend(format!("generator source site {site} has no shared recipe"))) };
-                        aggregates::emit(b, &mut SsaWords(&words), &layout, &action, miss, &mut aggregates::CheckedGuards)?;
+                        aggregates::emit(b, &mut &words, &layout, &action, miss, &mut aggregates::CheckedGuards)?;
                     }
                 }
             }
@@ -688,7 +766,7 @@ pub(in crate::native_artifact) fn emit(
             }
             term => terminators::emit_source_terminator(
                 b,
-                &words,
+                &words.scalar,
                 code,
                 site as usize,
                 Default::default(),
@@ -711,14 +789,23 @@ fn account_map(
     counter: Variable,
     visits: u64,
     previous_limit: u64,
+    lanes: Option<Lanes>,
     bad: Block,
 ) {
     let old = b.use_var(counter);
-    let valid = b
-        .ins()
-        .icmp_imm(IntCC::UnsignedLessThanOrEqual, old, previous_limit as i64);
-    require(b, valid, bad);
-    let next = b.ins().iadd_imm(old, visits as i64);
+    let next = if let Some(lanes) = lanes {
+        let limit = lanes.amount(b, previous_limit, previous_limit - visits);
+        let valid = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, old, limit);
+        require(b, valid, bad);
+        let count = lanes.amount(b, visits, visits * 2);
+        b.ins().iadd(old, count)
+    } else {
+        let valid = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThanOrEqual, old, previous_limit as i64);
+        require(b, valid, bad);
+        b.ins().iadd_imm(old, visits as i64)
+    };
     b.def_var(counter, next);
 }
 

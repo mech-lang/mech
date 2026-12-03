@@ -22,6 +22,9 @@ pub(in crate::native_artifact) mod rows;
 #[cfg(feature = "canonical-native-program")]
 #[path = "numeric_generator_seed_banks.rs"]
 pub(in crate::native_artifact) mod seed_banks;
+#[cfg(feature = "canonical-native-program")]
+#[path = "numeric_generator_paired_rows.rs"]
+pub(in crate::native_artifact) mod paired_rows;
 
 /// Paid at the original header before any optional caller/owner query.
 pub(in crate::native_artifact) const HEADER_WORK: u64 = 32768;
