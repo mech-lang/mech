@@ -96,3 +96,20 @@ Across the reached four-row loops, the combined schedule cut left-matrix loads f
 Carrying the addresses removed 6,960 reached instructions, including 2,320 address multiplications. The three layouts reached the same ordered reductions. The six- and eight-column variants cut left-input loads from 5,632 to 3,648, with arithmetic frame sizes of 8,272 and 8,320 bytes alongside 8,240 bytes for the published tile. Both 2mm timing executables matched the published build in all three comparisons.
 
 A separate sampler repeatedly invoked each exact Object on already-prepared inputs. Generated arithmetic accounted for 97.9% to 99.2% of samples. The six- and eight-column variants generated fewer arithmetic samples in this repeated-call diagnostic at both sampling periods. Their ordinary single-call comparisons showed the measured slowdowns above. The sampler references identical strict C kernel bytes across all workers. The published four-column tile remains selected. [Executed work, timing and repeated-call profiles](wide-product-followups.tar.gz)
+
+## Private residual layout
+
+| Gram–Schmidt schedule | Boundary | Previous Mech/C | Candidate Mech/C | Speedup | 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Contiguous residual column pairs | Complete call | 1.952× | 2.227× | -12.36% | -17.65% to -8.80% |
+| Contiguous residual column pairs | Compiled entry | 1.513× | 2.000× | -24.33% | -26.09% to -20.56% |
+| Contiguous pairs with carried addresses and retained rows | Complete call | 1.912× | 1.814× | +5.38% | -1.55% to +11.15% |
+| Contiguous pairs with carried addresses and retained rows | Compiled entry | 1.526× | 1.900× | -19.68% | -23.56% to -15.71% |
+
+The compiler proved compatible residual access across the ordered norm, normalization and projection. Each complete call entered and exited the private layout with 300 exact vector copies. Original and decoded Objects matched the retained build on dynamic correctness checks, including partial pivots, exceptional values and allocation refusal.
+Contiguous residual column pairs executed 42,840 paired-projection instructions and 8,400 matrix vector loads, compared with 43,680 instructions for the published layout. The native phase stack changed from 720 to 5,536 bytes.
+Contiguous pairs with carried addresses and retained rows moved the paired projection from 43,680 to 27,930 executed instructions and from 8,400 to 5,880 matrix vector loads. The native phase stack changed from 720 to 5,520 bytes.
+
+A separate complete-call diagnostic timed binding, native entry and reclamation on the exact same Objects. The native slice recorded a 21.79% decrease in speed (95% interval -27.51% to -16.88%). The ordinary complete-call interval for the retained-row candidate spans zero, and its prepared-entry comparison shows a slowdown. The published compiler continues with the existing row-major projection.
+
+[Benchmark and replay evidence](projection-layout-evidence.tar.gz)
