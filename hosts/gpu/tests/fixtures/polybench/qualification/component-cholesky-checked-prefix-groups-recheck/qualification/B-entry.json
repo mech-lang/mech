@@ -1,0 +1,135 @@
+{
+  "lane": "compact-system-entry",
+  "timer": "one complete v2 entry, prepared system heap",
+  "purpose": "worker qualification",
+  "compiler_sha256": "5e6b025973ea67bd44af8980be1cdebcf0a064debc1aac6fe75ed40fd9b0ad9b",
+  "worker_source_sha256": "d8a3a7a108b6b490793e8313366c9a3cbad064a72feba35d5b84ba4db13758a9",
+  "cases": {
+    "cholesky": {
+      "original": {
+        "calls": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "max_absolute_error": 1.887379141862766e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 12800,
+              "copied_bytes_runtime_counter": 12800,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 12800
+            },
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "max_absolute_error": 1.887379141862766e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 12800,
+              "copied_bytes_runtime_counter": 12800,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 12800
+            },
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+          }
+        },
+        "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+        "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3",
+        "worker_sha256": "4e6cfcdd8495ff5a178994a79cdbbe110c1b32105f03a4186c7f0e6baeafc608",
+        "metadata_sha256": "4a6f128ebfb1d3b1c026554b7a65f16f416edd48dfdad0db6aa3335bf729334f",
+        "stdout_sha256": "fa0d015a8b033d03228d71645d17052b5964803e52f24df1f71e44264edd5500",
+        "link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "main.rs",
+          "-o",
+          "worker"
+        ]
+      },
+      "decoded": {
+        "calls": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "max_absolute_error": 1.887379141862766e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 12800,
+              "copied_bytes_runtime_counter": 12800,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 12800
+            },
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "max_absolute_error": 1.887379141862766e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 12800,
+              "copied_bytes_runtime_counter": 12800,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 12800
+            },
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+          }
+        },
+        "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+        "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3",
+        "worker_sha256": "4e6cfcdd8495ff5a178994a79cdbbe110c1b32105f03a4186c7f0e6baeafc608",
+        "metadata_sha256": "4a6f128ebfb1d3b1c026554b7a65f16f416edd48dfdad0db6aa3335bf729334f",
+        "stdout_sha256": "fa0d015a8b033d03228d71645d17052b5964803e52f24df1f71e44264edd5500",
+        "link": [
+          "rustc",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "main.rs",
+          "-o",
+          "worker"
+        ]
+      }
+    }
+  }
+}

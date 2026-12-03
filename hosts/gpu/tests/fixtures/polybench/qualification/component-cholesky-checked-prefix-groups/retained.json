@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the ordered SIMD prefix and single pre-store group validation after Cholesky complete calls measured below strict C in both optimization-only confirmations.",
+  "scope": [
+    "cholesky"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/compiler",
+      "sha256": "b40772b96933a2c70bb0e06f1737be359334a8d9f7eefd17e67815f63b0d77d5"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/compiler",
+      "sha256": "5e6b025973ea67bd44af8980be1cdebcf0a064debc1aac6fe75ed40fd9b0ad9b"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/intent.json",
+    "sha256": "5fa3af12046a099fd1f93a415ce61ecac766b94dfcc3461f906d6a9183a780c5"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/plan.json",
+    "sha256": "a92cf3c58ed2f58da52f324b218c2e165737717cb96e8fcf69a2d99adc2e8790"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/screen-whole/result.json",
+        "sha256": "59259411ad446c480f5207355408378ef1c3cc2aa80c2d0629f484bc8a25b7e4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/screen-whole/observations.jsonl",
+        "sha256": "6d55f72cd3d717c886d20c5f16055acd84925fabaf5e789e594f4e373521ed00"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/screen-entry/result.json",
+        "sha256": "2085627df40fc31c41e3a0e157ea699c43a3cc163013f5779e8bc81a0384897c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/screen-entry/observations.jsonl",
+        "sha256": "af8e17b6bb2dd82e0e1fa339bdc117ffd065970b1881bf4babc0e08828d94ff2"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/confirm-whole/result.json",
+        "sha256": "e48bdab5ada0a823dea6157ac9731e968663b1dbc7800898187156724df9733b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/confirm-whole/observations.jsonl",
+        "sha256": "dfbf114a196674174445182ae4b1d9890adea541b1ad2ea7864cafe3667ec331"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/confirm-entry/result.json",
+        "sha256": "3e11656792005d6f323a5670af342c6c455fbbe3676c0951a730d45ad52461e1"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/studies/cholesky-checked-prefix-groups/confirm-entry/observations.jsonl",
+        "sha256": "ec26fc442157a0e9deccf4e2017ad9ac9a2bb083137995a7ea445695db079620"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/measured-source.patch",
+      "sha256": "eafda77e1df8bbc12743cfd01724a7b5b8c91ba4c03ea692d0e490d72f848a9f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/physical.json",
+      "sha256": "4307f6e0dba42b062abbb1bc0885daafd20a31927bc3f9cbdbbb8655d9f02494"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/correction-physical.json",
+      "sha256": "ee513e6da4ef69fbcc376b00f4541eeb7749175328bcbf9392d2fc697e6c34da"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/edges/qualification.json",
+      "sha256": "9518ff75146e91ca0d53e1b0b9bca69e0dcb21d22c5379abcc506cef7f03eff7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/pooled-confirmations.json",
+      "sha256": "2a01c95c55c1c750b922529e09f71ecfc10545d36ef1225b2c7edeb35cfce6c0"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
