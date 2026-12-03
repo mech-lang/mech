@@ -1046,6 +1046,7 @@ pub(super) fn emit_projection_consumers(
     proof: &Proof,
     group: &crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers,
     dirty: Option<&BTreeMap<usize, cranelift_frontend::Variable>>,
+    defer_residual: bool,
     miss: Block,
 ) -> Result<MapEmission, NativeCompileError> {
     use crate::native_artifact::program::prepare::readonly_numeric::Operation;
@@ -1093,6 +1094,12 @@ pub(super) fn emit_projection_consumers(
     let one = b.ins().iconst(I64, 1);
     for (root, picked) in [(group.data, &a), (group.upper, &r)] {
         if let Some(dirty) = dirty { b.def_var(dirty[&root], one); }
+        if defer_residual && root == group.data {
+            // The deferred validation is for this exact staged bank. An
+            // alternate current backing could discard an exceptional cell.
+            require(b, picked.initialized, miss);
+            continue;
+        }
         let copy = b.create_block();
         let initialized = b.create_block();
         b.ins().brif(picked.initialized, initialized, &[], copy, &[]);
@@ -1103,7 +1110,7 @@ pub(super) fn emit_projection_consumers(
     }
     let norm = words.read(b, group.norm as usize);
     let norm = b.ins().bitcast(types::F64, MemFlags::new(), norm);
-    loops.extend(admitted_projection(
+    let schedule = admitted_projection(
         group,
         q,
         a.destination,
@@ -1111,7 +1118,12 @@ pub(super) fn emit_projection_consumers(
         r.destination,
         pivot,
         norm,
-    ).emit(b, miss));
+    );
+    loops.extend(if defer_residual {
+        schedule.emit_deferred_residual(b, miss)
+    } else {
+        schedule.emit(b, miss)
+    });
     for (root, pointer) in [(group.data, a.destination), (group.upper, r.destination)] {
         words.write(b, shadow + proof.view(root), pointer);
         words.write(b, shadow + proof.private_flag(root), one);

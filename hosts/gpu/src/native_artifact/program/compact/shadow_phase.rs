@@ -24,6 +24,7 @@ pub(in crate::native_artifact) struct ShadowPhase {
     pub banks: Vec<Bank>,
     pub local_bytes: u32,
     pub projection: Option<ProjectionConsumers>,
+    pub deferred_projection: Option<Bank>,
     collections: BTreeSet<u32>,
 }
 
@@ -177,11 +178,24 @@ impl ShadowPhase {
                 origin: *maps.get(&array)?,
             });
         }
+        let projection = ProjectionConsumers::derive(plan, proof);
+        // A projection update writes old - scaled to the same cell, or
+        // preserves the old value. A NaN or infinity in that cell cannot
+        // become finite on a later update. This phase has one map writer per
+        // bank, keeps its staged banks disjoint, and publishes every carried
+        // bank only at the single terminal. Local banks do not qualify.
+        let deferred_projection = projection.as_ref().and_then(|group| {
+            banks
+                .iter()
+                .find(|bank| bank.array == group.data && bank.local_offset.is_none())
+                .copied()
+        });
         Some(Self {
             terminal,
             banks,
             local_bytes,
-            projection: ProjectionConsumers::derive(plan, proof),
+            projection,
+            deferred_projection,
             collections,
         })
     }

@@ -77,6 +77,8 @@ pub(in crate::native_artifact) struct Report {
     pub reflected_maps: Vec<(usize, u32, u64)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub direct_private_maps: Vec<(usize, usize, u64, &'static str)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deferred_projection_residual: Option<(usize, u64)>,
     pub typed_stores: Vec<(usize, u8)>,
     pub first_change_boundaries: Vec<usize>,
     pub cold_exits: Vec<(usize, usize)>,
@@ -221,6 +223,14 @@ pub(in crate::native_artifact) fn emit(
             words.write(b, shadow + proof.private_flag(bank.array), private);
         }
     }
+    let deferred_projection = shadow_phase
+        .and_then(|phase| phase.deferred_projection)
+        .map(|bank| {
+            let updated = b.declare_var(types::I8);
+            let zero = b.ins().iconst(types::I8, 0);
+            b.def_var(updated, zero);
+            (bank, updated)
+        });
     let private_bank_views = shadow_phase
         .filter(|_| controls.enabled(OptimizationPass::TransactionalBankViews))
         .map(|_| super::numeric_phase_reductions::BankViews::derive(proof, None));
@@ -407,6 +417,7 @@ pub(in crate::native_artifact) fn emit(
         store_observers: BTreeSet::new(),
         reflected_maps: Vec::new(),
         direct_private_maps: Vec::new(),
+        deferred_projection_residual: deferred_projection.map(|(bank, _)| (bank.array, bank.elements)),
         typed_stores: Vec::new(),
         first_change_boundaries: Vec::new(),
         cold_exits: proof
@@ -453,6 +464,7 @@ pub(in crate::native_artifact) fn emit(
         });
     let mut source_map_records = source_map_path.as_ref().map(|_| Vec::new());
     let mut read_snapshots = BTreeMap::new();
+    let mut publication_work = 0;
     for (version, site) in emitted_sites {
         let complete_pack = |pack: &super::numeric_read_packs::Pack| {
             let flat_at_entry = vector_contract.is_some_and(|contract| {
@@ -500,6 +512,22 @@ pub(in crate::native_artifact) fn emit(
         }
         if matches!(proof.action(site), Some(Operation::Fallback)) {
             boundaries.insert(target(site as u32));
+            if let Some((bank, updated)) = deferred_projection
+                && shadow_phase.is_some_and(|phase| phase.terminal == site)
+            {
+                let before = b.func.dfg.num_insts();
+                let check = b.create_block();
+                let publish = b.create_block();
+                let updated = b.use_var(updated);
+                b.ins().brif(updated, check, &[], publish, &[]);
+                b.switch_to_block(check);
+                let home = proof.map_bank(bank.array).expect("staged residual bank");
+                let base = words.read(b, shadow + home);
+                super::projection_schedule::require_finite_bank(b, base, bank.elements, bailout);
+                b.ins().jump(publish, &[]);
+                b.switch_to_block(publish);
+                publication_work += b.func.dfg.num_insts() - before;
+            }
             if let Some(count) = native.handoff(b, &words, site)? {
                 report
                     .boundary_spill_words
@@ -665,8 +693,26 @@ pub(in crate::native_artifact) fn emit(
                     );
                     if let Some(group) = projection {
                         if site == group.column_update {
+                            if let Some((_, updated)) = deferred_projection {
+                                let pivot = words.read(b, group.pivot as usize);
+                                let active = b.ins().icmp_imm(
+                                    IntCC::UnsignedLessThan,
+                                    pivot,
+                                    group.columns as i64,
+                                );
+                                let earlier = b.use_var(updated);
+                                let any = b.ins().bor(earlier, active);
+                                b.def_var(updated, any);
+                            }
                             super::numeric_phase_maps::emit_projection_consumers(
-                                b, &words, shadow, proof, group, None, bailout,
+                                b,
+                                &words,
+                                shadow,
+                                proof,
+                                group,
+                                None,
+                                deferred_projection.is_some(),
+                                bailout,
                             )?;
                         }
                     } else if let Some(banks) = &private_bank_views
@@ -1278,7 +1324,8 @@ pub(in crate::native_artifact) fn emit(
         .boundary_spill_words
         .push(("failure", region.tail.header() as usize, count));
     b.ins().jump(error, &[status.into()]);
-    report.fixed_template_instructions = setup_work + b.func.dfg.num_insts() - boundary;
+    report.fixed_template_instructions =
+        setup_work + publication_work + b.func.dfg.num_insts() - boundary;
     // Inspect the actual emitted graph, stopping at the admitted cold/exit
     // boundaries. This is a structural check, not a fabricated runtime counter.
     let cfg = cranelift_codegen::flowgraph::ControlFlowGraph::with_function(b.func);

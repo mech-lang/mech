@@ -24,6 +24,39 @@ pub(super) struct AdmittedProjection {
     pub q_is_left_operand: bool,
 }
 
+/// Check a staged result bank before its owner can be published. The caller
+/// has proved that all cells are initialized and that any deferred exceptional
+/// cell persists until this boundary.
+pub(super) fn require_finite_bank(
+    b: &mut FunctionBuilder<'_>,
+    base: Value,
+    elements: u64,
+    miss: Block,
+) {
+    let pairs = elements / 2;
+    if pairs != 0 {
+        let body = b.create_block();
+        let done = b.create_block();
+        b.append_block_param(body, types::I64);
+        b.append_block_param(body, types::I64);
+        let count = b.ins().iconst(types::I64, pairs as i64);
+        b.ins().jump(body, &[base.into(), count.into()]);
+        b.switch_to_block(body);
+        let [pointer, remaining] = <[Value; 2]>::try_from(b.block_params(body)).unwrap();
+        let cells = b.ins().load(types::F64X2, MemFlags::new(), pointer, 0);
+        finite(b, cells, true, miss);
+        let next = b.ins().iadd_imm(pointer, 16);
+        let fewer = b.ins().iadd_imm(remaining, -1);
+        b.ins().brif(fewer, body, &[next.into(), fewer.into()], done, &[]);
+        b.switch_to_block(done);
+    }
+    if elements % 2 != 0 {
+        let last = b.ins().iadd_imm(base, (pairs * 16) as i64);
+        let cell = b.ins().load(types::F64, MemFlags::new(), last, 0);
+        finite(b, cell, false, miss);
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Journal {
     bits: Value,
@@ -58,6 +91,7 @@ impl AdmittedProjection {
         vector: bool,
         factors: &[Value],
         journal: Option<Journal>,
+        check_residual: bool,
         rollback: Block,
     ) {
         let a_column = Self::advance(b, self.a, column);
@@ -90,13 +124,14 @@ impl AdmittedProjection {
         // This tile writes only disjoint, unpublished transaction storage.
         // Preserve each update and remember every exceptional result until
         // the tile completes, before the transaction can expose any pointer.
-        let mask_kind = if vector { types::I64X2 } else { types::I8 };
-        let mut bad = if vector {
-            let zero = b.ins().iconst(types::I64, 0);
-            b.ins().splat(mask_kind, zero)
-        } else {
-            b.ins().iconst(mask_kind, 0)
-        };
+        let mut bad = check_residual.then(|| {
+            if vector {
+                let zero = b.ins().iconst(types::I64, 0);
+                b.ins().splat(types::I64X2, zero)
+            } else {
+                b.ins().iconst(types::I8, 0)
+            }
+        });
         for (row, q) in factors.into_iter().enumerate() {
             let offset = (row as u64 * self.columns * 8) as i32;
             let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
@@ -107,8 +142,10 @@ impl AdmittedProjection {
             }
             let scaled = f64_arithmetic(b, F64Mul, q, sum);
             let updated = f64_arithmetic(b, F64Sub, old, scaled);
-            let invalid = nonfinite_mask(b, updated, vector);
-            bad = b.ins().bor(bad, invalid);
+            if let Some(mask) = &mut bad {
+                let invalid = nonfinite_mask(b, updated, vector);
+                *mask = b.ins().bor(*mask, invalid);
+            }
             b.ins()
                 .store(MemFlags::new(), updated, write_column, offset);
         }
@@ -117,7 +154,9 @@ impl AdmittedProjection {
             let end = b.ins().iadd_imm(column, if vector { 2 } else { 1 });
             b.def_var(journal.through, end);
         }
-        require_finite_mask(b, bad, vector, rollback);
+        if let Some(bad) = bad {
+            require_finite_mask(b, bad, vector, rollback);
+        }
     }
 
     fn group(
@@ -126,6 +165,7 @@ impl AdmittedProjection {
         column: Value,
         r_row: Value,
         pair: bool,
+        check_residual: bool,
         rollback: Block,
         loops: &mut Vec<LoopBound>,
     ) {
@@ -182,7 +222,9 @@ impl AdmittedProjection {
         };
         let product = f64_arithmetic(b, F64Mul, factor, coefficient);
         let updated = f64_arithmetic(b, F64Sub, old, product);
-        finite(b, updated, pair, rollback);
+        if check_residual {
+            finite(b, updated, pair, rollback);
+        }
         let target = displacement.map(|d| b.ins().iadd(cell, d)).unwrap_or(cell);
         b.ins().store(MemFlags::new(), updated, target, 0);
         let next = b.ins().iadd_imm(row, 1);
@@ -200,7 +242,17 @@ impl AdmittedProjection {
     }
 
     pub(super) fn emit(&self, b: &mut FunctionBuilder<'_>, rollback: Block) -> Vec<LoopBound> {
-        self.emit_with_journal(b, rollback, None, |_, _, _| {})
+        self.emit_with_journal(b, rollback, None, true, |_, _, _| {})
+    }
+
+    /// Only the whole private phase can defer these stores' finite check to
+    /// publication. Its terminal scans the same staged residual bank.
+    pub(super) fn emit_deferred_residual(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        rollback: Block,
+    ) -> Vec<LoopBound> {
+        self.emit_with_journal(b, rollback, None, false, |_, _, _| {})
     }
 
     /// Fixed-row updates have one check before any cell of a tile changes and
@@ -218,7 +270,7 @@ impl AdmittedProjection {
         let bits = self.a_output.take().expect("exclusive update has backup storage");
         let through = b.declare_var(types::I64);
         b.def_var(through, self.pivot);
-        self.emit_with_journal(b, fallback, Some(Journal { bits, through }), record);
+        self.emit_with_journal(b, fallback, Some(Journal { bits, through }), true, record);
         true
     }
 
@@ -227,6 +279,7 @@ impl AdmittedProjection {
         b: &mut FunctionBuilder<'_>,
         fallback: Block,
         journal: Option<Journal>,
+        check_residual: bool,
         mut record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
     ) -> Vec<LoopBound> {
         let rollback = journal.map_or(fallback, |_| b.create_block());
@@ -275,9 +328,9 @@ impl AdmittedProjection {
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
         if let Some(factors) = &factors {
-            self.fixed_group(b, column, r_row, true, factors, journal, rollback);
+            self.fixed_group(b, column, r_row, true, factors, journal, check_residual, rollback);
         } else {
-            self.group(b, column, r_row, true, rollback, &mut loops);
+            self.group(b, column, r_row, true, check_residual, rollback, &mut loops);
         }
         let next = b.ins().iadd_imm(column, 2);
         let latch = b.current_block().unwrap();
@@ -289,9 +342,9 @@ impl AdmittedProjection {
         b.ins().brif(odd, tail, &[], done, &[]);
         b.switch_to_block(tail);
         if let Some(factors) = &factors {
-            self.fixed_group(b, column, r_row, false, factors, journal, rollback);
+            self.fixed_group(b, column, r_row, false, factors, journal, check_residual, rollback);
         } else {
-            self.group(b, column, r_row, false, rollback, &mut loops);
+            self.group(b, column, r_row, false, check_residual, rollback, &mut loops);
         }
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
