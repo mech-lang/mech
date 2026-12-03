@@ -8,7 +8,7 @@ use crate::native_artifact::program::{
     prepare::numeric_generators::{
         banks::{Frame, MatrixView},
         funding::Selected,
-        rows,
+        rows, seed_banks,
     },
 };
 use std::{
@@ -154,6 +154,7 @@ impl Generators {
                 let group = &prepared.metadata().numeric_generators.regions[row.selected];
                 serde_json::json!({"header":group.region.header,"exit":group.region.exit,
                 "borrowed_row_maps":row.row_sites,"source_children":group.banks.children,
+                "reused_seed_banks":seed_banks::derive(prepared,&group.region,&group.banks),
                 "source_sites":group.region.sites,"scratch_cells":group.banks.elements,
                 "private_extent_bytes":row.offsets.bytes,"destination_shape":group.region.extents})
             })

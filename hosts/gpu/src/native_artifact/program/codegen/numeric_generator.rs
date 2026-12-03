@@ -13,7 +13,7 @@ use crate::native_artifact::program::{
     },
     prepare::{
         numeric_generators::{
-            Region, rows,
+            Region, rows, seed_banks,
             banks::{Frame, Layout as Banks, MatrixView},
         },
         readonly_numeric::{ArrayStorage, Operation},
@@ -244,6 +244,7 @@ pub(in crate::native_artifact) fn emit(
         .iter()
         .map(|bank| b.ins().iadd_imm(scratch, (bank.offset * 8) as i64))
         .collect::<Vec<_>>();
+    let seed_banks = seed_banks::derive(program, region, banks);
     let mut indices = BTreeMap::new();
     let mut counts = BTreeMap::new();
     for (at, &iteration) in banks.loops.iter().enumerate() {
@@ -491,13 +492,15 @@ pub(in crate::native_artifact) fn emit(
                                     | ArrayStorage::TaggedCarrier { field, .. } => field,
                                     _ => return Err(backend("generator child bank lost carrier")),
                                 };
-                                clone_field(
+                                let shared = seed_banks.get(&bank).map(|&bank| private[bank]);
+                                bind_child_bank(
                                     b,
                                     &words,
                                     &layout,
                                     tail.carrier().get(),
                                     field,
-                                    private[bank],
+                                    shared.unwrap_or(private[bank]),
+                                    shared.is_some(),
                                     banks.banks[bank].extents,
                                     miss,
                                     bad,
@@ -674,13 +677,14 @@ pub(in crate::native_artifact) fn emit(
     Ok(())
 }
 
-fn clone_field(
+fn bind_child_bank(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
     layout: &TypedLayout,
     carrier: u32,
     field: usize,
     destination: Value,
+    reuse_seed: bool,
     extents: [u64; 2],
     miss: Block,
     bad: Block,
@@ -744,7 +748,12 @@ fn clone_field(
             let valid = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
             guard(b, valid, miss, crate::native_artifact::abi::STATUS_ABI);
         }
-        copy(b, old[0], destination, extents[0] * extents[1]);
+        if reuse_seed {
+            let current = b.ins().icmp(IntCC::Equal, old[0], destination);
+            guard(b, current, miss, crate::native_artifact::abi::STATUS_ABI);
+        } else {
+            copy(b, old[0], destination, extents[0] * extents[1]);
+        }
         let data = arrays::description(b, destination, extents);
         write_view(b, words, at, &data);
         b.ins().jump(done, &[]);

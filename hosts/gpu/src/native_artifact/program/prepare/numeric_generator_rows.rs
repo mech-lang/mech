@@ -59,30 +59,9 @@ pub(in crate::native_artifact) fn prove(
         return None;
     }
 
-    let raw = plan.collections()[inner.collection as usize].output();
-    let result = if let Some(t) = &inner.transpose {
-        let Action::LibraryCall {
-            template,
-            operands,
-            output,
-            ..
-        } = plan.blocks()[t.transpose as usize].action()
-        else {
-            return None;
-        };
-        if t.continuation != [t.transpose]
-            || template.primitive() != Primitive::MatrixTranspose
-            || operands[..] != [raw]
-            || facts.read_roles(raw).ok()? != [Read::Action(t.transpose)]
-        {
-            return None;
-        }
-        *output
-    } else {
-        raw
-    };
+    let (_, result) = row_result(facts, map)?;
     let uses = facts.read_roles(result).ok()?;
-    if result.get() != map.output || uses.is_empty() || !uses.iter().all(|role| {
+    if uses.is_empty() || !uses.iter().all(|role| {
         let Read::Action(site) = *role else { return false };
         parent.sites.binary_search(&site).is_ok()
             && matches!(plan.blocks()[site as usize].action(),
@@ -128,4 +107,36 @@ pub(in crate::native_artifact) fn prove(
         previous_limit,
         sites,
     })
+}
+
+/// A materialized row and its shape-only transpose share one bank only
+/// while the original row's sole consumer is that exact transpose.
+pub(super) fn row_result(
+    facts: &NativeProgramFacts<'_>,
+    map: &MatrixMap,
+) -> Option<(Value, Value)> {
+    let plan = facts.plan();
+    let raw = plan.collections()[map.region.collection as usize].output();
+    let result = if let Some(t) = &map.region.transpose {
+        let Action::LibraryCall {
+            template,
+            operands,
+            output,
+            ..
+        } = plan.blocks()[t.transpose as usize].action()
+        else {
+            return None;
+        };
+        if t.continuation != [t.transpose]
+            || template.primitive() != Primitive::MatrixTranspose
+            || operands[..] != [raw]
+            || facts.read_roles(raw).ok()? != [Read::Action(t.transpose)]
+        {
+            return None;
+        }
+        *output
+    } else {
+        raw
+    };
+    (result.get() == map.output).then_some((raw, result))
 }
