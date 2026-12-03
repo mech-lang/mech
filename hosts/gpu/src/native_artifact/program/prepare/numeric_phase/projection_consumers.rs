@@ -164,7 +164,7 @@ fn replays_before_projection(proof: &Proof, exit: &super::super::numeric_plan::E
     proof.action(exit.to).and_then(Operation::summary_after).is_some()
 }
 
-fn exits_with(proof: &Proof, array: usize) -> bool {
+pub(in crate::native_artifact) fn exits_with(proof: &Proof, array: usize) -> bool {
     match &proof.result {
         ResultRecipe::Array { array: root } if *root == array => return true,
         ResultRecipe::Frame { arrays, .. } if arrays.iter().any(|&(_, root)| root == array) => {

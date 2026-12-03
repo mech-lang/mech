@@ -459,6 +459,18 @@ pub(in crate::native_artifact) fn emit(
     // Both bodies share the same admitted SSA homes and loan. A guard is
     // evaluated afresh only at the canonical initialize edge. Each version's
     // latch returns to its own header; exits rejoin the existing parent.
+    let projection_column = shadow_phase
+        .filter(|_| {
+            versions.is_empty()
+                && deferred_projection.is_some()
+                && private_bank_views.is_some()
+                && controls.enabled(OptimizationPass::AffineMapCells)
+                && controls.enabled(OptimizationPass::MaskedMatrixMaps)
+        })
+        .and_then(|phase| phase.projection.as_ref())
+        .and_then(|group| super::numeric_phase_maps::projection_column::ProjectionColumn::derive(
+            &program.metadata().plan, proof, group, region.tail.header() as usize,
+        ));
     let emitted_sites = proof.sites.iter().map(|&site| (None, site)).chain(
         versions
             .iter()
@@ -718,9 +730,13 @@ pub(in crate::native_artifact) fn emit(
             }
             Some(Operation::Map { replacement }) => {
                 if let Some(phase) = shadow_phase {
-                    let projection = phase.projection.as_ref().filter(|group|
+                    let forwarded_column = projection_column.as_ref().filter(|column| {
+                        site == column.divide || site == column.copy
+                    });
+                    let projection = phase.projection.as_ref().filter(|group| {
                         [group.producer, group.row_store, group.column_update].contains(&site)
-                    );
+                            || forwarded_column.is_some()
+                    });
                     if let Some(group) = projection {
                         if site == group.column_update {
                             if let Some((_, updated)) = deferred_projection {
@@ -734,16 +750,29 @@ pub(in crate::native_artifact) fn emit(
                                 let any = b.ins().bor(earlier, active);
                                 b.def_var(updated, any);
                             }
-                            super::numeric_phase_maps::emit_projection_consumers(
-                                b,
-                                &words,
-                                shadow,
-                                proof,
-                                group,
-                                None,
-                                deferred_projection.is_some(),
-                                bailout,
-                            )?;
+                            if let Some(column) = &projection_column {
+                                column.emit(b, &words, shadow, proof, bailout);
+                            } else {
+                                super::numeric_phase_maps::emit_projection_consumers(
+                                    b,
+                                    &words,
+                                    shadow,
+                                    proof,
+                                    group,
+                                    None,
+                                    deferred_projection.is_some(),
+                                    bailout,
+                                )?;
+                            }
+                        } else if let Some(column) = forwarded_column {
+                            let placement = if site == column.divide {
+                                "register-column-division"
+                            } else {
+                                "register-column-copy"
+                            };
+                            report.direct_private_maps.push((
+                                site, replacement.target, replacement.source.elements, placement,
+                            ));
                         }
                     } else if let Some(banks) = &private_bank_views
                         && let Some(placement) = super::numeric_phase_maps::emit_private_bank(
@@ -773,11 +802,17 @@ pub(in crate::native_artifact) fn emit(
                     }
                     b.ins().jump(target(replacement.source.after), &[]);
                     let group_sites = projection.filter(|group| group.column_update == site)
-                        .map(|group| [group.producer, group.row_store, group.column_update]);
+                        .map(|group| {
+                            let mut sites = vec![group.producer, group.row_store, group.column_update];
+                            if let Some(column) = &projection_column {
+                                sites.extend([column.divide, column.copy]);
+                            }
+                            sites
+                        });
                     report.summary_instructions(
                         b.func.dfg.num_insts() - before,
                         proof,
-                        group_sites.as_ref().map_or(&[site][..], |sites| sites.as_slice()),
+                        group_sites.as_deref().unwrap_or(&[site]),
                     )?;
                     continue;
                 }

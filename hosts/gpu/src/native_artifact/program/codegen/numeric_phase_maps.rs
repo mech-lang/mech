@@ -15,6 +15,10 @@ use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
 use std::collections::BTreeMap;
 
 use super::numeric_phase_reductions::{BankViews, FoldViews, child_views};
+#[path = "numeric_phase_column_division.rs"]
+mod column_division;
+#[path = "numeric_phase_projection_column.rs"]
+pub(super) mod projection_column;
 /// Descriptive emission information; authority remains in the source mask.
 pub(super) struct MapEmission {
     pub mask: Option<(u32, u8)>,
@@ -103,6 +107,7 @@ pub(super) enum DirectMap {
     Complete,
     SameCell,
     ColumnCopy,
+    ColumnDivision,
 }
 
 impl DirectMap {
@@ -111,6 +116,7 @@ impl DirectMap {
             Self::Complete => "complete",
             Self::SameCell => "same-cell",
             Self::ColumnCopy => "column-copy",
+            Self::ColumnDivision => "column-division",
         }
     }
 }
@@ -222,6 +228,7 @@ pub(super) fn emit_private_bank(
     let captures = source.region.captures.iter()
         .map(|&value| (value, words.read(b, value as usize)))
         .collect::<BTreeMap<_, _>>();
+    let one_based = first == 1;
     let first = b.ins().iconst(types::I64, first as i64);
     let count = b.ins().iconst(types::I64, source.count as i64);
     let destination = words.read(b, shadow + home);
@@ -247,6 +254,11 @@ pub(super) fn emit_private_bank(
             )?;
             DirectMap::SameCell
         }
+    } else if affine_cells
+        && one_based
+        && column_division::emit(b, plan, source, &admitted, &captures, destination, miss).is_some()
+    {
+        DirectMap::ColumnDivision
     } else {
         super::numeric_phase_reductions::emit_region_with_selection(
             b, &source.region, plan, first, count, matrices, &captures,
@@ -1171,7 +1183,7 @@ pub(super) fn emit_projection_consumers(
         norm,
     );
     loops.extend(if defer_residual {
-        schedule.emit_deferred_residual(b, miss)
+        schedule.emit_deferred_residual(b, miss, None)
     } else {
         schedule.emit(b, miss)
     });

@@ -65,12 +65,16 @@ struct Journal {
     through: Variable,
 }
 
-struct FixedFactors {
+pub(super) struct FixedFactors {
     lanes: Vec<Value>,
     packed: bool,
 }
 
 impl FixedFactors {
+    pub(super) fn packed(lanes: Vec<Value>) -> Self {
+        Self { lanes, packed: true }
+    }
+
     fn load(b: &mut FunctionBuilder<'_>, pointer: Value, rows: u64, packed: bool) -> Self {
         let flags = MemFlags::new();
         let lanes = if packed {
@@ -109,13 +113,17 @@ impl AdmittedProjection {
     }
 
     fn use_fixed_rows(&self) -> bool {
+        Self::fixed_rows_fit(self.rows, self.columns)
+    }
+
+    pub(super) fn fixed_rows_fit(rows: u64, columns: u64) -> bool {
         // Hoisted factors must fit alongside the accumulator and temporaries
         // in the target's SIMD register file. Keep larger shapes in the
         // bounded streaming schedule.
         let limit = if cfg!(target_arch = "aarch64") { 24 } else { 8 };
-        (1..=limit).contains(&self.rows)
-            && (self.rows - 1)
-                .checked_mul(self.columns)
+        (1..=limit).contains(&rows)
+            && (rows - 1)
+                .checked_mul(columns)
                 .and_then(|cells| cells.checked_mul(8))
                 .is_some_and(|offset| i32::try_from(offset).is_ok())
     }
@@ -291,7 +299,7 @@ impl AdmittedProjection {
     }
 
     pub(super) fn emit(&self, b: &mut FunctionBuilder<'_>, rollback: Block) -> Vec<LoopBound> {
-        self.emit_with_journal(b, rollback, None, true, |_, _, _| {})
+        self.emit_with_journal(b, rollback, None, true, None, |_, _, _| {})
     }
 
     /// Only the whole private phase can defer a tile's finite checks.
@@ -302,9 +310,11 @@ impl AdmittedProjection {
         &self,
         b: &mut FunctionBuilder<'_>,
         rollback: Block,
+        factors: Option<&FixedFactors>,
     ) -> Vec<LoopBound> {
         debug_assert!(self.rows > 0 && self.a_output.is_none());
-        self.emit_with_journal(b, rollback, None, false, |_, _, _| {})
+        debug_assert!(factors.is_none() || self.use_fixed_rows());
+        self.emit_with_journal(b, rollback, None, false, factors, |_, _, _| {})
     }
 
     /// Fixed-row updates have one check before any cell of a tile changes and
@@ -322,7 +332,7 @@ impl AdmittedProjection {
         let bits = self.a_output.take().expect("exclusive update has backup storage");
         let through = b.declare_var(types::I64);
         b.def_var(through, self.pivot);
-        self.emit_with_journal(b, fallback, Some(Journal { bits, through }), true, record);
+        self.emit_with_journal(b, fallback, Some(Journal { bits, through }), true, None, record);
         true
     }
 
@@ -332,6 +342,7 @@ impl AdmittedProjection {
         fallback: Block,
         journal: Option<Journal>,
         check_tile: bool,
+        forwarded: Option<&FixedFactors>,
         mut record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
     ) -> Vec<LoopBound> {
         let rollback = journal.map_or(fallback, |_| b.create_block());
@@ -352,7 +363,8 @@ impl AdmittedProjection {
         let remainder = b.create_block();
         let tail = b.create_block();
         let done = b.create_block();
-        let factors = self.use_fixed_rows().then(|| {
+        let loaded_factors;
+        let factors = if self.use_fixed_rows() {
             // The pivot equal to the last column has no trailing consumers.
             // Enter the shared factor preheader only if a tile will read it.
             let preheader = b.create_block();
@@ -363,9 +375,16 @@ impl AdmittedProjection {
             );
             b.ins().brif(active, preheader, &[], done, &[]);
             b.switch_to_block(preheader);
-            let packed = cfg!(target_arch = "aarch64") && !check_tile;
-            FixedFactors::load(b, self.q, self.rows, packed)
-        });
+            if let Some(factors) = forwarded {
+                Some(factors)
+            } else {
+                let packed = cfg!(target_arch = "aarch64") && !check_tile;
+                loaded_factors = FixedFactors::load(b, self.q, self.rows, packed);
+                Some(&loaded_factors)
+            }
+        } else {
+            None
+        };
         b.append_block_param(head, types::I64);
         b.ins().jump(head, &[self.pivot.into()]);
         b.switch_to_block(head);
@@ -375,7 +394,7 @@ impl AdmittedProjection {
             .icmp_imm(IntCC::UnsignedLessThan, column, (self.columns - 1) as i64);
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
-        if let Some(factors) = &factors {
+        if let Some(factors) = factors {
             self.fixed_group(b, column, r_row, true, factors, journal, check_tile, rollback);
         } else {
             self.group(b, column, r_row, true, check_tile, rollback, &mut loops);
@@ -389,7 +408,7 @@ impl AdmittedProjection {
             .icmp_imm(IntCC::UnsignedLessThan, column, self.columns as i64);
         b.ins().brif(odd, tail, &[], done, &[]);
         b.switch_to_block(tail);
-        if let Some(factors) = &factors {
+        if let Some(factors) = factors {
             self.fixed_group(b, column, r_row, false, factors, journal, check_tile, rollback);
         } else {
             self.group(b, column, r_row, false, check_tile, rollback, &mut loops);
