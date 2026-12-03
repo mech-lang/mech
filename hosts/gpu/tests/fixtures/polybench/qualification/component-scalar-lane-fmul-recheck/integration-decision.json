@@ -1,0 +1,302 @@
+{
+  "cases": [
+    "2mm",
+    "atax",
+    "bicg",
+    "correlation",
+    "gemm",
+    "mvt"
+  ],
+  "decision": "Independent matched confirmation for the six broad scalar-lane actors. See the physical evidence and retained decision in the primary component.",
+  "retained_for_suite": false,
+  "measured_source": "exact tested source in the primary experiment",
+  "previous_source": "9903ef3e1dae285227be48889bd98ca6bc50d5a0",
+  "physical_compatibility": {
+    "2mm": {
+      "original": {
+        "A": {
+          "object": "86c7b7fdcaaee6fcd77b340b32eaa24aa198635e72cbeea0dfb823816a9a729c",
+          "output": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+          "instruction_counts": {
+            "dup.2d": 2,
+            "vector_vector": 6960,
+            "ld1r.2d": 6624
+          },
+          "counts_receipt": "77df491384d0aee15bcd252c6b1c98f7a71bb2447628c11889ad60e8cd78b226"
+        },
+        "B": {
+          "object": "b514e6c6883d94102536a9f67f9c0ad693651f56e39ee01e6e469419581a0974",
+          "output": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+          "instruction_counts": {
+            "dup.2d": 2,
+            "vector_vector": 6960,
+            "scalar_lane": 0,
+            "ld1r.2d": 6624
+          },
+          "counts_receipt": "0b133ee1efecd70e27dc9b838d700342d53168bc8d42e1e5228d8222f3859f78"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "86c7b7fdcaaee6fcd77b340b32eaa24aa198635e72cbeea0dfb823816a9a729c",
+          "output": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+          "instruction_counts": {
+            "dup.2d": 2,
+            "vector_vector": 6960,
+            "ld1r.2d": 6624
+          },
+          "counts_receipt": "e27405b51f89282b0b0f29241657a4a0af6821109ac2146dbda117ae41efd175"
+        },
+        "B": {
+          "object": "b514e6c6883d94102536a9f67f9c0ad693651f56e39ee01e6e469419581a0974",
+          "output": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+          "instruction_counts": {
+            "dup.2d": 2,
+            "vector_vector": 6960,
+            "scalar_lane": 0,
+            "ld1r.2d": 6624
+          },
+          "counts_receipt": "c34f62a4af642fa28db6ab53de08eb5f12759aa5fa65d9fe67944a9774ecf982"
+        }
+      }
+    },
+    "atax": {
+      "original": {
+        "A": {
+          "object": "3ac2f5fba47bd3af0a1c72ce1026ae64295f1df194e9d287d0a2065dbc4b9b52",
+          "output": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32",
+          "instruction_counts": {
+            "ld1r.2d": 0,
+            "vector_vector": 1596,
+            "dup.2d": 228
+          },
+          "counts_receipt": "4e1e2f6b65090c759e1385d6a34d119d8185927d3aec6e073a7038123046382a"
+        },
+        "B": {
+          "object": "084be5d207f9e542d55d3d7d92fa4d60cc1f4f19884036aa1c6d6cabdcfa219d",
+          "output": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32",
+          "instruction_counts": {
+            "ld1r.2d": 0,
+            "vector_vector": 798,
+            "scalar_lane": 798
+          },
+          "counts_receipt": "98aae789f4fefc715cfaf1be2473f9278232f441a0ea2c16c7e9d5d87684ba5b"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "3ac2f5fba47bd3af0a1c72ce1026ae64295f1df194e9d287d0a2065dbc4b9b52",
+          "output": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32",
+          "instruction_counts": {
+            "ld1r.2d": 0,
+            "vector_vector": 1596,
+            "dup.2d": 228
+          },
+          "counts_receipt": "1dc8de7e8e200d7c34c4e6f87df76c04fabb5ecd69f17ffc27f0aff274fb44fa"
+        },
+        "B": {
+          "object": "084be5d207f9e542d55d3d7d92fa4d60cc1f4f19884036aa1c6d6cabdcfa219d",
+          "output": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32",
+          "instruction_counts": {
+            "ld1r.2d": 0,
+            "vector_vector": 798,
+            "scalar_lane": 798
+          },
+          "counts_receipt": "8b34224d8b77204e3ab985610a65794f2092ed7d9604c7c72d386f233bac53c5"
+        }
+      }
+    },
+    "bicg": {
+      "original": {
+        "A": {
+          "object": "b71cd72578295bcfae71135ebaca5daef05972f052bbd5437a10607bccc016e4",
+          "output": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+          "instruction_counts": {
+            "vector_vector": 1596,
+            "dup.2d": 294,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "9c893aad57efb11c3deff0866eb21a1f23a1197cc2e82c86458548d821067309"
+        },
+        "B": {
+          "object": "bbf3df3b22fb19a02559f5ed4e5c11ca434e4170c0d48f31a19b9b2455c2481c",
+          "output": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+          "instruction_counts": {
+            "vector_vector": 798,
+            "scalar_lane": 798,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "b28d496a6c5b5aa542286fb09b43f4d95ac5d30e12a8ce33ceb8fa105628d618"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "b71cd72578295bcfae71135ebaca5daef05972f052bbd5437a10607bccc016e4",
+          "output": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+          "instruction_counts": {
+            "vector_vector": 1596,
+            "dup.2d": 294,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "62f2b450bbb51154a9d34ae681422c6fe3d7b44b0aae3a9e8791950b8e7934e8"
+        },
+        "B": {
+          "object": "bbf3df3b22fb19a02559f5ed4e5c11ca434e4170c0d48f31a19b9b2455c2481c",
+          "output": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+          "instruction_counts": {
+            "vector_vector": 798,
+            "scalar_lane": 798,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "7038f6633af050baee1b31f5f6b069fdf215023f7512c4cf0c8c325322995bba"
+        }
+      }
+    },
+    "correlation": {
+      "original": {
+        "A": {
+          "object": "1af38aca1ccb0139440b7f79a635facab321543784cdf42b78652155a306ccc7",
+          "output": "c0048a1ee82807420f161aa6f97c35769c41e7f96adf3221b39fdb52095faa53",
+          "instruction_counts": {
+            "dup.2d": 8694,
+            "vector_vector": 7168,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "47ccf54ae3764ce8498e210783e6484ad83ce632bf1decfe2fe7fa7f3d129e00"
+        },
+        "B": {
+          "object": "f392d576579b9791c985221d29fa5f9735453182d05f1870a50ca390af76ae7c",
+          "output": "c0048a1ee82807420f161aa6f97c35769c41e7f96adf3221b39fdb52095faa53",
+          "instruction_counts": {
+            "dup.2d": 8694,
+            "vector_vector": 7168,
+            "scalar_lane": 0,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "78acec1ec5f43cd5b32c3c61664fc8d0af7ee48f26c9b19180a72481817fd382"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "1af38aca1ccb0139440b7f79a635facab321543784cdf42b78652155a306ccc7",
+          "output": "c0048a1ee82807420f161aa6f97c35769c41e7f96adf3221b39fdb52095faa53",
+          "instruction_counts": {
+            "dup.2d": 8694,
+            "vector_vector": 7168,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "af75611e5ff411bba09a7ad655a7035a286666df178f8f0afcaa5f57d66ecaf8"
+        },
+        "B": {
+          "object": "f392d576579b9791c985221d29fa5f9735453182d05f1870a50ca390af76ae7c",
+          "output": "c0048a1ee82807420f161aa6f97c35769c41e7f96adf3221b39fdb52095faa53",
+          "instruction_counts": {
+            "dup.2d": 8694,
+            "vector_vector": 7168,
+            "scalar_lane": 0,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "ae894d7c44cd1295ff85ccdf66c26d5788badeeca94c44fdef2cfcf22f7a1230"
+        }
+      }
+    },
+    "gemm": {
+      "original": {
+        "A": {
+          "object": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+          "output": "9b0d0acfeef10803eb860c998ba1977c7931a4b8a982c562f052b614a05e0690",
+          "instruction_counts": {
+            "dup.2d": 2,
+            "vector_vector": 7680,
+            "ld1r.2d": 7200
+          },
+          "counts_receipt": "cf37ae411b4e200742606a30505a4812354f38d249dd3eeea25bef88b7e69ab2"
+        },
+        "B": {
+          "object": "fc6183279070a3a4934d6e460023388b0c41c933d765415ab0d9cf4ca9f745e1",
+          "output": "9b0d0acfeef10803eb860c998ba1977c7931a4b8a982c562f052b614a05e0690",
+          "instruction_counts": {
+            "dup.2d": 2,
+            "vector_vector": 7680,
+            "scalar_lane": 0,
+            "ld1r.2d": 7200
+          },
+          "counts_receipt": "5ffab1258a82cdfa4d62118e9709afdd1dc44593a19ac84c66f44be12ce190d1"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+          "output": "9b0d0acfeef10803eb860c998ba1977c7931a4b8a982c562f052b614a05e0690",
+          "instruction_counts": {
+            "dup.2d": 2,
+            "vector_vector": 7680,
+            "ld1r.2d": 7200
+          },
+          "counts_receipt": "ef7b2f77e69124e53b5a497b82bd735803c37de3752a653b098958b17aa81826"
+        },
+        "B": {
+          "object": "fc6183279070a3a4934d6e460023388b0c41c933d765415ab0d9cf4ca9f745e1",
+          "output": "9b0d0acfeef10803eb860c998ba1977c7931a4b8a982c562f052b614a05e0690",
+          "instruction_counts": {
+            "dup.2d": 2,
+            "vector_vector": 7680,
+            "scalar_lane": 0,
+            "ld1r.2d": 7200
+          },
+          "counts_receipt": "f58c4aa1de6deb9c3f1c8c30538eff55f68058ae5318e0f3ad313f70f5aac63a"
+        }
+      }
+    },
+    "mvt": {
+      "original": {
+        "A": {
+          "object": "8d3850294d23a71314c621ae01995a894e3ffc662b6104a55328685c69b73834",
+          "output": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+          "instruction_counts": {
+            "vector_vector": 1600,
+            "dup.2d": 200,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "d00cc3ec7876372c97e3723cc816216101e11db7335383a2940e35ab9de986a1"
+        },
+        "B": {
+          "object": "398ce9402327e50ba1deb34f6b62455e7e213b1ef13ae5e35e4d598521f9e302",
+          "output": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+          "instruction_counts": {
+            "vector_vector": 800,
+            "scalar_lane": 800,
+            "dup.2d": 0,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "e2bd5e220b45b7da85ab4867cd9bdb39eec1aed4da5415a05a9ba93ab1739556"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "8d3850294d23a71314c621ae01995a894e3ffc662b6104a55328685c69b73834",
+          "output": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+          "instruction_counts": {
+            "vector_vector": 1600,
+            "dup.2d": 200,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "6dacb94020e1a734a12a537e83779bc4b3dccb478ec9cc126733a447d7bad085"
+        },
+        "B": {
+          "object": "398ce9402327e50ba1deb34f6b62455e7e213b1ef13ae5e35e4d598521f9e302",
+          "output": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+          "instruction_counts": {
+            "vector_vector": 800,
+            "scalar_lane": 800,
+            "dup.2d": 0,
+            "ld1r.2d": 0
+          },
+          "counts_receipt": "479c7fe9b13203ce67715ea5466b9096a9700d465b86a9e579e585642b1d90a9"
+        }
+      }
+    }
+  },
+  "matched_component_plan": "1ce93c13dbfdfe2838e8a88ce9edc355044278c8de3398e4fa588fcb78100606",
+  "physical_evidence_sha256": "f4d67ca77b97b6547cb20ec50a90f8bb4d8358482336b1dc04bc75337aacd19c"
+}

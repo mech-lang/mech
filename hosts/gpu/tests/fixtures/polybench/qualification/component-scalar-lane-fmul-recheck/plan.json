@@ -1,0 +1,2316 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "component",
+  "id": "scalar-lane-fmul-recheck/0400e8df13ca0899c84b524030379e775ff01c27668b98ed75673dbf6919f898",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "bd6d2880bd742d59dcbe6715e58cd53a0b4f1062a1de4fc0aa8327899ec31c44"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/arm.json",
+      "sha256": "e72018d6b40c81906bafa706dfba41cb393d8f1c8f3a8f8344ec8cbd4ee40bc0"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/arm.json",
+      "sha256": "dbe96dd12bca81da0d1f2b581ad4bf7b02aba9c843f799a24734b27d258f4025"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped-compiler",
+      "sha256": "f14efe425e06cd2aef7f7bba28c8ffd4c4907700456f603b35196c218c9a37f9"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/compiler",
+      "sha256": "c3efaa58e3333c991f70e247e88cc9b2b6baee0501af48a3d9557c739160ab9f"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "2mm",
+    "atax",
+    "bicg",
+    "correlation",
+    "gemm",
+    "mvt"
+  ],
+  "actors": {
+    "whole": {
+      "2mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/whole/arm/2mm/original/worker",
+            "whole"
+          ],
+          "sha256": "14d7828643aa65a793eac4d4fb29b4a74d0939f79bf9b7d1dca5548eb9d224f9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/whole/arm/2mm/original/worker",
+            "whole"
+          ],
+          "sha256": "5ae571c60c5aee098db385732e92e073e21efd560d142263bfab8b0d74785306",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+            "whole"
+          ],
+          "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/whole/arm/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "6578ecfe6dae186f448e2b314a9094c4d49db4ec9f582ee71e1357e39d7b5666",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/whole/arm/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "899e4e3442eb3346b27e452b3392ccdd0ed088ab821814462ac1ae4e72dd681b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/atax/strict-complete",
+            "whole"
+          ],
+          "sha256": "d23493804ae57b77bc3bbbb3bd5ac79f956ee31c8dba2d85c701c6977592a0f2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "bicg": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/whole/arm/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "5971d916d8b95547b88cf7c69c536a39b75b6dd7e43c1441bcda93daa797440b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/whole/arm/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "d4bf8d890bb0fb5651c42b588817604491f273223514c5045e8d86dd11c44720",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/bicg/strict-complete",
+            "whole"
+          ],
+          "sha256": "122736fc29cea956f3f3b06e5a95b34b0e2cabf0b22684787b8d7a3e85892e83",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "2267fa8e2a29859e7e2f0f59602bb9c6587be4525efa976c18defec17d95d890",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "8ae47e2b98799631375fdedcb362a830b1a6b2fb54d1823d825fb768fdec1216",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/strict-complete",
+            "whole"
+          ],
+          "sha256": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/whole/arm/gemm/original/worker",
+            "whole"
+          ],
+          "sha256": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/whole/arm/gemm/original/worker",
+            "whole"
+          ],
+          "sha256": "8ac4ed8860639a9b5f4b8b4195bfa95e248cd36c4b13d3af6dbb1c482a66d0d6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemm/strict-complete",
+            "whole"
+          ],
+          "sha256": "c9beabcb7a8cb71918919de790c6ef2722f433fe72636b7486141f2a885f757b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "mvt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/whole/arm/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "fc31f484fb6111664c3bdc9ff3b975920ff8614d83bb3273ce56443d36c26098",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/whole/arm/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "33876b79f8d0e082c3fc77ed5ae4a9f962362cd3075586a8c9b4c222c2b9e2ce",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/strict-complete",
+            "whole"
+          ],
+          "sha256": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "2mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/entry/2mm/original/worker",
+            "sample"
+          ],
+          "sha256": "34a9ff2c85bd40c403d9264f152b5be62dc32dd467e5e63e4294f4d44ab755cc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/entry/2mm/original/worker",
+            "sample"
+          ],
+          "sha256": "4b448d679d3f898ebbae2ae7777eaad21e44daf991214de20e385a6d7aa6cfce",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+            "1"
+          ],
+          "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/entry/atax/original/worker",
+            "sample"
+          ],
+          "sha256": "1085f8fb322b91cada5e9593bf6215a9e7db74c7e45ed8902f3b2e67836689e0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/entry/atax/original/worker",
+            "sample"
+          ],
+          "sha256": "d14470206d83277d7aa8995a7127bd669a87c21a4fa1521cf1f6091b9d32365f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+            "1"
+          ],
+          "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "bicg": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/entry/bicg/original/worker",
+            "sample"
+          ],
+          "sha256": "e675026fae27726cc24cdcdaf2c3b1a96714254e45f3d47ac79b159fabf1b647",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/entry/bicg/original/worker",
+            "sample"
+          ],
+          "sha256": "400fdc1652ce96f5e66650f799f32798dce64a66929a505c358e0dc5902d7639",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/bicg",
+            "1"
+          ],
+          "sha256": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/entry/correlation/original/worker",
+            "sample"
+          ],
+          "sha256": "6080af69fa61c1c3a2842c96c62b8f2d644a04b20b0dc4a57f1730dfdecccf25",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/entry/correlation/original/worker",
+            "sample"
+          ],
+          "sha256": "836e97563410f9941aa0d83442528b364c4d418b1fd991745b0967560326f8c7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/correlation",
+            "1"
+          ],
+          "sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/entry/gemm/original/worker",
+            "sample"
+          ],
+          "sha256": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/entry/gemm/original/worker",
+            "sample"
+          ],
+          "sha256": "bdfd65650f291093afb07cb6eb25b2ed4c9a0f22fa0b2be2162a724f724579d8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+            "1"
+          ],
+          "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "mvt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/entry/mvt/original/worker",
+            "sample"
+          ],
+          "sha256": "2e6ed122ec3fb7efb532f0dbaf613a7bf87812b6464aa6dfb0ac8535031203b4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/entry/mvt/original/worker",
+            "sample"
+          ],
+          "sha256": "34bddc637fce8cfa76977cbbdd6dfab75fe64a8abd2ae0df16a7e97ac5bfb30d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt",
+            "1"
+          ],
+          "sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {
+      "2mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/direct/arm/2mm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "dbd72c6df57567a4826154218a3f64301b3b73eb89a8be48e9866cec6b8af5e5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/direct/arm/2mm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "fcca4870c16666d198cb14c6eeebfca5a89aba7bc5fd6c4c930d0f0c70c0bce3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+            "1"
+          ],
+          "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/direct/arm/atax/original/score-raw",
+            "raw"
+          ],
+          "sha256": "108cfe8f3253b8dc6ef9ceaf99caf124f09a47e4e85dd01dcc4b144cdfbdd4c4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/direct/arm/atax/original/score-raw",
+            "raw"
+          ],
+          "sha256": "5c8b6f850cb9d70ff57c6affdafb0c3979bdb1e1178698d5fc8a63e39de02688",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+            "1"
+          ],
+          "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped/arm/direct/arm/gemm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "79cb709c81c08aee551bc6927b502e7d0b3cdb98b43de5d606c1027d2f8387b3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/qualified/arm/direct/arm/gemm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "46be480373f49fdc1ce5ec8d15ab1fbe49df4af194b76ea4b1f0632baabb3aea",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+            "1"
+          ],
+          "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    }
+  },
+  "stages": {
+    "screen-whole": {
+      "scope": [
+        "2mm",
+        "atax",
+        "bicg",
+        "correlation",
+        "gemm",
+        "mvt"
+      ],
+      "population": [
+        "2mm",
+        "atax",
+        "bicg",
+        "correlation",
+        "gemm",
+        "mvt"
+      ],
+      "group": "screen",
+      "lane": "whole",
+      "seed": 5759049207172075557,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CAB",
+          "cases": [
+            "gemm",
+            "bicg",
+            "correlation",
+            "atax",
+            "2mm",
+            "mvt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "2mm",
+            "mvt",
+            "gemm",
+            "bicg",
+            "atax",
+            "correlation"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "gemm",
+            "2mm",
+            "correlation",
+            "bicg",
+            "mvt",
+            "atax"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "mvt",
+            "correlation",
+            "gemm",
+            "atax",
+            "2mm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "bicg",
+            "gemm",
+            "mvt",
+            "atax",
+            "2mm"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "atax",
+            "2mm",
+            "correlation",
+            "mvt",
+            "gemm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "2mm",
+            "mvt",
+            "atax",
+            "gemm",
+            "correlation"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "atax",
+            "gemm",
+            "2mm",
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": [
+            "atax",
+            "gemm",
+            "correlation",
+            "2mm",
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "2mm",
+            "gemm",
+            "correlation",
+            "bicg",
+            "atax",
+            "mvt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "gemm",
+            "correlation",
+            "mvt",
+            "bicg",
+            "2mm",
+            "atax"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "2mm",
+            "bicg",
+            "gemm",
+            "atax",
+            "mvt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg",
+            "2mm",
+            "gemm",
+            "correlation",
+            "atax"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "bicg",
+            "mvt",
+            "atax",
+            "2mm",
+            "correlation"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "mvt",
+            "correlation",
+            "atax",
+            "2mm",
+            "gemm"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "correlation",
+            "mvt",
+            "2mm",
+            "atax",
+            "gemm"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "atax",
+            "correlation",
+            "gemm",
+            "mvt",
+            "2mm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "2mm",
+            "gemm",
+            "bicg",
+            "correlation",
+            "atax"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "2mm",
+            "gemm",
+            "atax",
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "atax",
+            "correlation",
+            "2mm",
+            "bicg",
+            "gemm",
+            "mvt"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "2mm",
+            "atax",
+            "correlation",
+            "mvt",
+            "gemm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "gemm",
+            "atax",
+            "correlation",
+            "mvt",
+            "2mm"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "gemm",
+            "bicg",
+            "atax",
+            "correlation",
+            "2mm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "gemm",
+            "correlation",
+            "bicg",
+            "atax",
+            "2mm",
+            "mvt"
+          ]
+        }
+      ]
+    },
+    "screen-entry": {
+      "scope": [
+        "2mm",
+        "atax",
+        "bicg",
+        "correlation",
+        "gemm",
+        "mvt"
+      ],
+      "population": [
+        "2mm",
+        "atax",
+        "bicg",
+        "correlation",
+        "gemm",
+        "mvt"
+      ],
+      "group": "screen",
+      "lane": "entry",
+      "seed": 5133594146086030174,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "bicg",
+            "atax",
+            "2mm",
+            "mvt",
+            "gemm"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "gemm",
+            "mvt",
+            "correlation",
+            "atax",
+            "2mm"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "2mm",
+            "bicg",
+            "correlation",
+            "mvt",
+            "atax"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "2mm",
+            "atax",
+            "correlation",
+            "gemm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BCA",
+          "cases": [
+            "atax",
+            "bicg",
+            "gemm",
+            "2mm",
+            "correlation",
+            "mvt"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "atax",
+            "correlation",
+            "gemm",
+            "bicg",
+            "mvt",
+            "2mm"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "atax",
+            "gemm",
+            "correlation",
+            "mvt",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "2mm",
+            "bicg",
+            "correlation",
+            "mvt",
+            "gemm",
+            "atax"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "2mm",
+            "gemm",
+            "correlation",
+            "bicg",
+            "atax"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BAC",
+          "cases": [
+            "gemm",
+            "mvt",
+            "correlation",
+            "2mm",
+            "atax",
+            "bicg"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "2mm",
+            "atax",
+            "mvt",
+            "bicg",
+            "gemm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "correlation",
+            "gemm",
+            "2mm",
+            "atax",
+            "bicg"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "gemm",
+            "bicg",
+            "mvt",
+            "2mm",
+            "atax",
+            "correlation"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "gemm",
+            "correlation",
+            "2mm",
+            "atax",
+            "bicg"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "correlation",
+            "2mm",
+            "gemm",
+            "mvt",
+            "atax"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "2mm",
+            "atax",
+            "correlation",
+            "gemm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "mvt",
+            "bicg",
+            "correlation",
+            "gemm",
+            "atax",
+            "2mm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "correlation",
+            "mvt",
+            "atax",
+            "gemm",
+            "2mm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "atax",
+            "correlation",
+            "2mm",
+            "gemm",
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "atax",
+            "mvt",
+            "gemm",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "atax",
+            "gemm",
+            "bicg",
+            "mvt",
+            "2mm",
+            "correlation"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CBA",
+          "cases": [
+            "atax",
+            "bicg",
+            "gemm",
+            "2mm",
+            "mvt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "atax",
+            "gemm",
+            "bicg",
+            "2mm",
+            "mvt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "atax",
+            "2mm",
+            "bicg",
+            "gemm",
+            "mvt",
+            "correlation"
+          ]
+        }
+      ]
+    },
+    "confirm-whole": {
+      "scope": [
+        "2mm",
+        "atax",
+        "bicg",
+        "correlation",
+        "gemm",
+        "mvt"
+      ],
+      "population": [
+        "2mm",
+        "atax",
+        "bicg",
+        "correlation",
+        "gemm",
+        "mvt"
+      ],
+      "group": "confirm",
+      "lane": "whole",
+      "seed": 609613058669739325,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "gemm",
+            "atax",
+            "2mm",
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "2mm",
+            "bicg",
+            "atax",
+            "correlation",
+            "mvt",
+            "gemm"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "atax",
+            "2mm",
+            "correlation",
+            "mvt",
+            "gemm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "atax",
+            "mvt",
+            "correlation",
+            "gemm",
+            "2mm"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "gemm",
+            "atax",
+            "2mm",
+            "mvt",
+            "correlation",
+            "bicg"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "bicg",
+            "gemm",
+            "atax",
+            "correlation",
+            "2mm"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "gemm",
+            "2mm",
+            "correlation",
+            "bicg",
+            "atax"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "atax",
+            "mvt",
+            "gemm",
+            "bicg",
+            "2mm",
+            "correlation"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "mvt",
+            "correlation",
+            "atax",
+            "gemm",
+            "2mm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "atax",
+            "2mm",
+            "correlation",
+            "mvt",
+            "gemm"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ACB",
+          "cases": [
+            "atax",
+            "correlation",
+            "gemm",
+            "2mm",
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "atax",
+            "bicg",
+            "mvt",
+            "gemm",
+            "correlation",
+            "2mm"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "atax",
+            "mvt",
+            "2mm",
+            "bicg",
+            "gemm",
+            "correlation"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "2mm",
+            "gemm",
+            "atax",
+            "bicg",
+            "correlation",
+            "mvt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "atax",
+            "correlation",
+            "gemm",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "gemm",
+            "atax",
+            "mvt",
+            "2mm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "bicg",
+            "mvt",
+            "atax",
+            "2mm",
+            "gemm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "mvt",
+            "atax",
+            "2mm",
+            "bicg",
+            "gemm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "bicg",
+            "gemm",
+            "2mm",
+            "atax",
+            "mvt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "gemm",
+            "atax",
+            "2mm",
+            "bicg",
+            "mvt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "atax",
+            "correlation",
+            "2mm",
+            "bicg",
+            "gemm",
+            "mvt"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "bicg",
+            "2mm",
+            "correlation",
+            "atax",
+            "mvt"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "atax",
+            "bicg",
+            "correlation",
+            "gemm",
+            "mvt",
+            "2mm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "correlation",
+            "mvt",
+            "atax",
+            "2mm",
+            "gemm"
+          ]
+        }
+      ]
+    },
+    "confirm-entry": {
+      "scope": [
+        "2mm",
+        "atax",
+        "bicg",
+        "correlation",
+        "gemm",
+        "mvt"
+      ],
+      "population": [
+        "2mm",
+        "atax",
+        "bicg",
+        "correlation",
+        "gemm",
+        "mvt"
+      ],
+      "group": "confirm",
+      "lane": "entry",
+      "seed": 8827588501754273558,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "bicg",
+            "2mm",
+            "atax",
+            "mvt",
+            "gemm"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BAC",
+          "cases": [
+            "gemm",
+            "mvt",
+            "correlation",
+            "bicg",
+            "atax",
+            "2mm"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CBA",
+          "cases": [
+            "atax",
+            "gemm",
+            "mvt",
+            "2mm",
+            "correlation",
+            "bicg"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "atax",
+            "bicg",
+            "mvt",
+            "gemm",
+            "2mm",
+            "correlation"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "correlation",
+            "gemm",
+            "atax",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BCA",
+          "cases": [
+            "atax",
+            "correlation",
+            "mvt",
+            "bicg",
+            "2mm",
+            "gemm"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "atax",
+            "2mm",
+            "gemm",
+            "mvt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt",
+            "2mm",
+            "gemm",
+            "atax",
+            "correlation"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CAB",
+          "cases": [
+            "2mm",
+            "bicg",
+            "correlation",
+            "gemm",
+            "atax",
+            "mvt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "atax",
+            "correlation",
+            "gemm",
+            "2mm",
+            "mvt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "gemm",
+            "mvt",
+            "atax",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "bicg",
+            "atax",
+            "2mm",
+            "correlation",
+            "gemm"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ABC",
+          "cases": [
+            "atax",
+            "gemm",
+            "bicg",
+            "mvt",
+            "correlation",
+            "2mm"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "atax",
+            "mvt",
+            "2mm",
+            "bicg",
+            "gemm"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "atax",
+            "gemm",
+            "mvt",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": [
+            "gemm",
+            "bicg",
+            "atax",
+            "2mm",
+            "correlation",
+            "mvt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ACB",
+          "cases": [
+            "2mm",
+            "bicg",
+            "correlation",
+            "mvt",
+            "gemm",
+            "atax"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CBA",
+          "cases": [
+            "2mm",
+            "bicg",
+            "atax",
+            "correlation",
+            "mvt",
+            "gemm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "atax",
+            "mvt",
+            "gemm",
+            "correlation",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "2mm",
+            "gemm",
+            "mvt",
+            "atax",
+            "correlation"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "2mm",
+            "bicg",
+            "atax",
+            "correlation",
+            "mvt",
+            "gemm"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "gemm",
+            "correlation",
+            "atax",
+            "2mm",
+            "mvt"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "gemm",
+            "mvt",
+            "bicg",
+            "atax",
+            "2mm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg",
+            "atax",
+            "correlation",
+            "2mm",
+            "gemm"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/studies/scalar-lane-fmul-recheck/intent.json",
+    "sha256": "0400e8df13ca0899c84b524030379e775ff01c27668b98ed75673dbf6919f898"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "2mm": {
+    "A": {
+      "timed_mode_fallback_calls": 0,
+      "object": "86c7b7fdcaaee6fcd77b340b32eaa24aa198635e72cbeea0dfb823816a9a729c",
+      "same_output": true,
+      "original_closed_dynamic_count": 0
+    },
+    "B": {
+      "timed_mode_fallback_calls": 0,
+      "object": "b514e6c6883d94102536a9f67f9c0ad693651f56e39ee01e6e469419581a0974",
+      "same_output": true,
+      "original_closed_dynamic_count": 0
+    }
+  },
+  "gemm": {
+    "A": {
+      "timed_mode_fallback_calls": 0,
+      "object": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+      "same_output": true,
+      "original_closed_dynamic_count": 0
+    },
+    "B": {
+      "timed_mode_fallback_calls": 0,
+      "object": "fc6183279070a3a4934d6e460023388b0c41c933d765415ab0d9cf4ca9f745e1",
+      "same_output": true,
+      "original_closed_dynamic_count": 0
+    }
+  }
+}

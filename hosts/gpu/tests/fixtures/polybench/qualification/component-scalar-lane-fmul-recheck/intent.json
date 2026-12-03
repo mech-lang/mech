@@ -1,0 +1,29 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "scalar-lane-fmul-recheck",
+  "optimization_cases": [
+    "2mm",
+    "atax",
+    "bicg",
+    "correlation",
+    "gemm",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/intent.md",
+      "sha256": "16ea65139b559e7d2e1837adb6ffe97b395fe96a9ab358b9c2a0a30d411a73be"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/changed-training.json",
+      "sha256": "08006087122aa81ee2fd184002701a07992eb3501939254ea1e9c3a6e3abc71d"
+    }
+  ],
+  "hypothesis": "Compare independent ARM64 scalar-lane multiplication on every optimization program with changed Objects. Verify reached broadcasts and preserve strict arithmetic.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
