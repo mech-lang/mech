@@ -1,0 +1,999 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "component",
+  "id": "paired-streamed-product-rows-recheck/698fad7168cf69023fefd4f08dce08887ccfccf16bfbd0cb6eeaa4e984f9fd4f",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "bd6d2880bd742d59dcbe6715e58cd53a0b4f1062a1de4fc0aa8327899ec31c44"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/qualified/arm/arm.json",
+      "sha256": "7be025d41be34702a6e8a157b8e268a57b3641a6fd0c03e4f1b419eb1aac9761"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/qualified/arm/arm.json",
+      "sha256": "a5a841896d57eac9b1a3bfd62dac7a8380928b3575de8b1dac2db26c4100a474"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/compiler",
+      "sha256": "14a323ba47cc4ddd2f1c2937bf53ec9b69758e88b251bd39c2ff781aa4072d8f"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/compiler",
+      "sha256": "43547062e934781a97bc7929b8c14556365a3d1f950f457847298d63e6a1a880"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "atax"
+  ],
+  "actors": {
+    "whole": {
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/qualified/arm/whole/arm/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "899e4e3442eb3346b27e452b3392ccdd0ed088ab821814462ac1ae4e72dd681b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/qualified/arm/whole/arm/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "8a6115c4f7e8b008439e8857f3fb49c0ddee39aacb9864c83987b5b8c6fda932",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/atax/strict-complete",
+            "whole"
+          ],
+          "sha256": "d23493804ae57b77bc3bbbb3bd5ac79f956ee31c8dba2d85c701c6977592a0f2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/qualified/entry/atax/original/worker",
+            "sample"
+          ],
+          "sha256": "d14470206d83277d7aa8995a7127bd669a87c21a4fa1521cf1f6091b9d32365f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/qualified/entry/atax/original/worker",
+            "sample"
+          ],
+          "sha256": "a2480c8709c099677697097b48742122ce87c4f89a02126dac9349055608aae8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+            "1"
+          ],
+          "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/qualified/arm/direct/arm/atax/original/score-raw",
+            "raw"
+          ],
+          "sha256": "5c8b6f850cb9d70ff57c6affdafb0c3979bdb1e1178698d5fc8a63e39de02688",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/qualified/arm/direct/arm/atax/original/score-raw",
+            "raw"
+          ],
+          "sha256": "d632038f67ee4e6954d5ec4e5b4da0595f1852e16d4debbe0dab1678150d2f8c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+            "1"
+          ],
+          "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    }
+  },
+  "stages": {
+    "screen-whole": {
+      "scope": [
+        "atax"
+      ],
+      "population": [
+        "atax"
+      ],
+      "group": "screen",
+      "lane": "whole",
+      "seed": 10475839607551133650,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        }
+      ]
+    },
+    "screen-entry": {
+      "scope": [
+        "atax"
+      ],
+      "population": [
+        "atax"
+      ],
+      "group": "screen",
+      "lane": "entry",
+      "seed": 3023088078589798649,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        }
+      ]
+    },
+    "confirm-whole": {
+      "scope": [
+        "atax"
+      ],
+      "population": [
+        "atax"
+      ],
+      "group": "confirm",
+      "lane": "whole",
+      "seed": 5940264835778705785,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        }
+      ]
+    },
+    "confirm-entry": {
+      "scope": [
+        "atax"
+      ],
+      "population": [
+        "atax"
+      ],
+      "group": "confirm",
+      "lane": "entry",
+      "seed": 14910919507362687389,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CAB",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CBA",
+          "cases": [
+            "atax"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ACB",
+          "cases": [
+            "atax"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows-recheck/intent.json",
+    "sha256": "698fad7168cf69023fefd4f08dce08887ccfccf16bfbd0cb6eeaa4e984f9fd4f"
+  }
+}

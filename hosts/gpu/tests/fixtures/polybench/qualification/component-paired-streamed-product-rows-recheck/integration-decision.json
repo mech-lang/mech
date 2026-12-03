@@ -1,0 +1,81 @@
+{
+  "cases": [
+    "atax"
+  ],
+  "decision": "Independent confirmation using the identical candidate actor and distinct balanced process order.",
+  "retained_for_suite": false,
+  "measured_source": "b539ba5afc27aec30626eebc49c82c8e73374d0c",
+  "previous_source": "749a8e7550891db5f1ba61b0ff9abc7f84a98ab9",
+  "physical_compatibility": {
+    "A": {
+      "original": {
+        "counts": {
+          "result_stores": 798,
+          "producer_products": 798,
+          "result_loads": 777,
+          "consumer_products": 798
+        },
+        "native_body": {
+          "code_bytes": 764,
+          "stack_bytes": 16,
+          "symbol": "mech_compact_f64_streamed_product_column"
+        },
+        "sha256": "084be5d207f9e542d55d3d7d92fa4d60cc1f4f19884036aa1c6d6cabdcfa219d",
+        "work_receipt_sha256": "26d050acf90fef99ad226ad6fd36698f7ed0122e0481b61aaf561aeb5f6a4b0d",
+        "output": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32"
+      },
+      "decoded": {
+        "counts": {
+          "result_stores": 798,
+          "producer_products": 798,
+          "result_loads": 777,
+          "consumer_products": 798
+        },
+        "native_body": {
+          "code_bytes": 764,
+          "stack_bytes": 16,
+          "symbol": "mech_compact_f64_streamed_product_column"
+        },
+        "sha256": "084be5d207f9e542d55d3d7d92fa4d60cc1f4f19884036aa1c6d6cabdcfa219d",
+        "work_receipt_sha256": "a2e126002fddb34473b802efe776a1b51cf9e6b263c6e47974b2d5fcff586d26",
+        "output": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32"
+      }
+    },
+    "B": {
+      "original": {
+        "counts": {
+          "result_stores": 420,
+          "producer_products": 798,
+          "result_loads": 399,
+          "consumer_products": 798
+        },
+        "native_body": {
+          "code_bytes": 1296,
+          "stack_bytes": 48,
+          "symbol": "mech_compact_f64_streamed_product_column"
+        },
+        "sha256": "d9b48a54cbddf8ac4faa43a2c1400282dfdf9720ca041353cd20ae45c75038dd",
+        "work_receipt_sha256": "71f96375d749b3b5b27998f2dd960d267a2e112c4636d635ec70d5cc90af8c6d",
+        "output": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32"
+      },
+      "decoded": {
+        "counts": {
+          "result_stores": 420,
+          "producer_products": 798,
+          "result_loads": 399,
+          "consumer_products": 798
+        },
+        "native_body": {
+          "code_bytes": 1296,
+          "stack_bytes": 48,
+          "symbol": "mech_compact_f64_streamed_product_column"
+        },
+        "sha256": "d9b48a54cbddf8ac4faa43a2c1400282dfdf9720ca041353cd20ae45c75038dd",
+        "work_receipt_sha256": "728904a70d953442929d6a6376cf34e0dbb678f581208001643c597950cae528",
+        "output": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32"
+      }
+    }
+  },
+  "matched_component_plan": "e92e6f491a6eb0c08cb12a616e4d74c2fa3d0af132b2834b55b621966b5354a0",
+  "physical_evidence_sha256": "2436298143a07e500a91157cf5aeece9f94729cc00cf1f35f9b5e07cf58f29df"
+}
