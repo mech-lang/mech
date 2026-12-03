@@ -1,0 +1,82 @@
+{
+  "optimization": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "atax": 0.8880888088808879,
+        "cholesky": 0.9999183673469387,
+        "correlation": 0.9487388951291738,
+        "covariance": 0.7676373920354659,
+        "doitgen": 0.762037172545002,
+        "gemm": 0.8451938077523101,
+        "nussinov": 0.9080476680888625,
+        "seidel-2d": 0.9899269048815403
+      },
+      "current": {
+        "atax": 0.8754875487548754,
+        "correlation": 0.9999999999999998,
+        "covariance": 0.7643506840938623,
+        "doitgen": 0.9209717547197425,
+        "gemm": 0.7901116044641786,
+        "nussinov": 0.8957444460791524,
+        "seidel-2d": 0.9950606281819129
+      }
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "bicg": 0.9582516666149309,
+        "cholesky": 0.8756570260966129,
+        "deriche": 0.9795142107783772,
+        "doitgen": 0.7327579106608496,
+        "gemm": 0.9653934567187431,
+        "nussinov": 0.8587516295820778,
+        "seidel-2d": 0.9883124939432235
+      },
+      "current": {
+        "cholesky": 0.8881025344675182,
+        "deriche": 0.9927169618763204,
+        "doitgen": 0.7396614172215844,
+        "gemm": 0.9454345469564064,
+        "nussinov": 0.9442713762836424,
+        "seidel-2d": 0.9906901541173615
+      }
+    },
+    "direct": {
+      "population": 15,
+      "measured": 5,
+      "previous": {
+        "atax": 0.8552748727965367,
+        "doitgen": 0.6481345638202698,
+        "gemm": 0.6783621901499409
+      },
+      "current": {
+        "atax": 0.8231245945165945,
+        "doitgen": 0.6484655824943352,
+        "gemm": 0.6632874748132757
+      }
+    }
+  },
+  "holdout": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "direct": {
+      "population": 15,
+      "measured": 0,
+      "previous": {},
+      "current": {}
+    }
+  }
+}
