@@ -1,0 +1,28 @@
+{
+  "fold": {
+    "counts": {
+      "map_frame_store": 570,
+      "geometry_compare": 60,
+      "vector_word_load": 600,
+      "generic_inner_loop_compare": 1200,
+      "generic_row_loop_compare": 600
+    },
+    "Object_sha256": "bd853534a7aa71267cfd8871adfde7cb13dfdcaabfd5a184d7be7018e6e77cbf",
+    "phase": {
+      "code_bytes": 4988,
+      "stack_bytes": 1952
+    }
+  },
+  "copy": {
+    "counts": {
+      "column_guard": 30,
+      "vector_word_load": 600,
+      "selected_word_store": 600
+    },
+    "Object_sha256": "54a459974c7d3275d84db831837e02ac259df49f3c08752934744bc1c13e46f3",
+    "phase": {
+      "code_bytes": 4312,
+      "stack_bytes": 1280
+    }
+  }
+}

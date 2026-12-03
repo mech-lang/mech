@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-deferred-coefficients-recheck",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/intent.md",
+      "sha256": "bc96b96b5832daec1fdfda52cf15bd2a34e9f76d90e861903ec0c523ebd02f18"
+    }
+  ],
+  "hypothesis": "Use the existing terminal residual scan to validate a private projection coefficient through its mandatory update.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

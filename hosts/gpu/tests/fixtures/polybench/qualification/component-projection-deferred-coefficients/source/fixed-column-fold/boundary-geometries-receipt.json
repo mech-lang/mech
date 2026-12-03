@@ -1,0 +1,22 @@
+{
+  "large": {
+    "A": {
+      "original": "3a2dd0f93a9ddc2d22e0329195602b78a6559ec3e708adfcedba181c3f85af85",
+      "decoded": "3a2dd0f93a9ddc2d22e0329195602b78a6559ec3e708adfcedba181c3f85af85"
+    },
+    "B": {
+      "original": "3a2dd0f93a9ddc2d22e0329195602b78a6559ec3e708adfcedba181c3f85af85",
+      "decoded": "3a2dd0f93a9ddc2d22e0329195602b78a6559ec3e708adfcedba181c3f85af85"
+    }
+  },
+  "partial": {
+    "A": {
+      "original": "8bf3b27e926b7f31391339ad4c6b1f66d74f6c41e3ef7c2f65d8b34129718167",
+      "decoded": "8bf3b27e926b7f31391339ad4c6b1f66d74f6c41e3ef7c2f65d8b34129718167"
+    },
+    "B": {
+      "original": "8bf3b27e926b7f31391339ad4c6b1f66d74f6c41e3ef7c2f65d8b34129718167",
+      "decoded": "8bf3b27e926b7f31391339ad4c6b1f66d74f6c41e3ef7c2f65d8b34129718167"
+    }
+  }
+}

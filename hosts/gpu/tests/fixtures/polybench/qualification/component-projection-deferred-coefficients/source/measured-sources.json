@@ -1,0 +1,11 @@
+{
+  "base": "e94b55750afbaee09d96bc252521a89a8381dae7",
+  "files": {
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_compact.rs": "0845c83ea2739a22bef687685aff7cfec84456ba40f4481e599deb18463a10c1",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/cells.rs": "333aee7d86a2d0c25526edfd3aab61154a16310cbe298e25650f40434b2e913c",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_column_fold.rs": "110d592c887dd893514a32af0f435393ffe031d4e2b6b08d3628d79aa6c883fa",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "f00b5eeb3ad65135f3d5e64ad1be8db954353fa36b0bcea20a2e5b151d903724",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs": "ae771c8333373b329bc12f846ecafe715ab02eac451114504ebf056e7caaaa8b",
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs": "d3fec0fa841244a8cbed67a9c4a14928b76caa99d82d7a2544d04dc0373f96cf"
+  }
+}
