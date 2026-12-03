@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.1416711055231756,
+        "new_ratio": 1.0110960748782234,
+        "speedup_percent": 12.91420606698317,
+        "interval95_percent": [
+          8.066069934369002,
+          19.629827240930275
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.8708383949915395,
+        "new_ratio": 1.8098045944678853,
+        "speedup_percent": 3.3723972582575534,
+        "interval95_percent": [
+          -3.85154085943481,
+          10.219130279217126
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.4614657500828387,
+        "new_ratio": 1.352732908508939,
+        "speedup_percent": 8.038012595831013,
+        "interval95_percent": [
+          3.551924293974129,
+          13.04861086116389
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-six-row-groups",
+      "shared-matvec-six-row-groups-recheck"
+    ],
+    "observation_sha256": [
+      "14fa68209c9020e7538271000d1ce61af6c9b8953fbac3925e3439fd3745b012",
+      "aa2b8fe7fb8b5650da1a08c28081113e2ef8c38205e75ba821028be33e2b4d50"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.0895145607337342,
+        "new_ratio": 1.0171335639522345,
+        "speedup_percent": 7.116174251516361,
+        "interval95_percent": [
+          -4.9156422214652995,
+          11.174133875726678
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.4576246667798909,
+        "new_ratio": 1.331198876215169,
+        "speedup_percent": 9.497137717256244,
+        "interval95_percent": [
+          2.1326538778169812,
+          14.590418087555523
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2601997058170378,
+        "new_ratio": 1.1636180891056758,
+        "speedup_percent": 8.30011303670879,
+        "interval95_percent": [
+          0.7358670714809223,
+          11.036761712878175
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-six-row-groups",
+      "shared-matvec-six-row-groups-recheck"
+    ],
+    "observation_sha256": [
+      "f56b988c0c16bd0f06481a2b7f1f9509d0f66cc97e53f970f4a5222f8f8b9467",
+      "e39e312f5a0ffd0dbdd0acbe41f785638d50e72d67fcd83c154d2b8929d1bdad"
+    ]
+  }
+}

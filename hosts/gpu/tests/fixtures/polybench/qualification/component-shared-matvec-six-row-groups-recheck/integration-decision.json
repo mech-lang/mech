@@ -1,0 +1,206 @@
+{
+  "cases": [
+    "bicg",
+    "mvt"
+  ],
+  "decision": "Retain proved six-row shared matrix-vector groups after the matched BiCG complete-call speedup and exact source and decoded qualification.",
+  "retained_for_suite": true,
+  "measured_source": "7bb37abc712b13ced52a873a964a7a29d158e540",
+  "previous_source": "038ab0b31b758b6e4db68ea1e64735d92c01d59b",
+  "physical_compatibility": {
+    "bicg": {
+      "original": {
+        "iterations": 133,
+        "ordered_products": 3192,
+        "reached_instructions": 5833,
+        "reached_stack_accesses": 0,
+        "loops": [
+          {
+            "probe": 2472,
+            "first": 2444,
+            "backedge": 2612,
+            "instructions": 43,
+            "stack_transfers": 0,
+            "operations": {
+              "ldr": 7,
+              "fmul.2d": 12,
+              "fadd.2d": 12,
+              "str": 1,
+              "sub": 1,
+              "add": 3,
+              "uzp1.2d": 3,
+              "uzp2.2d": 3,
+              "cbnz": 1
+            },
+            "reached": 19
+          },
+          {
+            "probe": 2756,
+            "first": 2724,
+            "backedge": 2896,
+            "instructions": 44,
+            "stack_transfers": 0,
+            "operations": {
+              "ldr": 8,
+              "fmul.2d": 12,
+              "fadd.2d": 12,
+              "str": 1,
+              "sub": 1,
+              "add": 3,
+              "uzp1.2d": 3,
+              "uzp2.2d": 3,
+              "cbnz": 1
+            },
+            "reached": 114
+          }
+        ],
+        "object_sha256": "6452a2df2db51d95ed25351561059ef6073360352250df00c4b99c942f941370"
+      },
+      "decoded": {
+        "iterations": 133,
+        "ordered_products": 3192,
+        "reached_instructions": 5833,
+        "reached_stack_accesses": 0,
+        "loops": [
+          {
+            "probe": 2472,
+            "first": 2444,
+            "backedge": 2612,
+            "instructions": 43,
+            "stack_transfers": 0,
+            "operations": {
+              "ldr": 7,
+              "fmul.2d": 12,
+              "fadd.2d": 12,
+              "str": 1,
+              "sub": 1,
+              "add": 3,
+              "uzp1.2d": 3,
+              "uzp2.2d": 3,
+              "cbnz": 1
+            },
+            "reached": 19
+          },
+          {
+            "probe": 2756,
+            "first": 2724,
+            "backedge": 2896,
+            "instructions": 44,
+            "stack_transfers": 0,
+            "operations": {
+              "ldr": 8,
+              "fmul.2d": 12,
+              "fadd.2d": 12,
+              "str": 1,
+              "sub": 1,
+              "add": 3,
+              "uzp1.2d": 3,
+              "uzp2.2d": 3,
+              "cbnz": 1
+            },
+            "reached": 114
+          }
+        ],
+        "object_sha256": "6452a2df2db51d95ed25351561059ef6073360352250df00c4b99c942f941370"
+      }
+    },
+    "mvt": {
+      "original": {
+        "iterations": 0,
+        "ordered_products": 0,
+        "reached_instructions": 0,
+        "reached_stack_accesses": 0,
+        "loops": [
+          {
+            "probe": 2928,
+            "first": 2900,
+            "backedge": 3068,
+            "instructions": 43,
+            "stack_transfers": 0,
+            "operations": {
+              "ldr": 7,
+              "fmul.2d": 12,
+              "fadd.2d": 12,
+              "str": 1,
+              "sub": 1,
+              "add": 3,
+              "uzp1.2d": 3,
+              "uzp2.2d": 3,
+              "cbnz": 1
+            },
+            "reached": 0
+          },
+          {
+            "probe": 3204,
+            "first": 3172,
+            "backedge": 3344,
+            "instructions": 44,
+            "stack_transfers": 0,
+            "operations": {
+              "ldr": 8,
+              "fmul.2d": 12,
+              "fadd.2d": 12,
+              "str": 1,
+              "sub": 1,
+              "add": 3,
+              "uzp1.2d": 3,
+              "uzp2.2d": 3,
+              "cbnz": 1
+            },
+            "reached": 0
+          }
+        ],
+        "object_sha256": "0c6012becfb06b4abce3fa4749863424efceb6fcd38d2436d8f08a678a2839ae"
+      },
+      "decoded": {
+        "iterations": 0,
+        "ordered_products": 0,
+        "reached_instructions": 0,
+        "reached_stack_accesses": 0,
+        "loops": [
+          {
+            "probe": 2928,
+            "first": 2900,
+            "backedge": 3068,
+            "instructions": 43,
+            "stack_transfers": 0,
+            "operations": {
+              "ldr": 7,
+              "fmul.2d": 12,
+              "fadd.2d": 12,
+              "str": 1,
+              "sub": 1,
+              "add": 3,
+              "uzp1.2d": 3,
+              "uzp2.2d": 3,
+              "cbnz": 1
+            },
+            "reached": 0
+          },
+          {
+            "probe": 3204,
+            "first": 3172,
+            "backedge": 3344,
+            "instructions": 44,
+            "stack_transfers": 0,
+            "operations": {
+              "ldr": 8,
+              "fmul.2d": 12,
+              "fadd.2d": 12,
+              "str": 1,
+              "sub": 1,
+              "add": 3,
+              "uzp1.2d": 3,
+              "uzp2.2d": 3,
+              "cbnz": 1
+            },
+            "reached": 0
+          }
+        ],
+        "object_sha256": "0c6012becfb06b4abce3fa4749863424efceb6fcd38d2436d8f08a678a2839ae"
+      }
+    }
+  },
+  "matched_component_plan": "047ce79c5b166906667ad2aadfb2add286622668c159545ac95efab743a16318",
+  "physical_evidence_sha256": "d9adf679cef53b479d60163e0333f7168ed53829aa0e1f01cd7fe0bd023b2b67"
+}

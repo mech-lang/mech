@@ -1,0 +1,87 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain proved six-row shared matrix-vector groups after the matched BiCG complete-call speedup and exact source and decoded qualification.",
+  "scope": [
+    "bicg",
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/compiler",
+      "sha256": "5e6b025973ea67bd44af8980be1cdebcf0a064debc1aac6fe75ed40fd9b0ad9b"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/compiler",
+      "sha256": "0581f36ed0b6ebc0bebbae5aea62460f83c5e2d5e571a5f133c021d48947fb21"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/intent.json",
+    "sha256": "a563aed41d52a6e1661de49ce87220cbbe13fb5b83e3bb1d9dad4a4dfe6a73d0"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/plan.json",
+    "sha256": "62977c235f3b4a8095fca60cec634274f1f4d0ce29bc85100c77d86c3a1cb814"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/screen-whole/result.json",
+        "sha256": "57c1a82a252931959366e9c03fe95d36847b07dc17f770f16c78fceb06419fed"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/screen-whole/observations.jsonl",
+        "sha256": "e75c141fd883a589844ab1c5bc215cadf3757b087808bb477867fd6a6c07b19b"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/screen-entry/result.json",
+        "sha256": "7e49569355f1f04359debd955d7136c414f2e0245682c915510d933cc2d867a9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/screen-entry/observations.jsonl",
+        "sha256": "4a4ce0d8c88e3a8cc906a0d468886cd30d3b15fade54d9706b971ae7bed85619"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/confirm-whole/result.json",
+        "sha256": "fb8821a3fe74de07db9cd6b18f6cb8bf03d65ccc3cd2a7a144aa1655c2024ba5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/confirm-whole/observations.jsonl",
+        "sha256": "14fa68209c9020e7538271000d1ce61af6c9b8953fbac3925e3439fd3745b012"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/confirm-entry/result.json",
+        "sha256": "7e6802bc702ffa81910db10c39dbf86251ec64bbce52329bddc6b8f496067c21"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/studies/shared-matvec-six-row-groups/confirm-entry/observations.jsonl",
+        "sha256": "f56b988c0c16bd0f06481a2b7f1f9509d0f66cc97e53f970f4a5222f8f8b9467"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/exact-source.patch",
+      "sha256": "3b9fe5c47ef7ea4e10df7870d38cb241f51158aea89832e370f3baea450f5860"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/physical.json",
+      "sha256": "d9adf679cef53b479d60163e0333f7168ed53829aa0e1f01cd7fe0bd023b2b67"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/edge-candidate/qualification.json",
+      "sha256": "e46780daafc61c87db10829dfe5efc573b9dc08118cb1e5efe6c2632e649d94c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/pooled-confirmations.json",
+      "sha256": "2e0927f065e2419d520faaf56d5b82de9b60b204fe6828f1e7a34d5bb6791623"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
