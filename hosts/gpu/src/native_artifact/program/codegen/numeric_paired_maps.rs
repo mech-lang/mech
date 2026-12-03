@@ -1,6 +1,5 @@
 //! Schedule the one/two-cell components of a source-proved affine involution.
 //! All guards and the unchanged complete source debit precede every write.
-use super::numeric_map_dots::paired_terms::reverse_pair;
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::compiler::{backend, f64_arithmetic};
@@ -27,23 +26,13 @@ fn expression(
     current: Value,
     reflected: Value,
 ) -> Result<Value, NativeCompileError> {
-    let kind = b.func.dfg.value_type(current);
-    let lift = |b: &mut FunctionBuilder<'_>, word| {
-        if kind.is_vector() { b.ins().splat(kind, word) } else { word }
-    };
     let mut values: Vec<Value> = Vec::new();
     for node in &path.values {
         let value = match *node {
-            CellValue::Constant(bits) => {
-                let word = b.ins().f64const(Ieee64::with_bits(bits));
-                lift(b, word)
-            }
-            CellValue::Capture(id) => {
-                let word = *captures
-                    .get(&id)
-                    .ok_or_else(|| backend("paired map lost invariant F64 capture"))?;
-                lift(b, word)
-            }
+            CellValue::Constant(bits) => b.ins().f64const(Ieee64::with_bits(bits)),
+            CellValue::Capture(id) => *captures
+                .get(&id)
+                .ok_or_else(|| backend("paired map lost invariant F64 capture"))?,
             CellValue::Read(at) => match reads[at] {
                 Read::Current => current,
                 Read::Reflected => reflected,
@@ -96,7 +85,7 @@ pub(super) fn emit_private(
     Ok(super::numeric_transaction::LoopBound {
         header,
         latches: [latch].into_iter().collect(),
-        maximum: (elements - 1) / 4,
+        maximum: (elements - 1) / 2,
     })
 }
 
@@ -108,64 +97,54 @@ fn emit_body(
     captures: &BTreeMap<u32, Value>,
     mut stores: impl FnMut(&mut FunctionBuilder<'_>, i64),
 ) -> Result<(Block, Block), NativeCompileError> {
-    // The interval 1..cutoff is closed under p(i)=cutoff-i. Two adjacent
-    // low cells and their reflected high cells form disjoint components.
+    // The interval1..cutoff is closed under p(i)=cutoff-i. Distinct
+    // components never read one another. No helper/error/debit follows a store.
     let before = b.ins().iadd_imm(cutoff, -1);
-    let groups = b.ins().ushr_imm(before, 2);
+    let pairs = b.ins().ushr_imm(before, 1);
     let zero = b.ins().iconst(types::I64, 0);
     let index = b.declare_var(types::I64);
     b.def_var(index, zero);
     let head = b.create_block();
     let body = b.create_block();
-    let tail_check = b.create_block();
-    let tail = b.create_block();
     let center_check = b.create_block();
     let center = b.create_block();
     let endpoint = b.create_block();
     b.ins().jump(head, &[]);
     b.switch_to_block(head);
     let at = b.use_var(index);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, at, groups);
-    b.ins().brif(more, body, &[], tail_check, &[]);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, at, pairs);
+    b.ins().brif(more, body, &[], center_check, &[]);
     b.switch_to_block(body);
-    let offset = b.ins().ishl_imm(at, 1);
-    let left = b.ins().iadd_imm(offset, 1);
-    let right = b.ins().isub(cutoff, left);
-    let low = address(b, base, left);
-    let high = address(b, base, right);
-    // Within each bank the SIMD lanes follow ascending addresses. Reverse
-    // the other bank's lanes when reading the corresponding reflected cells.
-    let old_low = b.ins().load(types::F64X2, MemFlags::new(), low, 0);
-    let old_high = b.ins().load(types::F64X2, MemFlags::new(), high, -8);
-    let reflected_low = reverse_pair(b, old_high);
-    let reflected_high = reverse_pair(b, old_low);
-    let new_low = expression(b, &recipe.active, &recipe.reads, captures, old_low, reflected_low)?;
-    let new_high = expression(b, &recipe.active, &recipe.reads, captures, old_high, reflected_high)?;
-    // Both original vectors are read before either can be overwritten.
-    b.ins().store(MemFlags::new(), new_low, low, 0);
-    b.ins().store(MemFlags::new(), new_high, high, -8);
-    stores(b, 4);
-    let next = b.ins().iadd_imm(at, 1);
-    b.def_var(index, next);
-    b.ins().jump(head, &[]);
-
-    b.switch_to_block(tail_check);
-    let two_more = b.ins().band_imm(before, 2);
-    b.ins().brif(two_more, tail, &[], center_check, &[]);
-    b.switch_to_block(tail);
-    let offset = b.ins().ishl_imm(groups, 1);
-    let left = b.ins().iadd_imm(offset, 1);
+    let left = b.ins().iadd_imm(at, 1);
     let right = b.ins().isub(cutoff, left);
     let left_pointer = address(b, base, left);
     let right_pointer = address(b, base, right);
     let old_left = b.ins().load(types::F64, MemFlags::new(), left_pointer, 0);
     let old_right = b.ins().load(types::F64, MemFlags::new(), right_pointer, 0);
-    let left_result = expression(b, &recipe.active, &recipe.reads, captures, old_left, old_right)?;
-    let right_result = expression(b, &recipe.active, &recipe.reads, captures, old_right, old_left)?;
+    let left_result = expression(
+        b,
+        &recipe.active,
+        &recipe.reads,
+        captures,
+        old_left,
+        old_right,
+    )?;
+    let right_result = expression(
+        b,
+        &recipe.active,
+        &recipe.reads,
+        captures,
+        old_right,
+        old_left,
+    )?;
+    // Both complete source expressions use the old words before either store.
     b.ins().store(MemFlags::new(), left_result, left_pointer, 0);
-    b.ins().store(MemFlags::new(), right_result, right_pointer, 0);
+    b.ins()
+        .store(MemFlags::new(), right_result, right_pointer, 0);
     stores(b, 2);
-    b.ins().jump(center_check, &[]);
+    let next = b.ins().iadd_imm(at, 1);
+    b.def_var(index, next);
+    b.ins().jump(head, &[]);
     b.switch_to_block(center_check);
     let odd = b.ins().band_imm(cutoff, 1);
     let even = b.ins().icmp_imm(IntCC::Equal, odd, 0);
