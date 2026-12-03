@@ -1,0 +1,38 @@
+{
+  "whole": {
+    "previous_ratio": 3.1250588691472343,
+    "new_ratio": 3.112289071085968,
+    "speedup_percent": 0.41030244201611943,
+    "interval_95_percent": [
+      -9.035323905353753,
+      4.414754507136043
+    ],
+    "campaigns": [
+      "private-bank-map-placement",
+      "private-bank-map-placement-recheck"
+    ],
+    "observation_sha256": [
+      "2f017e1976a9274d3673e8adac654ba318721903f97d170241f63364ed466c68",
+      "cc48222d52ba61ec9e822276ed66294eb42a3fee376fad098b1e2416ccb3bc60"
+    ],
+    "paired_triples_in_each_campaign": 24
+  },
+  "entry": {
+    "previous_ratio": 3.0674360281354063,
+    "new_ratio": 2.46318951229448,
+    "speedup_percent": 24.53106075780851,
+    "interval_95_percent": [
+      18.749760947117156,
+      30.486711254175948
+    ],
+    "campaigns": [
+      "private-bank-map-placement",
+      "private-bank-map-placement-recheck"
+    ],
+    "observation_sha256": [
+      "b362bf7b78b5b0a467e0f7359150a145b0de31a6935845693983632c542da4f6",
+      "3ad96cf583e24a57187a3bfe3d19e51d9901d3b8d4ece901188f6eacc3b4d015"
+    ],
+    "paired_triples_in_each_campaign": 24
+  }
+}

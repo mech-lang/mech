@@ -1,0 +1,662 @@
+{
+  "A/original/ordinary": {
+    "exact_object_sha256": "0f5b32b43de53525a542e739e2a2ab502e9f4f649e5b062df2fb3168d22183a1",
+    "stdout_sha256": "27e31a014ee39a8f424f7cdc791282f3e1ca6e57c7624d7cd63c15f4ad448bc0",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-2": [
+        "0",
+        "0"
+      ],
+      "deny-3": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "6d6ab7eb190038d64730fbc5f1ed6e80f7de759782c60c2e27493918255b8b71"
+  },
+  "A/original/bounded": {
+    "exact_object_sha256": "0f5b32b43de53525a542e739e2a2ab502e9f4f649e5b062df2fb3168d22183a1",
+    "stdout_sha256": "9535e04bed8dbd7651aff86338591cdbf9a328e2c2e2a61fb3e6cbf1d998a722",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "17d3da04cd788d075e159f90aa8178ada1c53485e9f9703df309374e06d185b8"
+  },
+  "A/original/denied": {
+    "exact_object_sha256": "0f5b32b43de53525a542e739e2a2ab502e9f4f649e5b062df2fb3168d22183a1",
+    "stdout_sha256": "9bf260502dab6b7e855ea59512814a56f019fc9be2d83db64d49cfa81703138a",
+    "case_status": {
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "086eec2e13cfa25d1ec1590a0cc2bce24dccfc36bb2abe143aa650d2ddb9bbb2"
+  },
+  "A/decoded/ordinary": {
+    "exact_object_sha256": "0f5b32b43de53525a542e739e2a2ab502e9f4f649e5b062df2fb3168d22183a1",
+    "stdout_sha256": "27e31a014ee39a8f424f7cdc791282f3e1ca6e57c7624d7cd63c15f4ad448bc0",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-2": [
+        "0",
+        "0"
+      ],
+      "deny-3": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "6d6ab7eb190038d64730fbc5f1ed6e80f7de759782c60c2e27493918255b8b71"
+  },
+  "A/decoded/bounded": {
+    "exact_object_sha256": "0f5b32b43de53525a542e739e2a2ab502e9f4f649e5b062df2fb3168d22183a1",
+    "stdout_sha256": "9535e04bed8dbd7651aff86338591cdbf9a328e2c2e2a61fb3e6cbf1d998a722",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "17d3da04cd788d075e159f90aa8178ada1c53485e9f9703df309374e06d185b8"
+  },
+  "A/decoded/denied": {
+    "exact_object_sha256": "0f5b32b43de53525a542e739e2a2ab502e9f4f649e5b062df2fb3168d22183a1",
+    "stdout_sha256": "9bf260502dab6b7e855ea59512814a56f019fc9be2d83db64d49cfa81703138a",
+    "case_status": {
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "086eec2e13cfa25d1ec1590a0cc2bce24dccfc36bb2abe143aa650d2ddb9bbb2"
+  },
+  "B/original/ordinary": {
+    "exact_object_sha256": "ac99c6befad66c91dec7326c480d2d16faff0528e1c93e3b789acb1d9157f0a5",
+    "stdout_sha256": "27e31a014ee39a8f424f7cdc791282f3e1ca6e57c7624d7cd63c15f4ad448bc0",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-2": [
+        "0",
+        "0"
+      ],
+      "deny-3": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "6d6ab7eb190038d64730fbc5f1ed6e80f7de759782c60c2e27493918255b8b71"
+  },
+  "B/original/bounded": {
+    "exact_object_sha256": "ac99c6befad66c91dec7326c480d2d16faff0528e1c93e3b789acb1d9157f0a5",
+    "stdout_sha256": "9535e04bed8dbd7651aff86338591cdbf9a328e2c2e2a61fb3e6cbf1d998a722",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "17d3da04cd788d075e159f90aa8178ada1c53485e9f9703df309374e06d185b8"
+  },
+  "B/original/denied": {
+    "exact_object_sha256": "ac99c6befad66c91dec7326c480d2d16faff0528e1c93e3b789acb1d9157f0a5",
+    "stdout_sha256": "9bf260502dab6b7e855ea59512814a56f019fc9be2d83db64d49cfa81703138a",
+    "case_status": {
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "086eec2e13cfa25d1ec1590a0cc2bce24dccfc36bb2abe143aa650d2ddb9bbb2"
+  },
+  "B/decoded/ordinary": {
+    "exact_object_sha256": "ac99c6befad66c91dec7326c480d2d16faff0528e1c93e3b789acb1d9157f0a5",
+    "stdout_sha256": "27e31a014ee39a8f424f7cdc791282f3e1ca6e57c7624d7cd63c15f4ad448bc0",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-2": [
+        "0",
+        "0"
+      ],
+      "deny-3": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "6d6ab7eb190038d64730fbc5f1ed6e80f7de759782c60c2e27493918255b8b71"
+  },
+  "B/decoded/bounded": {
+    "exact_object_sha256": "ac99c6befad66c91dec7326c480d2d16faff0528e1c93e3b789acb1d9157f0a5",
+    "stdout_sha256": "9535e04bed8dbd7651aff86338591cdbf9a328e2c2e2a61fb3e6cbf1d998a722",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "17d3da04cd788d075e159f90aa8178ada1c53485e9f9703df309374e06d185b8"
+  },
+  "B/decoded/denied": {
+    "exact_object_sha256": "ac99c6befad66c91dec7326c480d2d16faff0528e1c93e3b789acb1d9157f0a5",
+    "stdout_sha256": "9bf260502dab6b7e855ea59512814a56f019fc9be2d83db64d49cfa81703138a",
+    "case_status": {
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "086eec2e13cfa25d1ec1590a0cc2bce24dccfc36bb2abe143aa650d2ddb9bbb2"
+  }
+}

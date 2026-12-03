@@ -1,0 +1,66 @@
+{
+  "same-cell/original": {
+    "previous": "8801c571fe83f5bd7e6bd769c4b5886cd08d6482d55d2f8e0d30c6b4f39ea047",
+    "candidate": "7e8437ace40c99e825b4763dfb6f780bb2567f10e0afb180a4b406513f1cebdb",
+    "identical_results_at_all_storage_limits": true,
+    "placements": [
+      {
+        "bank": 0,
+        "cells": 12,
+        "placement": "complete",
+        "site": 16
+      },
+      {
+        "bank": 1,
+        "cells": 12,
+        "placement": "same-cell",
+        "site": 42
+      }
+    ]
+  },
+  "same-cell/decoded": {
+    "previous": "8801c571fe83f5bd7e6bd769c4b5886cd08d6482d55d2f8e0d30c6b4f39ea047",
+    "candidate": "7e8437ace40c99e825b4763dfb6f780bb2567f10e0afb180a4b406513f1cebdb",
+    "identical_results_at_all_storage_limits": true,
+    "placements": [
+      {
+        "bank": 0,
+        "cells": 12,
+        "placement": "complete",
+        "site": 16
+      },
+      {
+        "bank": 1,
+        "cells": 12,
+        "placement": "same-cell",
+        "site": 42
+      }
+    ]
+  },
+  "cross-cell/original": {
+    "previous": "fc38de68bdd12f5a704afb93fe6a7d22233fd958adc99a6c8cb0a61355b808e9",
+    "candidate": "038042cceb2d221c3bd8ec5788f0f0068e4d82dc2cf8b49a86077ba815430ee5",
+    "identical_results_at_all_storage_limits": true,
+    "placements": [
+      {
+        "bank": 0,
+        "cells": 12,
+        "placement": "complete",
+        "site": 16
+      }
+    ]
+  },
+  "cross-cell/decoded": {
+    "previous": "fc38de68bdd12f5a704afb93fe6a7d22233fd958adc99a6c8cb0a61355b808e9",
+    "candidate": "038042cceb2d221c3bd8ec5788f0f0068e4d82dc2cf8b49a86077ba815430ee5",
+    "identical_results_at_all_storage_limits": true,
+    "placements": [
+      {
+        "bank": 0,
+        "cells": 12,
+        "placement": "complete",
+        "site": 16
+      }
+    ]
+  }
+}

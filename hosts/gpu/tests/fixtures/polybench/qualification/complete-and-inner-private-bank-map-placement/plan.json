@@ -1,0 +1,3752 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "assembly",
+  "id": "complete-and-inner-private-bank-map-placement/c0d337a71bae9b11725b0bb8d2697c7f7bcd7e80670b7ab94dc3d3b98b49ed99",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "bd6d2880bd742d59dcbe6715e58cd53a0b4f1062a1de4fc0aa8327899ec31c44"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/arm.json",
+      "sha256": "6313ec2686e55698c7a1b406e808f6695c861ada6652f0aaca25f104fc3d8d9b"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/arm.json",
+      "sha256": "4ebb5147bde3ceaa32a5bffc07f603b0fc8b570de38190ec2c9a613fa2678844"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/compiler",
+      "sha256": "2f716a8826c82fe7cdeab78b8b193c26baf12cbca16b28fcbd61b7eb3cdb0375"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/compiler",
+      "sha256": "663840f56e6bbfa3e9f849610ab8e321ae033b7944f1134ef5eeacb7bb3b864c"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "gramschmidt"
+  ],
+  "actors": {
+    "whole": {
+      "2mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/2mm/original/worker",
+            "whole"
+          ],
+          "sha256": "14d7828643aa65a793eac4d4fb29b4a74d0939f79bf9b7d1dca5548eb9d224f9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/2mm/original/worker",
+            "whole"
+          ],
+          "sha256": "14d7828643aa65a793eac4d4fb29b4a74d0939f79bf9b7d1dca5548eb9d224f9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+            "whole"
+          ],
+          "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "3mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/3mm/original/worker",
+            "whole"
+          ],
+          "sha256": "1d617ccffd6aa4df7300a93e1a73c1146250466aa189d64ea799f5d3d36a9a86",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/3mm/original/worker",
+            "whole"
+          ],
+          "sha256": "1d617ccffd6aa4df7300a93e1a73c1146250466aa189d64ea799f5d3d36a9a86",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/strict-complete",
+            "whole"
+          ],
+          "sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "6578ecfe6dae186f448e2b314a9094c4d49db4ec9f582ee71e1357e39d7b5666",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "6578ecfe6dae186f448e2b314a9094c4d49db4ec9f582ee71e1357e39d7b5666",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/atax/strict-complete",
+            "whole"
+          ],
+          "sha256": "d23493804ae57b77bc3bbbb3bd5ac79f956ee31c8dba2d85c701c6977592a0f2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "bicg": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "449fa63f838d6e81b170d41bbb11dee06420216d246597acdd63cd04c620d6be",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "449fa63f838d6e81b170d41bbb11dee06420216d246597acdd63cd04c620d6be",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/bicg/strict-complete",
+            "whole"
+          ],
+          "sha256": "122736fc29cea956f3f3b06e5a95b34b0e2cabf0b22684787b8d7a3e85892e83",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "cholesky": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/cholesky/original/worker",
+            "whole"
+          ],
+          "sha256": "3df9239285ce67d8896145bbabd0ae58548ed9783390f02bcc248d1a3cc82f73",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c",
+            "max_absolute_error": 1.887379141862766e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/cholesky/original/worker",
+            "whole"
+          ],
+          "sha256": "3df9239285ce67d8896145bbabd0ae58548ed9783390f02bcc248d1a3cc82f73",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c",
+            "max_absolute_error": 1.887379141862766e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/cholesky/strict-complete",
+            "whole"
+          ],
+          "sha256": "9f6b50b40132c7bbd1529f566b822daa55a44d9f599c0c5ddd73beb1299d6f1b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "2a755b01a5e73bda138cdd3f24c044de82d7a99100828f87dd9749ff7d6f1def",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "2267fa8e2a29859e7e2f0f59602bb9c6587be4525efa976c18defec17d95d890",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "2267fa8e2a29859e7e2f0f59602bb9c6587be4525efa976c18defec17d95d890",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/strict-complete",
+            "whole"
+          ],
+          "sha256": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "covariance": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/covariance/original/worker",
+            "whole"
+          ],
+          "sha256": "d22ace3e01059e0a0d1522694fd5f3b1a8727f866b32b6045bfe592ef19406cf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/covariance/original/worker",
+            "whole"
+          ],
+          "sha256": "d22ace3e01059e0a0d1522694fd5f3b1a8727f866b32b6045bfe592ef19406cf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/covariance/strict-complete",
+            "whole"
+          ],
+          "sha256": "16c6a5aa7edc916fe376b9f4b949cdc80c7f9ffb94e860f7249bea1858ee92e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "deriche": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/deriche/original/worker",
+            "whole"
+          ],
+          "sha256": "1faf06e81cca384d8da680ca779ab557f835bc5aba49556edf913b5d5fdf8067",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/deriche/original/worker",
+            "whole"
+          ],
+          "sha256": "1faf06e81cca384d8da680ca779ab557f835bc5aba49556edf913b5d5fdf8067",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/deriche/strict-complete",
+            "whole"
+          ],
+          "sha256": "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "doitgen": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/doitgen/original/worker",
+            "whole"
+          ],
+          "sha256": "ded75b2b0905d7677872bb785d6d30e1cffee88a217707e3ab7423eb279cb610",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/doitgen/original/worker",
+            "whole"
+          ],
+          "sha256": "ded75b2b0905d7677872bb785d6d30e1cffee88a217707e3ab7423eb279cb610",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/doitgen/strict-complete",
+            "whole"
+          ],
+          "sha256": "e91ab80f9687f45687bc186c22ec15879a05597acb47e195a489b22450a3919f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "durbin": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/durbin/original/worker",
+            "whole"
+          ],
+          "sha256": "5b7158f08587ad881ff8fe0ac2dbbaeb3780f432f0ff8a6f5d468431156a1ed2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/durbin/original/worker",
+            "whole"
+          ],
+          "sha256": "5b7158f08587ad881ff8fe0ac2dbbaeb3780f432f0ff8a6f5d468431156a1ed2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/durbin/strict-complete",
+            "whole"
+          ],
+          "sha256": "7336bf81e1ade3eb0862abd9cc4a948f08da75d43f9c6b771ba9398a8f3a13c5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/gemm/original/worker",
+            "whole"
+          ],
+          "sha256": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/gemm/original/worker",
+            "whole"
+          ],
+          "sha256": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemm/strict-complete",
+            "whole"
+          ],
+          "sha256": "c9beabcb7a8cb71918919de790c6ef2722f433fe72636b7486141f2a885f757b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gramschmidt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "6807a4ca6c90c13231a3022fffe463a36f54953bc20a6981ef269396aabc4822",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "15484996d6a14b7fa7db870d8d9a0e82b4afa78e13287b377bbfe6be48049033",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/strict-complete",
+            "whole"
+          ],
+          "sha256": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "mvt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "fcd1722bdc4f1dd40245ec98970b4a5eb811e0bf146b3b12734251596e987898",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "fcd1722bdc4f1dd40245ec98970b4a5eb811e0bf146b3b12734251596e987898",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/strict-complete",
+            "whole"
+          ],
+          "sha256": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "nussinov": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/nussinov/original/worker",
+            "whole"
+          ],
+          "sha256": "6fc071af294f94de102b4c594fde3b3a7bbea83370484489e7d6fddb056bf7f0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/nussinov/original/worker",
+            "whole"
+          ],
+          "sha256": "6fc071af294f94de102b4c594fde3b3a7bbea83370484489e7d6fddb056bf7f0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/nussinov/strict-complete",
+            "whole"
+          ],
+          "sha256": "447b671d1be81c47f1082c43d98faa50c34d098dc94d253cfe56da67f3f48271",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "seidel-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/whole/arm/seidel-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "ef8a97573b6f6cc7f569c9e83f2280195afbde3250b2dd15fb6e319ebbe3a7ea",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/whole/arm/seidel-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "ef8a97573b6f6cc7f569c9e83f2280195afbde3250b2dd15fb6e319ebbe3a7ea",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/seidel-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "0f6317247d5c533047abb01a2f05ffa16caafbc082de946113b484883c166aa9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "2mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/2mm/original/worker",
+            "sample"
+          ],
+          "sha256": "34a9ff2c85bd40c403d9264f152b5be62dc32dd467e5e63e4294f4d44ab755cc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/2mm/original/worker",
+            "sample"
+          ],
+          "sha256": "34a9ff2c85bd40c403d9264f152b5be62dc32dd467e5e63e4294f4d44ab755cc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+            "1"
+          ],
+          "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "3mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/3mm/original/worker",
+            "sample"
+          ],
+          "sha256": "721975033018f8f26e60eee6ddbb64629c5d8d3019c33db01ff205c49b899f07",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/3mm/original/worker",
+            "sample"
+          ],
+          "sha256": "721975033018f8f26e60eee6ddbb64629c5d8d3019c33db01ff205c49b899f07",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/3mm",
+            "1"
+          ],
+          "sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/atax/original/worker",
+            "sample"
+          ],
+          "sha256": "1085f8fb322b91cada5e9593bf6215a9e7db74c7e45ed8902f3b2e67836689e0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/atax/original/worker",
+            "sample"
+          ],
+          "sha256": "1085f8fb322b91cada5e9593bf6215a9e7db74c7e45ed8902f3b2e67836689e0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+            "1"
+          ],
+          "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "bicg": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/bicg/original/worker",
+            "sample"
+          ],
+          "sha256": "7102da313bfaae148ea75525995bf79dfc04f529014bc189b128bdb19ffb05a9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/bicg/original/worker",
+            "sample"
+          ],
+          "sha256": "7102da313bfaae148ea75525995bf79dfc04f529014bc189b128bdb19ffb05a9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/bicg",
+            "1"
+          ],
+          "sha256": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "cholesky": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/cholesky/original/worker",
+            "sample"
+          ],
+          "sha256": "d99597b13bbccb28668303890f6e254984e2b39882f0c34eb24dbacc3eed0957",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c",
+            "max_absolute_error": 1.887379141862766e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/cholesky/original/worker",
+            "sample"
+          ],
+          "sha256": "d99597b13bbccb28668303890f6e254984e2b39882f0c34eb24dbacc3eed0957",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c",
+            "max_absolute_error": 1.887379141862766e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/cholesky",
+            "1"
+          ],
+          "sha256": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "2a755b01a5e73bda138cdd3f24c044de82d7a99100828f87dd9749ff7d6f1def",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/correlation/original/worker",
+            "sample"
+          ],
+          "sha256": "6080af69fa61c1c3a2842c96c62b8f2d644a04b20b0dc4a57f1730dfdecccf25",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/correlation/original/worker",
+            "sample"
+          ],
+          "sha256": "6080af69fa61c1c3a2842c96c62b8f2d644a04b20b0dc4a57f1730dfdecccf25",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/correlation",
+            "1"
+          ],
+          "sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "covariance": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/covariance/original/worker",
+            "sample"
+          ],
+          "sha256": "1f6c239af5708c09c4f4c442b12786ccc317ffe49667458787836340962da03c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/covariance/original/worker",
+            "sample"
+          ],
+          "sha256": "1f6c239af5708c09c4f4c442b12786ccc317ffe49667458787836340962da03c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance",
+            "1"
+          ],
+          "sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "deriche": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/deriche/original/worker",
+            "sample"
+          ],
+          "sha256": "3629b60f4a9260a06a43cc6ac41e6dd2a09c0ac368466f7cd9863d0de113f5f7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/deriche/original/worker",
+            "sample"
+          ],
+          "sha256": "3629b60f4a9260a06a43cc6ac41e6dd2a09c0ac368466f7cd9863d0de113f5f7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/deriche",
+            "1"
+          ],
+          "sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "doitgen": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/doitgen/original/worker",
+            "sample"
+          ],
+          "sha256": "61abd65419298a7ef6487d24a3b8bd2cfd76d95742b4f0bf30c0c4803c8bacd3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/doitgen/original/worker",
+            "sample"
+          ],
+          "sha256": "61abd65419298a7ef6487d24a3b8bd2cfd76d95742b4f0bf30c0c4803c8bacd3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+            "1"
+          ],
+          "sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "durbin": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/durbin/original/worker",
+            "sample"
+          ],
+          "sha256": "e9c1289041ffe957371d226bedaf5ecfa9abb6bcca5c7d8ed125409d42369660",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/durbin/original/worker",
+            "sample"
+          ],
+          "sha256": "e9c1289041ffe957371d226bedaf5ecfa9abb6bcca5c7d8ed125409d42369660",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin",
+            "1"
+          ],
+          "sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/gemm/original/worker",
+            "sample"
+          ],
+          "sha256": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/gemm/original/worker",
+            "sample"
+          ],
+          "sha256": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+            "1"
+          ],
+          "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gramschmidt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/gramschmidt/original/worker",
+            "sample"
+          ],
+          "sha256": "c89960cb38d833104535a3fd5107c2015f257850ba704c3a450c600837f5d6d3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/gramschmidt/original/worker",
+            "sample"
+          ],
+          "sha256": "e9cd67a940ff6018548fe788a43ddc5a8fc469318a0b8a27692a6ea512a5fac8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gramschmidt",
+            "1"
+          ],
+          "sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "mvt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/mvt/original/worker",
+            "sample"
+          ],
+          "sha256": "8421a68711992fa1b15c95b94c92ac9d0fd3d152b2721509b99794766b31c3fc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/mvt/original/worker",
+            "sample"
+          ],
+          "sha256": "8421a68711992fa1b15c95b94c92ac9d0fd3d152b2721509b99794766b31c3fc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt",
+            "1"
+          ],
+          "sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "nussinov": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/nussinov/original/worker",
+            "sample"
+          ],
+          "sha256": "a1084a044311410f0a222b0016eb0da77bf23440bdfadee1bc0af652b10614a8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/nussinov/original/worker",
+            "sample"
+          ],
+          "sha256": "a1084a044311410f0a222b0016eb0da77bf23440bdfadee1bc0af652b10614a8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/nussinov",
+            "1"
+          ],
+          "sha256": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "seidel-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/entry/seidel-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "a925cd5ffcaba996b715072b23bbc9614eef686701e46a45553af388f3eafaf8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/entry/seidel-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "a925cd5ffcaba996b715072b23bbc9614eef686701e46a45553af388f3eafaf8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/seidel-2d",
+            "1"
+          ],
+          "sha256": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {
+      "2mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/direct/arm/2mm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "dbd72c6df57567a4826154218a3f64301b3b73eb89a8be48e9866cec6b8af5e5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/direct/arm/2mm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "dbd72c6df57567a4826154218a3f64301b3b73eb89a8be48e9866cec6b8af5e5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+            "1"
+          ],
+          "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "3mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/direct/arm/3mm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "433e0174be6fb25f6973a1511297236c8b47155fb7c143b693d2c6ab4fece965",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/direct/arm/3mm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "433e0174be6fb25f6973a1511297236c8b47155fb7c143b693d2c6ab4fece965",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/3mm",
+            "1"
+          ],
+          "sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/direct/arm/atax/original/score-raw",
+            "raw"
+          ],
+          "sha256": "108cfe8f3253b8dc6ef9ceaf99caf124f09a47e4e85dd01dcc4b144cdfbdd4c4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/direct/arm/atax/original/score-raw",
+            "raw"
+          ],
+          "sha256": "108cfe8f3253b8dc6ef9ceaf99caf124f09a47e4e85dd01dcc4b144cdfbdd4c4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+            "1"
+          ],
+          "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "doitgen": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/direct/arm/doitgen/original/score-raw",
+            "raw"
+          ],
+          "sha256": "64344cd5d07258eeabd09c29dc41aa556a83c69fa0a6ebad4566d3e0606ada87",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/direct/arm/doitgen/original/score-raw",
+            "raw"
+          ],
+          "sha256": "64344cd5d07258eeabd09c29dc41aa556a83c69fa0a6ebad4566d3e0606ada87",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+            "1"
+          ],
+          "sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reflected-division-placement/qualified/arm/direct/arm/gemm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "79cb709c81c08aee551bc6927b502e7d0b3cdb98b43de5d606c1027d2f8387b3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/phase-projection-facts/qualified/arm/direct/arm/gemm/original/score-raw",
+            "raw"
+          ],
+          "sha256": "79cb709c81c08aee551bc6927b502e7d0b3cdb98b43de5d606c1027d2f8387b3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+            "1"
+          ],
+          "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    }
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "population": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 18187191377455970083,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "doitgen",
+            "gramschmidt",
+            "covariance",
+            "deriche",
+            "gemm",
+            "durbin",
+            "cholesky",
+            "bicg",
+            "2mm",
+            "atax",
+            "correlation",
+            "3mm",
+            "nussinov",
+            "mvt",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "doitgen",
+            "2mm",
+            "gemm",
+            "correlation",
+            "covariance",
+            "3mm",
+            "cholesky",
+            "bicg",
+            "mvt",
+            "nussinov",
+            "durbin",
+            "deriche",
+            "gramschmidt",
+            "atax",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "cholesky",
+            "covariance",
+            "bicg",
+            "atax",
+            "3mm",
+            "doitgen",
+            "gramschmidt",
+            "nussinov",
+            "seidel-2d",
+            "correlation",
+            "gemm",
+            "mvt",
+            "deriche",
+            "durbin",
+            "2mm"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BAC",
+          "cases": [
+            "3mm",
+            "2mm",
+            "correlation",
+            "doitgen",
+            "mvt",
+            "seidel-2d",
+            "deriche",
+            "cholesky",
+            "gramschmidt",
+            "durbin",
+            "bicg",
+            "covariance",
+            "nussinov",
+            "gemm",
+            "atax"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CBA",
+          "cases": [
+            "deriche",
+            "atax",
+            "gramschmidt",
+            "seidel-2d",
+            "3mm",
+            "covariance",
+            "bicg",
+            "nussinov",
+            "2mm",
+            "correlation",
+            "durbin",
+            "mvt",
+            "gemm",
+            "doitgen",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CAB",
+          "cases": [
+            "gemm",
+            "atax",
+            "3mm",
+            "doitgen",
+            "correlation",
+            "gramschmidt",
+            "covariance",
+            "bicg",
+            "cholesky",
+            "mvt",
+            "seidel-2d",
+            "2mm",
+            "durbin",
+            "nussinov",
+            "deriche"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "nussinov",
+            "covariance",
+            "gemm",
+            "doitgen",
+            "correlation",
+            "gramschmidt",
+            "mvt",
+            "cholesky",
+            "seidel-2d",
+            "2mm",
+            "bicg",
+            "deriche",
+            "durbin",
+            "atax",
+            "3mm"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CBA",
+          "cases": [
+            "cholesky",
+            "correlation",
+            "covariance",
+            "atax",
+            "doitgen",
+            "deriche",
+            "nussinov",
+            "bicg",
+            "durbin",
+            "gramschmidt",
+            "3mm",
+            "2mm",
+            "mvt",
+            "gemm",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CAB",
+          "cases": [
+            "cholesky",
+            "atax",
+            "durbin",
+            "deriche",
+            "doitgen",
+            "gramschmidt",
+            "2mm",
+            "nussinov",
+            "correlation",
+            "gemm",
+            "seidel-2d",
+            "mvt",
+            "3mm",
+            "covariance",
+            "bicg"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "nussinov",
+            "cholesky",
+            "2mm",
+            "mvt",
+            "gramschmidt",
+            "3mm",
+            "gemm",
+            "durbin",
+            "correlation",
+            "bicg",
+            "doitgen",
+            "covariance",
+            "seidel-2d",
+            "atax"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt",
+            "3mm",
+            "durbin",
+            "gemm",
+            "bicg",
+            "atax",
+            "mvt",
+            "2mm",
+            "nussinov",
+            "doitgen",
+            "covariance",
+            "correlation",
+            "deriche",
+            "seidel-2d",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "cholesky",
+            "covariance",
+            "correlation",
+            "deriche",
+            "bicg",
+            "gemm",
+            "mvt",
+            "doitgen",
+            "nussinov",
+            "durbin",
+            "3mm",
+            "2mm",
+            "gramschmidt",
+            "seidel-2d",
+            "atax"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "3mm",
+            "durbin",
+            "doitgen",
+            "nussinov",
+            "cholesky",
+            "mvt",
+            "bicg",
+            "atax",
+            "covariance",
+            "gemm",
+            "gramschmidt",
+            "seidel-2d",
+            "2mm",
+            "deriche",
+            "correlation"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt",
+            "2mm",
+            "correlation",
+            "seidel-2d",
+            "cholesky",
+            "deriche",
+            "3mm",
+            "nussinov",
+            "durbin",
+            "doitgen",
+            "mvt",
+            "atax",
+            "covariance",
+            "bicg",
+            "gemm"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CBA",
+          "cases": [
+            "nussinov",
+            "3mm",
+            "cholesky",
+            "covariance",
+            "gramschmidt",
+            "2mm",
+            "deriche",
+            "mvt",
+            "doitgen",
+            "atax",
+            "gemm",
+            "bicg",
+            "durbin",
+            "correlation",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "deriche",
+            "doitgen",
+            "mvt",
+            "covariance",
+            "2mm",
+            "cholesky",
+            "bicg",
+            "3mm",
+            "seidel-2d",
+            "atax",
+            "gemm",
+            "nussinov",
+            "correlation",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "2mm",
+            "correlation",
+            "nussinov",
+            "bicg",
+            "deriche",
+            "atax",
+            "doitgen",
+            "gramschmidt",
+            "cholesky",
+            "covariance",
+            "seidel-2d",
+            "durbin",
+            "3mm",
+            "gemm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BAC",
+          "cases": [
+            "3mm",
+            "gemm",
+            "2mm",
+            "cholesky",
+            "bicg",
+            "mvt",
+            "seidel-2d",
+            "correlation",
+            "covariance",
+            "doitgen",
+            "nussinov",
+            "gramschmidt",
+            "atax",
+            "deriche",
+            "durbin"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "seidel-2d",
+            "bicg",
+            "covariance",
+            "durbin",
+            "mvt",
+            "gramschmidt",
+            "atax",
+            "deriche",
+            "2mm",
+            "3mm",
+            "correlation",
+            "cholesky",
+            "nussinov",
+            "doitgen",
+            "gemm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "seidel-2d",
+            "correlation",
+            "cholesky",
+            "bicg",
+            "doitgen",
+            "3mm",
+            "deriche",
+            "2mm",
+            "mvt",
+            "nussinov",
+            "gemm",
+            "gramschmidt",
+            "durbin",
+            "atax",
+            "covariance"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "gemm",
+            "deriche",
+            "mvt",
+            "cholesky",
+            "3mm",
+            "gramschmidt",
+            "bicg",
+            "correlation",
+            "nussinov",
+            "doitgen",
+            "2mm",
+            "durbin",
+            "covariance",
+            "seidel-2d",
+            "atax"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt",
+            "correlation",
+            "bicg",
+            "seidel-2d",
+            "cholesky",
+            "durbin",
+            "2mm",
+            "deriche",
+            "gemm",
+            "nussinov",
+            "doitgen",
+            "3mm",
+            "covariance",
+            "atax",
+            "mvt"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CBA",
+          "cases": [
+            "2mm",
+            "gemm",
+            "durbin",
+            "seidel-2d",
+            "covariance",
+            "deriche",
+            "3mm",
+            "atax",
+            "nussinov",
+            "bicg",
+            "correlation",
+            "doitgen",
+            "cholesky",
+            "mvt",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "durbin",
+            "covariance",
+            "deriche",
+            "3mm",
+            "mvt",
+            "gemm",
+            "gramschmidt",
+            "seidel-2d",
+            "nussinov",
+            "bicg",
+            "correlation",
+            "doitgen",
+            "2mm",
+            "cholesky",
+            "atax"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "population": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 7355639141639108063,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "mvt",
+            "bicg",
+            "doitgen",
+            "gramschmidt",
+            "3mm",
+            "nussinov",
+            "seidel-2d",
+            "gemm",
+            "correlation",
+            "cholesky",
+            "deriche",
+            "atax",
+            "2mm",
+            "durbin"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BCA",
+          "cases": [
+            "durbin",
+            "3mm",
+            "doitgen",
+            "seidel-2d",
+            "deriche",
+            "atax",
+            "gemm",
+            "gramschmidt",
+            "correlation",
+            "nussinov",
+            "2mm",
+            "cholesky",
+            "covariance",
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "covariance",
+            "deriche",
+            "correlation",
+            "doitgen",
+            "cholesky",
+            "gramschmidt",
+            "atax",
+            "3mm",
+            "durbin",
+            "seidel-2d",
+            "2mm",
+            "gemm",
+            "bicg",
+            "nussinov"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BAC",
+          "cases": [
+            "doitgen",
+            "gemm",
+            "correlation",
+            "atax",
+            "gramschmidt",
+            "seidel-2d",
+            "covariance",
+            "durbin",
+            "mvt",
+            "bicg",
+            "cholesky",
+            "nussinov",
+            "2mm",
+            "3mm",
+            "deriche"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "cholesky",
+            "seidel-2d",
+            "2mm",
+            "nussinov",
+            "doitgen",
+            "gramschmidt",
+            "durbin",
+            "3mm",
+            "covariance",
+            "deriche",
+            "correlation",
+            "gemm",
+            "bicg",
+            "atax",
+            "mvt"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "covariance",
+            "deriche",
+            "bicg",
+            "2mm",
+            "cholesky",
+            "mvt",
+            "doitgen",
+            "durbin",
+            "3mm",
+            "seidel-2d",
+            "nussinov",
+            "gemm",
+            "correlation",
+            "gramschmidt",
+            "atax"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "2mm",
+            "cholesky",
+            "3mm",
+            "deriche",
+            "correlation",
+            "mvt",
+            "seidel-2d",
+            "atax",
+            "covariance",
+            "gramschmidt",
+            "nussinov",
+            "durbin",
+            "doitgen",
+            "bicg"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "3mm",
+            "gemm",
+            "seidel-2d",
+            "mvt",
+            "bicg",
+            "covariance",
+            "doitgen",
+            "durbin",
+            "gramschmidt",
+            "deriche",
+            "2mm",
+            "nussinov",
+            "cholesky",
+            "atax"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ACB",
+          "cases": [
+            "doitgen",
+            "durbin",
+            "gemm",
+            "deriche",
+            "nussinov",
+            "gramschmidt",
+            "cholesky",
+            "3mm",
+            "2mm",
+            "bicg",
+            "seidel-2d",
+            "atax",
+            "correlation",
+            "covariance",
+            "mvt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CAB",
+          "cases": [
+            "doitgen",
+            "nussinov",
+            "2mm",
+            "bicg",
+            "mvt",
+            "covariance",
+            "gemm",
+            "3mm",
+            "cholesky",
+            "seidel-2d",
+            "gramschmidt",
+            "correlation",
+            "atax",
+            "durbin",
+            "deriche"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "3mm",
+            "2mm",
+            "seidel-2d",
+            "doitgen",
+            "deriche",
+            "durbin",
+            "gramschmidt",
+            "atax",
+            "mvt",
+            "gemm",
+            "bicg",
+            "cholesky",
+            "correlation",
+            "nussinov",
+            "covariance"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "nussinov",
+            "deriche",
+            "durbin",
+            "seidel-2d",
+            "covariance",
+            "gramschmidt",
+            "2mm",
+            "bicg",
+            "gemm",
+            "doitgen",
+            "correlation",
+            "cholesky",
+            "atax",
+            "3mm",
+            "mvt"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ABC",
+          "cases": [
+            "3mm",
+            "bicg",
+            "correlation",
+            "nussinov",
+            "covariance",
+            "durbin",
+            "cholesky",
+            "gramschmidt",
+            "seidel-2d",
+            "deriche",
+            "atax",
+            "gemm",
+            "mvt",
+            "doitgen",
+            "2mm"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "durbin",
+            "gramschmidt",
+            "doitgen",
+            "bicg",
+            "deriche",
+            "mvt",
+            "seidel-2d",
+            "nussinov",
+            "atax",
+            "covariance",
+            "2mm",
+            "3mm",
+            "gemm",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ACB",
+          "cases": [
+            "doitgen",
+            "gemm",
+            "2mm",
+            "3mm",
+            "covariance",
+            "mvt",
+            "bicg",
+            "cholesky",
+            "gramschmidt",
+            "nussinov",
+            "deriche",
+            "durbin",
+            "atax",
+            "correlation",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CBA",
+          "cases": [
+            "covariance",
+            "correlation",
+            "nussinov",
+            "seidel-2d",
+            "bicg",
+            "gemm",
+            "3mm",
+            "mvt",
+            "durbin",
+            "cholesky",
+            "atax",
+            "gramschmidt",
+            "2mm",
+            "doitgen",
+            "deriche"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BAC",
+          "cases": [
+            "atax",
+            "gemm",
+            "seidel-2d",
+            "cholesky",
+            "correlation",
+            "covariance",
+            "mvt",
+            "2mm",
+            "durbin",
+            "doitgen",
+            "nussinov",
+            "bicg",
+            "deriche",
+            "gramschmidt",
+            "3mm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "2mm",
+            "seidel-2d",
+            "nussinov",
+            "doitgen",
+            "correlation",
+            "cholesky",
+            "gemm",
+            "mvt",
+            "bicg",
+            "covariance",
+            "durbin",
+            "gramschmidt",
+            "deriche",
+            "atax",
+            "3mm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BAC",
+          "cases": [
+            "doitgen",
+            "gramschmidt",
+            "mvt",
+            "3mm",
+            "seidel-2d",
+            "gemm",
+            "cholesky",
+            "nussinov",
+            "covariance",
+            "atax",
+            "deriche",
+            "2mm",
+            "durbin",
+            "correlation",
+            "bicg"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "3mm",
+            "gramschmidt",
+            "doitgen",
+            "gemm",
+            "correlation",
+            "2mm",
+            "mvt",
+            "atax",
+            "deriche",
+            "seidel-2d",
+            "durbin",
+            "nussinov",
+            "cholesky",
+            "bicg",
+            "covariance"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "covariance",
+            "atax",
+            "cholesky",
+            "2mm",
+            "nussinov",
+            "gramschmidt",
+            "deriche",
+            "seidel-2d",
+            "correlation",
+            "bicg",
+            "3mm",
+            "doitgen",
+            "gemm",
+            "durbin"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "correlation",
+            "mvt",
+            "gramschmidt",
+            "seidel-2d",
+            "nussinov",
+            "covariance",
+            "3mm",
+            "2mm",
+            "deriche",
+            "durbin",
+            "atax",
+            "bicg",
+            "cholesky",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "doitgen",
+            "gemm",
+            "seidel-2d",
+            "mvt",
+            "3mm",
+            "cholesky",
+            "correlation",
+            "atax",
+            "2mm",
+            "covariance",
+            "deriche",
+            "durbin",
+            "gramschmidt",
+            "nussinov"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "covariance",
+            "gramschmidt",
+            "2mm",
+            "durbin",
+            "mvt",
+            "seidel-2d",
+            "deriche",
+            "3mm",
+            "gemm",
+            "bicg",
+            "atax",
+            "cholesky",
+            "nussinov",
+            "doitgen"
+          ]
+        }
+      ]
+    },
+    "optimization-direct": {
+      "scope": [
+        "2mm",
+        "3mm",
+        "atax",
+        "doitgen",
+        "gemm"
+      ],
+      "population": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "group": "optimization",
+      "lane": "direct",
+      "seed": 15829492253587251733,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BCA",
+          "cases": [
+            "doitgen",
+            "gemm",
+            "atax",
+            "2mm",
+            "3mm"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "gemm",
+            "3mm",
+            "2mm",
+            "doitgen",
+            "atax"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "doitgen",
+            "3mm",
+            "2mm",
+            "gemm",
+            "atax"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "2mm",
+            "3mm",
+            "atax",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "2mm",
+            "doitgen",
+            "gemm",
+            "atax",
+            "3mm"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "atax",
+            "2mm",
+            "gemm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BCA",
+          "cases": [
+            "atax",
+            "doitgen",
+            "3mm",
+            "gemm",
+            "2mm"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "atax",
+            "doitgen",
+            "gemm",
+            "3mm",
+            "2mm"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "gemm",
+            "atax",
+            "3mm",
+            "2mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CAB",
+          "cases": [
+            "atax",
+            "gemm",
+            "3mm",
+            "2mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "doitgen",
+            "atax",
+            "gemm",
+            "2mm",
+            "3mm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ABC",
+          "cases": [
+            "doitgen",
+            "gemm",
+            "2mm",
+            "atax",
+            "3mm"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "2mm",
+            "atax",
+            "doitgen",
+            "3mm"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ACB",
+          "cases": [
+            "atax",
+            "2mm",
+            "3mm",
+            "gemm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "gemm",
+            "atax",
+            "2mm",
+            "doitgen",
+            "3mm"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": [
+            "doitgen",
+            "2mm",
+            "3mm",
+            "gemm",
+            "atax"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "gemm",
+            "3mm",
+            "2mm",
+            "doitgen",
+            "atax"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BAC",
+          "cases": [
+            "atax",
+            "3mm",
+            "doitgen",
+            "gemm",
+            "2mm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "atax",
+            "gemm",
+            "2mm",
+            "3mm",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ABC",
+          "cases": [
+            "gemm",
+            "3mm",
+            "doitgen",
+            "atax",
+            "2mm"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "gemm",
+            "2mm",
+            "doitgen",
+            "3mm",
+            "atax"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CAB",
+          "cases": [
+            "doitgen",
+            "2mm",
+            "atax",
+            "3mm",
+            "gemm"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "2mm",
+            "gemm",
+            "atax",
+            "doitgen",
+            "3mm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "gemm",
+            "2mm",
+            "3mm",
+            "doitgen",
+            "atax"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  },
+  "retained": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement/retained.json",
+      "sha256": "458bbf3bba3c22e2d4e1702d3616809e09b81ce6a2b3d3d96e630dcea6511bf7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/retained.json",
+      "sha256": "136464c3556404549bb28431cd133de16e83b8ab197d2bb8960567617287ca82"
+    }
+  ],
+  "decision": "Retain the matched compiled-entry improvement on the optimization set. Two independent confirmations show the Gram\u2013Schmidt entry gain, the complete-call effect remains inconclusive, and all eight previous optimization winners match byte for byte. Qualification and the counted work establish narrower private copies under the same source semantics.",
+  "source_build": {
+    "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/final-build.json",
+    "sha256": "c0d337a71bae9b11725b0bb8d2697c7f7bcd7e80670b7ab94dc3d3b98b49ed99"
+  },
+  "commit": "8b34771a6ec0acde179a9043636b3e7e1ba132aa"
+}

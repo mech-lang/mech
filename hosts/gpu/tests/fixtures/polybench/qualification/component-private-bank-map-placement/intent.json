@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "private-bank-map-placement",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/intent.md",
+      "sha256": "6ec63a312ade77c9226bded015d46ed8bdefcc9f1908243361cbbab25a473f3d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/profile/binding.json",
+      "sha256": "c3098a5666fc601181dce903d4dceda16fe89b2c07ed4d1f6106db4a3dfc638e"
+    }
+  ],
+  "hypothesis": "Reuse proved whole-phase bank ownership for complete maps and selected same-cell updates.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

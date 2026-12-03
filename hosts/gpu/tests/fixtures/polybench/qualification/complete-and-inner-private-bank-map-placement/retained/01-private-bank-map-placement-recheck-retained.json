@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the matched compiled-entry improvement on the optimization set. Two independent confirmations show the Gram\u2013Schmidt entry gain, the complete-call effect remains inconclusive, and all eight previous optimization winners match byte for byte. Qualification and the counted work establish narrower private copies under the same source semantics.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/compiler",
+      "sha256": "2f716a8826c82fe7cdeab78b8b193c26baf12cbca16b28fcbd61b7eb3cdb0375"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/compiler",
+      "sha256": "663840f56e6bbfa3e9f849610ab8e321ae033b7944f1134ef5eeacb7bb3b864c"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/intent.json",
+    "sha256": "216be27d01eff40494fcfd4ee91c64ec8a9425b96b202c5d10afa29b3961ce98"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/plan.json",
+    "sha256": "ee854b23183bd57b99656ec629457442da11ccaa4a39b64ebfa5203e55f056ce"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/screen-whole/result.json",
+        "sha256": "f72cf3fe4586308887051a4b5cd5ff114831f64e50a90b3bc1351a77aa9d1145"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/screen-whole/observations.jsonl",
+        "sha256": "ac356fa512695dd065431098ead30e36cf181c0db7c0b8c4e726a37acf81bf60"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/screen-entry/result.json",
+        "sha256": "59c2a2365da18185bad0f909e124e5e4e2006ca38950addedce5ac40eab591c4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/screen-entry/observations.jsonl",
+        "sha256": "df7f0f2837004a0d80e3e1d6e63f2904be84b9431e6e262c2b0f1156926dbeb7"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/confirm-whole/result.json",
+        "sha256": "a1dc080c87b171add07dd250c943cc98a0314d17e0d25db5ce6ba75773f1ce08"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/confirm-whole/observations.jsonl",
+        "sha256": "cc48222d52ba61ec9e822276ed66294eb42a3fee376fad098b1e2416ccb3bc60"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/confirm-entry/result.json",
+        "sha256": "6867fc2a334dbc24c1a1d73bbde905250586575873df47f19135624ef89f4941"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement-recheck/confirm-entry/observations.jsonl",
+        "sha256": "3ad96cf583e24a57187a3bfe3d19e51d9901d3b8d4ece901188f6eacc3b4d015"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/physical.json",
+      "sha256": "bda97a1d7cf5d06a9f34cbbf481640b27c0ef8bfcf0f91a8b293621e35fbde08"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/pooled-confirmations.json",
+      "sha256": "b741fc37adb57b1e49e3767ae15bad84b483f29bffee51872031b56723763fe3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/gram-replay/receipt.json",
+      "sha256": "4514d14a46c60a9762618d4222eec3078b9f8bd9c1bea83f57c390a8760731d0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/private-map-witness.json",
+      "sha256": "4a1d924253428def7b8dc1d4370447693548d7ba6980f79f3688b1764cd73eb0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/scope.json",
+      "sha256": "613aca198fdd09dc4f68a511f99f11e32a2547a2a97635e3bc71b286d0d3a914"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
