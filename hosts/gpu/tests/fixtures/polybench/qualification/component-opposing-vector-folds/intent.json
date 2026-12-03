@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "opposing-vector-folds",
+  "optimization_cases": [
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/durbin/intent.md",
+      "sha256": "af44ceb9103e48d84081c54bace365e434b5e455e6d8272e1c2d509c1d2281b6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/durbin/physical.json",
+      "sha256": "365ec75be740d14d94d0dd9465ca9b8d2059368ce38edf9083f9eada187f0be0"
+    }
+  ],
+  "hypothesis": "Use the ordered paired SIMD kernel on the admitted forward and reverse current vectors. Keep the original checked fold available on the cold edge within the phase.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

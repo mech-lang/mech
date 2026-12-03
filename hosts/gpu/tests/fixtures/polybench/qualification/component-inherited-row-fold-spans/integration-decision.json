@@ -1,0 +1,111 @@
+{
+  "cases": [
+    "cholesky"
+  ],
+  "decision": "Retained after a verified 2.53% isolated complete-call improvement and a 6.58% gain in the assembled comparison. Runtime row bounds and bounded source behavior are preserved.",
+  "retained_for_suite": true,
+  "measured_source": "fd97c8ec73410e7c5adadc397b66c775d501fbac",
+  "previous_source": "5b5b5a43899eb5fa3fe887b9be9b74cc9264b636",
+  "physical_compatibility": {
+    "forms": {
+      "A": {
+        "original": {
+          "object_sha256": "f03e45f86a84d09dadbe6bbfbe91ffed18af4b3f9b66a9d24c7a819af195898e",
+          "instrumented_object_sha256": "674be2cfd7bf2ee1687ca6a377462af63fc692a335ba26e42869eedde6a2f119",
+          "phase_code_bytes": 1088,
+          "phase_stack_bytes": 112,
+          "matrix_size_check_sites": [
+            "000000000000008c\tcmp\tx4, #0x640",
+            "0000000000000200\tcmp\tx4, #0x640"
+          ],
+          "pointer_span_check_sites": [
+            "00000000000000ac\tmov\tx1, #0x3200",
+            "0000000000000220\tmov\tx12, #0x3200"
+          ],
+          "entry_code_bytes": 8480,
+          "entry_stack_bytes": 1872,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 12800,
+            "copied_bytes_runtime_counter": 12800,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 12800
+          },
+          "phase_calls": 1
+        },
+        "decoded": {
+          "object_sha256": "f03e45f86a84d09dadbe6bbfbe91ffed18af4b3f9b66a9d24c7a819af195898e",
+          "instrumented_object_sha256": "674be2cfd7bf2ee1687ca6a377462af63fc692a335ba26e42869eedde6a2f119",
+          "phase_code_bytes": 1088,
+          "phase_stack_bytes": 112,
+          "matrix_size_check_sites": [
+            "000000000000008c\tcmp\tx4, #0x640",
+            "0000000000000200\tcmp\tx4, #0x640"
+          ],
+          "pointer_span_check_sites": [
+            "00000000000000ac\tmov\tx1, #0x3200",
+            "0000000000000220\tmov\tx12, #0x3200"
+          ],
+          "entry_code_bytes": 8480,
+          "entry_stack_bytes": 1872,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 12800,
+            "copied_bytes_runtime_counter": 12800,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 12800
+          },
+          "phase_calls": 1
+        }
+      },
+      "B": {
+        "original": {
+          "object_sha256": "d3e27e9c61da3c994aab81cfd7b1b9678a48c5d8292f1826f8c7fa6014ed9d03",
+          "instrumented_object_sha256": "1178ae222d781459b4d339d10f86de854d64ced1363635b3713a20c19be88093",
+          "phase_code_bytes": 976,
+          "phase_stack_bytes": 112,
+          "matrix_size_check_sites": [],
+          "pointer_span_check_sites": [],
+          "entry_code_bytes": 8544,
+          "entry_stack_bytes": 1872,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 12800,
+            "copied_bytes_runtime_counter": 12800,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 12800
+          },
+          "phase_calls": 1
+        },
+        "decoded": {
+          "object_sha256": "d3e27e9c61da3c994aab81cfd7b1b9678a48c5d8292f1826f8c7fa6014ed9d03",
+          "instrumented_object_sha256": "1178ae222d781459b4d339d10f86de854d64ced1363635b3713a20c19be88093",
+          "phase_code_bytes": 976,
+          "phase_stack_bytes": 112,
+          "matrix_size_check_sites": [],
+          "pointer_span_check_sites": [],
+          "entry_code_bytes": 8544,
+          "entry_stack_bytes": 1872,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 12800,
+            "copied_bytes_runtime_counter": 12800,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 12800
+          },
+          "phase_calls": 1
+        }
+      }
+    },
+    "matrix_descriptor_checks_per_fold_before": 5,
+    "nonempty_fold_count_from_source": 780,
+    "entry_span_checks_after": 5,
+    "descriptor_check_evaluations_before": 3900,
+    "descriptor_check_evaluations_after": 5,
+    "matched_checked_calls": 246,
+    "edge_sha256": "f04115e9830346c5e5e43781ff9e732a3634ef638548154adbe0096a8f1b2d4e",
+    "row_bounds_and_ordered_terms_preserved": true
+  },
+  "matched_component_plan": "73f4c160c0cc0db0ad491db36c711727a26f1e8d8b82e16c6e3d8c6640e6af02",
+  "physical_evidence_sha256": "665bb6a002c24ee3a913a9329dd235c50aee04ef7da73d9742037b14cc72fcc4"
+}

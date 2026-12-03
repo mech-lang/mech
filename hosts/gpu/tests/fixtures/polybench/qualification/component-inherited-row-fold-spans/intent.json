@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inherited-row-fold-spans",
+  "optimization_cases": [
+    "cholesky"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/intent.md",
+      "sha256": "a962b3371969540c05e28ad42ba461732388d090045b876c2d3fe80ed083dcd3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/physical.json",
+      "sha256": "665bb6a002c24ee3a913a9329dd235c50aee04ef7da73d9742037b14cc72fcc4"
+    }
+  ],
+  "hypothesis": "Reuse the exact fixed carrier descriptor across dependent ordered folds in a single checked private phase.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

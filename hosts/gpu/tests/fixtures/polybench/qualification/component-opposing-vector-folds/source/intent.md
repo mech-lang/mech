@@ -1,0 +1,1 @@
+Keep the current vectors in their existing private phase. Prove fixed vector geometry and both endpoints of each opposing unit-stride stream, then feed paired products into the original ordered scalar sum. Avoid the generic map frame and preserve its checked fold handoff on failure. The reflected update and source programs keep their existing semantics.
