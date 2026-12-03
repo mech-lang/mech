@@ -1,5 +1,8 @@
 use super::super::flow::Flow;
-use super::invalid;
+use super::{
+    collection::{self, SingleCollection},
+    invalid,
+};
 use crate::native_artifact::{
     CompactPort, CompactPortKind as Kind, CompactShape, NativeCompileError,
 };
@@ -16,8 +19,13 @@ use std::collections::{BTreeSet, VecDeque};
 pub(super) struct Admission {
     pub inputs: Vec<CompactPort>,
     pub output: CompactPort,
-    pub tail: Option<u32>,
+    pub cycle: Option<SourceLoop>,
     pub append_sites: BTreeSet<u32>,
+}
+#[derive(Clone, Copy)]
+pub(super) enum SourceLoop {
+    Tail(u32),
+    Collection(SingleCollection),
 }
 impl Admission {
     pub fn uses_heap(&self) -> bool {
@@ -110,9 +118,25 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
             .map(|p| port(p.ty().definition()))
             .collect::<Result<_, _>>()?,
         output: port(result.ty().definition())?,
-        tail: None,
+        cycle: None,
         append_sites: BTreeSet::new(),
     };
+    let facts = plan.facts();
+    if let Some((id, _)) = plan.iterations().iter().enumerate().find(|(_, loop_)| {
+        matches!(
+            loop_,
+            mech_engine::native_artifact::NativeControlLoop::Collection(_)
+        ) && facts.is_reachable(loop_.as_ref().header()) == Ok(true)
+    }) {
+        let source = collection::structure(&facts, id as u32)?;
+        if !result.output.admits_byte_row() {
+            return Err(invalid(
+                "checked byte collection requires a public byte row result",
+            ));
+        }
+        result.cycle = Some(SourceLoop::Collection(source));
+        return Ok((result, Flow::derive(plan)?));
+    }
     // Reject unadmitted control at its source, before generic layout preparation.
     let mut todo = vec![plan.entry() as usize];
     let mut seen = BTreeSet::new();
@@ -135,7 +159,7 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
                         "bounded iteration requires public byte input and a byte result",
                     ));
                 }
-                if result.tail.replace(iteration).is_some() {
+                if result.cycle.replace(SourceLoop::Tail(iteration)).is_some() {
                     return Err(refuse(
                         "bounded iteration excludes additional or nested loops",
                     ));
@@ -156,35 +180,14 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
         todo.extend(super::super::flow::successors(block.terminator()));
     }
     let flow = Flow::derive(plan)?;
-    if let Some(iteration) = result.tail {
+    if let Some(SourceLoop::Tail(iteration)) = result.cycle {
         let mech_engine::native_artifact::NativeControlLoop::Tail(tail) =
             &plan.iterations()[iteration as usize]
         else {
             return Err(invalid("expected canonical Tail"));
         };
         let edge = (tail.latch() as usize, tail.header() as usize);
-        let mut degree = vec![0; flow.successors.len()];
-        for &i in &seen {
-            for &j in &flow.successors[i] {
-                if (i, j) != edge {
-                    degree[j] += 1;
-                }
-            }
-        }
-        let mut todo: Vec<_> = seen.iter().copied().filter(|&i| degree[i] == 0).collect();
-        let mut count = 0;
-        while let Some(i) = todo.pop() {
-            count += 1;
-            for &j in &flow.successors[i] {
-                if (i, j) != edge {
-                    degree[j] -= 1;
-                    if degree[j] == 0 {
-                        todo.push(j)
-                    }
-                }
-            }
-        }
-        if count != seen.len() {
+        if !acyclic(&seen, &flow.successors, edge) {
             return Err(NativeCompileError::InvalidPlan {
                 node: Some(plan.blocks()[edge.1].origin().node()),
                 reason: "undeclared cycle in bounded compact source graph",
@@ -323,4 +326,30 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
     }
     debug_assert_eq!(visited, flow.reachable.iter().filter(|r| **r).count());
     Ok((result, flow))
+}
+
+/// Test the reachable graph with the one certified latch edge removed.
+pub(super) fn acyclic(seen: &BTreeSet<usize>, edges: &[Vec<usize>], cut: (usize, usize)) -> bool {
+    let mut degree = vec![0; edges.len()];
+    for &i in seen {
+        for &j in &edges[i] {
+            if (i, j) != cut {
+                degree[j] += 1;
+            }
+        }
+    }
+    let mut todo: Vec<_> = seen.iter().copied().filter(|&i| degree[i] == 0).collect();
+    let mut count = 0;
+    while let Some(i) = todo.pop() {
+        count += 1;
+        for &j in &edges[i] {
+            if (i, j) != cut {
+                degree[j] -= 1;
+                if degree[j] == 0 {
+                    todo.push(j);
+                }
+            }
+        }
+    }
+    count == seen.len()
 }

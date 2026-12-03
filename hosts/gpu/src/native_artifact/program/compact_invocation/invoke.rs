@@ -37,19 +37,28 @@ impl LinkedCompactProgram {
                 longest = longest.max(columns);
             }
         }
-        let work = if let Some(bound) = c.iteration_work() {
-            let length = inputs[bound.payload_port].payload[1];
-            let prefix = bound
-                .prefix_port
-                .map_or(0, |index| inputs[index].payload[1]);
-            bound.required(c.fixed_work(), length, prefix)
-        } else {
-            let sites = c.append_site_count();
-            let extent = longest.checked_add(sites).ok_or(Error::ResourceOverflow)?;
-            sites
-                .checked_mul(2)
-                .and_then(|v| v.checked_mul(extent))
-                .and_then(|v| v.checked_add(c.fixed_work()))
+        let work = match c.work_policy_version() {
+            1 => {
+                let sites = c.append_site_count();
+                let extent = longest.checked_add(sites).ok_or(Error::ResourceOverflow)?;
+                sites
+                    .checked_mul(2)
+                    .and_then(|v| v.checked_mul(extent))
+                    .and_then(|v| v.checked_add(c.fixed_work()))
+            }
+            2 | 3 => {
+                let bound = c.iteration_work().expect("validated iteration work");
+                let length = inputs[bound.payload_port].payload[1];
+                let prefix = bound
+                    .prefix_port
+                    .map_or(0, |index| inputs[index].payload[1]);
+                bound.required(c.fixed_work(), length, prefix)
+            }
+            4 => {
+                let bound = c.collection_work().expect("validated collection work");
+                bound.required(c.fixed_work(), bound.extent.visits(inputs))
+            }
+            _ => unreachable!("validated compact work policy"),
         }
         .ok_or(Error::ResourceOverflow)?;
         Ok(CompactInvocationRequirements {

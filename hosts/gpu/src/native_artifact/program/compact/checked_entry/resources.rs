@@ -324,6 +324,18 @@ pub(in crate::native_artifact::program::compact) fn compose(
         visited: BTreeSet::new(),
     };
     let mut total = graph.visit(root, Origin::None)?;
+    if bounded.is_some_and(LoopSites::is_collection) {
+        if graph.cyclic_function.is_none() {
+            return Err(invalid(
+                "selected byte collection is missing its certified cursor loop",
+            ));
+        }
+        if total.spans != 0 {
+            return Err(invalid(
+                "selected byte collection contains a payload span copy",
+            ));
+        }
+    }
     if bounded.is_none() && total.copies > sites.len() as u64 {
         return Err(invalid("generated path exceeds admitted append copy bound"));
     }

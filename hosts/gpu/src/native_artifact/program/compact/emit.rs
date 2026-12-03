@@ -208,7 +208,11 @@ fn define_with_pool<M: ResourceModule>(
         phase_body_sharing,
         pool,
     )?;
-    let kernels = word_collections::define(module, prepared, &layout, observe)?;
+    let kernels = if bounded.as_ref().is_some_and(|sites| sites.is_collection()) {
+        Vec::new()
+    } else {
+        word_collections::define(module, prepared, &layout, observe)?
+    };
     let initial = constants::prepare(module, plan, &layout)?;
     let histogram = super::histogram::define(module, &actions)?;
     let classes = super::utf8_classes::Proof::derive(prepared, &layout);
@@ -1459,6 +1463,18 @@ fn define_entry<M: ResourceModule>(
                         return Err(backend("compact unresolved operation passed preflight"));
                     }
                     Recipe::None => {
+                        let push = if matches!(block.action(), Action::CollectionPush { .. }) {
+                            shared
+                                .bounded
+                                .as_ref()
+                                .filter(|p| p.is_collection())
+                                .and_then(|p| p.operation(site))
+                        } else {
+                            None
+                        };
+                        if let Some(location) = push {
+                            b.set_srcloc(location);
+                        }
                         let handled = if let Some(arrays) = &arrays {
                             collections.action(
                                 b,
@@ -1472,6 +1488,13 @@ fn define_entry<M: ResourceModule>(
                         } else {
                             false
                         };
+                        if push.is_some() {
+                            b.set_srcloc(if route_locations {
+                                cranelift_codegen::ir::SourceLoc::new(site as u32)
+                            } else {
+                                Default::default()
+                            });
+                        }
                         if !handled {
                             match block.action() {
                                 Action::Scalar(Scalar::None) => {}
@@ -1954,6 +1977,8 @@ fn define_entry<M: ResourceModule>(
                                 error,
                             )?;
                         }
+                        let cursor = shared.bounded.as_ref().filter(|p| p.is_collection());
+                        let control = b.current_block();
                         collections.header(
                             module,
                             &mut b,
@@ -1966,11 +1991,20 @@ fn define_entry<M: ResourceModule>(
                             &initial,
                             &word_kernels,
                             reuse_pointwise_source,
+                            cursor.is_some(),
                             iteration,
                             target(body),
                             target(exit),
                             error,
                         )?;
+                        if let Some(location) = cursor.and_then(|p| p.header(site)) {
+                            let term = b
+                                .func
+                                .layout
+                                .last_inst(control.expect("collection header"))
+                                .expect("collection header terminator");
+                            b.func.set_srcloc(term, location);
+                        }
                     } else {
                         let actual = b.current_block();
                         emit_source_terminator(
