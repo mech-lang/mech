@@ -114,54 +114,68 @@ impl Chain {
         b: &mut FunctionBuilder<'_>,
         dest: Value,
         offset: i32,
-        coefficient: Value,
-        produced: Value,
+        terms: impl IntoIterator<Item = (Value, Value)>,
         vector: bool,
         initial: Option<Value>,
     ) {
-        let old = initial.unwrap_or_else(|| b.ins().load(lane_type(vector), MemFlags::new(), dest, offset));
-        let term = f64_arithmetic(b, NativeScalarOp::F64Mul, coefficient, produced);
-        let next = f64_arithmetic(b, NativeScalarOp::F64Add, old, term);
-        b.ins().store(MemFlags::new(), next, dest, offset);
+        let mut sum = initial.unwrap_or_else(|| {
+            b.ins().load(lane_type(vector), MemFlags::new(), dest, offset)
+        });
+        for (coefficient, produced) in terms {
+            let term = f64_arithmetic(b, NativeScalarOp::F64Mul, coefficient, produced);
+            sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
+        }
+        b.ins().store(MemFlags::new(), sum, dest, offset);
     }
 
-    fn column_updates(
+    fn column_updates<const N: usize>(
         &self,
         b: &mut FunctionBuilder<'_>,
-        view: Value,
-        dot: Value,
+        rows: [(Value, Value); N],
         initial: Option<Value>,
     ) {
-        let produced = broadcast(b, dot, true);
+        let produced = rows.map(|(_, dot)| broadcast(b, dot, true));
         let initial_pair = initial.map(|value| broadcast(b, value, true));
         let complete_groups = b.ins().ushr_imm(self.rows, 3);
-        let coefficient_base = b.declare_var(types::I64);
+        let coefficient_bases = rows.map(|(view, _)| {
+            let base = b.declare_var(types::I64);
+            b.def_var(base, view);
+            base
+        });
         let output_base = b.declare_var(types::I64);
-        b.def_var(coefficient_base, view);
         b.def_var(output_base, self.output);
-        // All eight cells in a complete group are valid and independent.
-        // Carry both bank addresses so each pair uses a fixed displacement.
+        // All eight cells in an admitted group are independent. Keep each
+        // destination in a register across the source-ordered row terms.
         indices(b, complete_groups, |b, _| {
-            let coefficients = b.use_var(coefficient_base);
+            let coefficients = coefficient_bases.map(|base| b.use_var(base));
             let output = b.use_var(output_base);
             for offset in [0, 16, 32, 48] {
-                let pair = b.ins().load(lane_type(true), MemFlags::new(), coefficients, offset);
-                Self::accumulate(b, output, offset, pair, produced, true, initial_pair);
+                let terms: [_; N] = std::array::from_fn(|i| {
+                    let pair = b.ins().load(lane_type(true), MemFlags::new(), coefficients[i], offset);
+                    (pair, produced[i])
+                });
+                Self::accumulate(b, output, offset, terms, true, initial_pair);
             }
-            let next_coefficients = b.ins().iadd_imm(coefficients, 64);
+            for (base, pointer) in coefficient_bases.into_iter().zip(coefficients) {
+                let next = b.ins().iadd_imm(pointer, 64);
+                b.def_var(base, next);
+            }
             let next_output = b.ins().iadd_imm(output, 64);
-            b.def_var(coefficient_base, next_coefficients);
             b.def_var(output_base, next_output);
         });
-        let coefficients = b.use_var(coefficient_base);
+        let coefficients = coefficient_bases.map(|base| b.use_var(base));
         let output = b.use_var(output_base);
         let remaining = b.ins().band_imm(self.rows, 7);
         pairs_and_tail(b, remaining, |b, tail, vector| {
-            let cell = address(b, coefficients, tail);
             let output = address(b, output, tail);
-            let coefficient = b.ins().load(lane_type(vector), MemFlags::new(), cell, 0);
-            let (produced, initial) = if vector { (produced, initial_pair) } else { (dot, initial) };
-            Self::accumulate(b, output, 0, coefficient, produced, vector, initial);
+            let terms: [_; N] = std::array::from_fn(|i| {
+                let cell = address(b, coefficients[i], tail);
+                let coefficient = b.ins().load(lane_type(vector), MemFlags::new(), cell, 0);
+                let dot = if vector { produced[i] } else { rows[i].1 };
+                (coefficient, dot)
+            });
+            let initial = if vector { initial_pair } else { initial };
+            Self::accumulate(b, output, 0, terms, vector, initial);
         });
     }
     fn row_inputs(&self, b: &mut FunctionBuilder<'_>, row: Value) -> (Value, Value) {
@@ -172,7 +186,7 @@ impl Chain {
         (view, lhs)
     }
 
-    fn column_row(&self, b: &mut FunctionBuilder<'_>, row: Value, initial: Option<Value>) {
+    fn column_contribution(&self, b: &mut FunctionBuilder<'_>, row: Value) -> (Value, Value) {
         let (view, lhs) = self.row_inputs(b, row);
         // Independent products share vector loads. Each dot retains its
         // original term order when adding the paired products.
@@ -181,7 +195,12 @@ impl Chain {
         if let Some(cancelled) = self.cancelled {
             finite(b, dot, false, cancelled);
         }
-        self.column_updates(b, view, dot, initial);
+        (view, dot)
+    }
+
+    fn column_row(&self, b: &mut FunctionBuilder<'_>, row: Value, initial: Option<Value>) {
+        let term = self.column_contribution(b, row);
+        self.column_updates(b, [term], initial);
     }
 
     fn rows(&self, b: &mut FunctionBuilder<'_>, one_column: bool) {
@@ -199,7 +218,7 @@ impl Chain {
                         let start = b.ins().imul(row, self.columns);
                         let index = b.ins().iadd(start, column);
                         let output = address(b, self.output, index);
-                        Self::accumulate(b, output, 0, x, produced, vector, None);
+                        Self::accumulate(b, output, 0, [(x, produced)], vector, None);
                     });
                 });
             }
@@ -245,9 +264,16 @@ pub(in crate::native_artifact::program) fn emit_compact_column(
     let first = b.ins().iconst(types::I64, 0);
     chain.column_row(b, first, Some(zero));
     let remaining = b.ins().iadd_imm(shared, -1);
-    indices(b, remaining, |b, index| {
+    pairs_and_tail(b, remaining, |b, index, pair| {
         let row = b.ins().iadd_imm(index, 1);
-        chain.column_row(b, row, None);
+        if pair {
+            let first = chain.column_contribution(b, row);
+            let next_row = b.ins().iadd_imm(row, 1);
+            let second = chain.column_contribution(b, next_row);
+            chain.column_updates(b, [first, second], None);
+        } else {
+            chain.column_row(b, row, None);
+        }
     });
     b.ins().jump(done, &[]);
 }
