@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "compact-streamed-products",
+  "optimization_cases": [
+    "atax"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/intent.md",
+      "sha256": "f9a1fa0c8af7037cc07204138caeb07152891bac5ec68598a4bd880b50f9343b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/physical.json",
+      "sha256": "4b8629b64e1968a9125f2f6a022ed32680348ea5a72ddfed64f47f1ca0908cd4"
+    }
+  ],
+  "hypothesis": "Forward each completed producer dot from a nonescaping scalar into the following transposed product through the shared row-streamed kernel. Compare with the current automatic view compiler on like-for-like fresh measurements.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
