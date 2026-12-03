@@ -1,0 +1,102 @@
+{
+  "cases": [
+    "correlation"
+  ],
+  "decision": "Retained after reproducing the local complete-call gain on unchanged A/B actors. The pooled confirmed speedup is 5.97%, with a 95% interval of +0.02% to +9.75%. Prepared-entry uncertainty is reported. No holdout timing entered this decision.",
+  "retained_for_suite": true,
+  "measured_source": "a7fbcb6f6db7e136c6d559aa01a505fdbf4b018f",
+  "previous_source": "db4f1409df6764c6f19fa83a44c90b174f5cb192",
+  "physical_compatibility": {
+    "forms": {
+      "original": {
+        "A": {
+          "object": "4e4e9bf2f8d3c84eec59594bcaad1ba6bad69139d50bc268d4299e6668a356e9",
+          "code_bytes": 20060,
+          "stack_bytes": 1520,
+          "machine_arithmetic_sites": {
+            "fmul": 25,
+            "fadd": 21,
+            "fmul.2d": 26,
+            "fadd.2d": 22
+          },
+          "storage": [
+            "storage 3 13664 0 0 13440",
+            "storage 3 13664 0 0 13440"
+          ],
+          "diagonal_literal_proof": []
+        },
+        "B": {
+          "object": "de00ccf9231f5d721aed34720a5460f56f6c77996031fc2430ad69a6e837b279",
+          "code_bytes": 19860,
+          "stack_bytes": 1520,
+          "machine_arithmetic_sites": {
+            "fmul": 22,
+            "fadd": 18,
+            "fmul.2d": 26,
+            "fadd.2d": 22
+          },
+          "storage": [
+            "storage 3 13664 0 0 13440",
+            "storage 3 13664 0 0 13440"
+          ],
+          "diagonal_literal_proof": [
+            {
+              "fill_bits": "3ff0000000000000",
+              "site": 32
+            }
+          ]
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "4e4e9bf2f8d3c84eec59594bcaad1ba6bad69139d50bc268d4299e6668a356e9",
+          "code_bytes": 20060,
+          "stack_bytes": 1520,
+          "machine_arithmetic_sites": {
+            "fmul": 25,
+            "fadd": 21,
+            "fmul.2d": 26,
+            "fadd.2d": 22
+          },
+          "storage": [
+            "storage 3 13664 0 0 13440",
+            "storage 3 13664 0 0 13440"
+          ],
+          "diagonal_literal_proof": []
+        },
+        "B": {
+          "object": "de00ccf9231f5d721aed34720a5460f56f6c77996031fc2430ad69a6e837b279",
+          "code_bytes": 19860,
+          "stack_bytes": 1520,
+          "machine_arithmetic_sites": {
+            "fmul": 22,
+            "fadd": 18,
+            "fmul.2d": 26,
+            "fadd.2d": 22
+          },
+          "storage": [
+            "storage 3 13664 0 0 13440",
+            "storage 3 13664 0 0 13440"
+          ],
+          "diagonal_literal_proof": [
+            {
+              "fill_bits": "3ff0000000000000",
+              "site": 32
+            }
+          ]
+        }
+      }
+    },
+    "reached_dot_terms": 32,
+    "output_columns": 28,
+    "scalar_diagonal_dots_removed": 14,
+    "removed_f64_multiplications": 448,
+    "removed_f64_additions": 448,
+    "edge_qualification_sha256": "2c3a6936e1c53d35f0464ac8d6a6cd02848aed5f28c7e1b3915389a303b2eef7",
+    "qualified_calls": 360,
+    "heap_and_source_work_identical": true,
+    "timing_observations": 0
+  },
+  "matched_component_plan": "b5f05bd60a3d7220f6af355e209744f57be3c3e97117ca15e8f93f5b9e4f87fd",
+  "physical_evidence_sha256": "ab6d99c4b155069d8d9a10276f78d6d7f068ae24a5e13d3219fbff3ea98f942f"
+}

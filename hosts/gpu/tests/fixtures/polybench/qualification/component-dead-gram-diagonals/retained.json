@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Preserve the local Correlation gain. Two matched confirmations on identical A/B actors support about 6% lower complete-call ratio with a pooled interval above zero. The entry estimate is positive with uncertainty. The proved scalar diagonal loops and their loads are absent, with the original checked dense replay intact.",
+  "scope": [
+    "correlation"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/compiler",
+      "sha256": "ad053180edd90c6ab6a2b9144d6836e796f7462d57e47281057bba2280e851b5"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/compiler",
+      "sha256": "57f6d0a6f290ac59da745853e63c7c4a305d3f32dc2ebdfc88fead219a6cb6cf"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/intent.json",
+    "sha256": "1b7c6cba5edc61198a7eb5b76d7ea04af262645f02ffa1d40e82fd34fa2d2a2d"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/plan.json",
+    "sha256": "b5f05bd60a3d7220f6af355e209744f57be3c3e97117ca15e8f93f5b9e4f87fd"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/screen-whole/result.json",
+        "sha256": "e73329fe90b62c9469c7152ea3b72ca6a0656fbe8e6a6c51f9fc573f12bbc00e"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/screen-whole/observations.jsonl",
+        "sha256": "380e212d386ef1da5ffe97514a2e35e2f3297d7520c93807a82b216fd66b4b2f"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/screen-entry/result.json",
+        "sha256": "e5803652ccde744409e500aa2f7445902a3984d9fb15bb5d0da44c1d0febb4f5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/screen-entry/observations.jsonl",
+        "sha256": "1f78dee79a30b3391a4ed0b790a8c5e4fd10e75e30c2778afabb6833be9fdb87"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/confirm-whole/result.json",
+        "sha256": "6d838713f1927a5f01424c90dc0b98941716c046492217317db31f62e268b2e0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/confirm-whole/observations.jsonl",
+        "sha256": "ad52c20aded2e4b890e2a23e86ba777d8c73b816c2fc482ef2db8178efd8ff22"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/confirm-entry/result.json",
+        "sha256": "adf7f1a04a36a2508272d4eac12085ea52ed94e43562dbe38bcc3df18c31d7a7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals/confirm-entry/observations.jsonl",
+        "sha256": "381809ebfc7419e8494ed798aebd1339365f44359ffa1520d6f265f241e2adfd"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/physical.json",
+      "sha256": "ab6d99c4b155069d8d9a10276f78d6d7f068ae24a5e13d3219fbff3ea98f942f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/scope.json",
+      "sha256": "263aa6a4a16b172f656cf2f74190d0bf2211a8dc46094fa44e1b9c75341576e4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/pooled-confirmations.json",
+      "sha256": "b931dc4f2f902c86cca3ce163f0402502e768d5a4004495b715d0fc148108629"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/studies/dead-gram-diagonals-recheck/plan.json",
+      "sha256": "82bcb260a27787758efbb28ff1b127d9bde87676ceb785c54ec5c789b6a7fc22"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
