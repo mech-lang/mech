@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.069153496257252,
+        "new_ratio": 1.1308400373639842,
+        "speedup_percent": -5.454930765497568,
+        "interval95_percent": [
+          -10.569880199485848,
+          -1.554807070573494
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.9873095282658586,
+        "new_ratio": 2.2136531900359064,
+        "speedup_percent": -10.22489262495434,
+        "interval95_percent": [
+          -14.898424977220303,
+          -3.4159071586103873
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.4576484247893222,
+        "new_ratio": 1.5821781366619585,
+        "speedup_percent": -7.870776936367363,
+        "interval95_percent": [
+          -11.374508723490795,
+          -4.197719525633148
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-outlined-tail",
+      "shared-matvec-outlined-tail-recheck"
+    ],
+    "observation_sha256": [
+      "c5d72d608dc730b8dfa5ca5bc2ea038cd6526024a52ee97f5e0ecfc4293d3250",
+      "91f29e88c5272e98b9d1935756c194bb9321079acbeaa71b05b7bb5ac5e540da"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.1002549893770668,
+        "new_ratio": 1.113496505107884,
+        "speedup_percent": -1.1891834118989197,
+        "interval95_percent": [
+          -11.542517927620787,
+          2.656037315912241
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.2937954767608146,
+        "new_ratio": 1.3694156808766307,
+        "speedup_percent": -5.522078151420596,
+        "interval95_percent": [
+          -11.931833448040852,
+          -1.121979552217589
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.193107257768373,
+        "new_ratio": 1.2348439475075632,
+        "speedup_percent": -3.3799161281417356,
+        "interval95_percent": [
+          -9.813003002634613,
+          -0.8262054400410168
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-outlined-tail",
+      "shared-matvec-outlined-tail-recheck"
+    ],
+    "observation_sha256": [
+      "f5523c6a6f4c68f9fdfeda701bf4236bc9eb2bca2240ff57076cb9d42bf5a8e9",
+      "513df64a5c5cb0fa1205f15d0804ce3728a3b13cb4d93c46436dc1024a7713c4"
+    ]
+  }
+}

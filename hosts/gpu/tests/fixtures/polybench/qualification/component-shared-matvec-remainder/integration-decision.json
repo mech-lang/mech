@@ -1,0 +1,42 @@
+{
+  "cases": [
+    "bicg",
+    "mvt"
+  ],
+  "decision": "The inline tail batching is slower in BiCG and in both compiled entries. It cuts the reached BiCG tail from 2,016 to 987 instructions, but it also grows and moves the full-tile kernels. MVT skips the new wide tail and its full-tile bodies have the same instruction counts. Measure the standalone tail variant before selecting a shared schedule.",
+  "retained_for_suite": false,
+  "measured_source": "528d5ffbd19bc4675683f4942ca3f712c7cb1e43606cbcdab616eb6cc54660ba",
+  "previous_source": "b6fe005bfc42b1ffb9e35f4d76c40e3f9af24da6",
+  "physical_compatibility": {
+    "A": {
+      "object_sha256": "6bead328c52ee73e824f29623175551dafc4899c247ed2c6b3499e7beff4e9e1",
+      "frame_bytes": 368,
+      "entry_bytes": 6192,
+      "tail_reaches": {
+        "factor_load": 126,
+        "forward_load": 126,
+        "forward_store": 126
+      },
+      "tail_loop_instructions_per_reach": 16,
+      "executed_tail_loop_instructions": 2016,
+      "tail_forward_transfer_bytes": 2016,
+      "stack_accesses_in_the_counted_tail_loop": 0
+    },
+    "B": {
+      "object_sha256": "1e6b66e4d955a127adbbfc32aeff08c230673581c8e6b26c41fb15eec953f545",
+      "frame_bytes": 368,
+      "entry_bytes": 6940,
+      "tail_reaches": {
+        "factor_load": 21,
+        "forward_load": 21,
+        "forward_store": 21
+      },
+      "tail_loop_instructions_per_reach": 47,
+      "executed_tail_loop_instructions": 987,
+      "tail_forward_transfer_bytes": 672,
+      "stack_accesses_in_the_counted_tail_loop": 0
+    }
+  },
+  "matched_component_plan": "d3f189df3862fefc484b93325015630dd6b162eb268e5c2c22daeedfaf0055b1",
+  "physical_evidence_sha256": "c268c9901fd0715904a4bdc110b397dd2f54bcd60d8f40388f0282e208d0704a"
+}

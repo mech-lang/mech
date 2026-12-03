@@ -1,0 +1,590 @@
+{
+  "bicg": {
+    "object": "6bead328c52ee73e824f29623175551dafc4899c247ed2c6b3499e7beff4e9e1",
+    "allocation": {
+      "allocation": [
+        304,
+        272,
+        21504
+      ],
+      "release": [
+        304,
+        21504,
+        272
+      ],
+      "logical": [
+        2,
+        640,
+        640
+      ]
+    },
+    "profiles": {
+      "127": {
+        "0": {
+          "samples": 1,
+          "symbols": [
+            [
+              "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_",
+              1
+            ]
+          ]
+        },
+        "1": {
+          "samples": 1601,
+          "symbols": [
+            [
+              "generated entry",
+              1430
+            ],
+            [
+              "_xzm_xzone_malloc_tiny",
+              42
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate",
+              29
+            ],
+            [
+              "_xzm_xzone_malloc_small_freelist",
+              23
+            ],
+            [
+              "xzm_malloc",
+              15
+            ],
+            [
+              "_malloc_zone_malloc",
+              15
+            ],
+            [
+              "_xzm_xzone_malloc",
+              13
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7acquire",
+              8
+            ],
+            [
+              "mech_compact_allocate",
+              6
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc",
+              4
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8registry",
+              4
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime14owner_registryNtB2_13OwnerRegistry6insert",
+              4
+            ],
+            [
+              "unknown",
+              3
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2",
+              2
+            ],
+            [
+              "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_",
+              2
+            ],
+            [
+              "profile_stage",
+              1
+            ]
+          ]
+        },
+        "2": {
+          "samples": 241,
+          "symbols": [
+            [
+              "mach_absolute_time",
+              139
+            ],
+            [
+              "_xzm_free",
+              41
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release",
+              17
+            ],
+            [
+              "_platform_memset",
+              8
+            ],
+            [
+              "_xzm_xzone_free_freelist",
+              6
+            ],
+            [
+              "_free",
+              6
+            ],
+            [
+              "_xzm_free_outlined",
+              6
+            ],
+            [
+              "unknown",
+              5
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap15discard_private",
+              4
+            ],
+            [
+              "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_",
+              3
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap11remove_slot",
+              2
+            ],
+            [
+              "xzm_malloc_zone_try_free_default",
+              1
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc14___rust_dealloc",
+              1
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7release",
+              1
+            ],
+            [
+              "mech_compact_free",
+              1
+            ]
+          ]
+        }
+      },
+      "223": {
+        "0": {
+          "samples": 5,
+          "symbols": [
+            [
+              "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_",
+              5
+            ]
+          ]
+        },
+        "1": {
+          "samples": 744,
+          "symbols": [
+            [
+              "generated entry",
+              645
+            ],
+            [
+              "_xzm_xzone_malloc_tiny",
+              23
+            ],
+            [
+              "_xzm_xzone_malloc",
+              15
+            ],
+            [
+              "_malloc_zone_malloc",
+              13
+            ],
+            [
+              "_xzm_xzone_malloc_small_freelist",
+              13
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate",
+              12
+            ],
+            [
+              "xzm_malloc",
+              8
+            ],
+            [
+              "mech_compact_allocate",
+              5
+            ],
+            [
+              "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_",
+              3
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc",
+              2
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7acquire",
+              2
+            ],
+            [
+              "unknown",
+              1
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8registry",
+              1
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2",
+              1
+            ]
+          ]
+        },
+        "2": {
+          "samples": 131,
+          "symbols": [
+            [
+              "mach_absolute_time",
+              71
+            ],
+            [
+              "_xzm_free",
+              27
+            ],
+            [
+              "_xzm_xzone_free_freelist",
+              6
+            ],
+            [
+              "_free",
+              6
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release",
+              6
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7release",
+              5
+            ],
+            [
+              "unknown",
+              2
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap15discard_private",
+              2
+            ],
+            [
+              "_platform_memset",
+              2
+            ],
+            [
+              "_xzm_free_outlined",
+              1
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc14___rust_dealloc",
+              1
+            ],
+            [
+              "xzm_malloc_zone_try_free_default",
+              1
+            ],
+            [
+              "mech_compact_free",
+              1
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "mvt": {
+    "object": "d628c6796fe34ce0e0811e4768971391c997880ef6eef4ae959ee910887dc3cd",
+    "allocation": {
+      "allocation": [
+        320,
+        272,
+        21504
+      ],
+      "release": [
+        320,
+        21504,
+        272
+      ],
+      "logical": [
+        2,
+        640,
+        640
+      ]
+    },
+    "profiles": {
+      "127": {
+        "0": {
+          "samples": 3,
+          "symbols": [
+            [
+              "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_",
+              3
+            ]
+          ]
+        },
+        "1": {
+          "samples": 1410,
+          "symbols": [
+            [
+              "generated entry",
+              1254
+            ],
+            [
+              "_xzm_xzone_malloc_tiny",
+              38
+            ],
+            [
+              "_malloc_zone_malloc",
+              23
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate",
+              20
+            ],
+            [
+              "_xzm_xzone_malloc",
+              19
+            ],
+            [
+              "xzm_malloc",
+              14
+            ],
+            [
+              "_xzm_xzone_malloc_small_freelist",
+              12
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7acquire",
+              9
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime14owner_registryNtB2_13OwnerRegistry6insert",
+              7
+            ],
+            [
+              "mech_compact_allocate",
+              5
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8registry",
+              3
+            ],
+            [
+              "unknown",
+              2
+            ],
+            [
+              "mech_compact_requires_source_allocations",
+              2
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2",
+              1
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc",
+              1
+            ]
+          ]
+        },
+        "2": {
+          "samples": 234,
+          "symbols": [
+            [
+              "mach_absolute_time",
+              127
+            ],
+            [
+              "_xzm_free",
+              37
+            ],
+            [
+              "_xzm_free_outlined",
+              13
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release",
+              12
+            ],
+            [
+              "unknown",
+              10
+            ],
+            [
+              "_free",
+              9
+            ],
+            [
+              "_xzm_xzone_free_freelist",
+              8
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap15discard_private",
+              4
+            ],
+            [
+              "_platform_memset",
+              4
+            ],
+            [
+              "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_",
+              3
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7release",
+              3
+            ],
+            [
+              "mech_compact_free",
+              2
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc14___rust_dealloc",
+              1
+            ],
+            [
+              "__bzero",
+              1
+            ]
+          ]
+        }
+      },
+      "223": {
+        "0": {
+          "samples": 2,
+          "symbols": [
+            [
+              "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_",
+              2
+            ]
+          ]
+        },
+        "1": {
+          "samples": 790,
+          "symbols": [
+            [
+              "generated entry",
+              682
+            ],
+            [
+              "_malloc_zone_malloc",
+              21
+            ],
+            [
+              "_xzm_xzone_malloc",
+              18
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate",
+              15
+            ],
+            [
+              "_xzm_xzone_malloc_tiny",
+              14
+            ],
+            [
+              "_xzm_xzone_malloc_small_freelist",
+              13
+            ],
+            [
+              "xzm_malloc",
+              9
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8registry",
+              7
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7acquire",
+              4
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime14owner_registryNtB2_13OwnerRegistry6insert",
+              3
+            ],
+            [
+              "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2",
+              1
+            ],
+            [
+              "mech_compact_requires_source_allocations",
+              1
+            ],
+            [
+              "mech_compact_allocate",
+              1
+            ],
+            [
+              "unknown",
+              1
+            ]
+          ]
+        },
+        "2": {
+          "samples": 139,
+          "symbols": [
+            [
+              "mach_absolute_time",
+              69
+            ],
+            [
+              "_xzm_free",
+              22
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release",
+              11
+            ],
+            [
+              "_xzm_xzone_free_freelist",
+              9
+            ],
+            [
+              "_xzm_free_outlined",
+              8
+            ],
+            [
+              "_free",
+              6
+            ],
+            [
+              "unknown",
+              4
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap15discard_private",
+              3
+            ],
+            [
+              "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap11remove_slot",
+              2
+            ],
+            [
+              "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7release",
+              1
+            ],
+            [
+              "xzm_malloc_zone_try_free_default",
+              1
+            ],
+            [
+              "__bzero",
+              1
+            ],
+            [
+              "_platform_memset",
+              1
+            ],
+            [
+              "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_",
+              1
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

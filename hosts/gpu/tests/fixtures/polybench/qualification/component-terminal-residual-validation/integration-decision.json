@@ -1,0 +1,38 @@
+{
+  "cases": [
+    "gramschmidt"
+  ],
+  "decision": "Retain the matched Gram\u2013Schmidt complete-call speedup of 28.61%. The compiled-entry comparison is inconclusive. The phased residual validation catches a directed terminal overflow and replays the original checked source.",
+  "retained_for_suite": true,
+  "measured_source": "c240863ce6a85dbef3d0e170a98875ea28d3ca5c",
+  "previous_source": "b6fe005bfc42b1ffb9e35f4d76c40e3f9af24da6",
+  "physical_compatibility": {
+    "reached": {
+      "A": {
+        "scalar_residual_exponent": 15,
+        "paired_coefficient": 210,
+        "paired_residual_exponent": 210
+      },
+      "B": {
+        "publication_scan": 300,
+        "scalar_residual_store": 15,
+        "paired_coefficient": 210,
+        "paired_residual_load": 210
+      }
+    },
+    "terminal_overflow": {
+      "scan": 1,
+      "handoff": 0
+    },
+    "objects": {
+      "ac99c6befad66c91dec7326c480d2d16faff0528e1c93e3b789acb1d9157f0a5": "0x1a38",
+      "c04f65eb370dbb5244f6049b7f797345356b11a27f6caeed902320f2597c3450": "0x1824"
+    },
+    "previous_residual_exponent_checks": 4500,
+    "current_residual_exponent_checks": 300,
+    "previous_residual_cells_checked": 8700,
+    "current_residual_cells_checked": 600
+  },
+  "matched_component_plan": "234dd9dba279c5826933026895fc291f88f9634eb22a01459718b5dce6dcf0a3",
+  "physical_evidence_sha256": "11764638c57c3c8297c0722c86dce60d57c9faebd6d5ea76536f192fb1b919d2"
+}
