@@ -1,0 +1,11 @@
+{
+  "base": "60246f82f377d78b0b6cff0c9178e25412f9696e",
+  "files": {
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_compact.rs": "18b09cdf1687e7bd04f6906099437ce5c4d06f57f951f3c44089caba7ccdfaba",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_column_division.rs": "2bca8a297608eb77d7fda1c6fd00c336b3a577347ea6450f2c10dddb4f44efe0",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "1dde36d3c14497e778b64efc4f50194ca0b561442a1f83abced9499c06ad3ee6",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_projection_column.rs": "4c2afc81d27ddbc8be44532e346974aadf9a7b8ce1f14d7e13e0e33b8ce13330",
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs": "8ab677dbd82f1febe2d5f816931e5cf99e8fce4b834b29f25eea251b9716ef87",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/projection_consumers.rs": "7a1c6482b4306e0a96c3d3006766799689ccaa528ddeeccdfc1ce6e01dd4196b"
+  }
+}
