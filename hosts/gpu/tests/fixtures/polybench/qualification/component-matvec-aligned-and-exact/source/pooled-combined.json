@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.0752854650267765,
+        "new_ratio": 1.0990964146094238,
+        "speedup_percent": -2.1664113599268564,
+        "interval95_percent": [
+          -7.666029216299486,
+          5.795043738790673
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.983198711818558,
+        "new_ratio": 1.7250721849241852,
+        "speedup_percent": 14.96323047523469,
+        "interval95_percent": [
+          6.921724587360578,
+          22.035108392890045
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.4603098127035654,
+        "new_ratio": 1.376960657895721,
+        "speedup_percent": 6.053125361999756,
+        "interval95_percent": [
+          1.3573068919470632,
+          11.446667770156992
+        ]
+      }
+    },
+    "campaigns": [
+      "matvec-aligned-and-exact",
+      "matvec-aligned-and-exact-recheck"
+    ],
+    "observation_sha256": [
+      "ec655e4105bf9026b908ebb16b59e7c1a27032800ea8ee419b38e48d684b1fae",
+      "c342ad5dd4b35200692690b342318dc60df70f594d160c2a92abdf564d8e5cc4"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.079367124373749,
+        "new_ratio": 1.0732032902539124,
+        "speedup_percent": 0.5743398455644311,
+        "interval95_percent": [
+          -8.011329129298527,
+          10.159606289618761
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.298944487895868,
+        "new_ratio": 1.423026469235618,
+        "speedup_percent": -8.719583508970208,
+        "interval95_percent": [
+          -15.20145617859221,
+          -2.1424603863139824
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1840768457415656,
+        "new_ratio": 1.2357979968029051,
+        "speedup_percent": -4.185243154232787,
+        "interval95_percent": [
+          -9.562965295075621,
+          1.4229477911590571
+        ]
+      }
+    },
+    "campaigns": [
+      "matvec-aligned-and-exact",
+      "matvec-aligned-and-exact-recheck"
+    ],
+    "observation_sha256": [
+      "ef8c3db39352aa0e277372e76e8f9d13ebdae072f8c3cce52eb5c672e29247d4",
+      "8211577d6132fba3fd2abcb6ddbdb80d2ce5bd294524657691844422a7a8dc62"
+    ]
+  }
+}

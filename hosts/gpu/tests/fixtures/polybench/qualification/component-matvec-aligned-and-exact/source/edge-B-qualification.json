@@ -1,0 +1,323 @@
+{
+  "driver": "950fc33230e0fbcafc692711b55f5872e6d918a55bf99b406f51d2e7dc267436",
+  "forms": {
+    "mvt-original": {
+      "route": {
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 0,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 6,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "b1c6cc67d28b6d21d92b26cd68677d9d698b95ebf8a75f0641fe97ccf5c15d61",
+      "worker": "2a209c7f275d9dd1bd4461ea1f525e9bb8cc7222a1f9d1ea3052751fef8374b1",
+      "checks": {
+        "system": {
+          "valid": 53,
+          "declined": 8,
+          "cases": 61,
+          "worker_stdout": "0f442312f301fee0a827951273d658b618d0c359add9e33814f05f907beb556f"
+        },
+        "bounded-generous": {
+          "valid": 52,
+          "declined": 8,
+          "cases": 60,
+          "worker_stdout": "eba8b43a8b28d78a025486a9bfae0479e39cbadb2f3cd3f60f0be7b74b108594"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 57,
+          "cases": 60,
+          "worker_stdout": "2be55dca7d51c2f59fbd8734bb52e0031e32c5eab5ad081e66bc331dfa9d7159"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 59,
+          "cases": 60,
+          "worker_stdout": "c3536d14d1651c6be07be054d9daa89a8585c889cb7838502047febb4dc97b53"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 59,
+          "cases": 60,
+          "worker_stdout": "f442af80afbb412d1ee02e0e887f070f48fb43b8151f783de9600d65292131da"
+        }
+      }
+    },
+    "mvt-decoded": {
+      "route": {
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 0,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 6,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "b1c6cc67d28b6d21d92b26cd68677d9d698b95ebf8a75f0641fe97ccf5c15d61",
+      "worker": "2a209c7f275d9dd1bd4461ea1f525e9bb8cc7222a1f9d1ea3052751fef8374b1",
+      "checks": {
+        "system": {
+          "valid": 53,
+          "declined": 8,
+          "cases": 61,
+          "worker_stdout": "0f442312f301fee0a827951273d658b618d0c359add9e33814f05f907beb556f"
+        },
+        "bounded-generous": {
+          "valid": 52,
+          "declined": 8,
+          "cases": 60,
+          "worker_stdout": "eba8b43a8b28d78a025486a9bfae0479e39cbadb2f3cd3f60f0be7b74b108594"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 57,
+          "cases": 60,
+          "worker_stdout": "2be55dca7d51c2f59fbd8734bb52e0031e32c5eab5ad081e66bc331dfa9d7159"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 59,
+          "cases": 60,
+          "worker_stdout": "c3536d14d1651c6be07be054d9daa89a8585c889cb7838502047febb4dc97b53"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 59,
+          "cases": 60,
+          "worker_stdout": "f442af80afbb412d1ee02e0e887f070f48fb43b8151f783de9600d65292131da"
+        }
+      }
+    },
+    "bicg-original": {
+      "route": {
+        "fields": [
+          {
+            "bias": null,
+            "output_offset": 0,
+            "product": 3
+          },
+          {
+            "bias": null,
+            "output_offset": 6,
+            "product": 4
+          }
+        ],
+        "forward_field": 1,
+        "matrix": 0,
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "f45ecad8ccec5a3ea2923a8aaacbba196e52a062bf9f6ec8d8777d8527573598",
+      "worker": "333c9d609b8d50d6f01064d6cc1572826acc425dc90caa012252aec53d8e9c4f",
+      "checks": {
+        "system": {
+          "valid": 53,
+          "declined": 6,
+          "cases": 59,
+          "worker_stdout": "1fe63082b6ccdf8b2c87fc55fb848ad8e24c9f0c302b2dee9056750b7cac5fd7"
+        },
+        "bounded-generous": {
+          "valid": 52,
+          "declined": 6,
+          "cases": 58,
+          "worker_stdout": "da8d9ec351ad2bdffc33357a2294000ad4ec7432bee483aaf2570bfd08c8ee22"
+        },
+        "two-records": {
+          "valid": 52,
+          "declined": 6,
+          "cases": 58,
+          "worker_stdout": "da8d9ec351ad2bdffc33357a2294000ad4ec7432bee483aaf2570bfd08c8ee22"
+        },
+        "byte-denied": {
+          "valid": 3,
+          "declined": 55,
+          "cases": 58,
+          "worker_stdout": "be7f7565de20ffd5e223efb383068eac62c2c77c5d7bbd28b9a4c46a43da3d3c"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 57,
+          "cases": 58,
+          "worker_stdout": "159b6b935126168028a373e6dd7c134998cbf656ff1cd21ed5d2986e06c482d9"
+        }
+      }
+    },
+    "bicg-decoded": {
+      "route": {
+        "fields": [
+          {
+            "bias": null,
+            "output_offset": 0,
+            "product": 3
+          },
+          {
+            "bias": null,
+            "output_offset": 6,
+            "product": 4
+          }
+        ],
+        "forward_field": 1,
+        "matrix": 0,
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "f45ecad8ccec5a3ea2923a8aaacbba196e52a062bf9f6ec8d8777d8527573598",
+      "worker": "333c9d609b8d50d6f01064d6cc1572826acc425dc90caa012252aec53d8e9c4f",
+      "checks": {
+        "system": {
+          "valid": 53,
+          "declined": 6,
+          "cases": 59,
+          "worker_stdout": "1fe63082b6ccdf8b2c87fc55fb848ad8e24c9f0c302b2dee9056750b7cac5fd7"
+        },
+        "bounded-generous": {
+          "valid": 52,
+          "declined": 6,
+          "cases": 58,
+          "worker_stdout": "da8d9ec351ad2bdffc33357a2294000ad4ec7432bee483aaf2570bfd08c8ee22"
+        },
+        "two-records": {
+          "valid": 52,
+          "declined": 6,
+          "cases": 58,
+          "worker_stdout": "da8d9ec351ad2bdffc33357a2294000ad4ec7432bee483aaf2570bfd08c8ee22"
+        },
+        "byte-denied": {
+          "valid": 3,
+          "declined": 55,
+          "cases": 58,
+          "worker_stdout": "be7f7565de20ffd5e223efb383068eac62c2c77c5d7bbd28b9a4c46a43da3d3c"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 57,
+          "cases": 58,
+          "worker_stdout": "159b6b935126168028a373e6dd7c134998cbf656ff1cd21ed5d2986e06c482d9"
+        }
+      }
+    },
+    "swapped-original": {
+      "route": {
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 6,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 0,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "91da7ab4c31d482e213845fd1a067af8c41bd57e32f4f0a7b5d4433ec32b9a2b",
+      "worker": "b7946a74ca676ae8f9ceae22fed0aa748787e85ca54d44c5cefce150d8b3bca3",
+      "checks": {
+        "system": {
+          "valid": 53,
+          "declined": 8,
+          "cases": 61,
+          "worker_stdout": "2ffe393d1841c80c6b08d6853cabf5fb3590e8ffb1a3554b216c32d809b606e6"
+        },
+        "bounded-generous": {
+          "valid": 52,
+          "declined": 8,
+          "cases": 60,
+          "worker_stdout": "821bbb2594a1f7348afc3629adae0c72f06638203b16c1c1785c61887f244d29"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 57,
+          "cases": 60,
+          "worker_stdout": "d7f387ae7fa58e98f1685549a39b32de2a660fe1c537c33baa05a381d25b8537"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 59,
+          "cases": 60,
+          "worker_stdout": "3b965475c619358dfc71f10145a349bfe1949bcc7bba5c2f0c19c1760c426e5e"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 59,
+          "cases": 60,
+          "worker_stdout": "8551287021e640669bfd53afb4eb862ed5c64482349c14a0c914d28fc467e7a8"
+        }
+      }
+    },
+    "swapped-decoded": {
+      "route": {
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 6,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 0,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "91da7ab4c31d482e213845fd1a067af8c41bd57e32f4f0a7b5d4433ec32b9a2b",
+      "worker": "b7946a74ca676ae8f9ceae22fed0aa748787e85ca54d44c5cefce150d8b3bca3",
+      "checks": {
+        "system": {
+          "valid": 53,
+          "declined": 8,
+          "cases": 61,
+          "worker_stdout": "2ffe393d1841c80c6b08d6853cabf5fb3590e8ffb1a3554b216c32d809b606e6"
+        },
+        "bounded-generous": {
+          "valid": 52,
+          "declined": 8,
+          "cases": 60,
+          "worker_stdout": "821bbb2594a1f7348afc3629adae0c72f06638203b16c1c1785c61887f244d29"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 57,
+          "cases": 60,
+          "worker_stdout": "d7f387ae7fa58e98f1685549a39b32de2a660fe1c537c33baa05a381d25b8537"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 59,
+          "cases": 60,
+          "worker_stdout": "3b965475c619358dfc71f10145a349bfe1949bcc7bba5c2f0c19c1760c426e5e"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 59,
+          "cases": 60,
+          "worker_stdout": "8551287021e640669bfd53afb4eb862ed5c64482349c14a0c914d28fc467e7a8"
+        }
+      }
+    }
+  }
+}

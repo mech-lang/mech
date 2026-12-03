@@ -1,0 +1,21 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "matvec-aligned-and-exact",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/intent.md",
+      "sha256": "8e120952111b14468808b83a393ba68d6bb7a84b8dfe2b78de0f474853359df1"
+    }
+  ],
+  "hypothesis": "Test the complete aligned-output and exact-rectangle candidate against the published compiler on the same runtime.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
