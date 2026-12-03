@@ -321,7 +321,7 @@ impl Plan {
             arrays.source(f.product);
             let element = layout.ty(f.result.get()).element()?;
             let error = if i == 0 { rejected } else { second_denied };
-            let mut result = arrays.allocate(b, lengths[i], element, i == self.forward, error)?;
+            let mut result = arrays.allocate(b, lengths[i], element, false, error)?;
             result[1] = lengths[i];
             result[3] = lengths[i];
             result[4] = one;

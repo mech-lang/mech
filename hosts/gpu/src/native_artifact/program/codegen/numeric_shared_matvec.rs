@@ -29,10 +29,10 @@ struct Products {
 }
 impl Products {
     /// The surrounding shared-input guard proves both axes nonzero and all
-    /// operand spans live. The forward bank starts at +0 from the pack loan.
+    /// operand spans live. The first tile starts each forward sum at +0 in a register.
     /// Each column tile resumes each row's sum, while its independent reverse
     /// sums stay in registers until the whole row dimension is consumed.
-    fn column_tile<const PACKS: usize>(
+    fn column_tile<const PACKS: usize, const FIRST: bool>(
         &self,
         b: &mut FunctionBuilder<'_>,
         column: Value,
@@ -70,7 +70,13 @@ impl Products {
         let [matrix, forward, y, remaining] = [params[0], params[1], params[2], params[3]];
         let factor = b.ins().load(types::F64, MemFlags::new(), y, 0);
         let factor = broadcast(b, factor, vector);
-        let mut sum = b.ins().load(types::F64, MemFlags::new(), forward, 0);
+        // Keep the ordered addition to positive zero in the first tile.
+        // A first-product assignment would change the sign of some zero sums.
+        let mut sum = if FIRST {
+            zero
+        } else {
+            b.ins().load(types::F64, MemFlags::new(), forward, 0)
+        };
         let sums: [BlockArg; PACKS] = std::array::from_fn(|pack| {
             let cells = b.ins().load(lanes, MemFlags::new(), matrix, pack as i32 * step);
             let term = f64_arithmetic(b, F64Mul, cells, factor);
@@ -106,23 +112,54 @@ impl Products {
     }
 
     fn column_tiles(&self, b: &mut FunctionBuilder<'_>, rows: Value) {
+        let zero = b.ins().iconst(types::I64, 0);
         let full = b.ins().ushr_imm(self.columns, 3);
-        indices(b, full, |b, tile| {
+        let wide = b.create_block();
+        let narrow = b.create_block();
+        let tail = b.create_block();
+        let first_tail = b.append_block_param(tail, types::I64);
+        b.ins().brif(full, wide, &[], narrow, &[]);
+
+        b.switch_to_block(wide);
+        self.column_tile::<4, true>(b, zero, rows, true);
+        let remaining_tiles = b.ins().iadd_imm(full, -1);
+        indices(b, remaining_tiles, |b, tile| {
+            let tile = b.ins().iadd_imm(tile, 1);
             let column = b.ins().ishl_imm(tile, 3);
-            self.column_tile::<4>(b, column, rows, true);
+            self.column_tile::<4, false>(b, column, rows, true);
         });
-        let first_tail = b.ins().ishl_imm(full, 3);
-        let remaining = b.ins().band_imm(self.columns, 7);
+        let full_end = b.ins().ishl_imm(full, 3);
+        b.ins().jump(tail, &[full_end.into()]);
+
+        // With no full tile, seed from the first complete pair or the
+        // sole column. Every later tile can then read initialized sums.
+        b.switch_to_block(narrow);
+        let pair = b.create_block();
+        let single = b.create_block();
+        let has_pair = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, self.columns, 2);
+        b.ins().brif(has_pair, pair, &[], single, &[]);
+        b.switch_to_block(pair);
+        self.column_tile::<1, true>(b, zero, rows, true);
+        let two = b.ins().iconst(types::I64, 2);
+        b.ins().jump(tail, &[two.into()]);
+        b.switch_to_block(single);
+        self.column_tile::<1, true>(b, zero, rows, false);
+        let one = b.ins().iconst(types::I64, 1);
+        b.ins().jump(tail, &[one.into()]);
+
+        b.switch_to_block(tail);
+        let remaining = b.ins().isub(self.columns, first_tail);
         pairs_and_tail(b, remaining, |b, offset, vector| {
             let column = b.ins().iadd(first_tail, offset);
-            self.column_tile::<1>(b, column, rows, vector);
+            self.column_tile::<1, false>(b, column, rows, vector);
         });
     }
 }
 
 /// One row-major matrix supplies both ordered products. The output banks
-/// are distinct from one another and all inputs, and the forward bank starts
-/// at +0. Both axes are positive and the caller has checked all spans.
+/// are distinct from one another and all inputs. Both axes are positive
+/// and the caller has checked all spans. The first tile initializes every
+/// forward row before any subsequent tile can read the destination.
 pub(in crate::native_artifact::program) fn ordered_pair(
     b: &mut FunctionBuilder<'_>,
     matrix: Value,
