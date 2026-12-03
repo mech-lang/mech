@@ -65,6 +65,43 @@ struct Journal {
     through: Variable,
 }
 
+struct FixedFactors {
+    lanes: Vec<Value>,
+    packed: bool,
+}
+
+impl FixedFactors {
+    fn load(b: &mut FunctionBuilder<'_>, pointer: Value, rows: u64, packed: bool) -> Self {
+        let flags = MemFlags::new();
+        let lanes = if packed {
+            let mut pairs: Vec<_> = (0..rows / 2)
+                .map(|pair| b.ins().load(types::F64X2, flags, pointer, (pair * 16) as i32))
+                .collect();
+            if rows % 2 != 0 {
+                let last = b.ins().load(types::F64, flags, pointer, ((rows - 1) * 8) as i32);
+                pairs.push(b.ins().splat(types::F64X2, last));
+            }
+            pairs
+        } else {
+            (0..rows)
+                .map(|row| {
+                    let value = b.ins().load(types::F64, flags, pointer, (row * 8) as i32);
+                    b.ins().splat(types::F64X2, value)
+                })
+                .collect()
+        };
+        Self { lanes, packed }
+    }
+
+    fn row(&self, b: &mut FunctionBuilder<'_>, row: usize, vector: bool) -> Value {
+        if !self.packed {
+            return if vector { self.lanes[row] } else { b.ins().extractlane(self.lanes[row], 0) };
+        }
+        let factor = b.ins().extractlane(self.lanes[row / 2], (row % 2) as u8);
+        if vector { b.ins().splat(types::F64X2, factor) } else { factor }
+    }
+}
+
 impl AdmittedProjection {
     fn advance(b: &mut FunctionBuilder<'_>, pointer: Value, at: Value) -> Value {
         let offset = b.ins().imul_imm(at, 8);
@@ -89,7 +126,7 @@ impl AdmittedProjection {
         column: Value,
         r_row: Value,
         vector: bool,
-        factors: &[Value],
+        factors: &FixedFactors,
         journal: Option<Journal>,
         check_residual: bool,
         rollback: Block,
@@ -106,15 +143,22 @@ impl AdmittedProjection {
         if vector {
             sum = b.ins().splat(kind, sum);
         }
-        let factors: Vec<_> = factors
-            .iter()
-            .copied()
-            .map(|factor| if vector { factor } else { b.ins().extractlane(factor, 0) })
+        // The by-element SIMD multiply needs its scalar factor on the right.
+        // The packed route only reaches this loop with private banks, a finite
+        // dot check, and the terminal residual scan. A nonfinite product
+        // prevents publication and source replay determines its original bits.
+        let scalar_on_right = vector && factors.packed;
+        let factors: Vec<_> = (0..self.rows as usize)
+            .map(|row| factors.row(b, row, vector))
             .collect();
         for (row, &q) in factors.iter().enumerate() {
             let offset = (row as u64 * self.columns * 8) as i32;
             let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
-            let (left, right) = if self.q_is_left_operand { (q, old) } else { (old, q) };
+            let (left, right) = if self.q_is_left_operand && !scalar_on_right {
+                (q, old)
+            } else {
+                (old, q)
+            };
             let term = f64_arithmetic(b, F64Mul, left, right);
             sum = f64_arithmetic(b, F64Add, sum, term);
         }
@@ -140,7 +184,8 @@ impl AdmittedProjection {
                 // raw word already loaded for subtraction before overwriting it.
                 b.ins().store(MemFlags::new(), old, log, offset);
             }
-            let scaled = f64_arithmetic(b, F64Mul, q, sum);
+            let (left, right) = if scalar_on_right { (sum, q) } else { (q, sum) };
+            let scaled = f64_arithmetic(b, F64Mul, left, right);
             let updated = f64_arithmetic(b, F64Sub, old, scaled);
             if let Some(mask) = &mut bad {
                 let invalid = nonfinite_mask(b, updated, vector);
@@ -311,12 +356,8 @@ impl AdmittedProjection {
             );
             b.ins().brif(active, preheader, &[], done, &[]);
             b.switch_to_block(preheader);
-            (0..self.rows)
-                .map(|row| {
-                    let value = b.ins().load(types::F64, MemFlags::new(), self.q, (row * 8) as i32);
-                    b.ins().splat(types::F64X2, value)
-                })
-                .collect::<Vec<_>>()
+            let packed = cfg!(target_arch = "aarch64") && !check_residual;
+            FixedFactors::load(b, self.q, self.rows, packed)
         });
         b.append_block_param(head, types::I64);
         b.ins().jump(head, &[self.pivot.into()]);
