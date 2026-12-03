@@ -1,0 +1,795 @@
+{
+  "cases": [
+    "durbin"
+  ],
+  "decision": "The source-proved packed update removes 2,880 reached loop instructions. Two fresh confirmations show a 7.87% Durbin compiled-entry gain with a pooled 95% interval from +0.67% to +12.55%. The complete-call effect is inconclusive. All previous optimization actors except Durbin match the register-lane stage.",
+  "retained_for_suite": true,
+  "measured_source": "749a8e7550891db5f1ba61b0ff9abc7f84a98ab9",
+  "previous_source": "9903ef3e1dae285227be48889bd98ca6bc50d5a0",
+  "physical_compatibility": {
+    "A": {
+      "original": {
+        "body_counts": {
+          "dot_pairs": 380,
+          "coefficient_divisions": 39,
+          "scalar_header": 419,
+          "scalar_pairs": 380
+        },
+        "instructions": {
+          "scalar_pairs": [
+            {
+              "word": 4234247036,
+              "op": "ldr",
+              "args": "d28, [x27, x1, lsl #3]"
+            },
+            {
+              "word": 2432697390,
+              "op": "add",
+              "args": "x14, x1, #1"
+            },
+            {
+              "word": 3406692476,
+              "op": "sub",
+              "args": "x28, x3, x14"
+            },
+            {
+              "word": 3506440092,
+              "op": "sub",
+              "args": "x28, x28, #1"
+            },
+            {
+              "word": 4236016509,
+              "op": "ldr",
+              "args": "d29, [x27, x28, lsl #3]"
+            },
+            {
+              "word": 511510718,
+              "op": "fmul",
+              "args": "d30, d5, d29"
+            },
+            {
+              "word": 511585182,
+              "op": "fadd",
+              "args": "d30, d28, d30"
+            },
+            {
+              "word": 4230052734,
+              "op": "str",
+              "args": "d30, [x27, x1, lsl #3]"
+            },
+            {
+              "word": 511445182,
+              "op": "fmul",
+              "args": "d30, d5, d28"
+            },
+            {
+              "word": 511585213,
+              "op": "fadd",
+              "args": "d29, d29, d30"
+            },
+            {
+              "word": 4231822205,
+              "op": "str",
+              "args": "d29, [x27, x28, lsl #3]"
+            },
+            {
+              "word": 2853045217,
+              "op": "mov",
+              "args": "x1, x14"
+            },
+            {
+              "word": 402653155,
+              "op": "b",
+              "args": "0x68c <_mech_compact_numeric_4+0x68c>"
+            }
+          ],
+          "dot_pairs": [
+            {
+              "word": 1021280886,
+              "op": "ldur",
+              "args": "q22, [x19, #-8]"
+            },
+            {
+              "word": 1035993783,
+              "op": "ldr",
+              "args": "q23, [x21]"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 3506455155,
+              "op": "sub",
+              "args": "x19, x19, #16"
+            },
+            {
+              "word": 2432713397,
+              "op": "add",
+              "args": "x21, x21, #16"
+            },
+            {
+              "word": 1846952662,
+              "op": "ext.16b",
+              "args": "v22, v22, v22, #8"
+            },
+            {
+              "word": 1853349590,
+              "op": "fmul.2d",
+              "args": "v22, v22, v23"
+            },
+            {
+              "word": 511060503,
+              "op": "fadd",
+              "args": "d23, d16, d22"
+            },
+            {
+              "word": 1578632918,
+              "op": "mov",
+              "args": "d22, v22[1]"
+            },
+            {
+              "word": 511060720,
+              "op": "fadd",
+              "args": "d16, d23, d22"
+            },
+            {
+              "word": 3053453012,
+              "op": "cbnz",
+              "args": "x20, 0x184 <_mech_compact_numeric_4+0x184>"
+            }
+          ],
+          "coefficient_divisions": [
+            {
+              "word": 509876389,
+              "op": "fdiv",
+              "args": "d5, d5, d4"
+            }
+          ],
+          "scalar_header": [
+            {
+              "word": 3943497791,
+              "op": "cmp",
+              "args": "x1, x13"
+            },
+            {
+              "word": 1409286659,
+              "op": "b.lo",
+              "args": "0x6d0 <_mech_compact_numeric_4+0x6d0>"
+            }
+          ]
+        },
+        "pair_loop_instructions": 5778,
+        "object_sha256": "00c8ce18f39c2c76e2aeedda1d08de970aae096b21c970a12256e8762ef0ba84",
+        "liveout_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+        "stack_bytes": 832,
+        "phase_bytes": 2196
+      },
+      "decoded": {
+        "body_counts": {
+          "dot_pairs": 380,
+          "coefficient_divisions": 39,
+          "scalar_header": 419,
+          "scalar_pairs": 380
+        },
+        "instructions": {
+          "scalar_pairs": [
+            {
+              "word": 4234247036,
+              "op": "ldr",
+              "args": "d28, [x27, x1, lsl #3]"
+            },
+            {
+              "word": 2432697390,
+              "op": "add",
+              "args": "x14, x1, #1"
+            },
+            {
+              "word": 3406692476,
+              "op": "sub",
+              "args": "x28, x3, x14"
+            },
+            {
+              "word": 3506440092,
+              "op": "sub",
+              "args": "x28, x28, #1"
+            },
+            {
+              "word": 4236016509,
+              "op": "ldr",
+              "args": "d29, [x27, x28, lsl #3]"
+            },
+            {
+              "word": 511510718,
+              "op": "fmul",
+              "args": "d30, d5, d29"
+            },
+            {
+              "word": 511585182,
+              "op": "fadd",
+              "args": "d30, d28, d30"
+            },
+            {
+              "word": 4230052734,
+              "op": "str",
+              "args": "d30, [x27, x1, lsl #3]"
+            },
+            {
+              "word": 511445182,
+              "op": "fmul",
+              "args": "d30, d5, d28"
+            },
+            {
+              "word": 511585213,
+              "op": "fadd",
+              "args": "d29, d29, d30"
+            },
+            {
+              "word": 4231822205,
+              "op": "str",
+              "args": "d29, [x27, x28, lsl #3]"
+            },
+            {
+              "word": 2853045217,
+              "op": "mov",
+              "args": "x1, x14"
+            },
+            {
+              "word": 402653155,
+              "op": "b",
+              "args": "0x68c <_mech_compact_numeric_4+0x68c>"
+            }
+          ],
+          "dot_pairs": [
+            {
+              "word": 1021280886,
+              "op": "ldur",
+              "args": "q22, [x19, #-8]"
+            },
+            {
+              "word": 1035993783,
+              "op": "ldr",
+              "args": "q23, [x21]"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 3506455155,
+              "op": "sub",
+              "args": "x19, x19, #16"
+            },
+            {
+              "word": 2432713397,
+              "op": "add",
+              "args": "x21, x21, #16"
+            },
+            {
+              "word": 1846952662,
+              "op": "ext.16b",
+              "args": "v22, v22, v22, #8"
+            },
+            {
+              "word": 1853349590,
+              "op": "fmul.2d",
+              "args": "v22, v22, v23"
+            },
+            {
+              "word": 511060503,
+              "op": "fadd",
+              "args": "d23, d16, d22"
+            },
+            {
+              "word": 1578632918,
+              "op": "mov",
+              "args": "d22, v22[1]"
+            },
+            {
+              "word": 511060720,
+              "op": "fadd",
+              "args": "d16, d23, d22"
+            },
+            {
+              "word": 3053453012,
+              "op": "cbnz",
+              "args": "x20, 0x184 <_mech_compact_numeric_4+0x184>"
+            }
+          ],
+          "coefficient_divisions": [
+            {
+              "word": 509876389,
+              "op": "fdiv",
+              "args": "d5, d5, d4"
+            }
+          ],
+          "scalar_header": [
+            {
+              "word": 3943497791,
+              "op": "cmp",
+              "args": "x1, x13"
+            },
+            {
+              "word": 1409286659,
+              "op": "b.lo",
+              "args": "0x6d0 <_mech_compact_numeric_4+0x6d0>"
+            }
+          ]
+        },
+        "pair_loop_instructions": 5778,
+        "object_sha256": "00c8ce18f39c2c76e2aeedda1d08de970aae096b21c970a12256e8762ef0ba84",
+        "liveout_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+        "stack_bytes": 832,
+        "phase_bytes": 2196
+      }
+    },
+    "B": {
+      "original": {
+        "body_counts": {
+          "dot_pairs": 380,
+          "coefficient_divisions": 39,
+          "vector_groups": 180,
+          "scalar_header": 59,
+          "scalar_pairs": 20
+        },
+        "instructions": {
+          "scalar_pairs": [
+            {
+              "word": 4235098208,
+              "op": "ldr",
+              "args": "d0, [x3, x14, lsl #3]"
+            },
+            {
+              "word": 2432697793,
+              "op": "add",
+              "args": "x1, x14, #1"
+            },
+            {
+              "word": 3405841268,
+              "op": "sub",
+              "args": "x20, x27, x1"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 4235491425,
+              "op": "ldr",
+              "args": "d1, [x3, x20, lsl #3]"
+            },
+            {
+              "word": 509676386,
+              "op": "fmul",
+              "args": "d2, d27, d1"
+            },
+            {
+              "word": 509749250,
+              "op": "fadd",
+              "args": "d2, d0, d2"
+            },
+            {
+              "word": 4230903906,
+              "op": "str",
+              "args": "d2, [x3, x14, lsl #3]"
+            },
+            {
+              "word": 509610848,
+              "op": "fmul",
+              "args": "d0, d27, d0"
+            },
+            {
+              "word": 509618208,
+              "op": "fadd",
+              "args": "d0, d1, d0"
+            },
+            {
+              "word": 4231297120,
+              "op": "str",
+              "args": "d0, [x3, x20, lsl #3]"
+            },
+            {
+              "word": 2852193262,
+              "op": "mov",
+              "args": "x14, x1"
+            },
+            {
+              "word": 402653156,
+              "op": "b",
+              "args": "0x6f4 <_mech_compact_numeric_4+0x6f4>"
+            }
+          ],
+          "vector_groups": [
+            {
+              "word": 1035993761,
+              "op": "ldr",
+              "args": "q1, [x21]"
+            },
+            {
+              "word": 1035993728,
+              "op": "ldr",
+              "args": "q0, [x20]"
+            },
+            {
+              "word": 1845510146,
+              "op": "ext.16b",
+              "args": "v2, v0, v0, #8"
+            },
+            {
+              "word": 1339789378,
+              "op": "fmul.2d",
+              "args": "v2, v2, v27[0]"
+            },
+            {
+              "word": 1315099682,
+              "op": "fadd.2d",
+              "args": "v2, v1, v2"
+            },
+            {
+              "word": 1031799458,
+              "op": "str",
+              "args": "q2, [x21]"
+            },
+            {
+              "word": 1845575713,
+              "op": "ext.16b",
+              "args": "v1, v1, v1, #8"
+            },
+            {
+              "word": 1339789345,
+              "op": "fmul.2d",
+              "args": "v1, v1, v27[0]"
+            },
+            {
+              "word": 1315034112,
+              "op": "fadd.2d",
+              "args": "v0, v0, v1"
+            },
+            {
+              "word": 1031799424,
+              "op": "str",
+              "args": "q0, [x20]"
+            },
+            {
+              "word": 3506439795,
+              "op": "sub",
+              "args": "x19, x19, #1"
+            },
+            {
+              "word": 2432713397,
+              "op": "add",
+              "args": "x21, x21, #16"
+            },
+            {
+              "word": 3506455188,
+              "op": "sub",
+              "args": "x20, x20, #16"
+            },
+            {
+              "word": 3053452915,
+              "op": "cbnz",
+              "args": "x19, 0x6b8 <_mech_compact_numeric_4+0x6b8>"
+            }
+          ],
+          "dot_pairs": [
+            {
+              "word": 1021280864,
+              "op": "ldur",
+              "args": "q0, [x19, #-8]"
+            },
+            {
+              "word": 1035993761,
+              "op": "ldr",
+              "args": "q1, [x21]"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 3506455155,
+              "op": "sub",
+              "args": "x19, x19, #16"
+            },
+            {
+              "word": 2432713397,
+              "op": "add",
+              "args": "x21, x21, #16"
+            },
+            {
+              "word": 1845510144,
+              "op": "ext.16b",
+              "args": "v0, v0, v0, #8"
+            },
+            {
+              "word": 1851907072,
+              "op": "fmul.2d",
+              "args": "v0, v0, v1"
+            },
+            {
+              "word": 509618689,
+              "op": "fadd",
+              "args": "d1, d16, d0"
+            },
+            {
+              "word": 1578632192,
+              "op": "mov",
+              "args": "d0, v0[1]"
+            },
+            {
+              "word": 509618224,
+              "op": "fadd",
+              "args": "d16, d1, d0"
+            },
+            {
+              "word": 3053453012,
+              "op": "cbnz",
+              "args": "x20, 0x184 <_mech_compact_numeric_4+0x184>"
+            }
+          ],
+          "coefficient_divisions": [
+            {
+              "word": 511318907,
+              "op": "fdiv",
+              "args": "d27, d27, d26"
+            }
+          ],
+          "scalar_header": [
+            {
+              "word": 3943891423,
+              "op": "cmp",
+              "args": "x14, x19"
+            },
+            {
+              "word": 1409286627,
+              "op": "b.lo",
+              "args": "0x734 <_mech_compact_numeric_4+0x734>"
+            }
+          ]
+        },
+        "pair_loop_instructions": 2898,
+        "object_sha256": "24455d0358f64ccd0f5415843edede598e035b81e6184e74af4a40ebba733e6e",
+        "liveout_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+        "stack_bytes": 832,
+        "phase_bytes": 2296
+      },
+      "decoded": {
+        "body_counts": {
+          "dot_pairs": 380,
+          "coefficient_divisions": 39,
+          "vector_groups": 180,
+          "scalar_header": 59,
+          "scalar_pairs": 20
+        },
+        "instructions": {
+          "scalar_pairs": [
+            {
+              "word": 4235098208,
+              "op": "ldr",
+              "args": "d0, [x3, x14, lsl #3]"
+            },
+            {
+              "word": 2432697793,
+              "op": "add",
+              "args": "x1, x14, #1"
+            },
+            {
+              "word": 3405841268,
+              "op": "sub",
+              "args": "x20, x27, x1"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 4235491425,
+              "op": "ldr",
+              "args": "d1, [x3, x20, lsl #3]"
+            },
+            {
+              "word": 509676386,
+              "op": "fmul",
+              "args": "d2, d27, d1"
+            },
+            {
+              "word": 509749250,
+              "op": "fadd",
+              "args": "d2, d0, d2"
+            },
+            {
+              "word": 4230903906,
+              "op": "str",
+              "args": "d2, [x3, x14, lsl #3]"
+            },
+            {
+              "word": 509610848,
+              "op": "fmul",
+              "args": "d0, d27, d0"
+            },
+            {
+              "word": 509618208,
+              "op": "fadd",
+              "args": "d0, d1, d0"
+            },
+            {
+              "word": 4231297120,
+              "op": "str",
+              "args": "d0, [x3, x20, lsl #3]"
+            },
+            {
+              "word": 2852193262,
+              "op": "mov",
+              "args": "x14, x1"
+            },
+            {
+              "word": 402653156,
+              "op": "b",
+              "args": "0x6f4 <_mech_compact_numeric_4+0x6f4>"
+            }
+          ],
+          "vector_groups": [
+            {
+              "word": 1035993761,
+              "op": "ldr",
+              "args": "q1, [x21]"
+            },
+            {
+              "word": 1035993728,
+              "op": "ldr",
+              "args": "q0, [x20]"
+            },
+            {
+              "word": 1845510146,
+              "op": "ext.16b",
+              "args": "v2, v0, v0, #8"
+            },
+            {
+              "word": 1339789378,
+              "op": "fmul.2d",
+              "args": "v2, v2, v27[0]"
+            },
+            {
+              "word": 1315099682,
+              "op": "fadd.2d",
+              "args": "v2, v1, v2"
+            },
+            {
+              "word": 1031799458,
+              "op": "str",
+              "args": "q2, [x21]"
+            },
+            {
+              "word": 1845575713,
+              "op": "ext.16b",
+              "args": "v1, v1, v1, #8"
+            },
+            {
+              "word": 1339789345,
+              "op": "fmul.2d",
+              "args": "v1, v1, v27[0]"
+            },
+            {
+              "word": 1315034112,
+              "op": "fadd.2d",
+              "args": "v0, v0, v1"
+            },
+            {
+              "word": 1031799424,
+              "op": "str",
+              "args": "q0, [x20]"
+            },
+            {
+              "word": 3506439795,
+              "op": "sub",
+              "args": "x19, x19, #1"
+            },
+            {
+              "word": 2432713397,
+              "op": "add",
+              "args": "x21, x21, #16"
+            },
+            {
+              "word": 3506455188,
+              "op": "sub",
+              "args": "x20, x20, #16"
+            },
+            {
+              "word": 3053452915,
+              "op": "cbnz",
+              "args": "x19, 0x6b8 <_mech_compact_numeric_4+0x6b8>"
+            }
+          ],
+          "dot_pairs": [
+            {
+              "word": 1021280864,
+              "op": "ldur",
+              "args": "q0, [x19, #-8]"
+            },
+            {
+              "word": 1035993761,
+              "op": "ldr",
+              "args": "q1, [x21]"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 3506455155,
+              "op": "sub",
+              "args": "x19, x19, #16"
+            },
+            {
+              "word": 2432713397,
+              "op": "add",
+              "args": "x21, x21, #16"
+            },
+            {
+              "word": 1845510144,
+              "op": "ext.16b",
+              "args": "v0, v0, v0, #8"
+            },
+            {
+              "word": 1851907072,
+              "op": "fmul.2d",
+              "args": "v0, v0, v1"
+            },
+            {
+              "word": 509618689,
+              "op": "fadd",
+              "args": "d1, d16, d0"
+            },
+            {
+              "word": 1578632192,
+              "op": "mov",
+              "args": "d0, v0[1]"
+            },
+            {
+              "word": 509618224,
+              "op": "fadd",
+              "args": "d16, d1, d0"
+            },
+            {
+              "word": 3053453012,
+              "op": "cbnz",
+              "args": "x20, 0x184 <_mech_compact_numeric_4+0x184>"
+            }
+          ],
+          "coefficient_divisions": [
+            {
+              "word": 511318907,
+              "op": "fdiv",
+              "args": "d27, d27, d26"
+            }
+          ],
+          "scalar_header": [
+            {
+              "word": 3943891423,
+              "op": "cmp",
+              "args": "x14, x19"
+            },
+            {
+              "word": 1409286627,
+              "op": "b.lo",
+              "args": "0x734 <_mech_compact_numeric_4+0x734>"
+            }
+          ]
+        },
+        "pair_loop_instructions": 2898,
+        "object_sha256": "24455d0358f64ccd0f5415843edede598e035b81e6184e74af4a40ebba733e6e",
+        "liveout_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+        "stack_bytes": 832,
+        "phase_bytes": 2296
+      }
+    }
+  },
+  "matched_component_plan": "7b5d862685c4999d6838009427241c7f422061f07850834a90f9bed0f095524d",
+  "physical_evidence_sha256": "9b23c0f7f1812cc320463c76f9b6508a0b324bf4c4af53bb66d3894e483cac07"
+}

@@ -1,0 +1,22 @@
+{
+  "changed_training_cases": [
+    "durbin"
+  ],
+  "byte_identical_training_actors": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "deriche",
+    "doitgen",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "qualified_in_both_forms": 30
+}

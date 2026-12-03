@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "reflected-pointer-simd",
+  "optimization_cases": [
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/intent.md",
+      "sha256": "8aeb565c41fe5759ce6fa49e58b55103e53443d8c71c01fcb9250e17e50fadc1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/scope.json",
+      "sha256": "dab68f9147ec2924d2cffd6d7dbbdf303bea9864134e54890859cb2b2fafd8fb"
+    }
+  ],
+  "hypothesis": "Compare only the source-proved reflected vector update with the same dot, coefficient calculation and incumbent entries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
