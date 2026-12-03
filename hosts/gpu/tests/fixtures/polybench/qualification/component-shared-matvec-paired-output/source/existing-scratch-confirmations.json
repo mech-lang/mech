@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.122054536965384,
+        "new_ratio": 1.2150214787889053,
+        "speedup_percent": -7.65146488736872,
+        "interval95_percent": [
+          -12.983404301312207,
+          -0.9281048827762151
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 2.222209785513316,
+        "new_ratio": 2.2115544876058633,
+        "speedup_percent": 0.48180128353916274,
+        "interval95_percent": [
+          -5.903104716216346,
+          8.62388540909864
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.5790631944048628,
+        "new_ratio": 1.6392334196059801,
+        "speedup_percent": -3.670631923523149,
+        "interval95_percent": [
+          -7.850588069970454,
+          1.4616503304249795
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-existing-scratch",
+      "shared-matvec-existing-scratch-recheck"
+    ],
+    "observation_sha256": [
+      "676f3f8b5c9263dbc873520dc557639416fc8bc0abd82e6001d5135aa7c20746",
+      "2d02fc5c6d8a3083e0a77fd66e767fc828532efb601246ea8f4c881abbcea831"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.1405343396323975,
+        "new_ratio": 1.186382845206502,
+        "speedup_percent": -3.864562418392359,
+        "interval95_percent": [
+          -10.500293832364061,
+          5.782726560734464
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.3134619246330579,
+        "new_ratio": 1.1990110923203918,
+        "speedup_percent": 9.545435654909129,
+        "interval95_percent": [
+          0.19990787651225084,
+          21.186648455140265
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2239478864901325,
+        "new_ratio": 1.1926802551988618,
+        "speedup_percent": 2.6216273099999743,
+        "interval95_percent": [
+          -2.846696445332897,
+          10.331104544149227
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-existing-scratch",
+      "shared-matvec-existing-scratch-recheck"
+    ],
+    "observation_sha256": [
+      "a8e41f2b7f461ef50e12fabe2115b9b47f4df59594b043255e11556e20672e91",
+      "ef8ebe716b567e84664964123e50ebff7edebe9dbfb592d559bc8475d04e5815"
+    ]
+  }
+}

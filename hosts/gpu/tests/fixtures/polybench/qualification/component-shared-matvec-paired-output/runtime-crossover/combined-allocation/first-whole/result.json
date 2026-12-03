@@ -1,0 +1,108 @@
+{
+  "aggregate": {
+    "previous_ratio": 0.9799435747641855,
+    "new_ratio": 1.0418954772565305,
+    "speedup_percent": -5.946076534996958,
+    "speedup_interval95": [
+      0.9138689623302992,
+      0.9733099363562453
+    ]
+  },
+  "programs": {
+    "mvt": {
+      "previous_ratio": 2.111111111111111,
+      "new_ratio": 1.9813333333333334,
+      "speedup_percent": 6.550022431583669,
+      "speedup_interval95": [
+        0.9631111111111111,
+        1.1701872299567933
+      ]
+    },
+    "doitgen": {
+      "previous_ratio": 0.8283158193694973,
+      "new_ratio": 1.1126100539619426,
+      "speedup_percent": -25.5520102105935,
+      "speedup_interval95": [
+        0.5436190476190476,
+        1.058574453069866
+      ]
+    },
+    "gemm": {
+      "previous_ratio": 0.8145633341137907,
+      "new_ratio": 1.112268789510653,
+      "speedup_percent": -26.765603620671495,
+      "speedup_interval95": [
+        0.6734430781435937,
+        0.849437247823317
+      ]
+    },
+    "bicg": {
+      "previous_ratio": 1.0002727768685216,
+      "new_ratio": 1.0567375886524824,
+      "speedup_percent": -5.343314403717104,
+      "speedup_interval95": [
+        0.9165417291354323,
+        1.022672712723393
+      ]
+    },
+    "seidel-2d": {
+      "previous_ratio": 0.9918987629961294,
+      "new_ratio": 0.9921027168551263,
+      "speedup_percent": -0.020557736162984952,
+      "speedup_interval95": [
+        0.9947548725492094,
+        1.013940155310986
+      ]
+    },
+    "deriche": {
+      "previous_ratio": 0.9742674809579358,
+      "new_ratio": 0.9885747615453235,
+      "speedup_percent": -1.4472633880540098,
+      "speedup_interval95": [
+        0.9713578379121823,
+        1.00212780800893
+      ]
+    },
+    "nussinov": {
+      "previous_ratio": 0.9543378995433789,
+      "new_ratio": 0.9535890410958904,
+      "speedup_percent": 0.07853052155757378,
+      "speedup_interval95": [
+        0.9466005198989492,
+        1.073644844449924
+      ]
+    },
+    "correlation": {
+      "previous_ratio": 0.9582203474942252,
+      "new_ratio": 0.9498845033644673,
+      "speedup_percent": 0.8775639670120627,
+      "speedup_interval95": [
+        0.9659345129143787,
+        1.0694290157742723
+      ]
+    },
+    "atax": {
+      "previous_ratio": 0.8503299340131973,
+      "new_ratio": 0.8374325134973004,
+      "speedup_percent": 1.540114613180532,
+      "speedup_interval95": [
+        0.8920233463035019,
+        1.0905454545454545
+      ]
+    },
+    "covariance": {
+      "previous_ratio": 0.762710560726098,
+      "new_ratio": 0.7820167679409276,
+      "speedup_percent": -2.4687715156880063,
+      "speedup_interval95": [
+        0.9143630930145685,
+        1.0552278275020341
+      ]
+    }
+  },
+  "coverage": 10,
+  "population": 10,
+  "observations": 720,
+  "observations_sha256": "9e56416af64a2abf148b2f2999c029a050519b08f7a43b301c9dc21020f085aa",
+  "plan_sha256": "485cea36c6ae7f5193ec8097f52843038813cf5f5446d15b6d7e51e9448d08cf"
+}

@@ -1,0 +1,62 @@
+{
+  "runtime-crossover/combined-allocation/first-entry/processes.tar.gz": {
+    "sha256": "26e2399969a541709a66ed9b22d8881f11cb043a634dbd0cbccf09393cfaf043",
+    "bytes": 6625501
+  },
+  "runtime-crossover/combined-allocation/first-whole/processes.tar.gz": {
+    "sha256": "58d4b6813a93a04d35e683d3cda6847b58750c54376dcd8b48876cb4353514c9",
+    "bytes": 7851941
+  },
+  "runtime-crossover/combined-allocation/second-entry/processes.tar.gz": {
+    "sha256": "06683cb5008e3db852701a83b212498540e8cf55fbc5c7dffe82def04ba86127",
+    "bytes": 6624027
+  },
+  "runtime-crossover/combined-allocation/second-whole/processes.tar.gz": {
+    "sha256": "e1cce571867020b5c038c3f8b70e3ee5f7d1631972faaf162ca795d74e55740b",
+    "bytes": 7852626
+  },
+  "runtime-crossover/existing-scratch/first-entry/processes.tar.gz": {
+    "sha256": "218624ae152f7e81635c2544dc8a963aee794f2702e4b207d693e0e8efdac09a",
+    "bytes": 298197
+  },
+  "runtime-crossover/existing-scratch/first-whole/processes.tar.gz": {
+    "sha256": "9b453a8da3a29a3500c1c95be626ea6a667f823363fcf9ab6091ffb8ef67e3e7",
+    "bytes": 309161
+  },
+  "runtime-crossover/existing-scratch/second-entry/processes.tar.gz": {
+    "sha256": "eceb6dbeaf887533f6e9d46c1da04fa59cb2078d2f0925c10a2e1639b112be68",
+    "bytes": 298288
+  },
+  "runtime-crossover/existing-scratch/second-whole/processes.tar.gz": {
+    "sha256": "68423463e4076cd89aac325368faa30908e73449e46823374844ea5dce5a3ef4",
+    "bytes": 309040
+  },
+  "runtime-crossover/scratch-owned-allocation/first-entry/processes.tar.gz": {
+    "sha256": "2c734e9a3d43e33e140fccc94e0031cbc95320cfa60a549c081cb4712d411d78",
+    "bytes": 6625428
+  },
+  "runtime-crossover/scratch-owned-allocation/first-whole/processes.tar.gz": {
+    "sha256": "753f7bd24b6fdfa10a4d6b6788dcd30ee5ad432d34a7d8b9daee26b6a7c8128e",
+    "bytes": 7853009
+  },
+  "runtime-crossover/scratch-owned-allocation/second-entry/processes.tar.gz": {
+    "sha256": "6e84df4308a7d2cf6364ee7cc16eb086ccd3a28f28e3d204f8acd9ad36be6d7a",
+    "bytes": 6625307
+  },
+  "runtime-crossover/scratch-owned-allocation/second-whole/processes.tar.gz": {
+    "sha256": "2374fd2959224d38ae76bb51a2015e34ae9c44d14a3cf4a9abbc806dc86ee6f3",
+    "bytes": 7852641
+  },
+  "optimization-integration/direct/processes.tar.gz": {
+    "sha256": "c2e92632b584bdff2b0431a9932735cc0c7e50ec68734683d376dc90491aed30",
+    "bytes": 611141
+  },
+  "optimization-integration/entry/processes.tar.gz": {
+    "sha256": "afb46ccc82df7d2d0b84b68f77a6bf34cdbd53f7920bd331ab76c238124d1129",
+    "bytes": 9372375
+  },
+  "optimization-integration/whole/processes.tar.gz": {
+    "sha256": "296397ad174c007d05b253dad44672a3ad6798f1d33fc348d8682770c0239f01",
+    "bytes": 10945204
+  }
+}
