@@ -35,7 +35,7 @@ pub(super) mod snapshots;
 
 /// The shared scalar emitter returns an i64 transport word. Mark only the
 /// floating division that produced those bits, at its original source point.
-fn preserve_captured_division(b: &mut FunctionBuilder<'_>, word: Value) {
+pub(super) fn preserve_captured_division(b: &mut FunctionBuilder<'_>, word: Value) {
     use cranelift_codegen::ir::Opcode;
     let dfg = &b.func.dfg;
     if let Some(cast) = dfg.value_def(word).inst()

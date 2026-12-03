@@ -83,19 +83,25 @@ pub(super) fn first_pointer(
     Ok(b.ins().iadd(pointer, first))
 }
 
+pub(in crate::native_artifact::program::codegen) fn reverse_pair(
+    b: &mut FunctionBuilder<'_>,
+    pair: Value,
+) -> Value {
+    let flags = MemFlags::new().with_endianness(Endianness::Little);
+    let bytes = b.ins().bitcast(types::I8X16, flags, pair);
+    // The middle 16 bytes of two copies select the two lanes in reverse.
+    let reverse = ConstantData::from((8..24).collect::<Vec<u8>>());
+    let mask = b.func.dfg.immediates.push(reverse);
+    let ordered = b.ins().shuffle(bytes, bytes, mask);
+    b.ins().bitcast(types::F64X2, flags, ordered)
+}
+
 fn load_pair(b: &mut FunctionBuilder<'_>, base: Value, direction: Direction) -> Value {
     match direction {
         Direction::Forward => b.ins().load(types::F64X2, MemFlags::new(), base, 0),
         Direction::Reverse => {
             let pair = b.ins().load(types::F64X2, MemFlags::new(), base, -8);
-            let flags = MemFlags::new().with_endianness(Endianness::Little);
-            let bytes = b.ins().bitcast(types::I8X16, flags, pair);
-            // Take the middle 16 bytes of two copies. A contiguous shuffle
-            // lowers to the native vector extract on AArch64.
-            let reverse = ConstantData::from((8..24).collect::<Vec<u8>>());
-            let mask = b.func.dfg.immediates.push(reverse);
-            let ordered = b.ins().shuffle(bytes, bytes, mask);
-            b.ins().bitcast(types::F64X2, flags, ordered)
+            reverse_pair(b, pair)
         }
     }
 }

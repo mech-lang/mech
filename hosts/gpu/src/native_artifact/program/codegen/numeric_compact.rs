@@ -8,6 +8,7 @@ use crate::native_artifact::codegen::options::{CompilationControls, Optimization
 use crate::native_artifact::compiler::{backend, primitive};
 use crate::native_artifact::program::compact::PrivatePhase;
 use crate::native_artifact::program::prepare::{
+    numeric_maps::dots::CellValue,
     readonly_numeric::{Operation, Proof},
     tail::{OVERHEAD, Region},
 };
@@ -335,6 +336,8 @@ pub(in crate::native_artifact) fn emit(
     traversal
         .flat_arrays
         .extend(phase_entry_bounds.iter().map(|&(array, _)| array));
+    let reflected = private.filter(|contract| contract.permits(proof))
+        .and_then(|contract| contract.reflected.as_ref());
     let vector_contract = vectors;
     if let Some(contract) = vector_contract {
         // The same source plan executes only after the private caller's actual
@@ -682,8 +685,7 @@ pub(in crate::native_artifact) fn emit(
                     )?;
                     continue;
                 }
-                let map = private.filter(|p| p.permits(proof))
-                    .and_then(|p| p.reflected.as_ref())
+                let map = reflected
                     .filter(|m| m.post.map_site == site && m.post.array == replacement.target)
                     .ok_or_else(|| backend("compact source map lacks a paired exclusive bank"))?;
                 let base = words.read(b, shadow + proof.view(replacement.target));
@@ -1140,6 +1142,12 @@ pub(in crate::native_artifact) fn emit(
                     } else {
                         primitive(b, *op, &args, fail)
                     };
+                    if *op == Op::F64Div && reflected.is_some_and(|map| {
+                        map.recipe.active.values.iter().chain(&map.recipe.endpoint.values)
+                            .any(|cell| matches!(cell, CellValue::Capture(id) if *id == output.get()))
+                    }) {
+                        super::readonly_numeric::preserve_captured_division(b, value);
+                    }
                     words.write(b, output.get() as usize, value);
                     report.scalar_operations += 1;
                 }
