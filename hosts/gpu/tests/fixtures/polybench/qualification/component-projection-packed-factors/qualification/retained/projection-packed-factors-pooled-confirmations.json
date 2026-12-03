@@ -1,0 +1,62 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 2.667566182995155,
+        "new_ratio": 2.5120444391599905,
+        "speedup_percent": 6.191042698558702,
+        "interval95_percent": [
+          3.381018960606008,
+          10.314136716890898
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 2.667566182995155,
+        "new_ratio": 2.5120444391599905,
+        "speedup_percent": 6.191042698558702,
+        "interval95_percent": [
+          3.381018960606008,
+          10.314136716890898
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-packed-factors",
+      "projection-packed-factors-recheck"
+    ],
+    "observation_sha256": [
+      "7008535b45f91b2efa9ae37cb834cdd112102afb4673bda1dac1f1fb1f836d82",
+      "df7ea513f014e1a13e78138dd157eec10e05691b149d4256485850736cb7e24d"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 2.43603096602932,
+        "new_ratio": 2.2770550836223196,
+        "speedup_percent": 6.981644122288988,
+        "interval95_percent": [
+          3.3063546198270455,
+          15.011538852526085
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 2.43603096602932,
+        "new_ratio": 2.2770550836223196,
+        "speedup_percent": 6.981644122288988,
+        "interval95_percent": [
+          3.3063546198270455,
+          15.011538852526085
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-packed-factors",
+      "projection-packed-factors-recheck"
+    ],
+    "observation_sha256": [
+      "f4d0104d722a10bc10a7e62deb8efa587ff67a9bed91b6f4501c428d1bab3716",
+      "3683a6c5b1c49e5567dc7efa7733dbe679cb4849a05b112f8cd8319f04c6c4df"
+    ]
+  }
+}

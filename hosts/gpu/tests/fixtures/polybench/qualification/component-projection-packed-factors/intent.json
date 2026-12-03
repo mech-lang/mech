@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-packed-factors",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-packed-factors/intent.md",
+      "sha256": "66202288a7333593dbc54c02a3ece2f516418abf8ed9f2673c6e682a68e5f57a"
+    }
+  ],
+  "hypothesis": "Keep two normalized factors in each SIMD register in a checked private projection and use each factor as a scalar lane.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
