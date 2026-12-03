@@ -816,9 +816,11 @@ fn define_entry<M: Module>(
         .flatten();
         let storage_plan = (worker.is_none() && workers.is_empty() && !partitioned
             && !is_helper && terminal_appends.is_none() && phases.is_empty()
-            && product_views.is_empty() && route_sites.is_empty() && !route_locations
+            && route_sites.is_empty() && !route_locations
             && (0..actions.len()).all(|site| !flow.reachable[site] || (owns_source(site) && cfg_reachable[site])))
-            .then(|| super::numeric_matrices::storage::Plan::derive(plan, layout, actions, &flow.inputs, &flow.outputs))
+            .then(|| super::numeric_matrices::storage::Plan::derive(
+                plan, layout, actions, &flow.inputs, &flow.outputs, &product_views,
+            ))
             .flatten();
         let storage_refusal = storage_plan.as_ref().and_then(super::numeric_matrices::automatic::refusal);
         let automatic = storage_plan.as_ref().filter(|_| storage_refusal.is_none());
@@ -2914,9 +2916,9 @@ fn define_entry<M: Module>(
                 )
             {
                 report["workspace_allocation_graph"] = graph;
-                if let Some(storage) = &storage_plan {
-                    report["automatic_matrix_storage_plan"] = storage.summary();
-                }
+            }
+            if let Some(storage) = &storage_plan {
+                report["automatic_matrix_storage_plan"] = storage.summary();
             }
             if let Some(shared) = &shared_products {
                 report["shared_matrix_vector_products"] = shared.summary();

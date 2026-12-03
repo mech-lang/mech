@@ -126,11 +126,12 @@ pub(in crate::native_artifact::program) struct CompactProductCell<'a> {
     pub ops: &'a [(mech_engine::native_artifact::NativeScalarOp, [Source; 2])],
     /// The caller proved every nonscalar input has the exact output shape.
     pub inputs: &'a [(Value, bool)],
+    pub transposed_left: bool,
 }
 
 impl ProductCell for CompactProductCell<'_> {
     fn transposed_left(&self) -> bool {
-        false
+        self.transposed_left
     }
     fn apply(
         &self,

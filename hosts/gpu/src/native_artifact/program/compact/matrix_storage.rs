@@ -2,7 +2,7 @@
 //! A slot's capacity is the greatest checked byte count assigned to it.
 //! Callers may share all input spans. Every physical write goes to a distinct
 //! private scratch slot or the final, exclusively reserved result.
-use super::{Axis, Kernel, Layout, LayoutKind, Operation, Recipe};
+use super::{Axis, Kernel, Layout, LayoutKind, Operation, ProductView, Recipe};
 use crate::native_artifact::program::prepare::numeric_product_epilogues::{
     MAX_INPUTS, MAX_NODES, Source,
 };
@@ -46,10 +46,21 @@ pub(in crate::native_artifact::program::compact) enum Placement {
 }
 
 #[derive(Clone, Debug)]
+pub(in crate::native_artifact::program::compact) struct TransposeCheck {
+    pub site: usize,
+    pub input: u32,
+    pub operation: Operation,
+}
+
+#[derive(Clone, Debug)]
 pub(in crate::native_artifact::program::compact) struct Step {
     pub site: usize,
     pub output: u32,
+    /// Physical backing values, including the base of a transpose view.
     pub operands: [u32; 2],
+    pub transposed_left: bool,
+    /// Validate views at their original source positions before this operation.
+    pub transpose_checks: Vec<TransposeCheck>,
     pub operation: Operation,
     pub op: Op,
     pub placement: Placement,
@@ -81,10 +92,12 @@ pub(in crate::native_artifact::program::compact) struct Plan {
 #[derive(Clone, Copy)]
 enum SourceOp {
     Copy(u32),
+    Transpose { input: u32, operation: Operation },
     Matrix {
         op: Op,
         operation: Operation,
         operands: [u32; 2],
+        transposed_left: bool,
     },
 }
 
@@ -131,6 +144,7 @@ impl Graph {
         recipes: &[Recipe],
         inputs: &[u32],
         outputs: &[u32],
+        views: &BTreeMap<usize, ProductView>,
     ) -> Option<Self> {
         if !plan.iterations().is_empty() || !plan.collections().is_empty() {
             return None;
@@ -182,26 +196,31 @@ impl Graph {
                     operands,
                     output,
                 } => {
-                    let op = match operation.kernel {
-                        Kernel::Product => Op::Product,
-                        Kernel::Elementwise(op) => Op::Broadcast(op),
-                        _ => return None,
-                    };
-                    let [a, b] = operands.as_ref() else {
-                        return None;
-                    };
-                    let operands = [a.get(), b.get()];
-                    if !operands.iter().all(|v| defined.contains(v)) {
+                    if !operands.iter().all(|v| defined.contains(&v.get())) {
                         return None;
                     }
-                    Some((
-                        SourceOp::Matrix {
-                            op,
+                    let view = views.get(&site).copied();
+                    let op = match (operation.kernel, operands.as_ref(), view) {
+                        (Kernel::Transpose, [input], Some(ProductView::BorrowedTranspose)) => {
+                            SourceOp::Transpose { input: input.get(), operation: *operation }
+                        }
+                        (Kernel::Product, [left, right], None | Some(ProductView::TransposedLeftOperand)) => {
+                            SourceOp::Matrix {
+                                op: Op::Product,
+                                operation: *operation,
+                                operands: [left.get(), right.get()],
+                                transposed_left: view.is_some(),
+                            }
+                        }
+                        (Kernel::Elementwise(op), [left, right], None) => SourceOp::Matrix {
+                            op: Op::Broadcast(op),
                             operation: *operation,
-                            operands,
+                            operands: [left.get(), right.get()],
+                            transposed_left: false,
                         },
-                        output.get(),
-                    ))
+                        _ => return None,
+                    };
+                    Some((op, output.get()))
                 }
                 Recipe::None if matches!(block.action(), Action::Scalar(Scalar::None)) => None,
                 _ => return None,
@@ -236,7 +255,7 @@ pub(super) fn workspace_graph(
     inputs: &[u32],
     outputs: &[u32],
 ) -> Option<Value> {
-    let graph = Graph::derive(plan, layout, actions, inputs, outputs)?;
+    let graph = Graph::derive(plan, layout, actions, inputs, outputs, &BTreeMap::new())?;
     let ports: Vec<_> = graph
         .inputs
         .iter()
@@ -248,6 +267,7 @@ pub(super) fn workspace_graph(
         .map(|step| {
             let (name, operands) = match &step.op {
                 SourceOp::Copy(id) => ("copy", vec![*id]),
+                SourceOp::Transpose { input, .. } => ("transpose_view", vec![*input]),
                 SourceOp::Matrix { op, operands, .. } => (op.name(), operands.to_vec()),
             };
             json!({"site": step.site, "op":name, "operands":operands, "output":step.output})
@@ -375,9 +395,10 @@ impl Plan {
         actions: &[Recipe],
         inputs: &[u32],
         outputs: &[u32],
+        views: &BTreeMap<usize, ProductView>,
     ) -> Option<Self> {
         let [output_value] = outputs else { return None };
-        let graph = Graph::derive(plan, layout, actions, inputs, outputs)?;
+        let graph = Graph::derive(plan, layout, actions, inputs, outputs, views)?;
         let mut aliases: BTreeMap<_, _> = inputs.iter().map(|&id| (id, id)).collect();
         let mut geometry: BTreeMap<_, _> = graph
             .inputs
@@ -398,20 +419,41 @@ impl Plan {
             .collect();
         let mut producers = BTreeMap::<u32, usize>::new();
         let mut steps = Vec::<Step>::new();
+        let mut transpose_bases = BTreeMap::new();
+        let mut transpose_checks = Vec::new();
         for source in graph.steps {
-            let (op, operation, inputs) = match source.op {
+            let (op, operation, inputs, transposed_left) = match source.op {
                 SourceOp::Matrix {
                     op,
                     operation,
                     operands,
-                } => (op, operation, operands),
+                    transposed_left,
+                } => (op, operation, operands, transposed_left),
                 SourceOp::Copy(input) => {
                     aliases.insert(source.output, *aliases.get(&input)?);
                     continue;
                 }
+                SourceOp::Transpose { input, operation } => {
+                    let base = *aliases.get(&input)?;
+                    if !geometry.get(&base)?.0 {
+                        return None;
+                    }
+                    aliases.insert(source.output, source.output);
+                    transpose_bases.insert(source.output, base);
+                    transpose_checks.push(TransposeCheck { site: source.site, input: base, operation });
+                    continue;
+                }
             };
-            let operands = [*aliases.get(&inputs[0])?, *aliases.get(&inputs[1])?];
-            let (lm, left) = *geometry.get(&operands[0])?;
+            let mut operands = [*aliases.get(&inputs[0])?, *aliases.get(&inputs[1])?];
+            if transposed_left {
+                operands[0] = transpose_bases.remove(&operands[0])?;
+            }
+            // Only a proved product can read a virtual value. Lifetimes are
+            // extended on the backing storage through the consuming product.
+            let (lm, mut left) = *geometry.get(&operands[0])?;
+            if transposed_left {
+                left = left.map(|[rows, columns]| [columns, rows]);
+            }
             let (rm, right) = *geometry.get(&operands[1])?;
             if matches!(op, Op::Product) && !(lm && rm) {
                 return None;
@@ -452,6 +494,8 @@ impl Plan {
                 site: source.site,
                 output: source.output,
                 operands,
+                transposed_left,
+                transpose_checks: std::mem::take(&mut transpose_checks),
                 operation,
                 op,
                 placement: Placement::Result,
@@ -462,7 +506,7 @@ impl Plan {
         let result = *aliases.get(output_value)?;
         // The only escaping numerical value must be the terminal full overwrite.
         // Return-aliases are permitted; all other uses were enumerated above.
-        if steps.last()?.output != result {
+        if steps.last()?.output != result || !transpose_bases.is_empty() {
             return None;
         }
         let epilogues = product_epilogues(&steps, &graph.inputs);
@@ -542,8 +586,17 @@ impl Plan {
                 Axis::Fixed(extent) => json!({"fixed":extent}),
                 Axis::Parameter {ordinal,minimum,maximum} => json!({"parameter":ordinal,"minimum":minimum,"maximum":maximum}),
             });
-            json!({"site":s.site,"op":s.op.name(),"primitive":primitive,"output_schema":schema,"operands":s.operands,"output":s.output,"fixed_shape":s.fixed_shape,
-                "birth":birth,"last_use":s.last_use,"storage":storage,"fully_overwritten":true})
+            let mut step = json!({"site":s.site,"op":s.op.name(),"primitive":primitive,"output_schema":schema,"operands":s.operands,"output":s.output,"fixed_shape":s.fixed_shape,
+                "birth":birth,"last_use":s.last_use,"storage":storage,"fully_overwritten":true});
+            if s.transposed_left {
+                step["transposed_left"] = json!(true);
+            }
+            if !s.transpose_checks.is_empty() {
+                step["transpose_checks"] = json!(s.transpose_checks.iter()
+                    .map(|view| json!({"site":view.site,"input":view.input}))
+                    .collect::<Vec<_>>());
+            }
+            step
         }).collect();
         json!({"alignment":8,"inputs":inputs,"steps":steps,"scratch_slots":self.scratch_slots,
             "fixed_scratch_bytes":self.fixed_scratch_bytes, "capacity_rule":"max checked bytes per slot, sum across slots",

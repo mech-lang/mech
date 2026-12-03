@@ -107,6 +107,58 @@ struct Shape {
     count: Value,
 }
 
+#[derive(Default)]
+struct Operands {
+    shapes: BTreeMap<u32, Shape>,
+    pointers: BTreeMap<u32, Value>,
+    ranges: Vec<(Value, Value)>,
+}
+
+impl Operands {
+    fn shape(
+        &mut self,
+        b: &mut FunctionBuilder<'_>,
+        plan: &Plan,
+        input: Value,
+        source: u32,
+        error: Block,
+    ) -> Result<Shape, NativeCompileError> {
+        if let Some(&shape) = self.shapes.get(&source) {
+            return Ok(shape);
+        }
+        let port = plan
+            .inputs
+            .iter()
+            .find(|p| p.value == source)
+            .ok_or_else(|| backend("automatic product lacks a current input"))?;
+        let at = port.packet_offset;
+        let data = load(b, input, at)?;
+        let shape = if port.matrix {
+            let count = load(b, input, at + 1)?;
+            let capacity = load(b, input, at + 2)?;
+            let rows = load(b, input, at + 3)?;
+            let columns = load(b, input, at + 4)?;
+            View::validate(b, data, count, capacity, rows, columns, error);
+            if let Some(fixed) = port.fixed_shape {
+                for (actual, exact) in [rows, columns].into_iter().zip(fixed) {
+                    let ok = b.ins().icmp_imm(IntCC::Equal, actual, exact as i64);
+                    guard(b, ok, error, INVALID);
+                }
+            }
+            let bytes = b.ins().imul_imm(count, 8);
+            let end = b.ins().iadd(data, bytes);
+            self.ranges.push((data, end));
+            Shape { rows, columns, count }
+        } else {
+            let one = b.ins().iconst(types::I64, 1);
+            Shape { rows: one, columns: one, count: one }
+        };
+        self.pointers.insert(source, data);
+        self.shapes.insert(source, shape);
+        Ok(shape)
+    }
+}
+
 struct Ready {
     arguments: Vec<Value>,
     ranges: Vec<(Value, Value)>,
@@ -123,9 +175,7 @@ fn prepare(
     errors: &mut Vec<(Block, usize)>,
 ) -> Result<Ready, NativeCompileError> {
     let zero = b.ins().iconst(types::I64, 0);
-    let mut shapes = BTreeMap::new();
-    let mut pointers = BTreeMap::new();
-    let mut ranges = Vec::new();
+    let mut values = Operands::default();
     let mut terms = Vec::new();
     let mut counts = Vec::new();
     let mut slot_bytes = vec![zero; plan.scratch_slots];
@@ -133,57 +183,18 @@ fn prepare(
     let reused = direct && product_count(plan) - 1 > plan.scratch_slots;
     let mut growth = Vec::new();
     for step in &plan.steps {
-        let error = checked_site(b, errors, step.site);
-        for source in step.operands {
-            if shapes.contains_key(&source) {
-                continue;
-            }
-            let port = plan
-                .inputs
-                .iter()
-                .find(|p| p.value == source)
-                .ok_or_else(|| backend("automatic product lacks a current input"))?;
-            let at = port.packet_offset;
-            let data = load(b, input, at)?;
-            if !port.matrix {
-                let one = b.ins().iconst(types::I64, 1);
-                pointers.insert(source, data);
-                shapes.insert(
-                    source,
-                    Shape {
-                        rows: one,
-                        columns: one,
-                        count: one,
-                    },
-                );
-                continue;
-            }
-            let count = load(b, input, at + 1)?;
-            let capacity = load(b, input, at + 2)?;
-            let rows = load(b, input, at + 3)?;
-            let columns = load(b, input, at + 4)?;
-            View::validate(b, data, count, capacity, rows, columns, error);
-            if let Some(fixed) = port.fixed_shape {
-                for (actual, exact) in [rows, columns].into_iter().zip(fixed) {
-                    let ok = b.ins().icmp_imm(IntCC::Equal, actual, exact as i64);
-                    guard(b, ok, error, INVALID);
-                }
-            }
-            let bytes = b.ins().imul_imm(count, 8);
-            let end = b.ins().iadd(data, bytes);
-            ranges.push((data, end));
-            pointers.insert(source, data);
-            shapes.insert(
-                source,
-                Shape {
-                    rows,
-                    columns,
-                    count,
-                },
-            );
+        for view in &step.transpose_checks {
+            let error = checked_site(b, errors, view.site);
+            let shape = values.shape(b, plan, input, view.input, error)?;
+            view.operation.check_shape(b, [shape.columns, shape.rows], error);
         }
-        let lhs = shapes[&step.operands[0]];
-        let rhs = shapes[&step.operands[1]];
+        let error = checked_site(b, errors, step.site);
+        let [left, right] = step.operands;
+        let mut lhs = values.shape(b, plan, input, left, error)?;
+        let rhs = values.shape(b, plan, input, right, error)?;
+        if step.transposed_left {
+            std::mem::swap(&mut lhs.rows, &mut lhs.columns);
+        }
         let (rows, columns) = match step.op {
             Op::Product => {
                 let conforms = b.ins().icmp(IntCC::Equal, lhs.columns, rhs.rows);
@@ -215,7 +226,7 @@ fn prepare(
             (isize::MAX / 8) as i64,
         );
         guard(b, fits, error, INVALID);
-        shapes.insert(
+        values.shapes.insert(
             step.output,
             Shape {
                 rows,
@@ -245,7 +256,7 @@ fn prepare(
     let mut arguments: Vec<_> = plan
         .inputs
         .iter()
-        .map(|p| pointers.get(&p.value).copied().unwrap_or(zero))
+        .map(|p| values.pointers.get(&p.value).copied().unwrap_or(zero))
         .collect();
     arguments.extend(terms);
     // Color order equals allocation order only when no slot is reused. On the
@@ -285,9 +296,9 @@ fn prepare(
     }
     Ok(Ready {
         arguments,
-        ranges,
+        ranges: values.ranges,
         counts,
-        result: shapes[&plan.result],
+        result: values.shapes[&plan.result],
     })
 }
 
@@ -354,6 +365,7 @@ fn body<M: Module>(
                 let cell = CompactProductCell {
                     ops: &epilogue.ops,
                     inputs: &leaves,
+                    transposed_left: step.transposed_left,
                 };
                 numeric_product::emit_epilogue(
                     &mut b,
@@ -379,7 +391,7 @@ fn body<M: Module>(
                     inner,
                     true,
                     true,
-                    false,
+                    step.transposed_left,
                     done,
                 );
             }
@@ -436,6 +448,20 @@ fn wrapper<M: Module>(
         b.switch_to_block(entry);
         let args = b.block_params(entry).to_vec();
         let normal = fallback.is_some();
+        let bounded_route = fallback
+            .filter(|_| plan.steps.iter().any(|s| s.transposed_left))
+            .map(|id| (b.create_block(), module.declare_func_in_func(id, b.func)));
+        if let Some((target, _)) = bounded_route {
+            // Caller-funded source allocations retain their original order
+            // and failure origins on the newly admitted transpose route.
+            let mode = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
+            let mode = module.declare_func_in_func(mode, b.func);
+            let call = b.ins().call(mode, &[args[0]]);
+            let bounded = b.inst_results(call)[0];
+            let inspect = b.create_block();
+            b.ins().brif(bounded, target, &[], inspect, &[]);
+            b.switch_to_block(inspect);
+        }
         let input = args[usize::from(normal)];
         let mut errors = Vec::new();
         let ready = prepare(&mut b, plan, input, bytes, !normal, &mut errors)?;
@@ -549,8 +575,9 @@ fn wrapper<M: Module>(
         }
         let zero = b.ins().iconst(types::I64, 0);
         b.ins().return_(&[zero, zero]);
-        let ordinary =
-            fallback.map(|id| (b.create_block(), module.declare_func_in_func(id, b.func)));
+        let ordinary = bounded_route.or_else(|| {
+            fallback.map(|id| (b.create_block(), module.declare_func_in_func(id, b.func)))
+        });
         b.switch_to_block(allocation_error);
         if let Some((target, _)) = ordinary {
             // This was our only backing request. A denied reservation commits
