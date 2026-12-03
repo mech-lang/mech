@@ -2765,6 +2765,7 @@ fn finish_preparation(
     } = phase_cleanup;
     let ordered_folds = report.ordered_folds.clone();
     let contiguous_row_folds = report.contiguous_row_folds.clone();
+    let opposing_vector_folds = report.opposing_vector_folds.clone();
     let cell_windows = report.cell_windows.clone();
     let row_runs = report.row_runs.clone();
     let conditional_folds = report.conditional_folds.clone();
@@ -2809,6 +2810,9 @@ fn finish_preparation(
         }
         if !contiguous_row_folds.is_empty() {
             summary["contiguous_row_folds"] = serde_json::json!(contiguous_row_folds);
+        }
+        if !opposing_vector_folds.is_empty() {
+            summary["opposing_vector_folds"] = serde_json::json!(opposing_vector_folds);
         }
         if !ordered_folds.is_empty() {
             summary["ordered_folds"] = serde_json::json!(ordered_folds.iter().map(|&(site, header, maximum)| {

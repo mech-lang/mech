@@ -61,6 +61,8 @@ pub(in crate::native_artifact) struct Report {
     pub ordered_folds: Vec<(usize, u32, u64)>,
     pub contiguous_row_folds: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub opposing_vector_folds: Vec<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cell_windows: Vec<(usize, usize)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub row_runs: Vec<(usize, usize, usize, usize)>,
@@ -390,6 +392,7 @@ pub(in crate::native_artifact) fn emit(
         proven_child_entry_checks: Vec::new(),
         ordered_folds: Vec::new(),
         contiguous_row_folds: Vec::new(),
+        opposing_vector_folds: Vec::new(),
         cell_windows: Vec::new(),
         row_runs: Vec::new(),
         conditional_folds: Vec::new(),
@@ -601,6 +604,23 @@ pub(in crate::native_artifact) fn emit(
                     rows.emit(b, &words, shadow, proof, fold, private, miss);
                     report.contiguous_row_folds.push(site);
                 } else {
+                    let paired = controls.enabled(OptimizationPass::OrderedMapDots)
+                        .then(|| super::numeric_map_dots::OpposingDot::derive(&program.metadata().plan, proof, fold))
+                        .flatten();
+                    let complete = if let Some(dot) = paired {
+                        // A rejected paired dot keeps the same checked fold
+                        // and recovery inside the private phase.
+                        let ordinary = b.create_block();
+                        b.set_cold_block(ordinary);
+                        let complete = b.create_block();
+                        dot.emit(b, &words, shadow, &program.metadata().plan, proof, fold, private, ordinary)?;
+                        b.ins().jump(complete, &[]);
+                        b.switch_to_block(ordinary);
+                        report.opposing_vector_folds.push(site);
+                        Some(complete)
+                    } else {
+                        None
+                    };
                     super::numeric_phase_reductions::emit(
                         b, &words, shadow, proof, fold, &program.metadata().plan,
                         controls.enabled(OptimizationPass::TypedMapFolds),
@@ -608,6 +628,10 @@ pub(in crate::native_artifact) fn emit(
                         controls.enabled(OptimizationPass::AffineMapCells),
                         None, miss,
                     )?;
+                    if let Some(complete) = complete {
+                        b.ins().jump(complete, &[]);
+                        b.switch_to_block(complete);
+                    }
                 }
                 b.ins().jump(target(fold.source.after), &[]);
                 if shadow_phase.is_none() {

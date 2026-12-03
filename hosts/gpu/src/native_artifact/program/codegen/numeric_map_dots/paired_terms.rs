@@ -125,12 +125,20 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous(
     right: Value,
     count: Value,
 ) -> Value {
-    emit_loop(
+    emit_ordered(
         b,
         [(left, Direction::Forward), (right, Direction::Forward)],
         count,
     )
-    .0
+}
+
+/// Each bank and both reached endpoints were checked by its synchronous loan.
+pub(super) fn emit_ordered(
+    b: &mut FunctionBuilder<'_>,
+    streams: [(Value, Direction); 2],
+    count: Value,
+) -> Value {
+    emit_loop(b, streams, count).0
 }
 
 fn emit_loop(

@@ -18,6 +18,8 @@ use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
 use std::{collections::BTreeMap, mem::offset_of};
 mod batch;
 pub(super) mod cells;
+mod compact_vectors;
+pub(super) use compact_vectors::OpposingDot;
 pub(super) use cells::SameCell;
 pub(super) mod paired_terms;
 mod streams;

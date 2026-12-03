@@ -170,7 +170,7 @@ impl AdmittedView {
     }
 }
 
-fn source_geometry(plan: &Plan, array: &Array, child: &SourceMatrix) -> Option<[u64; 3]> {
+pub(super) fn source_geometry(plan: &Plan, array: &Array, child: &SourceMatrix) -> Option<[u64; 3]> {
     use mech_engine::native_artifact::NativeIterationAction;
 
     if array.width != child.width || !matches!(child.width, 1 | 2 | 4 | 8) {
@@ -575,7 +575,7 @@ pub(super) fn emit_from_views_recorded(
 #[path = "numeric_phase_row_dots.rs"]
 pub(super) mod row_dots;
 
-fn fold_count(
+pub(super) fn fold_count(
     b: &mut FunctionBuilder<'_>,
     source: &crate::native_artifact::program::prepare::numeric_phase::Reduction,
     first: Value,
