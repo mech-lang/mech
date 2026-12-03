@@ -1,0 +1,3 @@
+# Bound live values while projecting four independent columns
+
+The unrolled four-column trial caused a confirmed compiled-entry regression. The emitted loops carried substantially more stacked vectors. The revised schedule uses a counted four-row chunk in each dot and residual pass. A chunk shares each factor across both pairs and limits the number of loaded rows live before arithmetic. Keep the old fixed-row pair and scalar emitters for the column remainder, with factor preparation after the widened loop. The whole private phase still handles all aborts and source replay. Compare the new physical stack access per reached tile and both timing boundaries against the current accepted compiler on the unchanged optimization case.

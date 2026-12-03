@@ -1,0 +1,47 @@
+{
+  "cases": [
+    "gramschmidt"
+  ],
+  "decision": "The unrolled four-column schedule regressed compiled-entry time in both matched campaigns. Its expanded live set increased stack-vector reloads in the reached projection loop. Continue with bounded row groups.",
+  "retained_for_suite": false,
+  "measured_source": "8b34771a6ec0acde179a9043636b3e7e1ba132aa plus four-columns.patch (untagged local experiment)",
+  "previous_source": "8b34771a6ec0acde179a9043636b3e7e1ba132aa",
+  "physical_compatibility": {
+    "A": {
+      "paired": {
+        "region": [
+          "0x13cc",
+          "0x18bc"
+        ],
+        "static_instructions": 316,
+        "vector_stack_load_instructions": 14,
+        "successful_selected_tiles": 210,
+        "vector_stack_loads_on_successful_fixture": 2940
+      }
+    },
+    "B": {
+      "paired": {
+        "region": [
+          "0x13fc",
+          "0x18f8"
+        ],
+        "static_instructions": 319,
+        "vector_stack_load_instructions": 21,
+        "successful_selected_tiles": 14,
+        "vector_stack_loads_on_successful_fixture": 294
+      },
+      "quartet": {
+        "region": [
+          "0x18f8",
+          "0x2308"
+        ],
+        "static_instructions": 644,
+        "vector_stack_load_instructions": 48,
+        "successful_selected_tiles": 98,
+        "vector_stack_loads_on_successful_fixture": 4704
+      }
+    }
+  },
+  "matched_component_plan": "b1b5ebfc2fb3c9800e6ab235e5efd2170410a90d8b7a80e3cdf7ba02acb58c1e",
+  "physical_evidence_sha256": "57010817ab554ba6bef805a021a3ddf190bcd1307792a6e0a80707b08fe1f95e"
+}

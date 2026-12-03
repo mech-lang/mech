@@ -1,0 +1,97 @@
+{
+  "cases": [
+    "gramschmidt"
+  ],
+  "decision": "Row blocking removed the wide-loop spill reloads. The reached dot and residual loops reload each normalized factor and add both row-group backedges. Both entry campaigns regressed against the same current compiler. Retain the accepted pair schedule.",
+  "retained_for_suite": false,
+  "measured_source": "8b34771a6ec0acde179a9043636b3e7e1ba132aa plus measured-bounded-source.patch (untagged local experiment)",
+  "previous_source": "8b34771a6ec0acde179a9043636b3e7e1ba132aa",
+  "physical_compatibility": {
+    "suffix_counts": {
+      "shape": [
+        20,
+        30
+      ],
+      "old_pairs": 210,
+      "wide_groups": 98,
+      "remainder_pairs": 14,
+      "scalar_tails": 15
+    },
+    "original": {
+      "full_pairs": {
+        "interval": [
+          "0x13cc",
+          "0x18bc"
+        ],
+        "instructions": 316,
+        "executions": 210,
+        "vector_stack_loads_per_execution": 14,
+        "vector_stack_loads": 2940
+      }
+    },
+    "unrolled_trial": {
+      "full_groups": {
+        "interval": [
+          "0x18f8",
+          "0x2308"
+        ],
+        "instructions": 644,
+        "executions": 98,
+        "vector_stack_loads_per_execution": 48,
+        "vector_stack_loads": 4704
+      },
+      "remainder_pairs": {
+        "interval": [
+          "0x13fc",
+          "0x18f8"
+        ],
+        "instructions": 319,
+        "executions": 14,
+        "vector_stack_loads_per_execution": 21,
+        "vector_stack_loads": 294
+      }
+    },
+    "blocked_trial": {
+      "four_column_span": {
+        "interval": [
+          "0x18c0",
+          "0x1ae0"
+        ],
+        "instructions": 136,
+        "executions": 98,
+        "vector_stack_loads_per_execution": 1,
+        "vector_stack_loads": 98
+      },
+      "dot_row_group": {
+        "interval": [
+          "0x18e0",
+          "0x1970"
+        ],
+        "instructions": 36,
+        "executions": 490,
+        "vector_stack_loads_per_execution": 0,
+        "vector_stack_loads": 0,
+        "factor_loads": 1960
+      },
+      "residual_row_group": {
+        "interval": [
+          "0x19b4",
+          "0x1ac4"
+        ],
+        "instructions": 68,
+        "executions": 490,
+        "vector_stack_loads_per_execution": 0,
+        "vector_stack_loads": 0,
+        "factor_loads": 1960
+      }
+    },
+    "method": "Executed-visit census follows the successful loop bounds. Disassembly ranges exclude scalar tails and unsuccessful exits.",
+    "assembly_sha256": {
+      "initial-A-phase.asm": "471f65d9d740051351c37eb4bc3eceb993148c84dcebd4223ee20eaee8fe5f76",
+      "initial-B-phase.asm": "db6e4c80c0ef4045662dfd49487c07507e1beb9c3f96df36824736890aca85ba",
+      "B-blocked-phase.asm": "92795082e86c917a33120664e41a0fef33ca937439016ac460c05cc8af2a1765"
+    }
+  },
+  "matched_component_plan": "1196ca8aa6794e4ddf39f76f5478cf1528d1dfccfadd1ccc38d45b71f05d9206",
+  "physical_evidence_sha256": "b2d3a4b9ac9466576478f0289e70898e36b0cfac489b0a953fc9e47fb5c4518a"
+}
