@@ -1,0 +1,12 @@
+{
+  "compiler": {
+    "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/compiler",
+    "sha256": "7b02dc5549ea7ca85a74e097095b67e1c2b689e6aad2134191d7a779e8a7ac37"
+  },
+  "arm": {
+    "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/arm/arm.json",
+    "sha256": "8cabc038c4c862e59b3cfade6a7d21512db6ca80ed58f49253068f0b4f3c850c"
+  },
+  "source": "8e7ec03f39c1c8b0d1cea4f99e920dc59f22f0cf",
+  "report": "5832f629a1049ca3c01de60071377302eb068004"
+}

@@ -1,0 +1,27 @@
+{
+  "cases": [
+    "correlation",
+    "deriche",
+    "durbin"
+  ],
+  "decision": "The linked scalar-map witness shows exact private result sizing and release before ordinary replay. Grouped projections have precedence, so Gram\u2013Schmidt Object and worker identities match the prior compiler. Across the three changed optimization benchmarks confirmation improved 2.22 percent on complete calls and 2.77 percent at compiled entry. The separate all-15 comparison moved from 1.409\u00d7 to 1.378\u00d7 complete and from 1.446\u00d7 to 1.434\u00d7 compiled entry. Both all-15 intervals span zero. These results and this decision precede any holdout timing.",
+  "retained_for_suite": true,
+  "measured_source": "9cfb2610834d08d89071b5b2bb3f980db485a1b2",
+  "previous_source": "8e7ec03f39c1c8b0d1cea4f99e920dc59f22f0cf",
+  "physical_compatibility": {
+    "source": "9cfb2610834d08d89071b5b2bb3f980db485a1b2",
+    "compiler_sha256": "7774706dad1385df8fddcf5ee31081778b7e1871403fb90892f9ff278459c274",
+    "source_patch_sha256": "24d860f4ae8389160a9fdd563f432b850a36ac4dce4b2ade844e234ab24735f0",
+    "release_tests": {
+      "passed": 106,
+      "failed": 0,
+      "sha256": "aaa304d09a570e64e8d437ee1ec8de275ecda06a0ffc8e4d01901e10c309ee3e"
+    },
+    "source_witness_sha256": "13ebe93adf366ab35e22db92d2a9cd02e4fee70e33809dd01cf74a8dc108b676",
+    "nominal_work_sha256": "5d51ac13bd03e7682f43867783ef5ba30a5b29f8be567109395572e46f8f9ad2",
+    "scope_sha256": "0c2be3806eb8c5a9ed7962453dcbd8be9f0338b2dc724833880f8ae4a2a88df5",
+    "holdout_timing_observations": 0
+  },
+  "matched_component_plan": "c01ccb0af050c50e8e8027dbda798cd9a6d5cac7ad98b826b11db8772a25107a",
+  "physical_evidence_sha256": "e34890af3135f66c302a151cca8f67b39db8b7ffbf85b9bf05c69bcfcfdd2ed3"
+}

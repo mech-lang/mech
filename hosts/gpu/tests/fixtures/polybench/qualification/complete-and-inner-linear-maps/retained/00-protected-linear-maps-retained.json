@@ -1,0 +1,88 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the checked outlined lowering for source-closed scalar comprehensions. The three changed optimization programs improved 2.22 percent on complete calls and 2.77 percent at compiled entry in fresh confirmation. The entry interval excludes zero. The earlier Gram\u2013Schmidt regression is resolved by preserving its complete Object and both workers byte for byte through larger-projection precedence. Linked witnesses prove full result publication, exact replay and bounded stability.",
+  "scope": [
+    "correlation",
+    "deriche",
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/compiler",
+      "sha256": "7b02dc5549ea7ca85a74e097095b67e1c2b689e6aad2134191d7a779e8a7ac37"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/compiler",
+      "sha256": "7774706dad1385df8fddcf5ee31081778b7e1871403fb90892f9ff278459c274"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/intent.json",
+    "sha256": "deb0070143935811b8af630013ad4b26ad081b2bb57bf3f19f23b5b6aca9e9a3"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/plan.json",
+    "sha256": "c01ccb0af050c50e8e8027dbda798cd9a6d5cac7ad98b826b11db8772a25107a"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/screen-whole/result.json",
+        "sha256": "06f5cfb9cb1e6bd119439ea474c1ea0b7a0fd343b8a38eba8ffd03816aa837c0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/screen-whole/observations.jsonl",
+        "sha256": "1c8e96ab8ac09261b1e1a3fa299f5d1992dbd5952c552c7df81f1407cf6c7423"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/screen-entry/result.json",
+        "sha256": "50b706eb3e3e5818880123c3e07202489d6b964fb3dc96769bbfe76ed699cc04"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/screen-entry/observations.jsonl",
+        "sha256": "58b99deeedf2f64102e3391fab3c5895913736b3843c5a5ee35b70a871968217"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/confirm-whole/result.json",
+        "sha256": "d2ae715166eba31bba964167fe398bf0da765094ea5e871c1cbb39fd3251d73d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/confirm-whole/observations.jsonl",
+        "sha256": "096678baa515de657aab8d8cf431d3fb8479d6f908d5677584057f13c617ffb4"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/confirm-entry/result.json",
+        "sha256": "cab48fd3dd7d8a35ac25f334de01909b6a1eda902b0f24af511ab4f46163866d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/studies/protected-linear-maps/confirm-entry/observations.jsonl",
+        "sha256": "f2ff12f85871d5835471a278f7f6669cd21c2c1fa1b45047334be6c23311ae67"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/candidate-qualification.json",
+      "sha256": "e34890af3135f66c302a151cca8f67b39db8b7ffbf85b9bf05c69bcfcfdd2ed3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/work-evidence.json",
+      "sha256": "13ebe93adf366ab35e22db92d2a9cd02e4fee70e33809dd01cf74a8dc108b676"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/outlined-source-work.json",
+      "sha256": "0ac12902055529dc35323fa550f226bbb411277c609301fc418ec78ed2db7006"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/scope.json",
+      "sha256": "0c2be3806eb8c5a9ed7962453dcbd8be9f0338b2dc724833880f8ae4a2a88df5"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

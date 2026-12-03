@@ -1,0 +1,108 @@
+{
+  "scope": "optimization15 only",
+  "qualifications": {
+    "A": {
+      "qualification_sha256": "c0cdfca48620537dd6d5b1160f1869264f3fc11a8eb16098ee50198dfed07b43",
+      "source_and_decoded_programs": 30
+    },
+    "B": {
+      "qualification_sha256": "e2f0b0b43f23387536d3152e9bd79e3bacb5ae3cf698a211cf26316467904a6e",
+      "source_and_decoded_programs": 30
+    }
+  },
+  "changed": {
+    "object": [
+      "correlation",
+      "deriche",
+      "durbin"
+    ],
+    "entry": [
+      "correlation",
+      "deriche",
+      "durbin"
+    ],
+    "whole": [
+      "correlation",
+      "deriche",
+      "durbin"
+    ]
+  },
+  "actual": {
+    "2mm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "3mm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "atax": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "bicg": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "cholesky": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "correlation": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "covariance": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "deriche": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "doitgen": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "durbin": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "gemm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "gramschmidt": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "mvt": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "nussinov": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "seidel-2d": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    }
+  },
+  "timing_observations": 0
+}

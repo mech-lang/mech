@@ -1,0 +1,54 @@
+{
+  "correlation": {
+    "previous": "052b50f5341b8c46ac00fa9f1d25263457aec07c6ae632eabd6701e75a8f2151",
+    "current": "d70a1fde448c2cf62d5d808898b21fad789f871b804f94914bef5b072a5ddc35",
+    "identical": false,
+    "entry_code_bytes": [
+      17228,
+      18156
+    ],
+    "entry_stack_bytes": [
+      1232,
+      1360
+    ]
+  },
+  "deriche": {
+    "previous": "640f6f2698cd6b944a0fd3111b88bf247edd9edf67df4532ea73bd1a63cd0060",
+    "current": "a9d16691365337927c818d48df7ac68ddc31ea6bbb57180f3caf214251f824b7",
+    "identical": false,
+    "entry_code_bytes": [
+      38080,
+      40160
+    ],
+    "entry_stack_bytes": [
+      38640,
+      38784
+    ]
+  },
+  "durbin": {
+    "previous": "7d7068f9e4c45f3ba189de8e6a98ee67c8b6c4285c33ace99a831a6ee25d3ce7",
+    "current": "545e00b0986b80ea760f562f28421bc8ec0507a01fc3e0954c0fa9f550bcd11e",
+    "identical": false,
+    "entry_code_bytes": [
+      6952,
+      7628
+    ],
+    "entry_stack_bytes": [
+      1296,
+      1408
+    ]
+  },
+  "gramschmidt": {
+    "previous": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+    "current": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+    "identical": true,
+    "entry_code_bytes": [
+      40628,
+      40628
+    ],
+    "entry_stack_bytes": [
+      30240,
+      30240
+    ]
+  }
+}

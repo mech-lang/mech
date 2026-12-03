@@ -1,0 +1,1671 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "component",
+  "id": "outlined-linear-maps/4a0e2a1ac023080e31a661d3ce8dc9bb974f89517eeef4411ccadbbd3c280f36",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "bd6d2880bd742d59dcbe6715e58cd53a0b4f1062a1de4fc0aa8327899ec31c44"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/arm/arm.json",
+      "sha256": "8cabc038c4c862e59b3cfade6a7d21512db6ca80ed58f49253068f0b4f3c850c"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-linear-maps/qualified-candidate/arm/arm.json",
+      "sha256": "6ebfa5509f788b568f0a10a865c20034455b3e4ccd33e77e83620d480f41e30e"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/compiler",
+      "sha256": "7b02dc5549ea7ca85a74e097095b67e1c2b689e6aad2134191d7a779e8a7ac37"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-linear-maps/compiler",
+      "sha256": "b1c2d48b85c20a14f4b306ff4c23c953d88414d1e044eb2034d602072d8a94d0"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "correlation",
+    "deriche",
+    "durbin",
+    "gramschmidt"
+  ],
+  "actors": {
+    "whole": {
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "0d3f2863f5fcfd3c21d0f17caa0cd4288fade9bc55bf9c4d23fde020268c2ca5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/outlined-linear-maps/qualified-candidate/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "a2063eed6e2305e598d7d58e906f540393d876de9fc44c5613986451ac1da4ff",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/strict-complete",
+            "whole"
+          ],
+          "sha256": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "deriche": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/arm/whole/arm/deriche/original/worker",
+            "whole"
+          ],
+          "sha256": "58f9897c38bbce4a484750c8f649207e6aabd1f661efca9689a189e02ab65845",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/outlined-linear-maps/qualified-candidate/arm/whole/arm/deriche/original/worker",
+            "whole"
+          ],
+          "sha256": "0f37d81e9efbcf26e2a4e5f21b442b72aea57e1cf92feb2b3d1c33baff9e5ed7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/deriche/strict-complete",
+            "whole"
+          ],
+          "sha256": "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "durbin": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/arm/whole/arm/durbin/original/worker",
+            "whole"
+          ],
+          "sha256": "182a927f465121b9f1db2abe78e8ccd4d7d0a30ca91befe85c851db5d69e478b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/outlined-linear-maps/qualified-candidate/arm/whole/arm/durbin/original/worker",
+            "whole"
+          ],
+          "sha256": "f18b85cb20ef2d38e10e28d5ac8486d8d277990853e23e4c3d8c0779596d3763",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/durbin/strict-complete",
+            "whole"
+          ],
+          "sha256": "7336bf81e1ade3eb0862abd9cc4a948f08da75d43f9c6b771ba9398a8f3a13c5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gramschmidt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/arm/whole/arm/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "bbc7c3884ad83f1edf991221d2229965acaab02f2cf79955bd6e138216f08376",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/outlined-linear-maps/qualified-candidate/arm/whole/arm/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "d2b03aa3d1a4a55bff4772df1b2ddb730ff0f9b7db3f44a91184ed6a4fc2f699",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/strict-complete",
+            "whole"
+          ],
+          "sha256": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/entry/correlation/original/worker",
+            "sample"
+          ],
+          "sha256": "a64b386e70479d0245824bd80b29301e618e5e08248f74c7c2348e39cc0825b5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/outlined-linear-maps/qualified-candidate/entry/correlation/original/worker",
+            "sample"
+          ],
+          "sha256": "fdcb02e41b08f7c3f25eca560134371f0c68adc3cf1f035924d7faabd70e4b02",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/correlation",
+            "1"
+          ],
+          "sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "deriche": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/entry/deriche/original/worker",
+            "sample"
+          ],
+          "sha256": "b7f277057822b9f380febf2e7bcb877a038c166cedab0832cac79d6b64792b09",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/outlined-linear-maps/qualified-candidate/entry/deriche/original/worker",
+            "sample"
+          ],
+          "sha256": "7575b32710c1d06c1e90200a44c251aaaa363717f9f6f0dec4c8737144f1c634",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/deriche",
+            "1"
+          ],
+          "sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "durbin": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/entry/durbin/original/worker",
+            "sample"
+          ],
+          "sha256": "26f97db63f7c13656158c6f0c0f6016f150cc95759c5d16568a1021a1207b3ea",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/outlined-linear-maps/qualified-candidate/entry/durbin/original/worker",
+            "sample"
+          ],
+          "sha256": "9319188b40d13353e260c015e56d8c58dd1d03d0ca6eac0afd0d4d91a872bea3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin",
+            "1"
+          ],
+          "sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gramschmidt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/qualified-candidate/entry/gramschmidt/original/worker",
+            "sample"
+          ],
+          "sha256": "22a0ab1cb504190cba9ced6feb44f42f2053db1087809e9716c563eb0a02f3aa",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/outlined-linear-maps/qualified-candidate/entry/gramschmidt/original/worker",
+            "sample"
+          ],
+          "sha256": "ddddd2f108531769f978a5f3f31e1daf2ba4f766e68b794ff1d80f2d7bb9a876",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gramschmidt",
+            "1"
+          ],
+          "sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "screen-whole": {
+      "scope": [
+        "correlation",
+        "deriche",
+        "durbin",
+        "gramschmidt"
+      ],
+      "population": [
+        "correlation",
+        "deriche",
+        "durbin",
+        "gramschmidt"
+      ],
+      "group": "screen",
+      "lane": "whole",
+      "seed": 8794471164924674624,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "deriche",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "durbin",
+            "gramschmidt",
+            "deriche",
+            "correlation"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "deriche",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "durbin",
+            "correlation",
+            "deriche",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt",
+            "correlation",
+            "deriche",
+            "durbin"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CBA",
+          "cases": [
+            "deriche",
+            "correlation",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "durbin",
+            "correlation",
+            "gramschmidt",
+            "deriche"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt",
+            "correlation",
+            "deriche",
+            "durbin"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "correlation",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt",
+            "durbin",
+            "deriche",
+            "correlation"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BAC",
+          "cases": [
+            "deriche",
+            "durbin",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "durbin",
+            "deriche",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "deriche",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ABC",
+          "cases": [
+            "durbin",
+            "deriche",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "deriche",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "durbin",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt",
+            "durbin",
+            "correlation",
+            "deriche"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "correlation",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "gramschmidt",
+            "deriche",
+            "durbin"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt",
+            "correlation",
+            "durbin",
+            "deriche"
+          ]
+        }
+      ]
+    },
+    "screen-entry": {
+      "scope": [
+        "correlation",
+        "deriche",
+        "durbin",
+        "gramschmidt"
+      ],
+      "population": [
+        "correlation",
+        "deriche",
+        "durbin",
+        "gramschmidt"
+      ],
+      "group": "screen",
+      "lane": "entry",
+      "seed": 18259516728751861713,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt",
+            "correlation",
+            "deriche",
+            "durbin"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "deriche",
+            "durbin",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt",
+            "durbin",
+            "deriche",
+            "correlation"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "deriche",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "durbin",
+            "gramschmidt",
+            "deriche"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "deriche",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "durbin",
+            "gramschmidt",
+            "correlation",
+            "deriche"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ABC",
+          "cases": [
+            "deriche",
+            "correlation",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "durbin",
+            "correlation",
+            "gramschmidt",
+            "deriche"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt",
+            "durbin",
+            "correlation",
+            "deriche"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "deriche",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "correlation",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BAC",
+          "cases": [
+            "durbin",
+            "gramschmidt",
+            "deriche",
+            "correlation"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "deriche",
+            "correlation",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "correlation",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ABC",
+          "cases": [
+            "durbin",
+            "correlation",
+            "gramschmidt",
+            "deriche"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "deriche",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "deriche",
+            "durbin",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "durbin",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt",
+            "correlation",
+            "deriche",
+            "durbin"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "durbin",
+            "deriche",
+            "gramschmidt"
+          ]
+        }
+      ]
+    },
+    "confirm-whole": {
+      "scope": [
+        "correlation",
+        "deriche",
+        "durbin",
+        "gramschmidt"
+      ],
+      "population": [
+        "correlation",
+        "deriche",
+        "durbin",
+        "gramschmidt"
+      ],
+      "group": "confirm",
+      "lane": "whole",
+      "seed": 7206293848515704662,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CAB",
+          "cases": [
+            "deriche",
+            "correlation",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt",
+            "correlation",
+            "deriche",
+            "durbin"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "deriche",
+            "durbin",
+            "correlation",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt",
+            "durbin",
+            "deriche",
+            "correlation"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt",
+            "durbin",
+            "correlation",
+            "deriche"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "durbin",
+            "correlation",
+            "gramschmidt",
+            "deriche"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "gramschmidt",
+            "durbin",
+            "deriche"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BAC",
+          "cases": [
+            "deriche",
+            "correlation",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt",
+            "durbin",
+            "deriche",
+            "correlation"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "gramschmidt",
+            "deriche",
+            "durbin"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "durbin",
+            "deriche",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CBA",
+          "cases": [
+            "deriche",
+            "correlation",
+            "durbin",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BCA",
+          "cases": [
+            "durbin",
+            "deriche",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ABC",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BCA",
+          "cases": [
+            "durbin",
+            "deriche",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BAC",
+          "cases": [
+            "durbin",
+            "correlation",
+            "gramschmidt",
+            "deriche"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ABC",
+          "cases": [
+            "durbin",
+            "deriche",
+            "correlation",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt",
+            "correlation",
+            "durbin",
+            "deriche"
+          ]
+        }
+      ]
+    },
+    "confirm-entry": {
+      "scope": [
+        "correlation",
+        "deriche",
+        "durbin",
+        "gramschmidt"
+      ],
+      "population": [
+        "correlation",
+        "deriche",
+        "durbin",
+        "gramschmidt"
+      ],
+      "group": "confirm",
+      "lane": "entry",
+      "seed": 6165826005422590332,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CAB",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BAC",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "durbin",
+            "correlation",
+            "deriche",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "durbin",
+            "deriche",
+            "correlation",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "gramschmidt",
+            "durbin",
+            "deriche"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "deriche",
+            "durbin",
+            "correlation",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "durbin",
+            "correlation",
+            "deriche",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "durbin",
+            "deriche",
+            "correlation",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CBA",
+          "cases": [
+            "durbin",
+            "gramschmidt",
+            "correlation",
+            "deriche"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "gramschmidt",
+            "durbin",
+            "deriche"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "deriche",
+            "gramschmidt",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BCA",
+          "cases": [
+            "deriche",
+            "durbin",
+            "correlation",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "durbin",
+            "gramschmidt",
+            "deriche"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "durbin",
+            "deriche",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "durbin",
+            "gramschmidt",
+            "deriche"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "deriche",
+            "durbin",
+            "correlation",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "durbin",
+            "gramschmidt",
+            "deriche",
+            "correlation"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ABC",
+          "cases": [
+            "deriche",
+            "durbin",
+            "gramschmidt",
+            "correlation"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "correlation",
+            "durbin"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "durbin",
+            "gramschmidt",
+            "correlation",
+            "deriche"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/outlined-linear-maps/studies/outlined-linear-maps/intent.json",
+    "sha256": "4a0e2a1ac023080e31a661d3ce8dc9bb974f89517eeef4411ccadbbd3c280f36"
+  }
+}

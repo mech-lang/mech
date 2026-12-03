@@ -1,0 +1,54 @@
+{
+  "aggregate": {
+    "previous_ratio": 2.1098473041659083,
+    "new_ratio": 2.084577109180592,
+    "speedup_percent": 1.2122456336119303,
+    "speedup_interval95": [
+      0.9852723227445468,
+      1.0385791428278934
+    ]
+  },
+  "programs": {
+    "gramschmidt": {
+      "previous_ratio": 4.092,
+      "new_ratio": 4.25848275862069,
+      "speedup_percent": -3.9094383623761164,
+      "speedup_interval95": [
+        0.8820249843475149,
+        0.9891621099505581
+      ]
+    },
+    "deriche": {
+      "previous_ratio": 2.2764115226337442,
+      "new_ratio": 2.2270123456790123,
+      "speedup_percent": 2.2181815494008994,
+      "speedup_interval95": [
+        1.008224225277979,
+        1.0367562038601796
+      ]
+    },
+    "durbin": {
+      "previous_ratio": 1.5257341332491314,
+      "new_ratio": 1.4995263656457212,
+      "speedup_percent": 1.747736365550634,
+      "speedup_interval95": [
+        0.9741414977244519,
+        1.1044332723948809
+      ]
+    },
+    "correlation": {
+      "previous_ratio": 1.3942441744672376,
+      "new_ratio": 1.327823142800239,
+      "speedup_percent": 5.002249887505639,
+      "speedup_interval95": [
+        1.0092413176330304,
+        1.1083766432283704
+      ]
+    }
+  },
+  "coverage": 4,
+  "population": 4,
+  "observations": 288,
+  "observations_sha256": "401a202457a58be9c5b8026c077fe8943b995d414ed402bae0015c8a4b0d8f48",
+  "plan_sha256": "edacf577e2dd8976c006f9f99ed8c35dc7d27bc877e5b9b2c0bdc83641057dae"
+}
