@@ -45,7 +45,7 @@ pub(super) fn preserve_captured_division(b: &mut FunctionBuilder<'_>, word: Valu
         && let Some(producer) = dfg.value_def(*scalar).inst()
         && dfg.insts[producer].opcode() == Opcode::Fdiv
     {
-        b.func.source_placed_divisions.insert(producer);
+        b.func.preserve_value_placement(*scalar);
     }
 }
 

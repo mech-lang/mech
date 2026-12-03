@@ -1,6 +1,6 @@
 # Compact PolyBench compiler brief
 
-Compile the 30 unchanged MINI/F64 Mech programs. Infer storage requirements from their operators, shapes, ownership, aliases, uses and lifetimes. A caller supplies application inputs and receives application outputs. Internal matrices and their layouts are compiler decisions. The target is a complete-call ratio below 1× strict C for each of the 15 optimization programs. The frozen holdout reports transfer separately.
+Compile the 30 unchanged MINI/F64 Mech programs. Infer storage requirements from their operators, shapes, ownership, aliases, uses and lifetimes. A caller supplies application inputs and receives application outputs. Internal matrices and their layouts are compiler decisions. The target is below 1× strict C at both the complete-call and ordinary compiled-entry boundaries for each of the 15 optimization programs. The frozen holdout reports transfer separately.
 
 The optional caller-workspace API uses the compiler's capacity calculation. The ordinary entry chooses storage automatically. The compiler must preserve checked geometry and arithmetic, simultaneous reads, source-order failure and ordinary fallback. Choose transformations on the fixed optimization 15, qualify original and decoded artifacts on all 30, and freeze the selected compiler and workers before timing the holdout.
 
@@ -37,6 +37,8 @@ The optional caller-workspace API uses the compiler's capacity calculation. The 
 | Inner compiled entry | Time the complete ordinary entry with descriptors and heap context ready. The entry still constructs its owned outputs. | Time the published kernel. |
 
 Keep the two primary timing histories independent. The primary inner measurement times the whole generated entry with the host prepared. Report additional direct-output measurements in their own table containing only supported programs. Compare each boundary with a freshly measured previous compiler and its corresponding C control. Report previous Mech/C, new Mech/C, speedup percentage and uncertainty. Publish the equal-weight geometric mean for a partition only when all 15 members have matched observations at that boundary. Compute and validate all actual results before freeing their storage. No numerical intermediates are prepared outside either clock.
+
+Before timing a candidate, verify the executed work it removes. Use fresh paired controls at both boundaries and compare the full linked executables. Variation in identical workers is evidence about the measurement. Investigate changes in affected workers and retain confirmed local gains for integration, including entry gains with inconclusive complete-call results. Keep holdout measurements separate from selection.
 
 Track the count of programs with an unrounded complete-call Mech/C ratio below 1.0 in each 15-program partition. Record both compiler counts and name the current winners. Track the compiled-entry count separately. The latest full report covers both timing boundaries for all 30 programs. Each partition is sorted by its current complete-call Mech/C ratio. Direct-output comparisons list only the programs with paired measurements. Run `python3 verify.py` in the report directory to check both primary measurements and the direct-output observations against the retained worker identities and process output.
 

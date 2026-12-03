@@ -19,7 +19,7 @@ fn function(pairs: bool, quartets: bool, gram: bool) -> Function {
         } else {
             emit_body(
                 &mut b, args[0], args[1], args[2], args[3], args[4], args[5], None, pairs,
-                quartets, true, None, done,
+                quartets, true, false, None, done,
             );
         }
         b.switch_to_block(done);

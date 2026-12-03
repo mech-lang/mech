@@ -316,7 +316,13 @@ impl Tail {
         &self, b: &mut FunctionBuilder<'_>, words: &Words, layout: &Layout,
     ) -> CompactReductionTail {
         let scalar = read_f64(b, words, layout, self.scalar);
-        let scalar = self.unary.map_or(scalar, |op| f64_unary(b, op, scalar));
+        let scalar = self.unary.map_or(scalar, |op| {
+            let value = f64_unary(b, op, scalar);
+            if op == Op::F64Sqrt {
+                b.func.preserve_value_placement(value);
+            }
+            value
+        });
         let Kernel::Elementwise(operation) = self.operation.kernel else {
             unreachable!("proved scalar broadcast");
         };

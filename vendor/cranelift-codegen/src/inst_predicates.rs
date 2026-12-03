@@ -67,7 +67,7 @@ pub fn is_pure_for_egraph(func: &Function, inst: Inst) -> bool {
 
     // An embedder may identify an existing source definition shared by
     // several consumers. Preserve its placement in the egraph skeleton.
-    if op == Opcode::Fdiv && func.source_placed_divisions.contains(&inst) {
+    if func.source_placed_insts.contains(&inst) {
         return false;
     }
 

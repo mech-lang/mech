@@ -272,10 +272,9 @@ pub struct FunctionStencil {
     /// threshold specified here.
     pub stack_limit: Option<ir::GlobalValue>,
 
-    /// Scalar divisions whose original definition supplies a shared source value.
-    /// Egraph elaboration leaves each of these in its original block.
-    #[cfg_attr(feature = "enable-serde", serde(default))]
-    pub source_placed_divisions: BTreeSet<Inst>,
+    /// Definitions whose existing block placement is retained by egraph elaboration.
+    #[cfg_attr(feature = "enable-serde", serde(default, alias = "source_placed_divisions"))]
+    pub source_placed_insts: BTreeSet<Inst>,
 }
 
 impl FunctionStencil {
@@ -308,7 +307,7 @@ impl FunctionStencil {
         self.srclocs.clear();
         self.debug_tags.clear();
         self.stack_limit = None;
-        self.source_placed_divisions.clear();
+        self.source_placed_insts.clear();
     }
 
     /// Creates a jump table in the function, to be used by `br_table` instructions.
@@ -486,6 +485,14 @@ impl core::ops::DerefMut for Function {
 }
 
 impl Function {
+    /// Keep this definition outside egraph expression rebuilding. Use when the
+    /// existing definition is already placed to serve repeated consumers.
+    pub fn preserve_value_placement(&mut self, value: ir::Value) {
+        if let Some(inst) = self.dfg.value_def(value).inst() {
+            self.source_placed_insts.insert(inst);
+        }
+    }
+
     /// Create a function with the given name and signature.
     pub fn with_name_signature(name: UserFuncName, sig: Signature) -> Self {
         Self {
@@ -519,7 +526,7 @@ impl Function {
                 aarch64_block_layout_thread_jumps: false,
                 srclocs: SecondaryMap::new(),
                 stack_limit: None,
-                source_placed_divisions: BTreeSet::new(),
+                source_placed_insts: BTreeSet::new(),
                 debug_tags: DebugTags::default(),
             },
             params: FunctionParameters::new(),

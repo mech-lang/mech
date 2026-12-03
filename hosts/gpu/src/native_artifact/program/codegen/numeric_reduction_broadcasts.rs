@@ -81,6 +81,10 @@ impl Terms for Broadcast<'_> {
                 scalar
             };
             let normalized = apply(b, operand, sum, scalar);
+            if self.route.axis == 0 {
+                // This definition feeds every row of the same column group.
+                b.func.preserve_value_placement(normalized);
+            }
             if let Some(cancelled) = self.cancelled {
                 finite(b, normalized, vector, cancelled);
             }
@@ -217,6 +221,9 @@ impl Broadcast<'_> {
         let sum = b.use_var(sum);
         let deviation = variance.finish_sum(b, sum, index, vector);
         let scale = variance.compact_tail.expect("proved scalar tail").apply(b, deviation, vector);
+        // Keep variance normalization, the threshold and the scale together
+        // at the completed sum. Each row still divides its centered cell.
+        b.func.preserve_value_placement(scale);
         indices(b, self.output_rows, |b, row| {
             let at = cell(b, row);
             let destination = address(b, output, at);
