@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "paired-reflected-simd",
+  "optimization_cases": [
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd/intent.md",
+      "sha256": "db2a5bf718322df4888c6e15f42d9c7401a85339a76b62ae45d5366425dbade7"
+    }
+  ],
+  "hypothesis": "Remove scalar loads, stores and arithmetic for two adjacent reflected update pairs using independent SIMD lanes.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

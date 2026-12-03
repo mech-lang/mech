@@ -1,0 +1,38 @@
+{
+  "whole": {
+    "previous_ratio": 1.2044678954802421,
+    "new_ratio": 1.1661452404797144,
+    "speedup_percent": 3.2862677538145313,
+    "interval_95_percent": [
+      -2.7585711757929565,
+      10.051259737248985
+    ],
+    "campaigns": [
+      "paired-reflected-simd-hoisted",
+      "paired-reflected-simd-hoisted-recheck"
+    ],
+    "observation_sha256": [
+      "1be7c75c246b3d42b4b95f7a0e83115d8ffc9c5854a60cf0d40b47909fd4f999",
+      "e0aeaf873c653016dcc3fd954d64e32a0003df885ad0c2f39a5753eb5e8868ba"
+    ],
+    "paired_triples_in_each_campaign": 24
+  },
+  "entry": {
+    "previous_ratio": 1.307354834371582,
+    "new_ratio": 1.2847937191458072,
+    "speedup_percent": 1.7560107034749972,
+    "interval_95_percent": [
+      -4.0358926051246025,
+      7.126331700742106
+    ],
+    "campaigns": [
+      "paired-reflected-simd-hoisted",
+      "paired-reflected-simd-hoisted-recheck"
+    ],
+    "observation_sha256": [
+      "ebfa6fed533ea845c98b94a974e6384b754e9af71db895866857eea526e913aa",
+      "000c5beb53ac80e4f4433964ceaaa3785b42415a4b7aaf2c7bf42884c3d25dfc"
+    ],
+    "paired_triples_in_each_campaign": 24
+  }
+}

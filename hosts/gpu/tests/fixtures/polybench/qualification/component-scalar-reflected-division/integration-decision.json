@@ -1,0 +1,68 @@
+{
+  "cases": [
+    "durbin"
+  ],
+  "decision": "Retain the source-placed coefficient on the scalar schedule. The complete-call confirmations improved 5.04% and 9.05%. The pooled estimate is 7.03%, with both entry results and the pooled confidence interval reported. The SIMD candidates remain comparative evidence.",
+  "retained_for_suite": true,
+  "measured_source": "c1e6df1e795f354056d1c3f91077ef99b890a8b0",
+  "previous_source": "fef26024e3158ad4c3f080701fba32254ecbd815",
+  "physical_compatibility": {
+    "forms": {
+      "original": {
+        "A": {
+          "object_sha256": "1975346490db59ccd41e29b6046123ce6fe0928df143a285cf90fe29a313f675",
+          "phase_code_bytes": 2376,
+          "phase_stack_bytes": 832,
+          "phase_division_addresses": [
+            "6ac",
+            "6f0",
+            "75c",
+            "8a4"
+          ]
+        },
+        "B": {
+          "object_sha256": "2e303dc3c3c08d07c3b4bdadc897783e753a2c12c2a347d6a6d4d4bfd8e309e3",
+          "phase_code_bytes": 2208,
+          "phase_stack_bytes": 832,
+          "phase_division_addresses": [
+            "680"
+          ]
+        }
+      },
+      "decoded": {
+        "A": {
+          "object_sha256": "1975346490db59ccd41e29b6046123ce6fe0928df143a285cf90fe29a313f675",
+          "phase_code_bytes": 2376,
+          "phase_stack_bytes": 832,
+          "phase_division_addresses": [
+            "6ac",
+            "6f0",
+            "75c",
+            "8a4"
+          ]
+        },
+        "B": {
+          "object_sha256": "2e303dc3c3c08d07c3b4bdadc897783e753a2c12c2a347d6a6d4d4bfd8e309e3",
+          "phase_code_bytes": 2208,
+          "phase_stack_bytes": 832,
+          "phase_division_addresses": [
+            "680"
+          ]
+        }
+      }
+    },
+    "pivots": 39,
+    "scalar_pair_iterations_before": 380,
+    "scalar_pair_iterations_after": 380,
+    "cell_stores": 819,
+    "centers": 20,
+    "coefficient_divisions_before": 439,
+    "coefficient_divisions_after": 39,
+    "eliminated_coefficient_divisions": 400,
+    "identical_source_work_ledger": true,
+    "linked_checks": 276,
+    "edge_receipt_sha256": "a988c0a5807e19437882cfabec2188b9842c340706203762a98783c1a05bf61a"
+  },
+  "matched_component_plan": "96bbff5794403aa1ab8eba706da617706846b9c650b7c5493fddfbbcbeb7b590",
+  "physical_evidence_sha256": "8986529f61d81e73bbf746f405a0d91defe1e24002d99a7471266af06d96b691"
+}

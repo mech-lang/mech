@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The compact phase computes one captured quotient per pivot and updates independent reflected pairs in SIMD. The two complete-call confirmations have consistent positive point estimates with uncertainty. Both artifact forms validate exact outputs and source accounting. All other optimization executables match the baseline.",
+  "scope": [
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/compiler",
+      "sha256": "33c7a57c9a31898c1b984a6ddf78c97bd00d554e4487d6582730cf5bdf312cb8"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/compiler",
+      "sha256": "c049a261c6fb38447d27eb89ab6e00205bc7c2c257215b883cd7793cbb65e7f8"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/intent.json",
+    "sha256": "3ec4efd9279c3ce3566061e2fe353ddd53257971947b5936a991134aae50c1c6"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/plan.json",
+    "sha256": "df0337a09a430428be5173b6f4d10695aec046333228b1c916132985ba2cbb12"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/screen-whole/result.json",
+        "sha256": "44585df803d139dd7de8105d0d112992c8330fe9ffb1acd5ead1961ed8a33ae8"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/screen-whole/observations.jsonl",
+        "sha256": "ecdc882671925f8e361047b1e4d34c70043a61e6bf855be4e6bfbda43d02ff6b"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/screen-entry/result.json",
+        "sha256": "e7ace4ba081e518a24f033cf4a859487c20e1e5e46f84a29510a8eded8982651"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/screen-entry/observations.jsonl",
+        "sha256": "da03ffff744cce2f932308b639660646ecdf8174c40bd6627c5dd85fdda4839e"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/confirm-whole/result.json",
+        "sha256": "f4ac7960d75681b005048bb7696f8552ee28c133084d9e4d2f6d1e946fc29af9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/confirm-whole/observations.jsonl",
+        "sha256": "1be7c75c246b3d42b4b95f7a0e83115d8ffc9c5854a60cf0d40b47909fd4f999"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/confirm-entry/result.json",
+        "sha256": "97eb4b37a9842d0fa13086f12c21ff4627a299f99828050a4d90354417ee4955"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/studies/paired-reflected-simd-hoisted/confirm-entry/observations.jsonl",
+        "sha256": "ebfa6fed533ea845c98b94a974e6384b754e9af71db895866857eea526e913aa"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/physical.json",
+      "sha256": "839f479527dd985e9b157345bf0c846e84c1454fa1ade839b9e6b54cd0b7a7ec"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/pooled-confirmations.json",
+      "sha256": "94eb20c804a47f653c420db4f45f4b808e00cb4abc63ad3b1434d180d550d4be"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-reflected-simd-hoisted/scope.json",
+      "sha256": "67e135af57505c53a30113bea597b76ac5ecb5309ca0c6ca222a14b0f96eab53"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
