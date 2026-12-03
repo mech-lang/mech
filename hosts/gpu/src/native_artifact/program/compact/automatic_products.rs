@@ -30,6 +30,9 @@ use cranelift_module::{FuncId, Linkage, Module};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
+#[path = "automatic_product_rows.rs"]
+mod row_tiles;
+
 const STACK_LIMIT: usize = 8 * 1024;
 const DIRECT: &str = "mech_compact_f64_into_v1";
 const BODY: &str = "mech_compact_f64_products";
@@ -318,8 +321,9 @@ fn body<M: Module>(
     plan: &Plan,
     bytes: usize,
     stream_column: bool,
+    row_tiling: Option<row_tiles::Schedule<'_>>,
 ) -> Result<(FuncId, Json), NativeCompileError> {
-    let signature = signature(module, 2, 0);
+    let signature = signature(module, 2 + usize::from(row_tiling.is_some()), 0);
     let symbol = if stream_column { STREAM_BODY } else { BODY };
     let id = module
         .declare_function(symbol, Linkage::Local, &signature)
@@ -338,7 +342,10 @@ fn body<M: Module>(
         for (i, p) in plan.inputs.iter().enumerate() {
             pointers.insert(p.value, load(&mut b, packet, i)?);
         }
-        if stream_column {
+        if let Some(schedule) = row_tiling {
+            let rows = b.block_params(entry)[2];
+            schedule.emit(&mut b, plan, packet, out, rows, bytes, &pointers)?;
+        } else if stream_column {
             let [producer, consumer] = plan.steps.as_slice() else {
                 return Err(backend("streamed product requires two ordered products"));
             };
@@ -473,6 +480,7 @@ fn wrapper<M: Module>(
     name: &str,
     body: FuncId,
     streamed_body: Option<FuncId>,
+    row_tiled: bool,
     fallback: Option<FuncId>,
 ) -> Result<Json, NativeCompileError> {
     let signature = signature(module, 3, 2);
@@ -613,6 +621,8 @@ fn wrapper<M: Module>(
             b.ins().call(kernel, &[packet, pointer]);
             b.ins().jump(complete, &[]);
             b.switch_to_block(complete);
+        } else if row_tiled {
+            b.ins().call(kernel, &[packet, pointer, ready.result.rows]);
         } else {
             b.ins().call(kernel, &[packet, pointer]);
         }
@@ -691,9 +701,10 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     fallback: FuncId,
 ) -> Result<Json, NativeCompileError> {
     let bytes = plan.fixed_scratch_bytes.unwrap_or(STACK_LIMIT);
-    let (math, math_info) = body(module, plan, bytes, false)?;
+    let row_tiling = row_tiles::Schedule::derive(plan);
+    let (math, math_info) = body(module, plan, bytes, false, row_tiling)?;
     let streamed = plan.streams_column_product()
-        .then(|| body(module, plan, 0, true))
+        .then(|| body(module, plan, 0, true, None))
         .transpose()?;
     let streamed_body = streamed.as_ref().map(|(id, _)| *id);
     let call = wrapper(
@@ -706,6 +717,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         symbol,
         math,
         streamed_body,
+        row_tiling.is_some(),
         Some(fallback),
     )?;
     let direct = wrapper(
@@ -718,6 +730,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         DIRECT,
         math,
         streamed_body,
+        row_tiling.is_some(),
         None,
     )?;
     let mut info = json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
@@ -730,6 +743,9 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             "admission": "proved sole-use product, transposed left consumer, one result column",
             "reached_scratch_slots": 0,
         });
+    }
+    if let Some(schedule) = row_tiling {
+        info["row_tiled_product_chain"] = schedule.summary();
     }
     if !plan.epilogues.is_empty() {
         info["direct_refusals"]["matrix_operand_requires_broadcast"] = json!(UNSUPPORTED);

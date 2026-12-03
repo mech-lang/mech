@@ -104,6 +104,24 @@ pub(super) fn emit(
     b.ins().brif(valid, nonempty, &[], done, &[]);
     b.switch_to_block(nonempty);
     let rows = b.ins().udiv(count, columns);
+    row_bands(b, rows, quartets, done, |b, row, width, zero| {
+        emit_band(
+            b, left, right, output, row, columns, inner, width, zero,
+            epilogue, transposed_left, rows, wide_dense_tiles, nan_cancelled,
+        )
+    });
+}
+
+pub(in crate::native_artifact::program) const PRODUCT_TILE_ROWS: usize = 4;
+
+/// Traverse row bands using the same full quartets and paired or single tails.
+pub(in crate::native_artifact::program) fn row_bands(
+    b: &mut FunctionBuilder<'_>,
+    rows: Value,
+    quartets: bool,
+    done: Block,
+    mut emit: impl FnMut(&mut FunctionBuilder<'_>, Value, usize, Value) -> Block,
+) {
     let row = b.declare_var(types::I64);
     let zero = b.ins().iconst(types::I64, 0);
     b.def_var(row, zero);
@@ -122,10 +140,10 @@ pub(super) fn emit(
         let tails = b.create_block();
         let enough = b
             .ins()
-            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, PRODUCT_TILE_ROWS as i64);
         b.ins().brif(enough, four, &[], tails, &[]);
         b.switch_to_block(tails);
-        entries.push((four, 4));
+        entries.push((four, PRODUCT_TILE_ROWS));
     }
     let two = b
         .ins()
@@ -136,82 +154,104 @@ pub(super) fn emit(
     entries.extend([(pair, 2), (single, 1)]);
     for (entry, step) in entries {
         b.switch_to_block(entry);
-        let column = b.declare_var(types::I64);
-        b.def_var(column, zero);
-        let columns_header = b.create_block();
-        let columns_body = b.create_block();
-        let next_rows = b.create_block();
-        b.ins().jump(columns_header, &[]);
-        b.switch_to_block(columns_header);
-        let at_column = b.use_var(column);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, at_column, columns);
-        b.ins().brif(more, columns_body, &[], next_rows, &[]);
-        b.switch_to_block(columns_body);
-        let remaining = b.ins().isub(columns, at_column);
-        if wide_dense_tiles && step == 4 {
-            let tile_columns = b.create_block();
-            let tail_columns = b.create_block();
-            let four = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
-            b.ins().brif(four, tile_columns, &[], tail_columns, &[]);
-            b.switch_to_block(tile_columns);
-            tile(
-                b,
-                left,
-                right,
-                output,
-                at_row,
-                at_column,
-                columns,
-                inner,
-                step,
-                true,
-                epilogue,
-                transposed_left,
-                rows,
-                true,
-                nan_cancelled,
-            );
-            let next = b.ins().iadd_imm(at_column, 4);
-            b.def_var(column, next);
-            b.ins().jump(columns_header, &[]);
-            b.switch_to_block(tail_columns);
-        }
-        let two = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
-        let paired_columns = b.create_block();
-        let scalar_column = b.create_block();
-        b.ins().brif(two, paired_columns, &[], scalar_column, &[]);
-        for (block, vector, width) in [(paired_columns, true, 2), (scalar_column, false, 1)] {
-            b.switch_to_block(block);
-            tile(
-                b,
-                left,
-                right,
-                output,
-                at_row,
-                at_column,
-                columns,
-                inner,
-                step,
-                vector,
-                epilogue,
-                transposed_left,
-                rows,
-                false,
-                nan_cancelled,
-            );
-            let next = b.ins().iadd_imm(at_column, width);
-            b.def_var(column, next);
-            b.ins().jump(columns_header, &[]);
-        }
+        let next_rows = emit(b, at_row, step, zero);
         b.switch_to_block(next_rows);
         let next = b.ins().iadd_imm(at_row, step as i64);
         b.def_var(row, next);
         b.ins().jump(header, &[]);
     }
+}
+
+/// Emit one already admitted band without rechecking its height. The returned
+/// block follows all its column tiles.
+pub(super) fn emit_band(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    at_row: Value,
+    columns: Value,
+    inner: Value,
+    step: usize,
+    zero: Value,
+    epilogue: Option<&dyn ProductCell>,
+    transposed_left: bool,
+    rows: Value,
+    wide_dense_tiles: bool,
+    nan_cancelled: Option<Block>,
+) -> Block {
+    let column = b.declare_var(types::I64);
+    b.def_var(column, zero);
+    let columns_header = b.create_block();
+    let columns_body = b.create_block();
+    let next_rows = b.create_block();
+    b.ins().jump(columns_header, &[]);
+    b.switch_to_block(columns_header);
+    let at_column = b.use_var(column);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, at_column, columns);
+    b.ins().brif(more, columns_body, &[], next_rows, &[]);
+    b.switch_to_block(columns_body);
+    let remaining = b.ins().isub(columns, at_column);
+    if wide_dense_tiles && step == 4 {
+        let tile_columns = b.create_block();
+        let tail_columns = b.create_block();
+        let four = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
+        b.ins().brif(four, tile_columns, &[], tail_columns, &[]);
+        b.switch_to_block(tile_columns);
+        tile(
+            b,
+            left,
+            right,
+            output,
+            at_row,
+            at_column,
+            columns,
+            inner,
+            step,
+            true,
+            epilogue,
+            transposed_left,
+            rows,
+            true,
+            nan_cancelled,
+        );
+        let next = b.ins().iadd_imm(at_column, 4);
+        b.def_var(column, next);
+        b.ins().jump(columns_header, &[]);
+        b.switch_to_block(tail_columns);
+    }
+    let two = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    let paired_columns = b.create_block();
+    let scalar_column = b.create_block();
+    b.ins().brif(two, paired_columns, &[], scalar_column, &[]);
+    for (block, vector, width) in [(paired_columns, true, 2), (scalar_column, false, 1)] {
+        b.switch_to_block(block);
+        tile(
+            b,
+            left,
+            right,
+            output,
+            at_row,
+            at_column,
+            columns,
+            inner,
+            step,
+            vector,
+            epilogue,
+            transposed_left,
+            rows,
+            false,
+            nan_cancelled,
+        );
+        let next = b.ins().iadd_imm(at_column, width);
+        b.def_var(column, next);
+        b.ins().jump(columns_header, &[]);
+    }
+    next_rows
 }
 
 #[cfg(test)]

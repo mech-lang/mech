@@ -10,6 +10,26 @@ pub(in crate::native_artifact::program) mod gram;
 #[path = "numeric_product_rows.rs"]
 mod rows;
 
+pub(in crate::native_artifact::program) use rows::{PRODUCT_TILE_ROWS, row_bands};
+
+/// Both the inputs and destination start at the first row of this band.
+pub(in crate::native_artifact::program) fn emit_epilogue_row_band(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    columns: Value,
+    inner: Value,
+    width: usize,
+    zero: Value,
+    epilogue: &dyn ProductCell,
+) -> Block {
+    rows::emit_band(
+        b, left, right, output, zero, columns, inner, width, zero,
+        Some(epilogue), false, zero, false, None,
+    )
+}
+
 fn cell(
     b: &mut FunctionBuilder<'_>,
     left: Value,
