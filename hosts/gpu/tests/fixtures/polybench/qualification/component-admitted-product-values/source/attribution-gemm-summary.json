@@ -1,0 +1,40 @@
+{
+  "diagnostic_complete_call_slices": {
+    "binding": {
+      "A_over_B": 0.6746987951807228,
+      "paired_interval95_percent": [
+        -55.46666666666666,
+        73.21428571428572
+      ]
+    },
+    "native": {
+      "A_over_B": 1.0928462709284628,
+      "paired_interval95_percent": [
+        -31.73325668295487,
+        19.177732379979574
+      ]
+    },
+    "cleanup": {
+      "A_over_B": 0.9982847341337907,
+      "paired_interval95_percent": [
+        -14.383561643835618,
+        61.976047904191624
+      ]
+    }
+  },
+  "actors": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-product-values/attribution/gemm/A/worker",
+      "diagnostic_sha256": "e488fd07eefbff9308deba5366b8e690ea461d9dc87bb119dbd5cfee40966baf",
+      "published_sha256": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+      "Object_sha256": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-product-values/attribution/gemm/B/worker",
+      "diagnostic_sha256": "9e756bbead10c8475cee39b7abc8c65e56c9be47bc12e8b40f0501b24f7f8596",
+      "published_sha256": "4df07679326e7c4db25bf437d09db84e05a9586cdf5963b14a9295177fd710ed",
+      "Object_sha256": "6b34daf25c763e922c7d815365c79c457c9dd854d31db53a317576d9f968201c"
+    }
+  },
+  "raw_sha256": "2f0bd1f2d22f3e0502da17c86bed5aac21b29f86e03734e3c2009a11451f5089"
+}

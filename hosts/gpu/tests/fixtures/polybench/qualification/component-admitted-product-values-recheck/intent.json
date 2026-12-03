@@ -1,0 +1,29 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "admitted-product-values-recheck",
+  "optimization_cases": [
+    "gemm",
+    "atax"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-product-values/intent.md",
+      "sha256": "b4d0b6f0bc19ee0f4029224dc7698a8ba95956716791d284ab5052e3cfeb7f7e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-product-values/physical.json",
+      "sha256": "cf59ea79019dcc9dcbd4575a70ebe18a320a14663910303bf788fb9f54d5bca6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-product-values/edge/candidate/qualification.json",
+      "sha256": "2e6bec43bf35b8fe067cd810352165707dfb5a11e12f984905003c55ec456a22"
+    }
+  ],
+  "hypothesis": "Pass the already admitted SSA operands directly to the existing small numerical routes.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

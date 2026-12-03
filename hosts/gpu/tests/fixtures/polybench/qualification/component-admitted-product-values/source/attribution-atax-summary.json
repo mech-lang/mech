@@ -1,0 +1,40 @@
+{
+  "diagnostic_complete_call_slices": {
+    "binding": {
+      "A_over_B": 1.0,
+      "paired_interval95_percent": [
+        -1.7964071856287456,
+        97.61904761904762
+      ]
+    },
+    "native": {
+      "A_over_B": 0.9489671931956257,
+      "paired_interval95_percent": [
+        -13.600000000000001,
+        7.255705090696307
+      ]
+    },
+    "cleanup": {
+      "A_over_B": 1.2,
+      "paired_interval95_percent": [
+        0.0,
+        66.39999999999999
+      ]
+    }
+  },
+  "actors": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-product-values/attribution/atax/A/worker",
+      "diagnostic_sha256": "58af01478ca3afe5540766af32ef5773103e8a77547cba6fdb586293b0e7b4dd",
+      "published_sha256": "d2020d1a96daa2276208baa75286633abf8b91db865d034a99cc854ccf29b466",
+      "Object_sha256": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-product-values/attribution/atax/B/worker",
+      "diagnostic_sha256": "fcb7a5f280386561f04d7155850f8ba93700332bc3eb8781512109123279a9e0",
+      "published_sha256": "8b02d8c3d823d8924653e16984b6c1c2524a46ab8e9f7da9b2131ee4cd875e28",
+      "Object_sha256": "652bec1dac7c2e8635f6135be18b4cca1b44cff284d33839f58a47d0baa2bb6b"
+    }
+  },
+  "raw_sha256": "9bd94cde7256696027d51280994cefb9a8a15adf328b943511845b7a9c76f91f"
+}

@@ -1,0 +1,93 @@
+{
+  "gemm": {
+    "A": {
+      "measured_operation_blocks": {
+        "reached_instructions": 46630,
+        "madd": 65,
+        "ldr": 2810,
+        "fmul": 640,
+        "fadd": 620,
+        "str": 260,
+        "add": 13760,
+        "b": 2015,
+        "mul": 3900,
+        "lsl": 240,
+        "fmul.2d": 7680,
+        "fadd.2d": 7440,
+        "ld1r.2d": 7200
+      },
+      "Object_sha256": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+      "symbol": "mech_compact_f64_products",
+      "counted_trace_sha256": "a9239b39b1fd3df1db12aecd648fa3fc0d8b345ab66dbdda8288b3cfff44b711"
+    },
+    "B": {
+      "measured_operation_blocks": {
+        "reached_instructions": 46630,
+        "madd": 65,
+        "ldr": 2810,
+        "fmul": 640,
+        "fadd": 620,
+        "str": 260,
+        "add": 13760,
+        "b": 2015,
+        "mul": 3900,
+        "lsl": 240,
+        "fmul.2d": 7680,
+        "fadd.2d": 7440,
+        "ld1r.2d": 7200
+      },
+      "Object_sha256": "6b34daf25c763e922c7d815365c79c457c9dd854d31db53a317576d9f968201c",
+      "symbol": "mech_compact_closed_v2",
+      "counted_trace_sha256": "76df33e399fea6273f1045cf260331f52e95b8482783179662533a86e3ad6db6"
+    }
+  },
+  "atax": {
+    "A": {
+      "measured_operation_blocks": {
+        "reached_instructions": 10259,
+        "ldr": 2415,
+        "add": 1628,
+        "sub": 420,
+        "fmul.2d": 1596,
+        "fadd": 1596,
+        "mov": 798,
+        "cmp": 42,
+        "b.eq": 42,
+        "fmul": 0,
+        "and": 0,
+        "str": 420,
+        "fadd.2d": 798,
+        "b": 120,
+        "cbnz": 378,
+        "movi.16b": 6
+      },
+      "Object_sha256": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1",
+      "symbol": "mech_compact_f64_streamed_product_column",
+      "counted_trace_sha256": "367069775472c6d1ce5ffcef36a89529269e5714c7f75fa34758bddd8b308c52"
+    },
+    "B": {
+      "measured_operation_blocks": {
+        "reached_instructions": 10271,
+        "ldr": 2415,
+        "add": 1628,
+        "sub": 420,
+        "fmul.2d": 1596,
+        "fadd": 1596,
+        "mov": 798,
+        "cmp": 42,
+        "b.eq": 42,
+        "fmul": 0,
+        "str": 420,
+        "ldur": 12,
+        "stack_access_in_measured_block": 12,
+        "fadd.2d": 798,
+        "b": 120,
+        "cbnz": 378,
+        "movi.16b": 6
+      },
+      "Object_sha256": "652bec1dac7c2e8635f6135be18b4cca1b44cff284d33839f58a47d0baa2bb6b",
+      "symbol": "mech_compact_closed_v2",
+      "counted_trace_sha256": "b0be8e183fc52b60196b71c3519627d8bc5b2fb9ea11465494ece84e9d4f896f"
+    }
+  }
+}
