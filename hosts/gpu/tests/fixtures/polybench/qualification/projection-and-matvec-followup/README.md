@@ -57,3 +57,14 @@ Warm compiled-entry profiles of 2mm and 3mm put 97.6% to 99.3% of Mech samples i
 | Four carried row addresses | 3mm | Compiled entry | 1.837× | 1.925× | −4.56% | −9.43% to −0.25% |
 
 The scoped backedge trial kept 29 of the 30 compiled Objects byte-identical. Its four matched 3mm confirmations reused the exact same executable for each role at each boundary. The carried-address trial kept both 2mm executables byte-identical and preserved all 168 targeted dynamic input checks, including both compiled forms, exceptional values, and allocation denial. In 3mm the four-row body executed 2,568 fewer branches and 5,136 fewer integer address multiplications. The compiler still emitted four scalar loads followed by four broadcasts per term. [Strict C profiles and backedge evidence](dense-evidence.tar.gz) · [Carried-address evidence](carried-evidence.tar.gz)
+
+## Paired term and lane broadcast trials
+
+| Trial | Boundary | Previous 3mm Mech/C | Candidate 3mm Mech/C | Speedup | 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Load two adjacent terms together | Complete call | 1.910× | 2.291× | -16.63% | -34.43% to +10.48% |
+| Load two adjacent terms together | Compiled entry | 1.810× | 2.004× | -9.69% | -15.67% to -7.07% |
+| Broadcast each packed lane directly | Complete call | 1.986× | 1.422× | +39.63% | +6.60% to +62.84% |
+| Broadcast each packed lane directly | Compiled entry | 1.746× | 2.848× | -38.69% | -43.65% to -31.02% |
+
+The first paired-term variant cut reached branches from 5,136 to 1,284, with six 128-bit loads replacing ten loads per pair of terms. Its second term still used a lane move followed by a broadcast. The direct shuffle removed 5,136 reached moves from those loops and kept the same load count. The two timing boundaries moved in opposite directions. Both variants retained the exact 2mm workers and passed 168 targeted dynamic calls. The four-column schedule was then measured separately. [Paired-term comparison evidence](paired-term-evidence.tar.gz)

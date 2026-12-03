@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "dense-product-four-column-tiles",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/intent.md",
+      "sha256": "1083b6c0fe145773328d82f4feff132ea0764b70f80761fd2299a518bcd471ef"
+    }
+  ],
+  "hypothesis": "Reuse each left row term across four output columns, with fixed-size paired loads and ordered accumulators.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
