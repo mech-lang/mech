@@ -1903,7 +1903,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 } else if let Some((_, recipe)) = paired {
                     let (scratch, _) = bank_pointers
                         .ok_or_else(|| backend("post-write map lacks its admitted working bank"))?;
-                    let bound = super::numeric_paired_maps::emit_private(
+                    let loop_bounds = super::numeric_paired_maps::emit_private(
                         b,
                         &words,
                         recipe,
@@ -1917,7 +1917,7 @@ pub(in crate::native_artifact) fn emit_entry(
                         source_selector: replacement.source.region.header,
                         guarded_initialization_bytes: None,
                         compound: None,
-                        loop_bounds: vec![bound],
+                        loop_bounds,
                     }
                 } else if let Some((mask, same_cell)) = transactional_cell.as_ref() {
                     let first_use = controls.enabled(OptimizationPass::TransactionalMapFacts).then(|| {
