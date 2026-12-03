@@ -1,0 +1,242 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3",
+      "phase_code_bytes": 2028,
+      "phase_stack_bytes": 128,
+      "loop": [
+        {
+          "word": 1035993568,
+          "op": "ldr",
+          "args": "q0, [x15]"
+        },
+        {
+          "word": 1035993313,
+          "op": "ldr",
+          "args": "q1, [x7]"
+        },
+        {
+          "word": 3506439498,
+          "op": "sub",
+          "args": "x10, x10, #1"
+        },
+        {
+          "word": 2432713199,
+          "op": "add",
+          "args": "x15, x15, #16"
+        },
+        {
+          "word": 2432712935,
+          "op": "add",
+          "args": "x7, x7, #16"
+        },
+        {
+          "word": 1851907072,
+          "op": "fmul.2d",
+          "args": "v0, v0, v1"
+        },
+        {
+          "word": 509618785,
+          "op": "fadd",
+          "args": "d1, d19, d0"
+        },
+        {
+          "word": 1578632192,
+          "op": "mov",
+          "args": "d0, v0[1]"
+        },
+        {
+          "word": 509618227,
+          "op": "fadd",
+          "args": "d19, d1, d0"
+        },
+        {
+          "word": 3053453034,
+          "op": "cbnz",
+          "args": "x10, 0xdc <_mech_compact_numeric_5+0xdc>"
+        }
+      ],
+      "counts": {
+        "square-pair": 380,
+        "scalar-tail": 19
+      },
+      "all_diagonal_loads": 798,
+      "paired_loop_instructions": 3800,
+      "probe_sha256": "c25d23a9885b6bc68c784a40ee3b6c91d9e5eb0f70c48a5b57cfd43fc223f261"
+    },
+    "decoded": {
+      "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3",
+      "phase_code_bytes": 2028,
+      "phase_stack_bytes": 128,
+      "loop": [
+        {
+          "word": 1035993568,
+          "op": "ldr",
+          "args": "q0, [x15]"
+        },
+        {
+          "word": 1035993313,
+          "op": "ldr",
+          "args": "q1, [x7]"
+        },
+        {
+          "word": 3506439498,
+          "op": "sub",
+          "args": "x10, x10, #1"
+        },
+        {
+          "word": 2432713199,
+          "op": "add",
+          "args": "x15, x15, #16"
+        },
+        {
+          "word": 2432712935,
+          "op": "add",
+          "args": "x7, x7, #16"
+        },
+        {
+          "word": 1851907072,
+          "op": "fmul.2d",
+          "args": "v0, v0, v1"
+        },
+        {
+          "word": 509618785,
+          "op": "fadd",
+          "args": "d1, d19, d0"
+        },
+        {
+          "word": 1578632192,
+          "op": "mov",
+          "args": "d0, v0[1]"
+        },
+        {
+          "word": 509618227,
+          "op": "fadd",
+          "args": "d19, d1, d0"
+        },
+        {
+          "word": 3053453034,
+          "op": "cbnz",
+          "args": "x10, 0xdc <_mech_compact_numeric_5+0xdc>"
+        }
+      ],
+      "counts": {
+        "square-pair": 380,
+        "scalar-tail": 19
+      },
+      "all_diagonal_loads": 798,
+      "paired_loop_instructions": 3800,
+      "probe_sha256": "7de92c14759daefe3d445bb994786528eb3a0b3737eba026ad9744624ece9837"
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "b535052f29d73a69c69e8952c4bb9d6f8c2caf05b7da329c1c6520faa9222c3e",
+      "phase_code_bytes": 1992,
+      "phase_stack_bytes": 128,
+      "loop": [
+        {
+          "word": 1035993440,
+          "op": "ldr",
+          "args": "q0, [x11]"
+        },
+        {
+          "word": 3506439399,
+          "op": "sub",
+          "args": "x7, x7, #1"
+        },
+        {
+          "word": 2432713067,
+          "op": "add",
+          "args": "x11, x11, #16"
+        },
+        {
+          "word": 1851841536,
+          "op": "fmul.2d",
+          "args": "v0, v0, v0"
+        },
+        {
+          "word": 509618689,
+          "op": "fadd",
+          "args": "d1, d16, d0"
+        },
+        {
+          "word": 1578632192,
+          "op": "mov",
+          "args": "d0, v0[1]"
+        },
+        {
+          "word": 509618224,
+          "op": "fadd",
+          "args": "d16, d1, d0"
+        },
+        {
+          "word": 3053453095,
+          "op": "cbnz",
+          "args": "x7, 0xc4 <_mech_compact_numeric_5+0xc4>"
+        }
+      ],
+      "counts": {
+        "square-pair": 380,
+        "scalar-tail": 19
+      },
+      "all_diagonal_loads": 399,
+      "paired_loop_instructions": 3040,
+      "probe_sha256": "fe7755ce3d6ac017d94315cd4e89649fe86e90c124011e69dd685c7f10fa0801"
+    },
+    "decoded": {
+      "object_sha256": "b535052f29d73a69c69e8952c4bb9d6f8c2caf05b7da329c1c6520faa9222c3e",
+      "phase_code_bytes": 1992,
+      "phase_stack_bytes": 128,
+      "loop": [
+        {
+          "word": 1035993440,
+          "op": "ldr",
+          "args": "q0, [x11]"
+        },
+        {
+          "word": 3506439399,
+          "op": "sub",
+          "args": "x7, x7, #1"
+        },
+        {
+          "word": 2432713067,
+          "op": "add",
+          "args": "x11, x11, #16"
+        },
+        {
+          "word": 1851841536,
+          "op": "fmul.2d",
+          "args": "v0, v0, v0"
+        },
+        {
+          "word": 509618689,
+          "op": "fadd",
+          "args": "d1, d16, d0"
+        },
+        {
+          "word": 1578632192,
+          "op": "mov",
+          "args": "d0, v0[1]"
+        },
+        {
+          "word": 509618224,
+          "op": "fadd",
+          "args": "d16, d1, d0"
+        },
+        {
+          "word": 3053453095,
+          "op": "cbnz",
+          "args": "x7, 0xc4 <_mech_compact_numeric_5+0xc4>"
+        }
+      ],
+      "counts": {
+        "square-pair": 380,
+        "scalar-tail": 19
+      },
+      "all_diagonal_loads": 399,
+      "paired_loop_instructions": 3040,
+      "probe_sha256": "edb9b792ba1f18f83f69a96ccf803b80658734927c8d5af5a9cd43c650e8d1fe"
+    }
+  }
+}
