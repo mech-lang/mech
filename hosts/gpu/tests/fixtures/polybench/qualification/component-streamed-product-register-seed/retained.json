@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Two independent paired confirmations give a pooled 6.86% complete-call improvement, from 1.024\u00d7 to 0.958\u00d7 strict C. The pooled compiled-entry estimate is positive with uncertainty. The other optimization executables are byte-identical.",
+  "scope": [
+    "atax"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/compiler",
+      "sha256": "902f5685b55e6b981c529f8c8f3384897393e1efbcc659ebfe45f14560831dff"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/compiler",
+      "sha256": "33c7a57c9a31898c1b984a6ddf78c97bd00d554e4487d6582730cf5bdf312cb8"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/intent.json",
+    "sha256": "70462e2d2a0bb6bc739a1fbdbeaa367f06679d624c667f552a46fb52fb56e71a"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/plan.json",
+    "sha256": "2273fa27bea865d6d3ade23e744e9304cc47ec55b6e2694e9db0b78e60cf1015"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/screen-whole/result.json",
+        "sha256": "ea42976d7d5113bd9f0a2346a720f586417c958954716c04c777d15c541c1f46"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/screen-whole/observations.jsonl",
+        "sha256": "775a33d01641bbf28c9f7f33d024b7efec0cb2a9929ca754bb702470805dd663"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/screen-entry/result.json",
+        "sha256": "9448f2df6806d33fb612467207ad83bf3fe12dd1676e600993755aacc6546e96"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/screen-entry/observations.jsonl",
+        "sha256": "aaedf17906422b59e2535997f6758c47ff49c9de9a3e10ed50cf07389704b615"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/confirm-whole/result.json",
+        "sha256": "9711472591620958844a57b6aa1b9bd5662afbcdca4edd4a3d1ca4a24e0b2401"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/confirm-whole/observations.jsonl",
+        "sha256": "ceb35dee51f4b071a4cce945c21f949c0f4497d02eece9a078710f3478ea2abb"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/confirm-entry/result.json",
+        "sha256": "31585c39c78035eea298bbd20c981177ce8366b7ecd14445050d5979ea79d46c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/studies/streamed-product-register-seed/confirm-entry/observations.jsonl",
+        "sha256": "3827608b5ee01fade6e77654a4ae2e028b044638ee6548a17a1a515a3e652e82"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/physical.json",
+      "sha256": "ea5d1ff3b1ab72249921a908714b3edc12164bad793dde6aec308634d145605d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/pooled-confirmations.json",
+      "sha256": "a21f9757f4c2b3351d175175d3ac4a62d7820c8885f94e4d8fc7aa960fdd4c96"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/scope.json",
+      "sha256": "519335c7c1c277f370c252f564ab7170d5085f44be9fc3d2ec484849aa8b7fa2"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
