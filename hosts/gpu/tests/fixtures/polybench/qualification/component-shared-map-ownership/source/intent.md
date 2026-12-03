@@ -1,0 +1,5 @@
+# Keep selected generators and rectangular maps responsible for their children
+
+Adding standalone scalar-map leaves grows the enclosing entry if an inner collection already belongs to a selected closed generator or rectangular map. In the optimization set, the Deriche parent computed its row maps through the existing closed-generator path. Its extra scalar-map code changed no reached payload work. A checked rectangular witness likewise already fills one final bank for the complete rectangle. The independent scalar route is unnecessary for both parent computations.
+
+Select one compiled owner per source map. The exact child collections of a selected rectangle or closed generator keep their ordinary source fallback. Independent scalar maps and existing projection ownership keep their current compiler routing. Verify the original and decoded source forms, bounded allocation order, and source-origin errors. Compare changed optimization binaries with the current accepted compiler and freeze the candidate before any holdout timing.
