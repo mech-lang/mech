@@ -16,6 +16,7 @@ pub(in crate::native_artifact) mod borrowed_dictionary_values;
 pub(in crate::native_artifact) mod call_cache;
 pub(in crate::native_artifact) mod call_routes;
 pub(in crate::native_artifact) mod cleanup_effects;
+#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact::program) mod collection_progress;
 pub(in crate::native_artifact) mod composition;
 pub(in crate::native_artifact) mod constant_owners;

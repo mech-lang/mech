@@ -5,12 +5,9 @@ use super::{
     *,
 };
 use crate::native_artifact::{
-    NativeWorkMeter,
-    compact_runtime::{NativeStatus, backing_probe::measured, invocation_abi},
+    compact_runtime::{backing_probe::measured, invocation_abi},
     identity::host_target_tag,
 };
-use core::{cell::Cell, ffi::c_void};
-use mech_core::ManagedMemoryBudget;
 use sha2::{Digest, Sha256};
 
 const ROW: [u64; 7] = [5, 0, 1, 1, 0, u64::MAX, 0];
@@ -19,7 +16,7 @@ fn set(bytes: &mut [u8], offset: usize, value: u64) {
     bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
 }
 
-fn v4(extent: [u64; 6]) -> Vec<u8> {
+pub(super) fn v4(extent: [u64; 6]) -> Vec<u8> {
     let mut bytes = encoding(
         &[
             [2, 0, 0, 0, 0, 0, 0],
@@ -278,75 +275,4 @@ fn collection_policy_checks_every_arithmetic_term_and_invalid_range() {
         };
         assert_eq!(work.required(fixed, visits), None);
     }
-}
-
-thread_local! { static ENTRIES: Cell<usize> = const { Cell::new(0) }; }
-unsafe extern "C" fn observe_entry(
-    _: *mut c_void,
-    _: *const CompactInput<'static>,
-    _: *mut u64,
-) -> NativeStatus {
-    ENTRIES.with(|n| n.set(n.get() + 1));
-    NativeStatus {
-        status: 1,
-        origin: 0,
-    }
-}
-
-#[test]
-fn collection_preflight_validates_later_arguments_before_extent_work() {
-    use CompactInvocationError as Error;
-    let bytes = v4([2, 0, 0, 1, 0, u64::MAX]);
-    let contract = CompactContract::parse(Box::leak(bytes.into_boxed_slice())).unwrap();
-    let p = LinkedCompactProgram {
-        contract,
-        entry: observe_entry,
-    };
-    let m = ManagedMemoryBudget::new(8 * 1024 * 1024);
-    let mut meter = NativeWorkMeter::new(1).unwrap();
-    let mut previous = Some(CompactOutput::Scalar(NativeScalarValue::U64(91)));
-    let good = [
-        CompactInput::u64(u64::MAX),
-        CompactInput::bytes(&[]),
-        CompactInput::bool(false),
-        CompactInput::bytes(&[1]),
-    ];
-    let mut bad_kind = good;
-    bad_kind[3] = CompactInput::bool(false);
-    let mut bad_shape = good;
-    bad_shape[3] = CompactInput::bytes(&[]);
-    for (inputs, want) in [
-        (&good[..], Error::ResourceOverflow),
-        (
-            &bad_kind,
-            Error::ArgumentKind {
-                index: 3,
-                expected: CompactPortKind::U8,
-            },
-        ),
-        (
-            &bad_shape,
-            Error::ArgumentShape {
-                index: 3,
-                columns: 0,
-            },
-        ),
-        (
-            &good[..3],
-            Error::ArgumentCount {
-                expected: 4,
-                actual: 3,
-            },
-        ),
-    ] {
-        let (r, backing) =
-            measured(|| p.invoke_into(inputs, &mut meter, &m, Default::default(), &mut previous));
-        assert_eq!(r, Err(want));
-        assert_eq!((backing.attempts, meter.used(), m.used_bytes()), (0, 0, 0));
-        assert!(matches!(
-            previous,
-            Some(CompactOutput::Scalar(NativeScalarValue::U64(91)))
-        ));
-    }
-    assert_eq!(ENTRIES.with(Cell::get), 0);
 }

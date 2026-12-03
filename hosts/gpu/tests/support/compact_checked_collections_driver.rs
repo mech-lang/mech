@@ -1,8 +1,8 @@
 use mech_core::ManagedMemoryBudget;
 use mech_gpu::native_artifact::{
     CompactInput as Input, CompactInvocationError as Error, CompactInvocationLimits as Limits,
-    CompactOutput as Output, CompactOwnedBytes, LinkedCompactProgram as Program,
-    NativeCompactModule, NativeScalarValue, NativeWorkMeter as Meter,
+    CompactOutput as Output, CompactOwnedBytes, LinkedCompactProgram as Program, NativeScalarValue,
+    NativeWorkMeter as Meter,
     compact_runtime::{ALLOCATION, INVALID},
 };
 mod compact_backing_probe;
@@ -16,13 +16,7 @@ const MEMORY: u64 = 8 * 1024 * 1024;
 type Case = (&'static str, u64, u64, bool, usize, u64);
 type Descriptor = (Program, &'static [&'static str], [u64; 8]);
 
-macro_rules! bind {
-    ($symbol:ident) => {{
-        unsafe extern "C" { static $symbol: NativeCompactModule; }
-        // SAFETY: the test links the compiler-emitted module with this symbol for the entire process.
-        unsafe { Program::from_compiled_module(&$symbol) }.unwrap()
-    }};
-}
+include!("compact_module_binding.rs");
 fn module(name: &str) -> Descriptor {
     match name {
         "map" => (bind!(mech_compact_map_v1), MAP_PORTS, MAP_WORDS),
