@@ -1,0 +1,27 @@
+{
+  "aggregate": {
+    "previous_ratio": 0.9453969928778687,
+    "new_ratio": 0.9016090741229228,
+    "speedup_percent": 4.856641310707999,
+    "speedup_interval95": [
+      0.953125,
+      1.2343703703703703
+    ]
+  },
+  "programs": {
+    "atax": {
+      "previous_ratio": 0.9453969928778687,
+      "new_ratio": 0.9016090741229228,
+      "speedup_percent": 4.856641310707999,
+      "speedup_interval95": [
+        0.953125,
+        1.2343703703703703
+      ]
+    }
+  },
+  "coverage": 1,
+  "population": 1,
+  "observations": 72,
+  "observations_sha256": "63b7a5187b860df4f874c8198f6dcbf4503039191063169fb0eccf37baeaa88d",
+  "plan_sha256": "6fa0d9f8be202011f917fc195c2b387bdf77540e1b6cb6527b6c81ca1fdcafd7"
+}
