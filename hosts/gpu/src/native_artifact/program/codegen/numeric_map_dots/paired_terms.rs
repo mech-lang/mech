@@ -302,7 +302,6 @@ fn emit_loop(
     count: Value,
     branch_on_decrement: bool,
 ) -> (Value, Block) {
-    let shared = left.0 == right.0 && left.1.step() == right.1.step();
     let pairs = b.ins().ushr_imm(count, 1);
     let one = b.ins().band_imm(count, 1);
     let zero = b.ins().f64const(0.0);
@@ -329,10 +328,10 @@ fn emit_loop(
     b.switch_to_block(body);
     let [l, r, remaining, sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
     let first = load_pair(b, l, left.1);
-    let second = if shared { first } else { load_pair(b, r, right.1) };
+    let second = load_pair(b, r, right.1);
     let next = add_pair(b, sum, first, second);
     let l_next = b.ins().iadd_imm(l, 2 * left.1.step());
-    let r_next = if shared { l_next } else { b.ins().iadd_imm(r, 2 * right.1.step()) };
+    let r_next = b.ins().iadd_imm(r, 2 * right.1.step());
     let fewer = b.ins().iadd_imm(remaining, -1);
     let args = [l_next.into(), r_next.into(), fewer.into(), next.into()];
     // Branch on the carried countdown itself. A separate comparison can
@@ -355,7 +354,7 @@ fn emit_loop(
     b.ins().brif(odd, tail, &[], done, &[sum.into()]);
     b.switch_to_block(tail);
     let first = b.ins().load(types::F64, MemFlags::new(), l, 0);
-    let second = if shared { first } else { b.ins().load(types::F64, MemFlags::new(), r, 0) };
+    let second = b.ins().load(types::F64, MemFlags::new(), r, 0);
     let product = f64_arithmetic(b, F64Mul, first, second);
     let sum = f64_arithmetic(b, F64Add, sum, product);
     b.ins().jump(done, &[sum.into()]);
