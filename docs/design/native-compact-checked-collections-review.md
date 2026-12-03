@@ -24,3 +24,16 @@ Format and work policy 4 use `MCCTRT04` and a 200-byte header with the extent de
 ## Selected code
 
 Checked collections use the ordinary cursor and builder path. The selected resource collector checks the marked header and latch, validates the call graph and import signatures, and requires the unique push’s provenance for initialized-prefix copies. The uniform-fill and word-kernel paths remain available to their existing callers. The native scalar operations preserve their own checked failure order and statuses.
+
+## M1 validation and encoder obligations
+
+The local M1 validation tested compiler `19dd8c16c9a2621d8c27d03fc9f8e4fad4aa7266`, tree `b8c815ab6578f7a79ff41bc078e885967d2cff79`, including #1015 at `53249669d0b12e049f9cb00209c91b242c8a1b4a`. All 78 release tests, the runtime-only build and the four repository checks passed. Each form ran 76 normal calls and seven native failure and recovery cases. All 38 original v1/v2/v3 objects ran on the candidate runtime and re-emitted byte for byte. Each configured import failed before linking when the receipt was absent. [Validation report](https://github.com/mech-lang/benchmarks/blob/65e3c210ffaf0c45af1b4b2348d65a3c889878d3/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/19dd8c16c9a2621d8c27d03fc9f8e4fad4aa7266/compact-checked-collections/validation.md) · [Receipts](https://github.com/mech-lang/benchmarks/blob/65e3c210ffaf0c45af1b4b2348d65a3c889878d3/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/19dd8c16c9a2621d8c27d03fc9f8e4fad4aa7266/compact-checked-collections/receipts.json)
+
+The full encoder reached canonical inspection at 256 MiB. It contains 45,109 reachable blocks, 25,172 reachable values and 484 reachable loops, of which 456 are nested. All four baseline counts match PR #1015. The checked entry refused with `canonical native compilation: InvalidPlan { node: Some(NodeId(0)), reason: "checked byte collection excludes additional or nested loops" }`. [Canonical inventory](https://github.com/mech-lang/benchmarks/blob/65e3c210ffaf0c45af1b4b2348d65a3c889878d3/experiments/mech/mechdeflate-cranelift-v1/stabilization/route-memory/19dd8c16c9a2621d8c27d03fc9f8e4fad4aa7266/compact-checked-collections/encoder-admission-inventory.json)
+
+| Collection proof | Result for the full encoder |
+| --- | --- |
+| Local cursor | 125 of 125 collection occurrences have a cursor certificate for one activation. |
+| Entry extent | 108 of 125 resolve to the public-input and literal vocabulary. Where an origin remains unresolved, the inventory records the originating canonical block. |
+| Body, yield and ownership | 20 use the supported U8 builder shape. The body classifier assessed 543 direct sites. The other builder shapes and wider layouts still need checked admission. |
+| Composition and selected code | 107 collection occurrences need a bound on repeated activations. The whole encoder still needs composed loop work before helper and frame inspection. |
