@@ -128,7 +128,7 @@ impl AdmittedProjection {
         vector: bool,
         factors: &FixedFactors,
         journal: Option<Journal>,
-        check_residual: bool,
+        check_tile: bool,
         rollback: Block,
     ) {
         let a_column = Self::advance(b, self.a, column);
@@ -144,9 +144,9 @@ impl AdmittedProjection {
             sum = b.ins().splat(kind, sum);
         }
         // The by-element SIMD multiply needs its scalar factor on the right.
-        // The packed route only reaches this loop with private banks, a finite
-        // dot check, and the terminal residual scan. A nonfinite product
-        // prevents publication and source replay determines its original bits.
+        // The packed route only reaches this loop with private banks and a
+        // terminal residual scan. A nonfinite dot or product leaves a
+        // nonfinite residual. Source replay determines the original bits.
         let scalar_on_right = vector && factors.packed;
         let factors: Vec<_> = (0..self.rows as usize)
             .map(|row| factors.row(b, row, vector))
@@ -162,13 +162,15 @@ impl AdmittedProjection {
             let term = f64_arithmetic(b, F64Mul, left, right);
             sum = f64_arithmetic(b, F64Add, sum, term);
         }
-        finite(b, sum, vector, rollback);
+        if check_tile {
+            finite(b, sum, vector, rollback);
+        }
         b.ins().store(MemFlags::new(), sum, upper, 0);
 
         // This tile writes only disjoint, unpublished transaction storage.
         // Preserve each update and remember every exceptional result until
         // the tile completes, before the transaction can expose any pointer.
-        let mut bad = check_residual.then(|| {
+        let mut bad = check_tile.then(|| {
             if vector {
                 let zero = b.ins().iconst(types::I64, 0);
                 b.ins().splat(types::I64X2, zero)
@@ -210,7 +212,7 @@ impl AdmittedProjection {
         column: Value,
         r_row: Value,
         pair: bool,
-        check_residual: bool,
+        check_tile: bool,
         rollback: Block,
         loops: &mut Vec<LoopBound>,
     ) {
@@ -237,7 +239,9 @@ impl AdmittedProjection {
             numeric_dot_core::emit_recorded(b, &[lhs], rhs, terms, pair, self.rows);
         loops.extend(dot_loops);
         let coefficient = sum[0];
-        finite(b, coefficient, pair, rollback);
+        if check_tile {
+            finite(b, coefficient, pair, rollback);
+        }
         let upper = Self::advance(b, r_row, column);
         b.ins().store(MemFlags::new(), coefficient, upper, 0);
 
@@ -267,7 +271,7 @@ impl AdmittedProjection {
         };
         let product = f64_arithmetic(b, F64Mul, factor, coefficient);
         let updated = f64_arithmetic(b, F64Sub, old, product);
-        if check_residual {
+        if check_tile {
             finite(b, updated, pair, rollback);
         }
         let target = displacement.map(|d| b.ins().iadd(cell, d)).unwrap_or(cell);
@@ -290,13 +294,16 @@ impl AdmittedProjection {
         self.emit_with_journal(b, rollback, None, true, |_, _, _| {})
     }
 
-    /// Only the whole private phase can defer these stores' finite check to
-    /// publication. Its terminal scans the same staged residual bank.
+    /// Only the whole private phase can defer a tile's finite checks.
+    /// A nonfinite coefficient makes every reached residual in its column
+    /// nonfinite. That value persists until the terminal scans the same
+    /// bank, or the private recurrence has already replayed.
     pub(super) fn emit_deferred_residual(
         &self,
         b: &mut FunctionBuilder<'_>,
         rollback: Block,
     ) -> Vec<LoopBound> {
+        debug_assert!(self.rows > 0 && self.a_output.is_none());
         self.emit_with_journal(b, rollback, None, false, |_, _, _| {})
     }
 
@@ -324,7 +331,7 @@ impl AdmittedProjection {
         b: &mut FunctionBuilder<'_>,
         fallback: Block,
         journal: Option<Journal>,
-        check_residual: bool,
+        check_tile: bool,
         mut record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
     ) -> Vec<LoopBound> {
         let rollback = journal.map_or(fallback, |_| b.create_block());
@@ -356,7 +363,7 @@ impl AdmittedProjection {
             );
             b.ins().brif(active, preheader, &[], done, &[]);
             b.switch_to_block(preheader);
-            let packed = cfg!(target_arch = "aarch64") && !check_residual;
+            let packed = cfg!(target_arch = "aarch64") && !check_tile;
             FixedFactors::load(b, self.q, self.rows, packed)
         });
         b.append_block_param(head, types::I64);
@@ -369,9 +376,9 @@ impl AdmittedProjection {
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
         if let Some(factors) = &factors {
-            self.fixed_group(b, column, r_row, true, factors, journal, check_residual, rollback);
+            self.fixed_group(b, column, r_row, true, factors, journal, check_tile, rollback);
         } else {
-            self.group(b, column, r_row, true, check_residual, rollback, &mut loops);
+            self.group(b, column, r_row, true, check_tile, rollback, &mut loops);
         }
         let next = b.ins().iadd_imm(column, 2);
         let latch = b.current_block().unwrap();
@@ -383,9 +390,9 @@ impl AdmittedProjection {
         b.ins().brif(odd, tail, &[], done, &[]);
         b.switch_to_block(tail);
         if let Some(factors) = &factors {
-            self.fixed_group(b, column, r_row, false, factors, journal, check_residual, rollback);
+            self.fixed_group(b, column, r_row, false, factors, journal, check_tile, rollback);
         } else {
-            self.group(b, column, r_row, false, check_residual, rollback, &mut loops);
+            self.group(b, column, r_row, false, check_tile, rollback, &mut loops);
         }
         b.ins().jump(done, &[]);
         b.switch_to_block(done);

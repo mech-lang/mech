@@ -102,6 +102,7 @@ fn require(b: &mut FunctionBuilder<'_>, good: cranelift_codegen::ir::Value, miss
 pub(super) enum DirectMap {
     Complete,
     SameCell,
+    ColumnCopy,
 }
 
 impl DirectMap {
@@ -109,8 +110,54 @@ impl DirectMap {
         match self {
             Self::Complete => "complete",
             Self::SameCell => "same-cell",
+            Self::ColumnCopy => "column-copy",
         }
     }
+}
+
+/// Both the column vector and the destination are admitted, disjoint
+/// private banks. The selected cell is a word copy with no FP operations.
+fn emit_private_column_copy(
+    b: &mut FunctionBuilder<'_>,
+    mask: &crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
+    cell: &super::numeric_map_dots::SameCell<'_>,
+    views: FoldViews<'_>,
+    captures: &BTreeMap<u32, Value>,
+    destination: Value,
+) -> bool {
+    use crate::native_artifact::program::prepare::numeric_phase::masks::{Axis, Comparison};
+
+    let rows = mask.rows();
+    let columns = mask.columns();
+    if !mask.rectangular()
+        || mask.axis() != Axis::Column
+        || mask.comparison() != Comparison::Eq
+        || !(1..=32).contains(&rows)
+    {
+        return false;
+    }
+    let Some(input) = cell.column_copy_source(mask.bound()).and_then(|index| {
+        views.admitted.iter().find(|view| view.index == index && view.geometry == [rows, rows, 1])
+    }) else {
+        return false;
+    };
+    let selected = b.ins().iadd_imm(captures[&mask.bound()], -1);
+    let reached = b.ins().icmp_imm(IntCC::UnsignedLessThan, selected, columns as i64);
+    let copy = b.create_block();
+    let done = b.create_block();
+    b.ins().brif(reached, copy, &[], done, &[]);
+    b.switch_to_block(copy);
+    let (input, _, _, _) = input.words();
+    let byte = b.ins().imul_imm(selected, 8);
+    let output = b.ins().iadd(destination, byte);
+    let flags = MemFlags::new();
+    for row in 0..rows {
+        let bits = b.ins().load(types::I64, flags, input, (row * 8) as i32);
+        b.ins().store(flags, bits, output, (row * columns * 8) as i32);
+    }
+    b.ins().jump(done, &[]);
+    b.switch_to_block(done);
+    true
 }
 
 pub(super) fn emit_private_bank(
@@ -182,20 +229,24 @@ pub(super) fn emit_private_bank(
     // Both routes write unpublished storage. A checked miss can leave partial
     // writes here because the entire staged phase is abandoned before replay.
     let placement = if let Some((mask, cell)) = same_cell {
-        let domain = compound_domains.then(|| Domain::derive(plan, proof, replacement))
-            .flatten().filter(|domain| domain.strictly_refines(Some(&mask)));
-        let selection = if let Some(domain) = &domain {
-            super::numeric_map::selection::Selection::compound(b, domain, Some(&mask), &captures)?
+        if emit_private_column_copy(b, &mask, &cell, matrices, &captures, destination) {
+            DirectMap::ColumnCopy
         } else {
-            super::numeric_map::selection::Selection::new(b, &mask, &captures)?
-        };
-        let initialized = b.ins().iconst(types::I64, 1);
-        super::numeric_phase_reductions::emit_region_transactional(
-            b, &source.region, plan, first, count, matrices, &captures,
-            typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
-            Some(&selection), Some(initialized), &cell, miss, None,
-        )?;
-        DirectMap::SameCell
+            let domain = compound_domains.then(|| Domain::derive(plan, proof, replacement))
+                .flatten().filter(|domain| domain.strictly_refines(Some(&mask)));
+            let selection = if let Some(domain) = &domain {
+                super::numeric_map::selection::Selection::compound(b, domain, Some(&mask), &captures)?
+            } else {
+                super::numeric_map::selection::Selection::new(b, &mask, &captures)?
+            };
+            let initialized = b.ins().iconst(types::I64, 1);
+            super::numeric_phase_reductions::emit_region_transactional(
+                b, &source.region, plan, first, count, matrices, &captures,
+                typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
+                Some(&selection), Some(initialized), &cell, miss, None,
+            )?;
+            DirectMap::SameCell
+        }
     } else {
         super::numeric_phase_reductions::emit_region_with_selection(
             b, &source.region, plan, first, count, matrices, &captures,

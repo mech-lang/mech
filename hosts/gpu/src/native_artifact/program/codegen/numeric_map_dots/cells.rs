@@ -66,6 +66,28 @@ impl<'p> SameCell<'p> {
             maximum: [columns, rows],
         })
     }
+    pub(in crate::native_artifact::program::codegen) fn column_copy_source(
+        &self,
+        bound: u32,
+    ) -> Option<usize> {
+        if self.recipe.paths.len() != 2 {
+            return None;
+        }
+        let path = self.recipe.paths.iter().find(|path| {
+            matches!(path.predicates.as_slice(), [p]
+                if p.axis == 0 && p.op == NativeScalarOp::U64Eq && p.bound == bound)
+        })?;
+        let [CellValue::Read(read)] = path.values.as_slice() else {
+            return None;
+        };
+        let operand = path.reads.get(*read)?;
+        let [row] = operand.indices.as_slice() else {
+            return None;
+        };
+        (path.result == 0 && operand.matrix != self.matrix && row.expr == Expr::Coordinate(1))
+            .then_some(operand.matrix)
+    }
+
     fn matches(&self, plan: &Plan, region: &Region) -> bool {
         std::ptr::eq(self.plan, plan) && std::ptr::eq(self.region, region)
     }

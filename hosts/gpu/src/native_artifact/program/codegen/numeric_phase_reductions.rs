@@ -572,6 +572,8 @@ pub(super) fn emit_from_views_recorded(
         true,
     )
 }
+#[path = "numeric_phase_column_fold.rs"]
+pub(super) mod column_fold;
 #[path = "numeric_phase_row_dots.rs"]
 pub(super) mod row_dots;
 

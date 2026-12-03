@@ -657,7 +657,14 @@ pub(in crate::native_artifact) fn emit(
                     boundaries.insert(miss);
                     miss
                 };
-                if let Some(rows) = controls.enabled(OptimizationPass::OrderedMapDots)
+                let fixed_column = private_bank_views.as_ref()
+                    .filter(|_| controls.enabled(OptimizationPass::OrderedMapDots))
+                    .and_then(|banks| super::numeric_phase_reductions::column_fold::ColumnSquare::derive(
+                        &program.metadata().plan, proof, fold, banks,
+                    ));
+                if let Some(column) = fixed_column {
+                    column.emit(b, &words, shadow, proof, fold, miss);
+                } else if let Some(rows) = controls.enabled(OptimizationPass::OrderedMapDots)
                     .then(|| super::numeric_phase_reductions::row_dots::Rows::derive(&program.metadata().plan, fold))
                     .flatten()
                 {
