@@ -44,10 +44,46 @@ impl Footprint {
     }
 }
 
-fn load_cell(b: &mut FunctionBuilder<'_>, origins: &BTreeMap<i32, Value>, [y, x]: Point) -> Value {
-    // Window::derive checks that every byte displacement fits an immediate.
+fn load_cell(
+    b: &mut FunctionBuilder<'_>,
+    origins: &BTreeMap<i32, Value>,
+    [y, x]: Point,
+    offset: i32,
+) -> Value {
+    // The window proves the base displacements. Pair admission also checks
+    // that the second cell's displacements fit the CLIF load immediate.
     b.ins()
-        .load(types::F64, MemFlags::new(), origins[&y], x * 8)
+        .load(types::F64, MemFlags::new(), origins[&y], x * 8 + offset)
+}
+
+struct RowState {
+    origins: BTreeMap<i32, Value>,
+    carried: BTreeMap<Point, Value>,
+}
+
+impl RowState {
+    fn parameters(b: &mut FunctionBuilder<'_>, block: Block, shape: &Footprint) -> Self {
+        Self {
+            origins: shape
+                .rows
+                .iter()
+                .map(|&y| (y, b.append_block_param(block, types::I64)))
+                .collect(),
+            carried: shape
+                .carried
+                .keys()
+                .map(|&point| (point, b.append_block_param(block, types::F64)))
+                .collect(),
+        }
+    }
+
+    fn arguments(&self) -> impl Iterator<Item = BlockArg> + '_ {
+        self.origins
+            .values()
+            .chain(self.carried.values())
+            .copied()
+            .map(BlockArg::from)
+    }
 }
 
 impl Window {
@@ -120,31 +156,118 @@ impl Window {
             })
             .collect();
 
-        let body = b.create_block();
-        let done = b.create_block();
-        let remaining = b.append_block_param(body, types::I64);
+        let carried = shape
+            .carried
+            .keys()
+            .map(|&point| (point, load_cell(b, &origins, point, 0)))
+            .collect();
+        let state = RowState { origins, carried };
         let count = b.ins().isub(stop, column);
-        let mut enter = vec![BlockArg::from(count)];
-        let mut loop_origins = BTreeMap::new();
-        for (&y, &address) in &origins {
-            enter.push(address.into());
-            loop_origins.insert(y, b.append_block_param(body, types::I64));
-        }
-        let mut cells = BTreeMap::new();
-        for &point in shape.carried.keys() {
-            enter.push(load_cell(b, &origins, point).into());
-            cells.insert(point, b.append_block_param(body, types::F64));
-        }
+        let done = b.create_block();
         let last_result = b.append_block_param(done, types::F64);
-        b.ins().jump(body, &enter);
+        if shape.carried.len() >= 2
+            && shape
+                .points
+                .iter()
+                .all(|&[_, x]| x.checked_mul(8).and_then(|n| n.checked_add(8)).is_some())
+        {
+            self.emit_pair_loop(b, &shape, &captured, state, count, done);
+        } else {
+            let body = b.create_block();
+            let remaining = b.append_block_param(body, types::I64);
+            let current = RowState::parameters(b, body, &shape);
+            let enter = std::iter::once(count.into())
+                .chain(state.arguments())
+                .collect::<Vec<_>>();
+            b.ins().jump(body, &enter);
+            b.switch_to_block(body);
+            let (result, carried) =
+                self.emit_cell(b, &shape, &captured, &current.origins, current.carried, 0);
+            let next = Self::advance(b, current.origins, carried, 8);
+            let remaining = b.ins().iadd_imm(remaining, -1);
+            let args = std::iter::once(remaining.into())
+                .chain(next.arguments())
+                .collect::<Vec<_>>();
+            b.ins().brif(remaining, body, &args, done, &[result.into()]);
+        }
+        b.switch_to_block(done);
+        let bits = b.ins().bitcast(types::I64, MemFlags::new(), last_result);
+        words.write(b, self.prefix.exports[0] as usize, bits);
+        words.write(b, run.column as usize, last);
+        b.ins().jump(after_write, &[]);
+    }
+
+    fn emit_pair_loop(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        shape: &Footprint,
+        captured: &BTreeMap<u32, Value>,
+        seed: RowState,
+        count: Value,
+        done: Block,
+    ) {
+        let body = b.create_block();
+        let tail = b.create_block();
+        let pairs_left = b.append_block_param(body, types::I64);
+        let current = RowState::parameters(b, body, shape);
+        let last = RowState::parameters(b, tail, shape);
+        let pairs = b.ins().ushr_imm(count, 1);
+        let odd = b.ins().band_imm(count, 1);
+        let initial = seed.arguments().collect::<Vec<_>>();
+        let enter = std::iter::once(pairs.into())
+            .chain(initial.iter().copied())
+            .collect::<Vec<_>>();
+        b.ins().brif(pairs, body, &enter, tail, &initial);
         b.switch_to_block(body);
 
+        // These cells share the same row origins. The second reads the
+        // first's new center wherever the source carries its left neighbor.
+        let (_, carried) = self.emit_cell(b, shape, captured, &current.origins, current.carried, 0);
+        let (result, carried) = self.emit_cell(b, shape, captured, &current.origins, carried, 8);
+        let next = Self::advance(b, current.origins, carried, 16);
+        let pairs_left = b.ins().iadd_imm(pairs_left, -1);
+        let args = std::iter::once(pairs_left.into())
+            .chain(next.arguments())
+            .collect::<Vec<_>>();
+        let finish = b.create_block();
+        b.ins().brif(pairs_left, body, &args, finish, &[]);
+        b.switch_to_block(finish);
+        let args = next.arguments().collect::<Vec<_>>();
+        b.ins().brif(odd, tail, &args, done, &[result.into()]);
+
+        b.switch_to_block(tail);
+        let (result, _) = self.emit_cell(b, shape, captured, &last.origins, last.carried, 0);
+        b.ins().jump(done, &[result.into()]);
+    }
+
+    fn advance(
+        b: &mut FunctionBuilder<'_>,
+        origins: BTreeMap<i32, Value>,
+        carried: BTreeMap<Point, Value>,
+        step: i64,
+    ) -> RowState {
+        let origins = origins
+            .into_iter()
+            .map(|(row, address)| (row, b.ins().iadd_imm(address, step)))
+            .collect();
+        RowState { origins, carried }
+    }
+
+    fn emit_cell(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        shape: &Footprint,
+        captured: &BTreeMap<u32, Value>,
+        origins: &BTreeMap<i32, Value>,
+        mut cells: BTreeMap<Point, Value>,
+        offset: i32,
+    ) -> (Value, BTreeMap<Point, Value>) {
         for &point in &shape.points {
             cells
                 .entry(point)
-                .or_insert_with(|| load_cell(b, &loop_origins, point));
+                .or_insert_with(|| load_cell(b, origins, point, offset));
         }
-        let mut values = captured;
+        let mut values = captured.clone();
         for (id, step) in &self.prefix.steps {
             if self.prefix.kinds[id] != Kind::F64 {
                 continue;
@@ -160,28 +283,21 @@ impl Window {
             };
             values.insert(*id, value);
         }
-        let result_id = self.prefix.exports[0];
-        let result = values[&result_id];
-        b.ins().store(MemFlags::new(), result, loop_origins[&0], 0);
-        let remaining = b.ins().iadd_imm(remaining, -1);
-        let mut next = vec![BlockArg::from(remaining)];
-        for &address in loop_origins.values() {
-            next.push(b.ins().iadd_imm(address, 8).into());
-        }
-        for &source in shape.carried.values() {
-            let value = if source == [0, 0] {
-                result
-            } else {
-                cells[&source]
-            };
-            next.push(value.into());
-        }
-        b.ins().brif(remaining, body, &next, done, &[result.into()]);
-        b.switch_to_block(done);
-        let bits = b.ins().bitcast(types::I64, MemFlags::new(), last_result);
-        words.write(b, result_id as usize, bits);
-        words.write(b, run.column as usize, last);
-        b.ins().jump(after_write, &[]);
+        let result = values[&self.prefix.exports[0]];
+        b.ins().store(MemFlags::new(), result, origins[&0], offset);
+        let carried = shape
+            .carried
+            .iter()
+            .map(|(&point, &source)| {
+                let value = if source == [0, 0] {
+                    result
+                } else {
+                    cells[&source]
+                };
+                (point, value)
+            })
+            .collect();
+        (result, carried)
     }
 }
 
