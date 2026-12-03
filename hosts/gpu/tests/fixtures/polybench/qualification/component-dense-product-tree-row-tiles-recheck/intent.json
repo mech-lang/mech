@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "dense-product-tree-row-tiles-recheck",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/dense-product-tree-row-tiles-intent.md",
+      "sha256": "c723d3a9c0864e5cb8da82d990cc676cfe212f70ae70a41f390128ab64c37532"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/dense-product-tree-row-tiles-physical.json",
+      "sha256": "a486aaf2a1622b941b20e30e76d9d06794ca8252911215bd2fe0ae1a790cb645"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/edge/qualification.json",
+      "sha256": "44d4b0f3b5180e73b0acae33534b110cef882987e127d6f416e9ef190db73e5d"
+    }
+  ],
+  "hypothesis": "Retain the independent right product once. Reuse one automatically sized four-row band of the other product before advancing its dependent final rows. Preserve the selected four-column SIMD tile, reduction order, private output and checked scratch admission.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

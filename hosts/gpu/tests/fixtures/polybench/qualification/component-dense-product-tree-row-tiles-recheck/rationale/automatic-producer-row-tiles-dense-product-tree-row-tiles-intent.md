@@ -1,0 +1,1 @@
+Retain the independent right product once. Reuse one automatically sized four-row band of the other product before advancing its dependent final rows. Preserve the selected four-column SIMD tile, reduction order, private output and checked scratch admission.

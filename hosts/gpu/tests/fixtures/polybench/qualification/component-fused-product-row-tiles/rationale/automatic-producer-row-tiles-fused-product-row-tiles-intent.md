@@ -1,0 +1,1 @@
+Use one automatically sized four-row producer band in a checked two-product chain. Apply the producer and consumer epilogues in their original scalar order. Preserve the original scratch admission and bounded fallback view checks.

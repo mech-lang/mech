@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "fused-product-row-tiles",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/fused-product-row-tiles-intent.md",
+      "sha256": "02ccfb3948dbde14403c73a47bb0cae2f4a266bb89cc5e6f2e376726c4ffc11a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/fused-product-row-tiles-physical.json",
+      "sha256": "9698305f6467cba473ae21f6b7505d283f965fdfce2e3b5a84be3a9703676e85"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/edge/qualification.json",
+      "sha256": "44d4b0f3b5180e73b0acae33534b110cef882987e127d6f416e9ef190db73e5d"
+    }
+  ],
+  "hypothesis": "Use one automatically sized four-row producer band in a checked two-product chain. Apply the producer and consumer epilogues in their original scalar order. Preserve the original scratch admission and bounded fallback view checks.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
