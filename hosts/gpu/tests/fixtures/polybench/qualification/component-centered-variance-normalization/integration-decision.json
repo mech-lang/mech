@@ -1,0 +1,115 @@
+{
+  "cases": [
+    "correlation"
+  ],
+  "decision": "Retain the compact column fusion on the optimization-only confirmation and exact source-work evidence. Both timing boundaries cross strict C in confirmation.",
+  "retained_for_suite": true,
+  "measured_source": "f828fbb2f7abea54b80f206721747627a3d54834",
+  "previous_source": "a7fbcb6f6db7e136c6d559aa01a505fdbf4b018f",
+  "physical_compatibility": {
+    "forms": {
+      "original": {
+        "A": {
+          "object_sha256": "de00ccf9231f5d721aed34720a5460f56f6c77996031fc2430ad69a6e837b279",
+          "centering": 4,
+          "normalize": 30,
+          "code_bytes": 19860,
+          "stack_bytes": 1520,
+          "proof": null,
+          "storage": [
+            3,
+            13664,
+            0,
+            0,
+            13440
+          ],
+          "assembly_sha256": "e31da5a2ebd1f463ffe948a91d474f45f58b8c16a8f47e216246dd645a28b655"
+        },
+        "B": {
+          "object_sha256": "1af38aca1ccb0139440b7f79a635facab321543784cdf42b78652155a306ccc7",
+          "centering": 4,
+          "normalize": 30,
+          "code_bytes": 19896,
+          "stack_bytes": 1472,
+          "proof": {
+            "normalize": 30,
+            "output": 21,
+            "scale_store": 29,
+            "variance_entry": 5,
+            "variance_operations": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "storage": [
+            2,
+            13440,
+            0,
+            0,
+            13440
+          ],
+          "assembly_sha256": "d506f119c8a85f94675641e171e232a9402bdd004c5f248ec061c25403129868"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object_sha256": "de00ccf9231f5d721aed34720a5460f56f6c77996031fc2430ad69a6e837b279",
+          "centering": 4,
+          "normalize": 30,
+          "code_bytes": 19860,
+          "stack_bytes": 1520,
+          "proof": null,
+          "storage": [
+            3,
+            13664,
+            0,
+            0,
+            13440
+          ],
+          "assembly_sha256": "f1c525426a67df7a3e4aaea1ed5358de692efb240e15612e3c00416a625baaf9"
+        },
+        "B": {
+          "object_sha256": "1af38aca1ccb0139440b7f79a635facab321543784cdf42b78652155a306ccc7",
+          "centering": 4,
+          "normalize": 30,
+          "code_bytes": 19896,
+          "stack_bytes": 1472,
+          "proof": {
+            "normalize": 30,
+            "output": 21,
+            "scale_store": 29,
+            "variance_entry": 5,
+            "variance_operations": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "storage": [
+            2,
+            13440,
+            0,
+            0,
+            13440
+          ],
+          "assembly_sha256": "26fcc5ddf69fc186954d0b4709d7bb9c7b5f9e376eafc1cde4b4b478e7e0850c"
+        }
+      }
+    },
+    "variance_reads_removed": 896,
+    "variance_read_bytes_removed": 7168,
+    "coefficient_cells_removed": 28,
+    "coefficient_payload_bytes_removed": 224,
+    "source_work_receipts": {
+      "A": "e2c452ce5741e4e5d161caf9bb4a84f742d20d7c76467dd1fc3784d763b0d9bf",
+      "B": "ba32a26b2dabf63b6ccaef4b7caf79679c1939f8be1017d37d354fe64f205b99"
+    },
+    "edge_calls": 312,
+    "edge_receipt": "af7640dd01def88f95dd5653ba1dd1e88afe8d8a3faaa99a6ce03a90f14a505a"
+  },
+  "matched_component_plan": "61a75fa5b25b2e920a7ee67c976474ef645bc5fc0885adb835ddd04b439ee1b5",
+  "physical_evidence_sha256": "c05d48c47e05686ee6838d06f60870cf29f9ce9ef36740e1149c317b5f009e04"
+}

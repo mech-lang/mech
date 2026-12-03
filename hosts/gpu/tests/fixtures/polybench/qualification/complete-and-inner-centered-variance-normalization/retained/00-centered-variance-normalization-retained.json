@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The matched confirmation improved Correlation by 9.33% on complete calls and 19.36% at compiled entry. Both medians are below strict C. Both artifact forms preserve exact live-outs and all seven previous winners have identical executables.",
+  "scope": [
+    "correlation"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/compiler",
+      "sha256": "57f6d0a6f290ac59da745853e63c7c4a305d3f32dc2ebdfc88fead219a6cb6cf"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/compiler",
+      "sha256": "902f5685b55e6b981c529f8c8f3384897393e1efbcc659ebfe45f14560831dff"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/intent.json",
+    "sha256": "dd4fcd6144644253911749a35fff58f78beed4799d1c4d85bd58eb3bfa6fbd2d"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/plan.json",
+    "sha256": "61a75fa5b25b2e920a7ee67c976474ef645bc5fc0885adb835ddd04b439ee1b5"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/screen-whole/result.json",
+        "sha256": "dc82f6d99170a40535673fb62f357e64433fee571756ba19dbbacff5174baba6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/screen-whole/observations.jsonl",
+        "sha256": "8a5417b25028fa12098a65d2481e330cccc002087b1f4ba19ebe6348320bb558"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/screen-entry/result.json",
+        "sha256": "fbb4c3c9a0fa50c595bb43ef6b482b747f4a13ba2f93000bf2da96da0dbd0c6f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/screen-entry/observations.jsonl",
+        "sha256": "a66a28e847a4e3e4721559ece4f21266c6159e249cdb71864fe7126be12aff7a"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/confirm-whole/result.json",
+        "sha256": "bfdf819d12c3164c2dad484b14f8f3922de616488b42f5dd8732cf0eb20f6d60"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/confirm-whole/observations.jsonl",
+        "sha256": "ed0f761f88b6360aa30e7dabf46c620fd3f0d17b1ab50ff90a3a56e7ddac2bc0"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/confirm-entry/result.json",
+        "sha256": "e19444eaadd7f8868f787a145637501a4b321920322aaa88e17f411ce21cbaa4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/studies/centered-variance-normalization/confirm-entry/observations.jsonl",
+        "sha256": "f7967a00bca71ced4122bebaa3d1c45f8e352fd8af95d0b3cf861ce319985d5b"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/physical.json",
+      "sha256": "c05d48c47e05686ee6838d06f60870cf29f9ce9ef36740e1149c317b5f009e04"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/scope.json",
+      "sha256": "1af70e1aaa83699ff8cfb0f199eab252bf4b4b2a99adec09c13c0f59dc68b41b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/centered-variance-normalization/edge/B-selected/receipt.json",
+      "sha256": "af7640dd01def88f95dd5653ba1dd1e88afe8d8a3faaa99a6ce03a90f14a505a"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
