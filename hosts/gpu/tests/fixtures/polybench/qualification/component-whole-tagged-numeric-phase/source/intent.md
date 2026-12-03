@@ -1,0 +1,11 @@
+# Keep the entire checked numeric recurrence private
+
+The accepted Gram–Schmidt Object should enter a compact phase at the tagged carrier header. It currently executes the ordinary transition per pivot, with separate checked intervals for the column and projection consumers. The shared numeric proof covers the norm, the two local intermediates and the three carrier updates. Its only ordinary terminal is the exact three-field constructor, whose live aliases resolve to the three current carrier roots.
+
+Use the existing ordered fold, checked map and projection-consumer emitters. Bind fixed private views once, preserve old-cell reads where the update proof requires them, and keep the entire recurrence unobservable until the terminal export. The existing shared projection kernel supports a private destination that can be abandoned without a per-pivot recovery journal. Require the actual input and output ownership inventory, capacity and geometry once per admitted call.
+
+Start the first implementation with an owned, exclusive incoming carrier. Refuse borrowed aliases and bounded storage before evaluating any phase action. Keep the caller banks physically immutable throughout speculative evaluation. Checked failure discards the private views, retries the original header at most once, and leaves the original source responsible for the precise failure origin. Successful terminal entry commits only the roots listed in the exact handoff. Borrowed initial carriers can later adopt private seed storage through a separately qualified ownership rule.
+
+Verify the original and decoded source against the existing route with an independent reordered multi-owner result, an empty traversal, a late checked miss, bounded denial and retry, and unchanged original inputs. Count reached pivot transitions, journal bytes, full-bank copies and source allocations. Use only the optimization set for choosing the candidate.
+
+The tested adapter stages fresh registered output banks at automatic entry, including borrowed inputs. Each original matrix is copied once into its corresponding result bank. The result instructions publish those same banks through the source terminal aliases. A checked miss releases the staged registrations and uses the original inputs. The result buffers never need a scratch-to-result copy.

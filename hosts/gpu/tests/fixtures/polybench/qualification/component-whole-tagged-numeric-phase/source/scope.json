@@ -1,0 +1,102 @@
+{
+  "scope": "optimization15 only",
+  "qualifications": {
+    "A": {
+      "qualification_sha256": "b4a0b5e7802316c1154621306fdeea866e8eba91d9fcf66d9f1a8895cd0f2a63",
+      "source_and_decoded_programs": 30
+    },
+    "B": {
+      "qualification_sha256": "b26c28700618a0a640b1df8fc0ea3397bc8c008d918075112c3535752e5a9b5c",
+      "source_and_decoded_programs": 30
+    }
+  },
+  "changed": {
+    "object": [
+      "gramschmidt"
+    ],
+    "entry": [
+      "gramschmidt"
+    ],
+    "whole": [
+      "gramschmidt"
+    ]
+  },
+  "actual": {
+    "2mm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "3mm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "atax": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "bicg": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "cholesky": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "correlation": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "covariance": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "deriche": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "doitgen": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "durbin": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "gemm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "gramschmidt": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "mvt": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "nussinov": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "seidel-2d": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    }
+  },
+  "timing_observations": 0
+}
