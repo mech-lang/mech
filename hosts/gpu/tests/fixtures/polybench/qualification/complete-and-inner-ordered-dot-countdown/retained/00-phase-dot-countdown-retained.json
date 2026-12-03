@@ -1,0 +1,87 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the measured ordered-fold countdown. Cholesky\u2019s scoped compiled entry gains 7.64%, and Durbin removes 1,064 executed pair-body instructions. The identical Durbin actors show a gain across the two earlier confirmations and an inconclusive slowdown in the scoped confirmation. All eight prior optimization winners retain their exact accepted executables, including ATAX.",
+  "scope": [
+    "cholesky",
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/paired-compiler",
+      "sha256": "3660212ed0d900344ddf0a4a9b99098b1332c0d9c735356795d48ecbb496b645"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped-compiler",
+      "sha256": "f14efe425e06cd2aef7f7bba28c8ffd4c4907700456f603b35196c218c9a37f9"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/intent.json",
+    "sha256": "526cc7ccfc3c97a4e3b6e30e430992a4762253347c683f1ff6585ccff249cceb"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/plan.json",
+    "sha256": "0cc433e7712b880ed8618be7eed74463f2bccc8191b9204eb805059bde8a4a8c"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/screen-whole/result.json",
+        "sha256": "1372bb77f7dc1205b9264a7e871991c6c92940c6b7fc5d15c353b258818a0301"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/screen-whole/observations.jsonl",
+        "sha256": "983c551d867e188b29388c26bbb48dbd0bc2dc428b9211cf708fbaaf79051083"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/screen-entry/result.json",
+        "sha256": "69c03cc2f2d53121713a9c9055b066614538cd51175de66f919266703775ac8b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/screen-entry/observations.jsonl",
+        "sha256": "bd9b3cf2eded3ba7d9bd60b98811d39cebca536d090502b16410119bd31427be"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/confirm-whole/result.json",
+        "sha256": "c0c251392f1a1c22035341651cdad438e8fe3b81fb5707b078e9a6181dc0e5f6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/confirm-whole/observations.jsonl",
+        "sha256": "c8279fab596329f37e04aa563ae204d6071671505f1cdcdadd5a0aa79ffe0ef4"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/confirm-entry/result.json",
+        "sha256": "f26dce1e7829af6f0f94eca387e89842ec1a9b6698b02aa9ef9dd41672ecdc2d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/phase-dot-countdown/confirm-entry/observations.jsonl",
+        "sha256": "1a5bbd63314eecb221f0d8d0ac526faac82334443d3f690b500e35288730f457"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/countdown-work.json",
+      "sha256": "2fed0e48bac69bedd574de94c366594d11d0592835c6124e4366c1df6bab254d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/pooled-confirmations.json",
+      "sha256": "0351428ec9c5ec6c7ef3cbb13967ccaebac9855e3a93064caff77d1351d6fc49"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scope.json",
+      "sha256": "e933c26ecb5feb4395d88cfc8d15b99db19eae4fb0f4b4694490476b57627f0e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/edge-B/receipt.json",
+      "sha256": "297c70527c34d0e695da161b3617caeea8c2eabde40310a37c28be3ae602ac1d"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

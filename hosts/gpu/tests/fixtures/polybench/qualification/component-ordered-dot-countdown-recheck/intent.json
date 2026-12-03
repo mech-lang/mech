@@ -1,0 +1,30 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "ordered-dot-countdown-recheck",
+  "optimization_cases": [
+    "atax",
+    "cholesky",
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/countdown-work.json",
+      "sha256": "2fed0e48bac69bedd574de94c366594d11d0592835c6124e4366c1df6bab254d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/ordered-dot-countdown/confirm-whole/result.json",
+      "sha256": "dda45c128c9227cde5657c779c1baf4197d5b5b0599c6c8bdb25344cbfa21255"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/studies/ordered-dot-countdown/confirm-entry/result.json",
+      "sha256": "6f5a43957cdb14cc92a462f485ba77d60503604111c9f2071897239811249ee3"
+    }
+  ],
+  "hypothesis": "Independently confirm the new Durbin backedge and evaluate both changed optimization callers, including prior-winner ATAX.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

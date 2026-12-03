@@ -1,0 +1,29 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "phase-dot-countdown",
+  "optimization_cases": [
+    "cholesky",
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/scoped-intent.md",
+      "sha256": "e84ba463130d28d354f10e7f1c6188736c3ebc16939b224fcd92bf640e68061c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/countdown-work.json",
+      "sha256": "2fed0e48bac69bedd574de94c366594d11d0592835c6124e4366c1df6bab254d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-dot-countdown/pooled-confirmations.json",
+      "sha256": "0351428ec9c5ec6c7ef3cbb13967ccaebac9855e3a93064caff77d1351d6fc49"
+    }
+  ],
+  "hypothesis": "Keep the ordered-fold countdown and the accepted streamed-product schedule. The two selected Objects and workers match the independently confirmed actors.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

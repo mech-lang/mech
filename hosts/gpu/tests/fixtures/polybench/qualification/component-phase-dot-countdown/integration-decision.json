@@ -1,0 +1,313 @@
+{
+  "cases": [
+    "cholesky",
+    "durbin"
+  ],
+  "decision": "Retain the measured ordered-fold countdown. Cholesky\u2019s scoped compiled entry gains 7.64%, and Durbin removes 1,064 executed pair-body instructions. The identical Durbin actors show a gain across the two earlier confirmations and an inconclusive slowdown in the scoped confirmation. All eight prior optimization winners retain their exact accepted executables, including ATAX.",
+  "retained_for_suite": true,
+  "measured_source": "9903ef3e1dae285227be48889bd98ca6bc50d5a0",
+  "previous_source": "eb6d1b8c80d2aac0f6bfa4050ae4100a2cce8ac4",
+  "physical_compatibility": {
+    "arms": {
+      "A/original": {
+        "object_sha256": "2e303dc3c3c08d07c3b4bdadc897783e753a2c12c2a347d6a6d4d4bfd8e309e3",
+        "checked_output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+        "paired_terms": 760,
+        "reached_pair_loop_instructions": 5244,
+        "pair_instructions_on_continuation": 14,
+        "phase_code_bytes": 2208,
+        "phase_stack_bytes": 832,
+        "assembly": [
+          {
+            "word": 1021280886,
+            "op": "ldur",
+            "args": "q22, [x19, #-8]"
+          },
+          {
+            "word": 1035993751,
+            "op": "ldr",
+            "args": "q23, [x20]"
+          },
+          {
+            "word": 3506455155,
+            "op": "sub",
+            "args": "x19, x19, #16"
+          },
+          {
+            "word": 2432713364,
+            "op": "add",
+            "args": "x20, x20, #16"
+          },
+          {
+            "word": 3506439841,
+            "op": "sub",
+            "args": "x1, x21, #1"
+          },
+          {
+            "word": 1846952662,
+            "op": "ext.16b",
+            "args": "v22, v22, v22, #8"
+          },
+          {
+            "word": 1853349590,
+            "op": "fmul.2d",
+            "args": "v22, v22, v23"
+          },
+          {
+            "word": 511060503,
+            "op": "fadd",
+            "args": "d23, d16, d22"
+          },
+          {
+            "word": 1578632918,
+            "op": "mov",
+            "args": "d22, v22[1]"
+          },
+          {
+            "word": 511060720,
+            "op": "fadd",
+            "args": "d16, d23, d22"
+          },
+          {
+            "word": 4043310783,
+            "op": "cmp",
+            "args": "x21, #1"
+          },
+          {
+            "word": 1409286240,
+            "op": "b.eq",
+            "args": "0x1bc <_mech_compact_numeric_4+0x1bc>"
+          },
+          {
+            "word": 2852193269,
+            "op": "mov",
+            "args": "x21, x1"
+          },
+          {
+            "word": 402653171,
+            "op": "b",
+            "args": "0x184 <_mech_compact_numeric_4+0x184>"
+          }
+        ]
+      },
+      "A/decoded": {
+        "object_sha256": "2e303dc3c3c08d07c3b4bdadc897783e753a2c12c2a347d6a6d4d4bfd8e309e3",
+        "checked_output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+        "paired_terms": 760,
+        "reached_pair_loop_instructions": 5244,
+        "pair_instructions_on_continuation": 14,
+        "phase_code_bytes": 2208,
+        "phase_stack_bytes": 832,
+        "assembly": [
+          {
+            "word": 1021280886,
+            "op": "ldur",
+            "args": "q22, [x19, #-8]"
+          },
+          {
+            "word": 1035993751,
+            "op": "ldr",
+            "args": "q23, [x20]"
+          },
+          {
+            "word": 3506455155,
+            "op": "sub",
+            "args": "x19, x19, #16"
+          },
+          {
+            "word": 2432713364,
+            "op": "add",
+            "args": "x20, x20, #16"
+          },
+          {
+            "word": 3506439841,
+            "op": "sub",
+            "args": "x1, x21, #1"
+          },
+          {
+            "word": 1846952662,
+            "op": "ext.16b",
+            "args": "v22, v22, v22, #8"
+          },
+          {
+            "word": 1853349590,
+            "op": "fmul.2d",
+            "args": "v22, v22, v23"
+          },
+          {
+            "word": 511060503,
+            "op": "fadd",
+            "args": "d23, d16, d22"
+          },
+          {
+            "word": 1578632918,
+            "op": "mov",
+            "args": "d22, v22[1]"
+          },
+          {
+            "word": 511060720,
+            "op": "fadd",
+            "args": "d16, d23, d22"
+          },
+          {
+            "word": 4043310783,
+            "op": "cmp",
+            "args": "x21, #1"
+          },
+          {
+            "word": 1409286240,
+            "op": "b.eq",
+            "args": "0x1bc <_mech_compact_numeric_4+0x1bc>"
+          },
+          {
+            "word": 2852193269,
+            "op": "mov",
+            "args": "x21, x1"
+          },
+          {
+            "word": 402653171,
+            "op": "b",
+            "args": "0x184 <_mech_compact_numeric_4+0x184>"
+          }
+        ]
+      },
+      "B/original": {
+        "object_sha256": "00c8ce18f39c2c76e2aeedda1d08de970aae096b21c970a12256e8762ef0ba84",
+        "checked_output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+        "paired_terms": 760,
+        "reached_pair_loop_instructions": 4180,
+        "pair_instructions_on_continuation": 11,
+        "phase_code_bytes": 2196,
+        "phase_stack_bytes": 832,
+        "assembly": [
+          {
+            "word": 1021280886,
+            "op": "ldur",
+            "args": "q22, [x19, #-8]"
+          },
+          {
+            "word": 1035993783,
+            "op": "ldr",
+            "args": "q23, [x21]"
+          },
+          {
+            "word": 3506439828,
+            "op": "sub",
+            "args": "x20, x20, #1"
+          },
+          {
+            "word": 3506455155,
+            "op": "sub",
+            "args": "x19, x19, #16"
+          },
+          {
+            "word": 2432713397,
+            "op": "add",
+            "args": "x21, x21, #16"
+          },
+          {
+            "word": 1846952662,
+            "op": "ext.16b",
+            "args": "v22, v22, v22, #8"
+          },
+          {
+            "word": 1853349590,
+            "op": "fmul.2d",
+            "args": "v22, v22, v23"
+          },
+          {
+            "word": 511060503,
+            "op": "fadd",
+            "args": "d23, d16, d22"
+          },
+          {
+            "word": 1578632918,
+            "op": "mov",
+            "args": "d22, v22[1]"
+          },
+          {
+            "word": 511060720,
+            "op": "fadd",
+            "args": "d16, d23, d22"
+          },
+          {
+            "word": 3053453012,
+            "op": "cbnz",
+            "args": "x20, 0x184 <_mech_compact_numeric_4+0x184>"
+          }
+        ]
+      },
+      "B/decoded": {
+        "object_sha256": "00c8ce18f39c2c76e2aeedda1d08de970aae096b21c970a12256e8762ef0ba84",
+        "checked_output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+        "paired_terms": 760,
+        "reached_pair_loop_instructions": 4180,
+        "pair_instructions_on_continuation": 11,
+        "phase_code_bytes": 2196,
+        "phase_stack_bytes": 832,
+        "assembly": [
+          {
+            "word": 1021280886,
+            "op": "ldur",
+            "args": "q22, [x19, #-8]"
+          },
+          {
+            "word": 1035993783,
+            "op": "ldr",
+            "args": "q23, [x21]"
+          },
+          {
+            "word": 3506439828,
+            "op": "sub",
+            "args": "x20, x20, #1"
+          },
+          {
+            "word": 3506455155,
+            "op": "sub",
+            "args": "x19, x19, #16"
+          },
+          {
+            "word": 2432713397,
+            "op": "add",
+            "args": "x21, x21, #16"
+          },
+          {
+            "word": 1846952662,
+            "op": "ext.16b",
+            "args": "v22, v22, v22, #8"
+          },
+          {
+            "word": 1853349590,
+            "op": "fmul.2d",
+            "args": "v22, v22, v23"
+          },
+          {
+            "word": 511060503,
+            "op": "fadd",
+            "args": "d23, d16, d22"
+          },
+          {
+            "word": 1578632918,
+            "op": "mov",
+            "args": "d22, v22[1]"
+          },
+          {
+            "word": 511060720,
+            "op": "fadd",
+            "args": "d16, d23, d22"
+          },
+          {
+            "word": 3053453012,
+            "op": "cbnz",
+            "args": "x20, 0x184 <_mech_compact_numeric_4+0x184>"
+          }
+        ]
+      }
+    },
+    "strict_C_kernel_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+    "reached_instructions_removed": 1064,
+    "scope": "SIMD dot pair bodies only"
+  },
+  "matched_component_plan": "0cc433e7712b880ed8618be7eed74463f2bccc8191b9204eb805059bde8a4a8c",
+  "physical_evidence_sha256": "2fed0e48bac69bedd574de94c366594d11d0592835c6124e4366c1df6bab254d"
+}

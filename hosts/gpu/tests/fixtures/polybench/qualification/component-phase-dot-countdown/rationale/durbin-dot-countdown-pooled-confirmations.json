@@ -1,0 +1,98 @@
+{
+  "whole": {
+    "cases": {
+      "atax": {
+        "previous_ratio": 0.9813857443906191,
+        "new_ratio": 1.000312167621415,
+        "speedup_percent": -1.8920516858052405,
+        "interval95_percent": [
+          -6.660279897435473,
+          2.537818920719004
+        ]
+      },
+      "cholesky": {
+        "previous_ratio": 1.5195247798216975,
+        "new_ratio": 1.4790667049963417,
+        "speedup_percent": 2.735378647135178,
+        "interval95_percent": [
+          0.10850412899001682,
+          5.313099123781173
+        ]
+      },
+      "durbin": {
+        "previous_ratio": 1.183307324148917,
+        "new_ratio": 1.185238350012509,
+        "speedup_percent": -0.1629229988695302,
+        "interval95_percent": [
+          -8.054481317495876,
+          6.9700779770957455
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2084119967702172,
+        "new_ratio": 1.2058954852259396,
+        "speedup_percent": 0.20868405057559158,
+        "interval95_percent": [
+          -3.210209930282093,
+          3.073228393796379
+        ]
+      }
+    },
+    "campaigns": [
+      "ordered-dot-countdown",
+      "ordered-dot-countdown-recheck"
+    ],
+    "observation_sha256": [
+      "2f158b8e5562661f88bd3a8e3843192fa0bc79fa765c4f27ec71662d05444859",
+      "feeac4b78a334dc09763e5dd719933b00068f502e96833bfe44437c082938876"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "atax": {
+        "previous_ratio": 1.126818738901359,
+        "new_ratio": 1.0674567574366893,
+        "speedup_percent": 5.561066624114797,
+        "interval95_percent": [
+          -1.4160618206950804,
+          13.274825111666221
+        ]
+      },
+      "cholesky": {
+        "previous_ratio": 1.403786855065079,
+        "new_ratio": 1.3504488046847034,
+        "speedup_percent": 3.9496536407263916,
+        "interval95_percent": [
+          0.8111087288721119,
+          7.009317484370925
+        ]
+      },
+      "durbin": {
+        "previous_ratio": 1.3103555901394304,
+        "new_ratio": 1.2460342416267984,
+        "speedup_percent": 5.162085146926243,
+        "interval95_percent": [
+          1.301913486538342,
+          7.989781284256869
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2750135473398325,
+        "new_ratio": 1.2155872351357313,
+        "speedup_percent": 4.888691694550884,
+        "interval95_percent": [
+          2.053886160583618,
+          7.68550217608297
+        ]
+      }
+    },
+    "campaigns": [
+      "ordered-dot-countdown",
+      "ordered-dot-countdown-recheck"
+    ],
+    "observation_sha256": [
+      "df68626a0d7bbf1422850b5c351c9829f3f5acfd62de2d00c50bfba1a5eed255",
+      "d98e9bfdee077dd3a6900d70995138025cc2b74289bffbb95750c97952112ccd"
+    ]
+  }
+}
