@@ -25,7 +25,9 @@ use mech_engine::native_artifact::{NativeMatchValue, NativeScalarOp};
 use std::mem::offset_of;
 #[path = "numeric_reduction_broadcasts.rs"]
 mod broadcasts;
-pub(in crate::native_artifact::program) use broadcasts::emit_compact as emit_compact_reduction_broadcast;
+pub(in crate::native_artifact::program) use broadcasts::{
+    CompactReductionVariance, emit_compact as emit_compact_reduction_broadcast,
+};
 #[path = "numeric_product_chains.rs"]
 mod chains;
 pub(in crate::native_artifact::program) use chains::emit_compact_column as emit_compact_product_column;
@@ -266,6 +268,20 @@ impl Leaf {
     }
 }
 impl<'a> Epilogue<'a> {
+    fn compact(
+        recipe: &'a Candidate,
+        inputs: &[(Value, bool)],
+        compact_tail: Option<CompactReductionTail>,
+    ) -> Self {
+        let leaves = inputs.iter().map(|&(word, inline)| Leaf {
+            pointer: word,
+            scalar: word,
+            mode: None,
+            inline,
+        }).collect();
+        Self { recipe, leaves, cancelled: None, compact_tail }
+    }
+
     pub(super) fn new(
         b: &mut FunctionBuilder<'_>, frame: Value, recipe: &'a Candidate,
         is_scalar: &impl Fn(NativeMatchValue) -> bool, cancelled: Block,
@@ -427,13 +443,7 @@ pub(in crate::native_artifact::program) fn emit_compact_sum(
     compact_tail: Option<CompactReductionTail>,
     done: Block,
 ) {
-    let leaves = inputs.iter().map(|&(word, inline)| Leaf {
-        pointer: word,
-        scalar: word,
-        mode: None,
-        inline,
-    }).collect();
-    let terms = Epilogue { recipe, leaves, cancelled: None, compact_tail };
+    let terms = Epilogue::compact(recipe, inputs, compact_tail);
     super::numeric_reduction_producers::emit(b, output, count, inner, axis, &terms, done);
 }
 

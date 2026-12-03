@@ -5,19 +5,26 @@ use super::super::{
     numeric_binary::{address, flat},
     numeric_sum::{self, Input, Terms},
 };
-use super::{chains::indices, finite, get};
+use super::{CompactReductionTail, Epilogue, chains::indices, finite, get};
 use crate::native_artifact::{
     compiler::f64_arithmetic,
     program::{
-        prepare::numeric_product_epilogues::{ReducedOperand, ReductionBroadcast},
+        prepare::numeric_product_epilogues::{Candidate, ReducedOperand, ReductionBroadcast},
         protocol::abi::{NumericProductFrame, NumericProductLeaf},
     },
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, types};
 use cranelift_frontend::FunctionBuilder;
+use mech_engine::native_artifact::NativeScalarOp as Op;
 use std::mem::{offset_of, size_of};
 
-struct Broadcast {
+pub(in crate::native_artifact::program) struct CompactReductionVariance<'a> {
+    pub recipe: &'a Candidate,
+    pub inputs: &'a [(Value, bool)],
+    pub tail: CompactReductionTail,
+}
+
+struct Broadcast<'a> {
     source: Input,
     matrix: Value,
     route: ReductionBroadcast,
@@ -25,6 +32,7 @@ struct Broadcast {
     columns: Value,
     output_rows: Value,
     cancelled: Option<Block>,
+    variance: Option<Epilogue<'a>>,
 }
 
 fn apply(
@@ -41,7 +49,7 @@ fn apply(
     f64_arithmetic(b, operand.operation, left, right)
 }
 
-impl Terms for Broadcast {
+impl Terms for Broadcast<'_> {
     fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -81,6 +89,10 @@ impl Terms for Broadcast {
             sum
         };
         if self.route.axis == 0 {
+            if let Some(variance) = &self.variance {
+                self.center_and_normalize(b, output, index, coefficient, variance, vector);
+                return;
+            }
             // A pair of coefficients applies to the same two columns of every row.
             indices(b, self.output_rows, |b, row| {
                 let base = b.ins().imul(row, self.columns);
@@ -165,10 +177,55 @@ pub(super) fn emit(
         columns,
         output_rows,
         cancelled: Some(cancelled),
+        variance: None,
     }.run(b, output, inner, complete);
 }
 
-impl Broadcast {
+impl Broadcast<'_> {
+    fn center_and_normalize(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        output: Value,
+        index: Value,
+        mean: Value,
+        variance: &Epilogue<'_>,
+        vector: bool,
+    ) {
+        let kind = b.func.dfg.value_type(mean);
+        let sum = b.declare_var(kind);
+        let zero = b.ins().f64const(0.0);
+        let zero = if vector { b.ins().splat(kind, zero) } else { zero };
+        b.def_var(sum, zero);
+        let cell = |b: &mut FunctionBuilder<'_>, row| {
+            let base = b.ins().imul(row, self.columns);
+            b.ins().iadd(base, index)
+        };
+        // Each column's products enter the same +0-seeded ordered sum.
+        // Its source value is still in a register after the centered store.
+        indices(b, self.output_rows, |b, row| {
+            let at = cell(b, row);
+            let source = address(b, self.matrix, at);
+            let original = b.ins().load(kind, MemFlags::new(), source, 0);
+            let centered = apply(b, self.route.broadcast, mean, original);
+            let destination = address(b, output, at);
+            b.ins().store(MemFlags::new(), centered, destination, 0);
+            let square = f64_arithmetic(b, Op::F64Mul, centered, centered);
+            let accumulated = b.use_var(sum);
+            let next = f64_arithmetic(b, Op::F64Add, accumulated, square);
+            b.def_var(sum, next);
+        });
+        let sum = b.use_var(sum);
+        let deviation = variance.finish_sum(b, sum, index, vector);
+        let scale = variance.compact_tail.expect("proved scalar tail").apply(b, deviation, vector);
+        indices(b, self.output_rows, |b, row| {
+            let at = cell(b, row);
+            let destination = address(b, output, at);
+            let centered = b.ins().load(kind, MemFlags::new(), destination, 0);
+            let result = f64_arithmetic(b, Op::F64Div, centered, scale);
+            b.ins().store(MemFlags::new(), result, destination, 0);
+        });
+    }
+
     fn run(&self, b: &mut FunctionBuilder<'_>, output: Value, inner: Value, done: Block) {
         let sums = if self.route.axis == 0 { self.columns } else { self.output_rows };
         numeric_sum::emit_terms(b, output, sums, inner, self.route.axis, self, done);
@@ -184,6 +241,7 @@ pub(in crate::native_artifact::program) fn emit_compact(
     scalar: Option<Value>,
     [rows, columns]: [Value; 2],
     output: Value,
+    variance: Option<CompactReductionVariance<'_>>,
     done: Block,
 ) {
     let scalar = scalar.map(|bits| b.ins().bitcast(types::F64, MemFlags::new(), bits));
@@ -196,5 +254,8 @@ pub(in crate::native_artifact::program) fn emit_compact(
         columns,
         output_rows: rows,
         cancelled: None,
+        variance: variance.map(|variance| Epilogue::compact(
+            variance.recipe, variance.inputs, Some(variance.tail),
+        )),
     }.run(b, output, inner, done);
 }

@@ -161,6 +161,7 @@ fn read_f64(b: &mut FunctionBuilder<'_>, words: &Words, layout: &Layout, value: 
     b.ins().bitcast(types::F64, MemFlags::new(), raw)
 }
 
+#[derive(Clone)]
 pub(super) struct Tail {
     pub(super) exit: usize,
     pub(super) store: usize,
@@ -297,6 +298,18 @@ impl Tail {
             unary,
             scalar_first,
         })
+    }
+
+    pub(super) fn available_before(&self, facts: &Facts<'_>, entry: u32) -> bool {
+        let available = |value: Source| {
+            facts.definition_sites(value.get()).is_ok_and(|sites| sites.len() == 1)
+                && root_float(facts, entry, value)
+        };
+        available(self.scalar)
+            && self.comparison.operands.into_iter().chain(self.arms).all(|cell| match cell {
+                Cell::Reduced => true,
+                Cell::Word(value) => available(value),
+            })
     }
 
     pub(super) fn bind(
