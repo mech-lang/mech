@@ -201,6 +201,64 @@ fn emit_inner(
     (sums, loops)
 }
 
+/// Four adjacent output columns share each broadcast in a dense row tile.
+/// The two packed accumulators per row each keep their own ordered sum.
+pub(super) fn emit_four_columns(
+    b: &mut FunctionBuilder<'_>,
+    first: Stream,
+    pitch: Value,
+    right: Stream,
+    count: Value,
+) -> [[Value; 2]; 4] {
+    debug_assert!(!first.vector && right.vector);
+    let last = Stream {
+        pointer: b.ins().iadd_imm(right.pointer, 16),
+        ..right
+    };
+    let left = LeftStreams::Rows {
+        first,
+        pitch,
+        count: 4,
+    };
+
+    let cursor = b.declare_var(types::I64);
+    let zero = b.ins().iconst(types::I64, 0);
+    b.def_var(cursor, zero);
+    let zero = b.ins().f64const(0.0);
+    let identity = b.ins().splat(types::F64X2, zero);
+    let sums: [[_; 2]; 4] = std::array::from_fn(|_| {
+        std::array::from_fn(|_| {
+            let sum = b.declare_var(types::F64X2);
+            b.def_var(sum, identity);
+            sum
+        })
+    });
+
+    let head = b.create_block();
+    let body = b.create_block();
+    let done = b.create_block();
+    b.ins().jump(head, &[]);
+    b.switch_to_block(head);
+    let at = b.use_var(cursor);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, at, count);
+    b.ins().brif(more, body, &[], done, &[]);
+    b.switch_to_block(body);
+    let weights = [right.load(b, at, true), last.load(b, at, true)];
+    left.load_each(b, at, true, |b, row, factor| {
+        for (sum, weight) in sums[row].into_iter().zip(weights) {
+            let term = f64_arithmetic(b, NativeScalarOp::F64Mul, factor, weight);
+            let prior = b.use_var(sum);
+            let after = f64_arithmetic(b, NativeScalarOp::F64Add, prior, term);
+            b.def_var(sum, after);
+        }
+    });
+    let next = b.ins().iadd_imm(at, 1);
+    b.def_var(cursor, next);
+    b.ins().jump(head, &[]);
+    b.switch_to_block(done);
+    sums.map(|row| row.map(|sum| b.use_var(sum)))
+}
+
 /// Symmetric ordered products share one physical reduction stride.
 /// Carry each address through the steady loop, with one RHS load per term.
 pub(super) fn emit_symmetric_rows(

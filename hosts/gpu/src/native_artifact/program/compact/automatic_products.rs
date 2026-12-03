@@ -373,6 +373,10 @@ fn body<M: Module>(
                 .iter()
                 .map(|p| (pointers[&p.value], !p.matrix))
                 .collect();
+            let buffered_chain = plan.scratch_slots > 0
+                && plan.epilogues.is_empty()
+                && product_count(plan) > 1
+                && !plan.steps.iter().any(|step| step.transposed_left);
             let mut at = plan.inputs.len();
             for (i, step) in plan.steps.iter().enumerate() {
                 if !matches!(step.op, Op::Product) {
@@ -392,7 +396,11 @@ fn body<M: Module>(
                 let done = b.create_block();
                 let left = pointers[&step.operands[0]];
                 let right = pointers[&step.operands[1]];
-                if let Some(epilogue) = epilogue {
+                if buffered_chain {
+                    numeric_product::emit_buffered_chain(
+                        &mut b, left, right, destination, count, columns, inner, done,
+                    );
+                } else if let Some(epilogue) = epilogue {
                     let cell = CompactProductCell {
                         ops: &epilogue.ops,
                         inputs: &leaves,

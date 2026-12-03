@@ -93,10 +93,28 @@ pub(in crate::native_artifact::program) fn emit(
         row_pairs,
         row_quartets,
         transposed_left,
+        false,
         None,
         done,
     );
 }
+/// In a dense automatic chain, each admitted left term can serve four
+/// neighboring output columns within the existing row tile.
+pub(in crate::native_artifact::program) fn emit_buffered_chain(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    count: Value,
+    columns: Value,
+    inner: Value,
+    done: Block,
+) {
+    emit_body(
+        b, left, right, output, count, columns, inner, None, true, true, false, true, None, done,
+    );
+}
+
 /// Ordinary products use consumed-input coverage only with this checked
 /// emission. Each original output recurrence rejects NaN before private store;
 /// infinity remains ordinary data and no completed bank publishes on cancel.
@@ -124,6 +142,7 @@ pub(super) fn emit_nan_checked(
         None,
         row_pairs,
         row_quartets,
+        false,
         false,
         Some(cancelled),
         done,
@@ -154,6 +173,7 @@ pub(in crate::native_artifact::program) fn emit_epilogue(
         row_pairs,
         row_quartets,
         epilogue.transposed_left(),
+        false,
         None,
         done,
     );
@@ -170,6 +190,7 @@ fn emit_body(
     row_pairs: bool,
     row_quartets: bool,
     transposed_left: bool,
+    wide_dense_tiles: bool,
     nan_cancelled: Option<Block>,
     done: Block,
 ) {
@@ -185,6 +206,7 @@ fn emit_body(
             epilogue,
             row_quartets,
             transposed_left,
+            wide_dense_tiles,
             nan_cancelled,
             done,
         );

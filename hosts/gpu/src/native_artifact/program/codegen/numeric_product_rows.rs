@@ -15,6 +15,7 @@ fn tile(
     epilogue: Option<&dyn ProductCell>,
     transposed_left: bool,
     rows: Value,
+    four_columns: bool,
     nan_cancelled: Option<Block>,
 ) {
     debug_assert!([1, 2, 4].contains(&row_width));
@@ -52,19 +53,23 @@ fn tile(
         step: left_step,
         vector: false,
     };
-    let sums = numeric_dot_core::emit_rows(
-        b,
-        first,
-        row_pitch,
-        row_width,
-        Stream {
-            pointer: right_pointer,
-            step: right_step,
-            vector,
-        },
-        inner,
+    let right = Stream {
+        pointer: right_pointer,
+        step: right_step,
         vector,
-    );
+    };
+    if four_columns {
+        debug_assert!(row_width == 4 && vector && !transposed_left);
+        debug_assert!(epilogue.is_none() && nan_cancelled.is_none());
+        let sums = numeric_dot_core::emit_four_columns(b, first, row_pitch, right, inner);
+        for ((_, index), [lower, upper]) in states.into_iter().zip(sums) {
+            let destination = address(b, output, index);
+            b.ins().store(MemFlags::new(), lower, destination, 0);
+            b.ins().store(MemFlags::new(), upper, destination, 16);
+        }
+        return;
+    }
+    let sums = numeric_dot_core::emit_rows(b, first, row_pitch, row_width, right, inner, vector);
     for ((r, index), result) in states.iter().zip(sums) {
         if let Some(cancelled) = nan_cancelled {
             super::super::numeric_product_epilogues::not_nan(b, result, vector, cancelled);
@@ -89,6 +94,7 @@ pub(super) fn emit(
     epilogue: Option<&dyn ProductCell>,
     quartets: bool,
     transposed_left: bool,
+    wide_dense_tiles: bool,
     nan_cancelled: Option<Block>,
     done: Block,
 ) {
@@ -142,6 +148,36 @@ pub(super) fn emit(
         b.ins().brif(more, columns_body, &[], next_rows, &[]);
         b.switch_to_block(columns_body);
         let remaining = b.ins().isub(columns, at_column);
+        if wide_dense_tiles && step == 4 {
+            let tile_columns = b.create_block();
+            let tail_columns = b.create_block();
+            let four = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
+            b.ins().brif(four, tile_columns, &[], tail_columns, &[]);
+            b.switch_to_block(tile_columns);
+            tile(
+                b,
+                left,
+                right,
+                output,
+                at_row,
+                at_column,
+                columns,
+                inner,
+                step,
+                true,
+                epilogue,
+                transposed_left,
+                rows,
+                true,
+                nan_cancelled,
+            );
+            let next = b.ins().iadd_imm(at_column, 4);
+            b.def_var(column, next);
+            b.ins().jump(columns_header, &[]);
+            b.switch_to_block(tail_columns);
+        }
         let two = b
             .ins()
             .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
@@ -164,6 +200,7 @@ pub(super) fn emit(
                 epilogue,
                 transposed_left,
                 rows,
+                false,
                 nan_cancelled,
             );
             let next = b.ins().iadd_imm(at_column, width);
