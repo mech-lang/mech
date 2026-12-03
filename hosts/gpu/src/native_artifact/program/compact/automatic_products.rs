@@ -13,7 +13,7 @@ use crate::native_artifact::{
     program::{
         codegen::{
             numeric_minimal::UNSUPPORTED, numeric_product,
-            numeric_product_epilogues::CompactProductCell,
+            numeric_product_epilogues::{CompactProductCell, emit_compact_product_column},
         },
         compact::{
             arrays::{self, Arrays},
@@ -33,6 +33,7 @@ use std::collections::BTreeMap;
 const STACK_LIMIT: usize = 8 * 1024;
 const DIRECT: &str = "mech_compact_f64_into_v1";
 const BODY: &str = "mech_compact_f64_products";
+const STREAM_BODY: &str = "mech_compact_f64_streamed_product_column";
 pub(in crate::native_artifact::program::compact) const DYNAMIC: &str =
     "mech_compact_closed_dynamic";
 
@@ -164,6 +165,7 @@ struct Ready {
     ranges: Vec<(Value, Value)>,
     counts: Vec<Value>,
     result: Shape,
+    streamed_column: Option<Value>,
 }
 
 fn prepare(
@@ -182,7 +184,8 @@ fn prepare(
     let mut slot_sites = vec![0usize; plan.scratch_slots];
     let reused = direct && product_count(plan) - 1 > plan.scratch_slots;
     let mut growth = Vec::new();
-    for step in &plan.steps {
+    let mut streamed_column = None;
+    for (ordinal, step) in plan.steps.iter().enumerate() {
         for view in &step.transpose_checks {
             let error = checked_site(b, errors, view.site);
             let shape = values.shape(b, plan, input, view.input, error)?;
@@ -240,6 +243,13 @@ fn prepare(
         counts.push(count);
         if let Placement::Scratch(slot) = step.placement {
             let bytes = b.ins().imul_imm(count, 8);
+            let bytes = if ordinal == 0 && plan.streams_column_product() {
+                let single = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+                streamed_column = Some(single);
+                b.ins().select(single, zero, bytes)
+            } else {
+                bytes
+            };
             let grows = b
                 .ins()
                 .icmp(IntCC::UnsignedGreaterThan, bytes, slot_bytes[slot]);
@@ -299,6 +309,7 @@ fn prepare(
         ranges: values.ranges,
         counts,
         result: values.shapes[&plan.result],
+        streamed_column,
     })
 }
 
@@ -306,10 +317,12 @@ fn body<M: Module>(
     module: &mut M,
     plan: &Plan,
     bytes: usize,
+    stream_column: bool,
 ) -> Result<(FuncId, Json), NativeCompileError> {
     let signature = signature(module, 2, 0);
+    let symbol = if stream_column { STREAM_BODY } else { BODY };
     let id = module
-        .declare_function(BODY, Linkage::Local, &signature)
+        .declare_function(symbol, Linkage::Local, &signature)
         .map_err(backend)?;
     let mut context = module.make_context();
     context.func.signature = signature;
@@ -325,78 +338,97 @@ fn body<M: Module>(
         for (i, p) in plan.inputs.iter().enumerate() {
             pointers.insert(p.value, load(&mut b, packet, i)?);
         }
-        let mut slots = Vec::new();
-        if plan.scratch_slots > 0 {
-            // Even a statically empty matrix has an aligned address. It is
-            // never dereferenced when its logical count is zero.
-            let base = frame(&mut b, bytes.max(8))?;
-            slots.push(base);
-            for i in 1..plan.scratch_slots {
-                let at = plan.inputs.len() + 3 * product_count(plan) + i - 1;
-                let offset = load(&mut b, packet, at)?;
-                slots.push(b.ins().iadd(base, offset));
-            }
-        }
-        let leaves: Vec<_> = plan
-            .inputs
-            .iter()
-            .map(|p| (pointers[&p.value], !p.matrix))
-            .collect();
-        let mut at = plan.inputs.len();
-        for (i, step) in plan.steps.iter().enumerate() {
-            if !matches!(step.op, Op::Product) {
-                continue;
-            }
-            let epilogue = plan.epilogues.get(&i);
-            let result = epilogue.map_or(step, |e| &plan.steps[e.last]);
-            let count = load(&mut b, packet, at)?;
-            let columns = load(&mut b, packet, at + 1)?;
-            let inner = load(&mut b, packet, at + 2)?;
-            at += 3;
-            let destination = match result.placement {
-                Placement::Scratch(s) => slots[s],
-                Placement::Result => out,
-                Placement::Cell => return Err(backend("product group has no materialized output")),
+        if stream_column {
+            let [producer, consumer] = plan.steps.as_slice() else {
+                return Err(backend("streamed product requires two ordered products"));
             };
+            let inputs = [
+                pointers[&consumer.operands[0]],
+                pointers[&producer.operands[0]],
+                pointers[&producer.operands[1]],
+            ];
+            let at = plan.inputs.len();
+            let inner = load(&mut b, packet, at + 2)?;
+            // The column admission proves the final cell count is its row count.
+            let rows = load(&mut b, packet, at + 3)?;
+            let shared = load(&mut b, packet, at + 5)?;
             let done = b.create_block();
-            let left = pointers[&step.operands[0]];
-            let right = pointers[&step.operands[1]];
-            if let Some(epilogue) = epilogue {
-                let cell = CompactProductCell {
-                    ops: &epilogue.ops,
-                    inputs: &leaves,
-                    transposed_left: step.transposed_left,
-                };
-                numeric_product::emit_epilogue(
-                    &mut b,
-                    left,
-                    right,
-                    destination,
-                    count,
-                    columns,
-                    inner,
-                    &cell,
-                    true,
-                    true,
-                    done,
-                );
-            } else {
-                numeric_product::emit(
-                    &mut b,
-                    left,
-                    right,
-                    destination,
-                    count,
-                    columns,
-                    inner,
-                    true,
-                    true,
-                    step.transposed_left,
-                    done,
-                );
-            }
+            emit_compact_product_column(&mut b, inputs, out, rows, inner, shared, done);
             b.switch_to_block(done);
-            pointers.insert(result.output, destination);
+        } else {
+            let mut slots = Vec::new();
+            if plan.scratch_slots > 0 {
+                // Even a statically empty matrix has an aligned address. It is
+                // never dereferenced when its logical count is zero.
+                let base = frame(&mut b, bytes.max(8))?;
+                slots.push(base);
+                for i in 1..plan.scratch_slots {
+                    let at = plan.inputs.len() + 3 * product_count(plan) + i - 1;
+                    let offset = load(&mut b, packet, at)?;
+                    slots.push(b.ins().iadd(base, offset));
+                }
+            }
+            let leaves: Vec<_> = plan
+                .inputs
+                .iter()
+                .map(|p| (pointers[&p.value], !p.matrix))
+                .collect();
+            let mut at = plan.inputs.len();
+            for (i, step) in plan.steps.iter().enumerate() {
+                if !matches!(step.op, Op::Product) {
+                    continue;
+                }
+                let epilogue = plan.epilogues.get(&i);
+                let result = epilogue.map_or(step, |e| &plan.steps[e.last]);
+                let count = load(&mut b, packet, at)?;
+                let columns = load(&mut b, packet, at + 1)?;
+                let inner = load(&mut b, packet, at + 2)?;
+                at += 3;
+                let destination = match result.placement {
+                    Placement::Scratch(s) => slots[s],
+                    Placement::Result => out,
+                    Placement::Cell => return Err(backend("product group has no materialized output")),
+                };
+                let done = b.create_block();
+                let left = pointers[&step.operands[0]];
+                let right = pointers[&step.operands[1]];
+                if let Some(epilogue) = epilogue {
+                    let cell = CompactProductCell {
+                        ops: &epilogue.ops,
+                        inputs: &leaves,
+                        transposed_left: step.transposed_left,
+                    };
+                    numeric_product::emit_epilogue(
+                        &mut b,
+                        left,
+                        right,
+                        destination,
+                        count,
+                        columns,
+                        inner,
+                        &cell,
+                        true,
+                        true,
+                        done,
+                    );
+                } else {
+                    numeric_product::emit(
+                        &mut b,
+                        left,
+                        right,
+                        destination,
+                        count,
+                        columns,
+                        inner,
+                        true,
+                        true,
+                        step.transposed_left,
+                        done,
+                    );
+                }
+                b.switch_to_block(done);
+                pointers.insert(result.output, destination);
+            }
         }
         b.ins().return_(&[]);
         b.seal_all_blocks();
@@ -408,7 +440,7 @@ fn body<M: Module>(
         .ok_or_else(|| backend("automatic product body missing native code"))?;
     Ok((
         id,
-        json!({"symbol":BODY,"code_bytes":compiled.code_info().total_size,
+        json!({"symbol":symbol,"code_bytes":compiled.code_info().total_size,
         "stack_bytes":compiled_stack_bytes(&compiled.buffer)?}),
     ))
 }
@@ -432,6 +464,7 @@ fn wrapper<M: Module>(
     observe: bool,
     name: &str,
     body: FuncId,
+    streamed_body: Option<FuncId>,
     fallback: Option<FuncId>,
 ) -> Result<Json, NativeCompileError> {
     let signature = signature(module, 3, 2);
@@ -559,14 +592,36 @@ fn wrapper<M: Module>(
             b.ins().store(MemFlags::new(), arg, packet, offset(i)?);
         }
         let kernel = module.declare_func_in_func(body, b.func);
-        b.ins().call(kernel, &[packet, pointer]);
+        if let Some((single, streamed_body)) = ready.streamed_column.zip(streamed_body) {
+            let stream = b.create_block();
+            let buffered = b.create_block();
+            let complete = b.create_block();
+            b.ins().brif(single, stream, &[], buffered, &[]);
+            b.switch_to_block(stream);
+            let streamed = module.declare_func_in_func(streamed_body, b.func);
+            b.ins().call(streamed, &[packet, pointer]);
+            b.ins().jump(complete, &[]);
+            b.switch_to_block(buffered);
+            b.ins().call(kernel, &[packet, pointer]);
+            b.ins().jump(complete, &[]);
+            b.switch_to_block(complete);
+        } else {
+            b.ins().call(kernel, &[packet, pointer]);
+        }
         if let (Some(view), Some(storage)) = (output, &storage) {
-            for (step, count) in plan.steps.iter().zip(ready.counts) {
+            for (ordinal, (step, count)) in plan.steps.iter().zip(ready.counts).enumerate() {
                 if step.placement == Placement::Cell {
                     continue;
                 }
                 storage.source(step.site);
-                storage.work(&mut b, arrays::work_events::CELLS, |_| count);
+                storage.work(&mut b, arrays::work_events::CELLS, |b| {
+                    if ordinal == 0 && let Some(single) = ready.streamed_column {
+                        let zero = b.ins().iconst(types::I64, 0);
+                        b.ins().select(single, zero, count)
+                    } else {
+                        count
+                    }
+                });
             }
             storage.retain(&mut b, view[5]);
             for (i, value) in view.into_iter().enumerate() {
@@ -628,7 +683,11 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     fallback: FuncId,
 ) -> Result<Json, NativeCompileError> {
     let bytes = plan.fixed_scratch_bytes.unwrap_or(STACK_LIMIT);
-    let (math, math_info) = body(module, plan, bytes)?;
+    let (math, math_info) = body(module, plan, bytes, false)?;
+    let streamed = plan.streams_column_product()
+        .then(|| body(module, plan, 0, true))
+        .transpose()?;
+    let streamed_body = streamed.as_ref().map(|(id, _)| *id);
     let call = wrapper(
         module,
         compiler_inputs,
@@ -638,6 +697,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         observe,
         symbol,
         math,
+        streamed_body,
         Some(fallback),
     )?;
     let direct = wrapper(
@@ -649,12 +709,20 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         false,
         DIRECT,
         math,
+        streamed_body,
         None,
     )?;
     let mut info = json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
+    if let Some((_, arithmetic)) = streamed {
+        info["streamed_column_product"] = json!({
+            "arithmetic": arithmetic,
+            "admission": "proved sole-use product, transposed left consumer, one result column",
+            "reached_scratch_slots": 0,
+        });
+    }
     if !plan.epilogues.is_empty() {
         info["direct_refusals"]["matrix_operand_requires_broadcast"] = json!(UNSUPPORTED);
         info["direct_refusal_order"] = json!(

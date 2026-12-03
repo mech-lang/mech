@@ -28,6 +28,7 @@ mod broadcasts;
 pub(in crate::native_artifact::program) use broadcasts::emit_compact as emit_compact_reduction_broadcast;
 #[path = "numeric_product_chains.rs"]
 mod chains;
+pub(in crate::native_artifact::program) use chains::emit_compact_column as emit_compact_product_column;
 #[path = "numeric_product_epilogue_tiles.rs"]
 mod epilogue_tiles;
 #[path = "numeric_shared_matvec.rs"]

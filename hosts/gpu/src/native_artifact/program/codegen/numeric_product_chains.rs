@@ -77,7 +77,7 @@ struct Chain {
     rows: Value,
     columns: Value,
     shared: Value,
-    cancelled: Block,
+    cancelled: Option<Block>,
 }
 impl Chain {
     fn dot(
@@ -105,7 +105,9 @@ impl Chain {
             self.producer_inner,
             vector,
         )[0];
-        finite(b, result, vector, self.cancelled);
+        if let Some(cancelled) = self.cancelled {
+            finite(b, result, vector, cancelled);
+        }
         result
     }
     fn accumulate(
@@ -168,7 +170,9 @@ impl Chain {
                     self.producer_right,
                     self.producer_inner,
                 );
-                finite(b, dot, false, self.cancelled);
+                if let Some(cancelled) = self.cancelled {
+                    finite(b, dot, false, cancelled);
+                }
                 self.column_updates(b, view, dot);
             } else {
                 pairs_and_tail(b, self.columns, |b, column, vector| {
@@ -186,6 +190,32 @@ impl Chain {
             }
         });
     }
+}
+
+/// Dense compact inputs already have checked geometry and lifetimes.
+/// The only written bank is a private result or the admitted direct destination.
+pub(in crate::native_artifact::program) fn emit_compact_column(
+    b: &mut FunctionBuilder<'_>,
+    [view, producer_left, producer_right]: [Value; 3],
+    output: Value,
+    rows: Value,
+    producer_inner: Value,
+    shared: Value,
+    done: Block,
+) {
+    let nonempty = b.create_block();
+    b.ins().brif(rows, nonempty, &[], done, &[]);
+    b.switch_to_block(nonempty);
+    let zero = b.ins().f64const(0.0);
+    let zeros = broadcast(b, zero, true);
+    pairs_and_tail(b, rows, |b, index, vector| {
+        let cell = address(b, output, index);
+        b.ins().store(MemFlags::new(), if vector { zeros } else { zero }, cell, 0);
+    });
+    let columns = b.ins().iconst(types::I64, 1);
+    Chain { view, producer_left, producer_right, producer_inner, output, rows,
+        columns, shared, cancelled: None }.rows(b, true);
+    b.ins().jump(done, &[]);
 }
 
 pub(super) fn emit(
@@ -211,7 +241,7 @@ pub(super) fn emit(
         output,
         columns,
         shared,
-        cancelled,
+        cancelled: Some(cancelled),
     };
     let choose = b.create_block();
     let single = b.create_block();

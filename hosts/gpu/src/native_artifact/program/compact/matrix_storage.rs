@@ -567,6 +567,20 @@ impl Plan {
         })
     }
 
+    /// A nonescaping producer feeds only the transposed consumer's ordered
+    /// reduction. The column route may forward each completed producer dot.
+    pub(in crate::native_artifact::program::compact) fn streams_column_product(&self) -> bool {
+        self.epilogues.is_empty()
+            && matches!(self.steps.as_slice(), [producer, consumer]
+                if matches!((producer.op, consumer.op), (Op::Product, Op::Product))
+                && !producer.transposed_left
+                && consumer.transposed_left
+                && consumer.operands[1] == producer.output
+                && consumer.operands[0] != producer.output
+                && producer.placement == Placement::Scratch(0)
+                && consumer.placement == Placement::Result)
+    }
+
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> Value {
         let inputs: Vec<_> = self.inputs.iter().map(|p| json!({
             "value":p.value, "packet_offset":p.packet_offset, "matrix":p.matrix, "fixed_shape":p.fixed_shape,
