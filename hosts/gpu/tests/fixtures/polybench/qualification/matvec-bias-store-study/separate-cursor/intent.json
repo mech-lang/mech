@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "matvec-bias-stores",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-bias-stores/intent.md",
+      "sha256": "8de565945f134e65ec0f925f9baf0a8615cb8af6e0141cbeaeec6fafd80efb42"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-bias-stores/physical.json",
+      "sha256": "9dd344c08dc0dd6b64bb28063bd450191a79f9e9e5fd32b2c0b2e43c21774318"
+    }
+  ],
+  "hypothesis": "Fuse bias additions into final stores without changing the source accumulation. Record stack traffic introduced by code generation.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

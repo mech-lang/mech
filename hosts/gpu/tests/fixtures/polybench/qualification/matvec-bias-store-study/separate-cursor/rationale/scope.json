@@ -1,0 +1,26 @@
+{
+  "bicg": {
+    "original": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "decoded": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    }
+  },
+  "mvt": {
+    "original": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "decoded": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    }
+  }
+}

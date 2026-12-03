@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "matvec-reverse-bias",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-reverse-bias/intent.md",
+      "sha256": "a988b952db039050d4bb489122e1b085e74e654da2fcc70ced99f3e2a2ddfdd5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-reverse-bias/physical.json",
+      "sha256": "dc5500b14e6cf5724d489a6eba79d5ac3f4f91d86d95b1cdc00ba2cd2c2b27d9"
+    }
+  ],
+  "hypothesis": "Fuse the reverse bias into the existing tile stores and retain the independent two-lane forward bias computation.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

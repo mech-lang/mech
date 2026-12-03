@@ -1,0 +1,255 @@
+{
+  "object_sha256": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35",
+  "unmodified_worker_sha256": "8421a68711992fa1b15c95b94c92ac9d0fd3d152b2721509b99794766b31c3fc",
+  "instrumented_worker_sha256": "54eab4f5fb152770a927f4a723d0b131d11337647ef651608cf9aa894ad7668b",
+  "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+  "both_calls_match_uninstrumented_stdout": true,
+  "untouched_text_outside_sites": true,
+  "consecutive_identical_calls": 2,
+  "timings": 0,
+  "sites": [
+    {
+      "object_offset": 1568,
+      "group": "product_write",
+      "word": 4244636100,
+      "op": "str",
+      "args": "d4, [x14]",
+      "hits_two_calls": 80,
+      "hits_per_call": 40
+    },
+    {
+      "object_offset": 1628,
+      "group": "product_write",
+      "word": 1031799185,
+      "op": "str",
+      "args": "q17, [x12]",
+      "hits_two_calls": 2,
+      "hits_per_call": 1
+    },
+    {
+      "object_offset": 1632,
+      "group": "product_write",
+      "word": 1031800210,
+      "op": "str",
+      "args": "q18, [x12, #16]",
+      "hits_two_calls": 2,
+      "hits_per_call": 1
+    },
+    {
+      "object_offset": 1636,
+      "group": "product_write",
+      "word": 1031801235,
+      "op": "str",
+      "args": "q19, [x12, #32]",
+      "hits_two_calls": 2,
+      "hits_per_call": 1
+    },
+    {
+      "object_offset": 1640,
+      "group": "product_write",
+      "word": 1031802260,
+      "op": "str",
+      "args": "q20, [x12, #48]",
+      "hits_two_calls": 2,
+      "hits_per_call": 1
+    },
+    {
+      "object_offset": 1796,
+      "group": "bias_input_load",
+      "word": 4234377216,
+      "op": "ldr",
+      "args": "d0, [x0, x3, lsl #3]",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 1800,
+      "group": "bias_result_load",
+      "word": 4234377825,
+      "op": "ldr",
+      "args": "d1, [x19, x3, lsl #3]",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 1804,
+      "group": "bias_add",
+      "word": 509683712,
+      "op": "fadd",
+      "args": "d0, d0, d1",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 1808,
+      "group": "bias_result_write",
+      "word": 4230183520,
+      "op": "str",
+      "args": "d0, [x19, x3, lsl #3]",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 1848,
+      "group": "bias_input_load",
+      "word": 4234180768,
+      "op": "ldr",
+      "args": "d0, [x5, x0, lsl #3]",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 1852,
+      "group": "bias_result_load",
+      "word": 4234180993,
+      "op": "ldr",
+      "args": "d1, [x12, x0, lsl #3]",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 1856,
+      "group": "bias_add",
+      "word": 509683712,
+      "op": "fadd",
+      "args": "d0, d0, d1",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 1860,
+      "group": "bias_result_write",
+      "word": 4229986688,
+      "op": "str",
+      "args": "d0, [x12, x0, lsl #3]",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 2028,
+      "group": "bias_input_load",
+      "word": 1021470902,
+      "op": "ldr",
+      "args": "q22, [x5, x2]",
+      "hits_two_calls": 40,
+      "hits_per_call": 20
+    },
+    {
+      "object_offset": 2032,
+      "group": "bias_result_load",
+      "word": 1021471127,
+      "op": "ldr",
+      "args": "q23, [x12, x2]",
+      "hits_two_calls": 40,
+      "hits_per_call": 20
+    },
+    {
+      "object_offset": 2036,
+      "group": "bias_add",
+      "word": 1316476630,
+      "op": "fadd.2d",
+      "args": "v22, v22, v23",
+      "hits_two_calls": 40,
+      "hits_per_call": 20
+    },
+    {
+      "object_offset": 2040,
+      "group": "bias_result_write",
+      "word": 1017276822,
+      "op": "str",
+      "args": "q22, [x12, x2]",
+      "hits_two_calls": 40,
+      "hits_per_call": 20
+    },
+    {
+      "object_offset": 2068,
+      "group": "bias_input_load",
+      "word": 1021339736,
+      "op": "ldr",
+      "args": "q24, [x2, x0]",
+      "hits_two_calls": 40,
+      "hits_per_call": 20
+    },
+    {
+      "object_offset": 2072,
+      "group": "bias_result_load",
+      "word": 1021340281,
+      "op": "ldr",
+      "args": "q25, [x19, x0]",
+      "hits_two_calls": 40,
+      "hits_per_call": 20
+    },
+    {
+      "object_offset": 2076,
+      "group": "bias_add",
+      "word": 1316607768,
+      "op": "fadd.2d",
+      "args": "v24, v24, v25",
+      "hits_two_calls": 40,
+      "hits_per_call": 20
+    },
+    {
+      "object_offset": 2080,
+      "group": "bias_result_write",
+      "word": 1017145976,
+      "op": "str",
+      "args": "q24, [x19, x0]",
+      "hits_two_calls": 40,
+      "hits_per_call": 20
+    },
+    {
+      "object_offset": 2296,
+      "group": "partial_load",
+      "word": 4248830129,
+      "op": "ldr",
+      "args": "d17, [x5]",
+      "hits_two_calls": 320,
+      "hits_per_call": 160
+    },
+    {
+      "object_offset": 2380,
+      "group": "product_write",
+      "word": 4244635825,
+      "op": "str",
+      "args": "d17, [x5]",
+      "hits_two_calls": 320,
+      "hits_per_call": 160
+    },
+    {
+      "object_offset": 2440,
+      "group": "product_write",
+      "word": 1017276819,
+      "op": "str",
+      "args": "q19, [x12, x2]",
+      "hits_two_calls": 8,
+      "hits_per_call": 4
+    },
+    {
+      "object_offset": 2448,
+      "group": "product_write",
+      "word": 1017276532,
+      "op": "str",
+      "args": "q20, [x3, x2]",
+      "hits_two_calls": 8,
+      "hits_per_call": 4
+    },
+    {
+      "object_offset": 2456,
+      "group": "product_write",
+      "word": 1017276533,
+      "op": "str",
+      "args": "q21, [x3, x2]",
+      "hits_two_calls": 8,
+      "hits_per_call": 4
+    },
+    {
+      "object_offset": 2464,
+      "group": "product_write",
+      "word": 1017276534,
+      "op": "str",
+      "args": "q22, [x3, x2]",
+      "hits_two_calls": 8,
+      "hits_per_call": 4
+    }
+  ]
+}
