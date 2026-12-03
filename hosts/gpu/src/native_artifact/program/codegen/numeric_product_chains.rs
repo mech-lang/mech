@@ -117,15 +117,23 @@ impl Chain {
         coefficient: Value,
         produced: Value,
         vector: bool,
+        initial: Option<Value>,
     ) {
-        let old = b.ins().load(lane_type(vector), MemFlags::new(), dest, offset);
+        let old = initial.unwrap_or_else(|| b.ins().load(lane_type(vector), MemFlags::new(), dest, offset));
         let term = f64_arithmetic(b, NativeScalarOp::F64Mul, coefficient, produced);
         let next = f64_arithmetic(b, NativeScalarOp::F64Add, old, term);
         b.ins().store(MemFlags::new(), next, dest, offset);
     }
 
-    fn column_updates(&self, b: &mut FunctionBuilder<'_>, view: Value, dot: Value) {
+    fn column_updates(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        view: Value,
+        dot: Value,
+        initial: Option<Value>,
+    ) {
         let produced = broadcast(b, dot, true);
+        let initial_pair = initial.map(|value| broadcast(b, value, true));
         let complete_groups = b.ins().ushr_imm(self.rows, 3);
         let coefficient_base = b.declare_var(types::I64);
         let output_base = b.declare_var(types::I64);
@@ -138,7 +146,7 @@ impl Chain {
             let output = b.use_var(output_base);
             for offset in [0, 16, 32, 48] {
                 let pair = b.ins().load(lane_type(true), MemFlags::new(), coefficients, offset);
-                Self::accumulate(b, output, offset, pair, produced, true);
+                Self::accumulate(b, output, offset, pair, produced, true, initial_pair);
             }
             let next_coefficients = b.ins().iadd_imm(coefficients, 64);
             let next_output = b.ins().iadd_imm(output, 64);
@@ -152,29 +160,35 @@ impl Chain {
             let cell = address(b, coefficients, tail);
             let output = address(b, output, tail);
             let coefficient = b.ins().load(lane_type(vector), MemFlags::new(), cell, 0);
-            Self::accumulate(b, output, 0, coefficient, if vector { produced } else { dot }, vector);
+            let (produced, initial) = if vector { (produced, initial_pair) } else { (dot, initial) };
+            Self::accumulate(b, output, 0, coefficient, produced, vector, initial);
         });
     }
+    fn row_inputs(&self, b: &mut FunctionBuilder<'_>, row: Value) -> (Value, Value) {
+        let view_start = b.ins().imul(row, self.rows);
+        let view = address(b, self.view, view_start);
+        let lhs_start = b.ins().imul(row, self.producer_inner);
+        let lhs = address(b, self.producer_left, lhs_start);
+        (view, lhs)
+    }
+
+    fn column_row(&self, b: &mut FunctionBuilder<'_>, row: Value, initial: Option<Value>) {
+        let (view, lhs) = self.row_inputs(b, row);
+        // Independent products share vector loads. Each dot retains its
+        // original term order when adding the paired products.
+        let dot = paired_terms::emit_contiguous(b, lhs, self.producer_right, self.producer_inner);
+        if let Some(cancelled) = self.cancelled {
+            finite(b, dot, false, cancelled);
+        }
+        self.column_updates(b, view, dot, initial);
+    }
+
     fn rows(&self, b: &mut FunctionBuilder<'_>, one_column: bool) {
         indices(b, self.shared, |b, shared| {
-            let view_start = b.ins().imul(shared, self.rows);
-            let view = address(b, self.view, view_start);
-            let lhs_start = b.ins().imul(shared, self.producer_inner);
-            let lhs = address(b, self.producer_left, lhs_start);
             if one_column {
-                // The left row is packed and the right matrix has one column.
-                // Multiply neighboring terms together, then add them in order.
-                let dot = paired_terms::emit_contiguous(
-                    b,
-                    lhs,
-                    self.producer_right,
-                    self.producer_inner,
-                );
-                if let Some(cancelled) = self.cancelled {
-                    finite(b, dot, false, cancelled);
-                }
-                self.column_updates(b, view, dot);
+                self.column_row(b, shared, None);
             } else {
+                let (view, lhs) = self.row_inputs(b, shared);
                 pairs_and_tail(b, self.columns, |b, column, vector| {
                     let produced = self.dot(b, lhs, column, vector);
                     indices(b, self.rows, |b, row| {
@@ -184,7 +198,7 @@ impl Chain {
                         let start = b.ins().imul(row, self.columns);
                         let index = b.ins().iadd(start, column);
                         let output = address(b, self.output, index);
-                        Self::accumulate(b, output, 0, x, produced, vector);
+                        Self::accumulate(b, output, 0, x, produced, vector, None);
                     });
                 });
             }
@@ -204,17 +218,36 @@ pub(in crate::native_artifact::program) fn emit_compact_column(
     done: Block,
 ) {
     let nonempty = b.create_block();
+    let seed = b.create_block();
+    let empty_reduction = b.create_block();
     b.ins().brif(rows, nonempty, &[], done, &[]);
     b.switch_to_block(nonempty);
     let zero = b.ins().f64const(0.0);
+    b.ins().brif(shared, seed, &[], empty_reduction, &[]);
+
+    b.switch_to_block(empty_reduction);
     let zeros = broadcast(b, zero, true);
     pairs_and_tail(b, rows, |b, index, vector| {
         let cell = address(b, output, index);
         b.ins().store(MemFlags::new(), if vector { zeros } else { zero }, cell, 0);
     });
+    b.ins().jump(done, &[]);
+
+    b.switch_to_block(seed);
     let columns = b.ins().iconst(types::I64, 1);
-    Chain { view, producer_left, producer_right, producer_inner, output, rows,
-        columns, shared, cancelled: None }.rows(b, true);
+    let chain = Chain {
+        view, producer_left, producer_right, producer_inner, output, rows,
+        columns, shared, cancelled: None,
+    };
+    // The first update lands directly in private result storage. Keep the
+    // addition to positive zero, including for a negative-zero product.
+    let first = b.ins().iconst(types::I64, 0);
+    chain.column_row(b, first, Some(zero));
+    let remaining = b.ins().iadd_imm(shared, -1);
+    indices(b, remaining, |b, index| {
+        let row = b.ins().iadd_imm(index, 1);
+        chain.column_row(b, row, None);
+    });
     b.ins().jump(done, &[]);
 }
 
