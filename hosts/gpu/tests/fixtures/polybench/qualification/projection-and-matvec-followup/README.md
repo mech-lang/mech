@@ -36,3 +36,24 @@ A diagnostic link placed Doitgen's three generated functions at common addresses
 The existing register-return ABI retained separate allocations and exact replay on denial of either request. The matched complete-call regression in BiCG kept that ABI change out of release.
 
 The archive contains the measured patches, qualification summaries, physical counts, and confirmed process observations. The diagnostic link placements are recorded separately from the ordinary measurements. [Evidence archive](evidence.tar.gz)
+
+## Shared operand column proof
+
+Reusing the checked matrix axes removed four checked dimension products from MVT. The broader proof moved BiCG from 0.970× to 1.008× C on complete calls. Restricting the proof to expressions with additional distinct operands restored both BiCG executable hashes and kept both MVT hashes from the broad trial. All 30 programs qualified in their original and decoded forms.
+
+Across six fresh comparisons of the same MVT actors, complete calls moved from 1.819× to 1.821× C (−0.11%, 95% interval −3.93% to +3.21%). Compiled entry moved from 1.282× to 1.238× C (+3.60%, interval −0.62% to +7.15%). The published compiler keeps the existing column validation schedule. [Column-proof evidence](column-evidence.tar.gz)
+
+## Dense product chains
+
+Warm compiled-entry profiles of 2mm and 3mm put 97.6% to 99.3% of Mech samples in generated arithmetic. The strict C complete-call and entry executables contained identical copies of their arithmetic kernels. C unrolled the inner products and used fixed-offset loads. The Mech four-row tile rebuilt addresses and executed two branches per term.
+
+| Trial | Benchmark | Boundary | Previous Mech/C | Candidate Mech/C | Speedup | 95% interval |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| One conditional backedge, both dense chains | 2mm | Complete call | 1.356× | 1.782× | −23.88% | −30.28% to −19.61% |
+| One conditional backedge, both dense chains | 3mm | Complete call | 1.597× | 1.419× | +12.52% | +0.44% to +33.00% |
+| One conditional backedge, 2mm restored | 3mm | Complete call | 1.757× | 1.522× | +15.42% | −2.03% to +27.35% |
+| One conditional backedge, 2mm restored | 3mm | Compiled entry | 1.936× | 2.044× | −5.28% | −13.10% to −2.26% |
+| Four carried row addresses | 3mm | Complete call | 1.536× | 1.346× | +14.15% | −1.96% to +38.39% |
+| Four carried row addresses | 3mm | Compiled entry | 1.837× | 1.925× | −4.56% | −9.43% to −0.25% |
+
+The scoped backedge trial kept 29 of the 30 compiled Objects byte-identical. Its four matched 3mm confirmations reused the exact same executable for each role at each boundary. The carried-address trial kept both 2mm executables byte-identical and preserved all 168 targeted dynamic input checks, including both compiled forms, exceptional values, and allocation denial. In 3mm the four-row body executed 2,568 fewer branches and 5,136 fewer integer address multiplications. The compiler still emitted four scalar loads followed by four broadcasts per term. [Strict C profiles and backedge evidence](dense-evidence.tar.gz) · [Carried-address evidence](carried-evidence.tar.gz)
