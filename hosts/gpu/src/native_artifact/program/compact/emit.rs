@@ -710,7 +710,7 @@ fn define_entry<M: Module>(
             .copied()
             .filter(|p| owns_source(p.header) && p.destinations().iter().all(|&s| cfg_reachable[s]))
             .collect::<Vec<_>>();
-        let (product_views, view_decisions) = super::numeric_matrices::product_views(
+        let (mut product_views, view_decisions) = super::numeric_matrices::product_views(
             prepared, actions, &layout, &owner_flow, &phases,
             |site| owns_source(site) && cfg_reachable[site],
         );
@@ -1074,6 +1074,11 @@ fn define_entry<M: Module>(
                 .map(|u| u.split.reserve(&mut b))
                 .transpose()?;
             row_generators = collections.row_generator_summary(prepared);
+            for (&site, view) in &mut product_views {
+                if let super::numeric_matrices::ProductView::SameSourceGram { diagonal_fill } = view {
+                    *diagonal_fill = collections.gram_diagonal_fill(site);
+                }
+            }
             let reuse_state = overwrite_reuse
                 .iter()
                 .map(|proof| super::overwrite_reuse::State::declare(module, &mut b, proof, zero))
@@ -2992,6 +2997,15 @@ fn define_entry<M: Module>(
                 report["closed_row_generators"] = serde_json::json!(row_generators);
             }
             report["transpose_product_views"] = serde_json::json!(view_decisions);
+            let gram_diagonals = product_views.iter().filter_map(|(&site, view)| {
+                let super::numeric_matrices::ProductView::SameSourceGram { diagonal_fill: Some(fill) } = view else {
+                    return None;
+                };
+                Some(serde_json::json!({"site":site,"fill_bits":format!("{fill:016x}")}))
+            }).collect::<Vec<_>>();
+            if !gram_diagonals.is_empty() {
+                report["dead_gram_diagonals"] = serde_json::json!(gram_diagonals);
+            }
             if !fused_sums.is_empty() {
                 report["fused_ordered_sums"] = serde_json::json!(
                     fused_sums.iter().map(|sum| sum.summary()).collect::<Vec<_>>()

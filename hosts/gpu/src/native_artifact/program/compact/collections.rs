@@ -1165,6 +1165,10 @@ impl Collections {
         Ok(())
     }
 
+    pub(super) fn gram_diagonal_fill(&self, producer: usize) -> Option<u64> {
+        self.diagonal_overwrites.values().find_map(|overwrite| overwrite.gram_fill(producer))
+    }
+
     pub fn header<M: Module>(
         &self,
         module: &mut M,

@@ -15,6 +15,7 @@ struct Gram {
     inner: Value,
     stride: Value,
     ordinary: Block,
+    diagonal_fill: Option<Value>,
 }
 
 impl Gram {
@@ -57,7 +58,9 @@ impl Gram {
             // sum. The ordinary product overwrites the still-private result.
             not_nan(b, mirrored, false, self.ordinary);
             self.store(b, next, row, mirrored);
-            let last = self.sums(b, next, next, 1, false)[0];
+            let last = self
+                .diagonal_fill
+                .unwrap_or_else(|| self.sums(b, next, next, 1, false)[0]);
             self.store(b, next, next, last);
         }
     }
@@ -145,6 +148,7 @@ pub(in crate::native_artifact::program) fn emit(
     count: Value,
     columns: Value,
     inner: Value,
+    diagonal_fill: Option<u64>,
     done: Block,
 ) {
     let ordinary = b.create_block();
@@ -160,6 +164,7 @@ pub(in crate::native_artifact::program) fn emit(
         inner,
         stride,
         ordinary,
+        diagonal_fill: diagonal_fill.map(|fill| b.ins().iconst(types::I64, fill as i64)),
     };
     b.ins().jump(header, &[zero.into()]);
     b.switch_to_block(header);

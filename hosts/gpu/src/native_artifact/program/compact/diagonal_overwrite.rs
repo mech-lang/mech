@@ -148,6 +148,7 @@ pub(super) struct Overwrite {
     pub(super) iteration: u32,
     inner: u32,
     source: usize,
+    literal_product_fill: Option<(u32, u64)>,
     fill: usize,
     row_end: usize,
     canonical: Variable,
@@ -175,6 +176,11 @@ impl Overwrite {
     pub(super) fn canonical(&self) -> Variable {
         self.canonical
     }
+    pub(super) fn gram_fill(&self, producer: usize) -> Option<u64> {
+        let (site, fill) = self.literal_product_fill?;
+        (site as usize == producer).then_some(fill)
+    }
+
     pub(super) fn derive(
         b: &mut FunctionBuilder<'_>,
         plan: &Plan,
@@ -264,10 +270,28 @@ impl Overwrite {
         {
             return None;
         }
+        // The same-cell read can affect the result only off the diagonal.
+        // Keep the output fully initialized with the original geometry for
+        // checked replay, even when the producer skips dead diagonal dots.
+        let literal_product_fill = template
+            .f64_matrix_product()
+            .then(|| {
+                plan.constants().iter().find_map(|constant| {
+                    if constant.value().get() != fill {
+                        return None;
+                    }
+                    let mech_core::ValueData::F64(bits) = constant.constant().data() else {
+                        return None;
+                    };
+                    Some((site, bits.bits()))
+                })
+            })
+            .flatten();
         Some(Self {
             iteration: region.iteration,
             inner: rect.inner_collection,
             source,
+            literal_product_fill,
             fill: layout.slot(fill),
             row_end: layout.slot(row_end),
             canonical: variable(b, zero),

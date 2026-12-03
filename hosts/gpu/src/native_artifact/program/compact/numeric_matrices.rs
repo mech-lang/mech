@@ -34,7 +34,7 @@ pub(super) mod inverse;
 pub(super) enum ProductView {
     BorrowedTranspose,
     TransposedLeftOperand,
-    SameSourceGram,
+    SameSourceGram { diagonal_fill: Option<u64> },
 }
 
 /// The prepared expression already proves that every intermediate use is
@@ -112,7 +112,7 @@ pub(super) fn product_views(
             let mut decision = serde_json::json!({"producer":producer,"consumer":consumer,"selected":true});
             let consumer_view = if same_source {
                 decision["symmetric_product"] = true.into();
-                ProductView::SameSourceGram
+                ProductView::SameSourceGram { diagonal_fill: None }
             } else {
                 ProductView::TransposedLeftOperand
             };
@@ -599,22 +599,18 @@ pub(super) fn emit(
     };
     let done = b.create_block();
     match computation {
-        Computation::Product(left, _) if view == Some(ProductView::SameSourceGram) => {
-            numeric_product::gram::emit(b, left.data, result[0], count, columns, left.columns, done);
+        Computation::Product(left, right) => {
+            if let Some(ProductView::SameSourceGram { diagonal_fill }) = view {
+                numeric_product::gram::emit(
+                    b, left.data, result[0], count, columns, left.columns, diagonal_fill, done,
+                );
+            } else {
+                numeric_product::emit(
+                    b, left.data, right.data, result[0], count, columns, left.columns,
+                    true, true, view == Some(ProductView::TransposedLeftOperand), done,
+                );
+            }
         }
-        Computation::Product(left, right) => numeric_product::emit(
-            b,
-            left.data,
-            right.data,
-            result[0],
-            count,
-            columns,
-            left.columns,
-            true,
-            true,
-            view == Some(ProductView::TransposedLeftOperand),
-            done,
-        ),
         Computation::Transpose(input) => numeric_transpose::emit(
             b,
             input.data,

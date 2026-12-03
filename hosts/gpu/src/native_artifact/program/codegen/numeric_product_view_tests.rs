@@ -15,7 +15,7 @@ fn function(pairs: bool, quartets: bool, gram: bool) -> Function {
         let args = b.block_params(entry).to_vec();
         let done = b.create_block();
         if gram {
-            super::gram::emit(&mut b, args[0], args[2], args[3], args[4], args[5], done);
+            super::gram::emit(&mut b, args[0], args[2], args[3], args[4], args[5], None, done);
         } else {
             emit_body(
                 &mut b, args[0], args[1], args[2], args[3], args[4], args[5], None, pairs,
