@@ -931,7 +931,7 @@ pub(super) fn emit_projection_consumers(
     shadow: usize,
     proof: &Proof,
     group: &crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers,
-    dirty: &BTreeMap<usize, cranelift_frontend::Variable>,
+    dirty: Option<&BTreeMap<usize, cranelift_frontend::Variable>>,
     miss: Block,
 ) -> Result<MapEmission, NativeCompileError> {
     use crate::native_artifact::program::prepare::readonly_numeric::Operation;
@@ -978,7 +978,7 @@ pub(super) fn emit_projection_consumers(
     let mut loops = Vec::new();
     let one = b.ins().iconst(I64, 1);
     for (root, picked) in [(group.data, &a), (group.upper, &r)] {
-        b.def_var(dirty[&root], one);
+        if let Some(dirty) = dirty { b.def_var(dirty[&root], one); }
         let copy = b.create_block();
         let initialized = b.create_block();
         b.ins().brif(picked.initialized, initialized, &[], copy, &[]);

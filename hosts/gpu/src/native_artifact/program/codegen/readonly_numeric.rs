@@ -1886,7 +1886,7 @@ pub(in crate::native_artifact) fn emit_entry(
                             shadow,
                             proof,
                             group,
-                            &transaction.as_ref().unwrap().2,
+                            Some(&transaction.as_ref().unwrap().2),
                             reduction_miss.ok_or_else(|| backend("shared projection lost rollback"))?,
                         )?
                     } else {

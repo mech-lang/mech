@@ -44,6 +44,8 @@ mod function;
 mod private;
 #[path = "phase_seed.rs"]
 mod seeded_histograms;
+#[path = "shadow_phase.rs"]
+mod shadow_phase;
 pub(in crate::native_artifact) use private::{HANDOFF as PRIVATE_HANDOFF, PrivatePhase};
 pub(super) use seeded_histograms::{define_seeded_histograms, prove_seeded_histograms};
 
@@ -198,25 +200,26 @@ impl TaggedEntry {
         region: &crate::native_artifact::program::prepare::tail::Region,
         proof: &Proof,
         reflected: Option<&private::ReflectedMap>,
+        shadow: bool,
     ) -> Result<Self, NativeCompileError> {
         let variant = proof.tagged.as_deref().ok_or_else(|| backend("no tagged carrier proof"))?;
         let prefix = variant.prefix.as_deref().ok_or_else(|| backend("no common tagged prefix"))?;
         let phase = proof.phase.as_ref().ok_or_else(|| backend("no numeric phase schedule"))?;
         let carrier = region.tail.carrier().get();
-        let ordered_folds = PrivatePhase::supports_summaries(proof, reflected);
+        let ordered_folds = shadow || PrivatePhase::supports_summaries(proof, reflected);
         let refusal = if variant.carrier != carrier { Some("tagged proof belongs to a different carrier") }
             else if phase.loops.len() != 1 { Some("tagged entry requires exactly one loop") }
             else if phase.checked_children && !ordered_folds { Some("tagged entry has checked children") }
             else if !phase.cold.is_empty() { Some("tagged entry has cold transfers") }
             else if !proof.exits.is_empty() && !ordered_folds { Some("tagged entry has checked exit obligations") }
-            else if proof.result.direct_array().is_none() { Some("tagged publication requires a direct array result") }
+            else if !shadow && proof.result.direct_array().is_none() { Some("tagged publication requires a direct array result") }
             else if !proof.scalar_captures.is_empty() { Some("tagged carrier has unbound scalar capture lanes") }
-            else if !proof.map_banks.is_empty() { Some("tagged map banks have no compact old/new binding") }
+            else if !shadow && !proof.map_banks.is_empty() { Some("tagged map banks have no compact old/new binding") }
             else if proof.arrays.iter().any(|a| a.appends) { Some("tagged array appends require growing storage") }
-            else if proof.arrays.iter().any(|a| matches!(a.storage, ArrayStorage::PhaseLocal { .. })) { Some("tagged phase-local array lacks an entry owner") }
-            else if reflected.is_none() && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Map { .. })) { Some("tagged map operation lacks a compact destination") }
+            else if !shadow && proof.arrays.iter().any(|a| matches!(a.storage, ArrayStorage::PhaseLocal { .. })) { Some("tagged phase-local array lacks an entry owner") }
+            else if !shadow && reflected.is_none() && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Map { .. })) { Some("tagged map operation lacks a compact destination") }
             else if !ordered_folds && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Reduce { .. })) { Some("tagged reduction lacks a compact fold binding") }
-            else if proof.actions.iter().any(|(_, a)| matches!(a, Operation::Fallback)) { Some("tagged source requires ordinary fallback") }
+            else if !shadow && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Fallback)) { Some("tagged source requires ordinary fallback") }
             else { None };
         if let Some(reason) = refusal { return Err(backend(reason)); }
         let LayoutKind::Tagged(variants) = &layout.ty(carrier).kind else {
@@ -352,7 +355,11 @@ impl Phase {
                         effect.read(word);
                     }
                 }
-                for &(base, _) in &self.arrays {
+                let shadow = self.private.as_ref().and_then(|phase| phase.shadow.as_ref());
+                for (array, &(base, _)) in self.arrays.iter().enumerate() {
+                    if shadow.is_some_and(|shadow| shadow.banks[array].local_offset.is_some()) {
+                        continue;
+                    }
                     for word in base..base + 6 {
                         effect.read(word);
                     }
@@ -389,6 +396,7 @@ impl Phase {
                     }
                     effect.write(destination);
                     if let Output::Word(source) = *source
+                        && !self.has_shadow()
                         && !updated.contains(&source)
                     {
                         effect.copy_lane(destination, source);
@@ -415,7 +423,8 @@ impl Phase {
                 }
                 (site, effect)
             };
-        std::iter::once(effects(self.exit, &self.outputs, &self.output_owners, true))
+        (!self.has_shadow()).then(|| effects(self.exit, &self.outputs, &self.output_owners, true))
+            .into_iter()
             .chain(
                 self.private
                     .iter()
@@ -515,8 +524,12 @@ impl Phase {
             &owners.retire_bypass(self.header, self.exit, &self.output_owners),
         )
     }
+    pub fn has_shadow(&self) -> bool {
+        self.private.as_ref().is_some_and(|phase| phase.shadow.is_some())
+    }
     pub fn destinations(&self) -> Vec<usize> {
-        std::iter::once(self.exit)
+        (!self.has_shadow()).then_some(self.exit)
+            .into_iter()
             .chain(
                 self.private
                     .iter()
@@ -635,6 +648,8 @@ impl Phase {
         root_entry: bool,
         seeded: Option<&seeded_histograms::Route>,
         mut vector_guards: Option<&mut Vec<vector_guard_facts::Guard>>,
+        collections: &super::collections::Collections,
+        shadow_replay: Option<cranelift_frontend::Variable>,
     ) -> Result<(), NativeCompileError> {
         let observe = observer(module, b, self.observe)?;
         let fallback = b.create_block();
@@ -644,6 +659,11 @@ impl Phase {
             let admitted = b.create_block();
             b.ins().brif(matches, admitted, &[], fallback, &[]);
             b.switch_to_block(admitted);
+        }
+        let shadow = self.private.as_ref().and_then(|phase| phase.shadow.as_ref());
+        if let Some(shadow) = shadow {
+            shadow.guard(module, b, words, storage, collections, &self.arrays,
+                shadow_replay.expect("shadow replay variable"), fallback)?;
         }
         if self.refuse_general_vector
             && let Some(vector) = &self.vector
@@ -782,10 +802,16 @@ impl Phase {
             b.ins().brif(admitted, packet, &[], fallback, &[]);
             b.switch_to_block(packet);
         }
+        let staged = shadow.map(|shadow| {
+            shadow.stage(b, words, storage, &self.arrays, shadow_replay.unwrap(), fallback, error)
+        }).transpose()?;
+        if staged.is_some() {
+            storage.source(self.header);
+        }
         let (input_words, output_words) = self.packet_words();
         let input = packets.input_for_call(input_words, output_words)?;
         for (at, &slot) in self.inputs.iter().enumerate() {
-            let value = words.read(b, slot);
+            let value = if let Some(staged) = &staged { staged.word(b, words, slot) } else { words.read(b, slot) };
             b.ins().stack_store(value, input, offset(at)?);
         }
         if !self
@@ -986,6 +1012,30 @@ impl Phase {
             let returned = b.ins().iconst(types::I64, 1);
             b.ins().call(callback, &[header, returned]);
         }
+        if let Some(staged) = &staged {
+            let [exit] = self.private.as_ref().unwrap().handoffs.as_slice() else {
+                return Err(backend("private map phase lacks its exact terminal export"));
+            };
+            let terminal = b.ins().icmp_imm(IntCC::Equal, status, PRIVATE_HANDOFF as i64);
+            let site = b.ins().icmp_imm(IntCC::Equal, at, exit.site as i64);
+            let valid = b.ins().band(terminal, site);
+            let publish = b.create_block();
+            let discard = b.create_block();
+            b.set_cold_block(discard);
+            b.ins().brif(valid, publish, &[], discard, &[]);
+            b.switch_to_block(discard);
+            staged.abandon(b, storage, shadow_replay.unwrap(), fallback, error);
+            b.switch_to_block(publish);
+            self.publish_handoff(b, words, storage, packets, owners, exit, source_blocks,
+                error, observe, Some(staged))?;
+            b.switch_to_block(fallback);
+            if let Some(observe) = observe {
+                let header = b.ins().iconst(types::I64, self.header as i64);
+                let no = b.ins().iconst(types::I64, 0);
+                b.ins().call(observe, &[storage.heap, header, no]);
+            }
+            return Ok(());
+        }
         if let Some(private) = &self.private
             && !private.handoffs.is_empty()
         {
@@ -1002,48 +1052,8 @@ impl Phase {
                 let matches = b.ins().icmp_imm(IntCC::Equal, at, exit.site as i64);
                 b.ins().brif(matches, selected, &[], next, &[]);
                 b.switch_to_block(selected);
-                if let Some(observer) = observe {
-                    let site = b.ins().iconst(types::I64, exit.site as i64);
-                    let selected = b.ins().iconst(types::I64, 1);
-                    b.ins().call(observer, &[storage.heap, site, selected]);
-                }
-                // Every source is captured before any overlapping root home is
-                // replaced. The same fixed backing remains owned by the caller.
-                let values = exit
-                    .outputs
-                    .iter()
-                    .map(|(_, from)| match *from {
-                        Output::Stack(at) => packets.read_output(b, at),
-                        Output::Word(at) => Ok(words.read(b, at)),
-                    })
-                    .collect::<Result<Vec<_>, NativeCompileError>>()?;
-                let old = exit
-                    .owners
-                    .iter()
-                    .filter(|&&slot| owners.live_at_entry(self.header, slot))
-                    .map(|&slot| words.read(b, slot))
-                    .collect::<Vec<_>>();
-                for ((to, _), value) in exit.outputs.iter().zip(values) {
-                    words.write(b, *to, value);
-                }
-                for &slot in &exit.owners {
-                    let owner = words.read(b, slot);
-                    storage.retain(b, owner);
-                }
-                for owner in old {
-                    storage.release(b, owner, error);
-                }
-                storage.retire(
-                    b,
-                    words,
-                    &owners.retire_bypass(self.header, exit.site, &exit.owners),
-                    error,
-                );
-                b.ins().jump(
-                    source_blocks[exit.site]
-                        .ok_or_else(|| backend("private cold continuation is absent"))?,
-                    &[],
-                );
+                self.publish_handoff(b, words, storage, packets, owners, exit,
+                    source_blocks, error, observe, None)?;
                 b.switch_to_block(next);
             }
             // A callee can return only an exhaustively listed checked export.
@@ -1216,6 +1226,68 @@ impl Phase {
         let _ = layout;
         Ok(())
     }
+
+    fn publish_handoff(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        storage: &Arrays,
+        packets: &phase_storage::Slots,
+        owners: &OwnerFlow,
+        exit: &private::Handoff,
+        source_blocks: &[Option<Block>],
+        error: Block,
+        observe: Option<FuncRef>,
+        staged: Option<&shadow_phase::Staged>,
+    ) -> Result<(), NativeCompileError> {
+        if let Some(observer) = observe {
+            let site = b.ins().iconst(types::I64, exit.site as i64);
+            let selected = b.ins().iconst(types::I64, 1);
+            b.ins().call(observer, &[storage.heap, site, selected]);
+        }
+        // Every source is captured before any overlapping root home is
+        // replaced. The same fixed backing remains owned by the caller.
+        let values = exit
+            .outputs
+            .iter()
+            .map(|(_, from)| match *from {
+                Output::Stack(at) => packets.read_output(b, at),
+                Output::Word(at) => Ok(if let Some(staged) = staged {
+                    staged.word(b, words, at)
+                } else {
+                    words.read(b, at)
+                }),
+            })
+            .collect::<Result<Vec<_>, NativeCompileError>>()?;
+        let old = exit
+            .owners
+            .iter()
+            .filter(|&&slot| owners.live_at_entry(self.header, slot))
+            .map(|&slot| words.read(b, slot))
+            .collect::<Vec<_>>();
+        for ((to, _), value) in exit.outputs.iter().zip(values) {
+            words.write(b, *to, value);
+        }
+        for &slot in &exit.owners {
+            let owner = words.read(b, slot);
+            storage.retain(b, owner);
+        }
+        for owner in old {
+            storage.release(b, owner, error);
+        }
+        storage.retire(
+            b,
+            words,
+            &owners.retire_bypass(self.header, exit.site, &exit.owners),
+            error,
+        );
+        b.ins().jump(
+            source_blocks[exit.site]
+                .ok_or_else(|| backend("private cold continuation is absent"))?,
+            &[],
+        );
+        Ok(())
+    }
 }
 pub(super) fn define<M: Module>(
     module: &mut M,
@@ -1291,8 +1363,9 @@ pub(super) fn define<M: Module>(
         let reflected = if proof.actions.iter().any(|(_,op)| matches!(op, Operation::Map { .. })) {
             PrivatePhase::reflected_map(prepared, region, proof)
         } else { None };
+        let shadow = shadow_phase::ShadowPhase::derive(prepared.plan(), proof);
         let mut tagged = if proof.tagged.is_some() {
-            match TaggedEntry::derive(layout, code, region, proof, reflected.as_ref()) {
+            match TaggedEntry::derive(layout, code, region, proof, reflected.as_ref(), shadow.is_some()) {
                 Ok(entry) => Some(entry),
                 Err(error) => {
                     if diagnostic_enabled {
@@ -1305,7 +1378,7 @@ pub(super) fn define<M: Module>(
             None
         };
         let private = if let Some(entry) = tagged.as_mut().filter(|_| !proof.exits.is_empty()) {
-            let Some(contract) = PrivatePhase::derive_tagged_folds(prepared, region, layout, entry, reflected)? else {
+            let Some(contract) = PrivatePhase::derive_tagged_folds(prepared, region, layout, entry, reflected, shadow)? else {
                 reject("ordered fold lacks an exact checked cold export");
                 continue;
             };
@@ -1354,7 +1427,9 @@ pub(super) fn define<M: Module>(
             } else {
                 "leaf lacks a complete read-only frame or fixed indexed-write computation"
             });
-        } else if proof.result.direct_array().is_none() && proof.result.frame().is_none() {
+        } else if proof.result.direct_array().is_none() && proof.result.frame().is_none()
+            && private.as_ref().is_none_or(|phase| phase.shadow.is_none())
+        {
             reject("result lacks a compact array or frame publication binding");
         } else if proof.actions.iter().any(|(_, a)| matches!(a, Operation::AppendLeBytes { .. })) {
             reject("compact phase has no little-endian append binding");
@@ -1429,8 +1504,13 @@ pub(super) fn define<M: Module>(
             }
             bindings
         };
+        let shadow = private.as_ref().and_then(|phase| phase.shadow.as_ref());
         let mut arrays = vec![];
         for (array, definition) in proof.arrays.iter().enumerate() {
+            if shadow.is_some() && matches!(definition.storage, ArrayStorage::PhaseLocal { .. }) {
+                arrays.push((0, false));
+                continue;
+            }
             let (base, ty) = match definition.storage {
                 ArrayStorage::TaggedCarrier { value, field } if value == carrier => tagged
                     .as_ref()
@@ -1448,14 +1528,14 @@ pub(super) fn define<M: Module>(
             if let Some(capacity) = proof.capacity(array) {
                 bindings.insert(capacity, base + 2);
             }
-            arrays.push((base, definition.writable));
+            arrays.push((base, shadow.is_none() && definition.writable));
         }
         let entry = numeric_minimal::input_words(proof, carrier)?;
         let fixed_arrays = proof
             .arrays
             .iter()
             .enumerate()
-            .filter_map(|(a, d)| (d.writable && proof.capacity(a).is_none()).then_some(a))
+            .filter_map(|(a, d)| (shadow.is_none() && d.writable && proof.capacity(a).is_none()).then_some(a))
             .collect::<Vec<_>>();
         let mut inputs = entry
             .iter()
@@ -1476,7 +1556,11 @@ pub(super) fn define<M: Module>(
             );
         }
         let compact_packet = private.as_ref().is_some_and(PrivatePhase::compact_packet);
-        let result_words = numeric_minimal::output_words(proof, compact_packet)?.len();
+        let result_words = if shadow.is_some() {
+            0
+        } else {
+            numeric_minimal::output_words(proof, compact_packet)?.len()
+        };
         // Only the admitted same-Plan proof constructs this contract. Unknown
         // operations/rebinding already decline that proof. All append/bulk
         // append arrays keep the original refresh, even on zero-trip visits.
@@ -1510,7 +1594,7 @@ pub(super) fn define<M: Module>(
                 result_words,
                 &invariant_views,
             );
-        } else {
+        } else if shadow.is_none() {
             let frame = proof
                 .frames
                 .iter()
@@ -1555,12 +1639,11 @@ pub(super) fn define<M: Module>(
             }
         }
 
-        let output_owners = layout
-            .ty(target)
-            .owners
-            .iter()
-            .map(|&lane| layout.slot(target) + lane)
-            .collect();
+        let output_owners = if shadow.is_some() {
+            Vec::new()
+        } else {
+            layout.ty(target).owners.iter().map(|&lane| layout.slot(target) + lane).collect()
+        };
         let writable = arrays.iter().filter(|a| a.1).count();
         let (input_words, output_words) = if compact_packet {
             (inputs.len(), 1 + result_words)
@@ -1765,7 +1848,19 @@ pub(super) fn define<M: Module>(
                     bodies.as_deref_mut(),
                     "",
                     pool.is_some() || omit_general,
-                )?;
+                );
+                let ready = match ready {
+                    Err(NativeCompileError::Limit { dimension: "private numeric summary instructions", .. })
+                        if shadow.is_some() =>
+                    {
+                        if let Some(rows) = diagnostics.as_deref_mut() {
+                            rows.get_mut(&region.tail.header()).unwrap()["rejection"] =
+                                "private map phase exhausted its source summary envelope".into();
+                        }
+                        continue;
+                    }
+                    other => other?,
+                };
                 let declaration = ready.function();
                 let bounds = ready.entry_bounds().to_vec();
                 let contract = if vector_fast {
@@ -1954,6 +2049,15 @@ pub(super) fn define<M: Module>(
             }
         }
         if let Some(private) = &private {
+            if let Some(shadow) = &private.shadow {
+                summary["private_map_phase"] = serde_json::json!({
+                    "terminal":shadow.terminal,
+                    "local_bytes":shadow.local_bytes,
+                    "entry_bank_bytes":shadow.banks.iter().filter(|bank| bank.local_offset.is_none())
+                        .map(|bank|bank.elements*8).collect::<Vec<_>>(),
+                    "register_projection":shadow.projection.is_some(),
+                });
+            }
             summary["private_fixed_nested"] = serde_json::json!({
                 "ordinary_funding_guard_unchanged":true,
                 "unique_fixed_writable_gate":true,

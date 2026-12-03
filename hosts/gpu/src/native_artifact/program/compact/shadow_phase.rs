@@ -1,0 +1,323 @@
+//! One speculative tagged recurrence over fresh result banks. Ordinary source
+//! state remains live throughout the call and is unchanged on every miss.
+use super::*;
+use crate::native_artifact::program::prepare::{
+    numeric_phase::projection_consumers::ProjectionConsumers, numeric_plan::ExitKind,
+    readonly_numeric::ResultRecipe,
+};
+use cranelift_frontend::Variable;
+use mech_engine::native_artifact::{
+    NativeIterationAction as Action, NativeProgramArtifactPlan as Plan,
+};
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact) struct Bank {
+    pub array: usize,
+    pub elements: u64,
+    pub shape: [u64; 2],
+    pub local_offset: Option<u32>,
+    origin: usize,
+}
+
+pub(in crate::native_artifact) struct ShadowPhase {
+    pub terminal: usize,
+    pub banks: Vec<Bank>,
+    pub local_bytes: u32,
+    pub projection: Option<ProjectionConsumers>,
+    collections: BTreeSet<u32>,
+}
+
+impl ShadowPhase {
+    pub(super) fn derive(plan: &Plan, proof: &Proof) -> Option<Self> {
+        let phase = proof.phase.as_ref()?;
+        if !matches!(proof.result, ResultRecipe::Unreachable)
+            || proof.tagged.as_ref()?.prefix.is_none()
+            || phase.loops.len() != 1
+            || !phase.cold.is_empty()
+            || !proof.prepaid_sites.is_empty()
+            || !proof.scalar_captures.is_empty()
+            || proof.map_banks.is_empty()
+            || proof.map_banks.len() != proof.arrays.len()
+        {
+            return None;
+        }
+        let mut terminals = proof
+            .actions
+            .iter()
+            .filter_map(|(site, action)| matches!(action, Operation::Fallback).then_some(*site));
+        let terminal = terminals.next()?;
+        if terminals.next().is_some() {
+            return None;
+        }
+        let mut exits = proof.exits.iter().filter(|exit| exit.to == terminal);
+        let returned = exits.next()?;
+        if exits.next().is_some()
+            || returned.retire_carrier
+            || !returned.frames.is_empty()
+            || returned.kind != ExitKind::Unsupported
+        {
+            return None;
+        }
+        let carried: BTreeSet<_> = proof
+            .arrays
+            .iter()
+            .enumerate()
+            .filter_map(|(at, array)| {
+                matches!(array.storage, ArrayStorage::TaggedCarrier { .. }).then_some(at)
+            })
+            .collect();
+        // Every staged owner must reach at least one canonical terminal lane.
+        // A marker for a local shadow must never escape into the root packet.
+        let returned_roots: BTreeSet<_> = returned.aliases.iter().map(|&(_, root)| root).collect();
+        if carried.is_empty() || carried != returned_roots {
+            return None;
+        }
+
+        let summaries: BTreeSet<_> = phase.summaries.iter().map(|summary| summary.site).collect();
+        if !proof.exits.iter().all(|exit| {
+            exit.kind == ExitKind::Unsupported
+                && (exit.to == terminal || summaries.contains(&exit.to))
+        }) {
+            return None;
+        }
+
+        let mut maps = BTreeMap::new();
+        let mut skipped = BTreeSet::new();
+        for (site, action) in &proof.actions {
+            match action {
+                Operation::Map { replacement } if summaries.contains(site) => {
+                    let map = &replacement.source;
+                    let bank = proof
+                        .map_banks
+                        .iter()
+                        .find(|bank| bank.array == replacement.target)?;
+                    if matches!(
+                        proof.arrays.get(replacement.target)?.storage,
+                        ArrayStorage::PhaseLocal { .. }
+                    ) && replacement.arrays.contains(&replacement.target)
+                    {
+                        return None;
+                    }
+                    if map.elements != bank.elements
+                        || map.extents != bank.extents
+                        || plan.values().get(map.region.result as usize)?.scalar_kind()
+                            != Some(mech_engine::native_artifact::NativeScalarKind::F64)
+                        || map.region.output_width != 8
+                        || maps.insert(replacement.target, *site).is_some()
+                    {
+                        return None;
+                    }
+                    skipped.extend(map.source_sites());
+                }
+                Operation::Reduce { fold } if summaries.contains(site) => {
+                    skipped.extend(fold.source.source_sites());
+                }
+                Operation::Fallback
+                | Operation::Frame
+                | Operation::Aggregate
+                | Operation::ArrayCopy
+                | Operation::Length { .. }
+                | Operation::Read { .. }
+                | Operation::CellRead { .. } => {}
+                _ => return None,
+            }
+        }
+        let mut collections = BTreeSet::new();
+        for &site in &skipped {
+            match plan.blocks().get(site as usize)?.action() {
+                Action::CollectionBegin { collection }
+                | Action::CollectionFinish { collection } => {
+                    let definition = plan.collections().get(*collection as usize)?;
+                    if ![definition.begin(), definition.finish()]
+                        .iter()
+                        .all(|s| skipped.contains(s))
+                    {
+                        return None;
+                    }
+                    collections.insert(*collection);
+                }
+                _ => {}
+            }
+        }
+        let mut total = 0u32;
+        let mut local_bytes = 0u32;
+        let mut banks = Vec::new();
+        for (array, definition) in proof.arrays.iter().enumerate() {
+            let bank = proof.map_banks.iter().find(|bank| bank.array == array)?;
+            let [rows, columns] = bank.extents;
+            let bytes = u32::try_from(rows.checked_mul(columns)?.checked_mul(8)?).ok()?;
+            if !definition.writable
+                || definition.appends
+                || definition.width != 8
+                || bytes == 0
+                || rows * columns != bank.elements
+            {
+                return None;
+            }
+            let local_offset = match definition.storage {
+                ArrayStorage::PhaseLocal { extents, .. } if extents == bank.extents => {
+                    let at = local_bytes;
+                    local_bytes = local_bytes.checked_add(bytes)?;
+                    Some(at)
+                }
+                ArrayStorage::TaggedCarrier { .. } => None,
+                _ => return None,
+            };
+            total = total.checked_add(bytes)?;
+            // Local banks and per-map scratch are explicit native frame slots.
+            // Keep the whole speculative adapter inside the fixed map envelope.
+            if total > 32 * 1024 {
+                return None;
+            }
+            banks.push(Bank {
+                array,
+                elements: bank.elements,
+                shape: bank.extents,
+                local_offset,
+                origin: *maps.get(&array)?,
+            });
+        }
+        Some(Self {
+            terminal,
+            banks,
+            local_bytes,
+            projection: ProjectionConsumers::derive(plan, proof),
+            collections,
+        })
+    }
+
+    pub(super) fn guard<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        storage: &Arrays,
+        collections: &super::super::collections::Collections,
+        arrays: &[(usize, bool)],
+        replayed: Variable,
+        fallback: Block,
+    ) -> Result<(), NativeCompileError> {
+        let tried = b.use_var(replayed);
+        let untried = b.ins().icmp_imm(IntCC::Equal, tried, 0);
+        require(b, untried, fallback);
+        let query = super::super::arrays::declare_import(
+            module,
+            "mech_compact_requires_source_allocations",
+            1,
+            1,
+        )?;
+        let query = module.declare_func_in_func(query, b.func);
+        let call = b.ins().call(query, &[storage.heap]);
+        let bounded = b.inst_results(call)[0];
+        let automatic = b.ins().icmp_imm(IntCC::Equal, bounded, 0);
+        require(b, automatic, fallback);
+        for &id in &self.collections {
+            let view = collections.view(b, id);
+            // A split source unit can lack the original collection home.
+            // Its local adapter must stay on the regular checked source CFG.
+            let empty = match view.get(5).copied() {
+                Some(owner) => b.ins().icmp_imm(IntCC::Equal, owner, 0),
+                None => b.ins().iconst(types::I8, 0),
+            };
+            require(b, empty, fallback);
+        }
+        for bank in self.banks.iter().filter(|bank| bank.local_offset.is_none()) {
+            let base = arrays[bank.array].0;
+            let [ptr, len, cap, rows, cols] = [0, 1, 2, 3, 4].map(|n| words.read(b, base + n));
+            let enough = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, len, cap);
+            let nonnull = b.ins().icmp_imm(IntCC::NotEqual, ptr, 0);
+            let bytes = b.ins().iconst(types::I64, (bank.elements * 8) as i64);
+            let (_, overflow) = b.ins().uadd_overflow(ptr, bytes);
+            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            let mut valid = b.ins().band(enough, nonnull);
+            valid = b.ins().band(valid, fits);
+            for (value, expected) in [
+                (len, bank.elements),
+                (rows, bank.shape[0]),
+                (cols, bank.shape[1]),
+            ] {
+                let equal = b.ins().icmp_imm(IntCC::Equal, value, expected as i64);
+                valid = b.ins().band(valid, equal);
+            }
+            require(b, valid, fallback);
+        }
+        Ok(())
+    }
+
+    pub(super) fn stage(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        storage: &Arrays,
+        arrays: &[(usize, bool)],
+        replayed: Variable,
+        fallback: Block,
+        error: Block,
+    ) -> Result<Staged, NativeCompileError> {
+        let element = Type::derive(&mech_core::SchemaBody::FloatingPoint(
+            mech_core::FloatWidth::W64,
+        ))?;
+        let mut staged = Staged {
+            views: BTreeMap::new(),
+            owners: Vec::new(),
+        };
+        for bank in self.banks.iter().filter(|bank| bank.local_offset.is_none()) {
+            let base = arrays[bank.array].0;
+            let old = words.read(b, base);
+            let len = b.ins().iconst(types::I64, bank.elements as i64);
+            let denied = b.create_block();
+            b.append_block_param(denied, types::I64);
+            b.set_cold_block(denied);
+            storage.source(bank.origin);
+            let new = storage.allocate(b, len, &element, false, denied)?;
+            let success = b.current_block().expect("allocated bank");
+            b.switch_to_block(denied);
+            staged.abandon(b, storage, replayed, fallback, error);
+            b.switch_to_block(success);
+            let [rows, cols] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
+            let bytes = b.ins().iconst(types::I64, (bank.elements * 8) as i64);
+            storage.copy(b, new[0], old, bytes);
+            staged.owners.push(new[5]);
+            staged
+                .views
+                .extend((base..base + 6).zip([new[0], len, len, rows, cols, new[5]]));
+        }
+        Ok(staged)
+    }
+}
+
+pub(super) struct Staged {
+    views: BTreeMap<usize, Value>,
+    owners: Vec<Value>,
+}
+
+impl Staged {
+    pub fn word(&self, b: &mut FunctionBuilder<'_>, words: &Words, slot: usize) -> Value {
+        self.views
+            .get(&slot)
+            .copied()
+            .unwrap_or_else(|| words.read(b, slot))
+    }
+
+    pub fn abandon(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        storage: &Arrays,
+        replayed: Variable,
+        fallback: Block,
+        error: Block,
+    ) {
+        for &owner in self.owners.iter().rev() {
+            storage.free_private(b, owner, error);
+        }
+        let yes = b.ins().iconst(types::I64, 1);
+        b.def_var(replayed, yes);
+        b.ins().jump(fallback, &[]);
+    }
+}
+
+fn require(b: &mut FunctionBuilder<'_>, condition: Value, fallback: Block) {
+    let next = b.create_block();
+    b.ins().brif(condition, next, &[], fallback, &[]);
+    b.switch_to_block(next);
+}

@@ -82,6 +82,7 @@ pub(in crate::native_artifact) struct PrivatePhase {
     proof: *const Proof,
     compact_packet: bool,
     pub(in crate::native_artifact) reflected: Option<ReflectedMap>,
+    pub(in crate::native_artifact) shadow: Option<shadow_phase::ShadowPhase>,
     pub(super) handoffs: Vec<Handoff>,
 }
 
@@ -139,8 +140,9 @@ impl PrivatePhase {
         layout: &Layout,
         tagged: &TaggedEntry,
         reflected: Option<ReflectedMap>,
+        shadow: Option<shadow_phase::ShadowPhase>,
     ) -> Result<Option<Self>, NativeCompileError> {
-        Self::derive_inner(prepared, region, layout, false, Some(tagged), reflected)
+        Self::derive_inner(prepared, region, layout, false, Some(tagged), reflected, shadow)
     }
 
     pub(super) fn derive(
@@ -149,7 +151,7 @@ impl PrivatePhase {
         layout: &Layout,
         compact_packet: bool,
     ) -> Result<Option<Self>, NativeCompileError> {
-        Self::derive_inner(prepared, region, layout, compact_packet, None, None)
+        Self::derive_inner(prepared, region, layout, compact_packet, None, None, None)
     }
 
     fn derive_inner(
@@ -159,6 +161,7 @@ impl PrivatePhase {
         compact_packet: bool,
         tagged: Option<&TaggedEntry>,
         reflected: Option<ReflectedMap>,
+        shadow: Option<shadow_phase::ShadowPhase>,
     ) -> Result<Option<Self>, NativeCompileError> {
         let Some(proof) = region.numeric.as_ref() else {
             return Ok(None);
@@ -167,7 +170,7 @@ impl PrivatePhase {
         // source exports. Growing buffers, prepaid fragments and summarized
         // children keep their original implementation.
         let eligible = if tagged.is_some() {
-            Self::supports_summaries(proof, reflected.as_ref())
+            shadow.is_some() || Self::supports_summaries(proof, reflected.as_ref())
         } else {
             proof.tagged.is_none() && proof.phase.as_ref()
                 .is_some_and(|phase| phase.checked_children && phase.cold.is_empty())
@@ -198,7 +201,11 @@ impl PrivatePhase {
             if exit.kind != ExitKind::Unsupported {
                 continue;
             }
-            if !matches!((tagged, proof.action(exit.to)),
+            if let Some(shadow) = &shadow {
+                if exit.to != shadow.terminal {
+                    continue;
+                }
+            } else if !matches!((tagged, proof.action(exit.to)),
                 (None, Some(Operation::Fallback)) | (Some(_), Some(Operation::Reduce { .. } | Operation::Map { .. }))) {
                 return Ok(None);
             }
@@ -314,6 +321,19 @@ impl PrivatePhase {
                 exports,
             });
         }
+        if let Some(shadow) = &shadow {
+            let [terminal] = handoffs.as_slice() else { return Ok(None) };
+            for bank in shadow.banks.iter().filter(|bank| bank.local_offset.is_none()) {
+                let owner = binding(bank.array)? + super::super::layout::ARRAY_OWNER;
+                if !terminal.outputs.iter().any(|(to, source)| {
+                    matches!(source, Output::Word(from) if *from == owner) && terminal.owners.contains(to)
+                }) {
+                    // A fresh bank still has no language-value reference
+                    // until the terminal handoff publishes one of its aliases.
+                    return Ok(None);
+                }
+            }
+        }
         let compact_packet = compact_packet
             && prepared
                 .compiler_inputs()
@@ -321,7 +341,8 @@ impl PrivatePhase {
                 .is_some();
         Ok(Some(Self {
             proof,
-            compact_packet,
+            compact_packet: shadow.is_some() || compact_packet,
+            shadow,
             handoffs,
             reflected,
         }))

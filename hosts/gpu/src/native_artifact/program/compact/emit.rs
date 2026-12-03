@@ -1062,6 +1062,14 @@ fn define_entry<M: Module>(
                 .iter()
                 .map(|proof| super::overwrite_reuse::State::declare(module, &mut b, proof, zero))
                 .collect::<Result<Vec<_>, _>>()?;
+            let shadow_replay: BTreeMap<_, _> = phases.iter()
+                .filter(|phase| phase.has_shadow())
+                .map(|phase| {
+                    let variable = b.declare_var(types::I64);
+                    b.def_var(variable, zero);
+                    (phase.header, variable)
+                })
+                .collect();
             let phase_packets = phase_geometry
                 .map(|geometry| {
                     #[cfg(feature = "early-region-emission")]
@@ -1824,6 +1832,8 @@ fn define_entry<M: Module>(
                         worker.is_none(),
                         seeded.get(&site),
                         vector_guards.as_mut(),
+                        &collections,
+                        shadow_replay.get(&site).copied(),
                     )?;
                     if outline_traversals && let Some(key) = phase.checked_traversal_key() {
                         traversals

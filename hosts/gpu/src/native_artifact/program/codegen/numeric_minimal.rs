@@ -27,7 +27,10 @@ pub(in crate::native_artifact) fn input_words(
         .iter()
         .map(|(_, word)| *word)
         .collect::<Vec<_>>();
-    for (array, _) in proof.arrays.iter().enumerate() {
+    for (array, definition) in proof.arrays.iter().enumerate() {
+        if matches!(definition.storage, super::super::prepare::readonly_numeric::ArrayStorage::PhaseLocal { .. }) {
+            continue;
+        }
         out.extend(proof.view(array)..proof.view(array) + 4);
         out.extend(proof.capacity(array));
     }
@@ -121,12 +124,14 @@ pub(in crate::native_artifact) fn compact_scalar_captures(
         .shadow
         .ok_or_else(|| backend("numeric phase lacks its private bank"))?;
     let constants = constants(code)?;
+    let shadow_entry = private.is_some_and(|phase| phase.shadow.is_some());
     let known = input_words(proof, region.tail.carrier().get())?
         .into_iter()
         .map(|word| shadow + word)
         .chain(constants.keys().copied())
+        .chain(initial_bank_words(proof, shadow, shadow_entry))
         .collect();
-    let result = output_words(proof, false)?;
+    let result = if shadow_entry { Vec::new() } else { output_words(proof, false)? };
     let required = liveness::required(
         code,
         proof,
@@ -160,7 +165,17 @@ pub(in crate::native_artifact) fn compact_scalar_captures(
     Ok(captures)
 }
 
+fn initial_bank_words(proof: &Proof, shadow: usize, shadow_entry: bool) -> impl Iterator<Item = usize> + '_ {
+    proof.map_banks.iter().filter(move |_| shadow_entry).flat_map(move |bank| {
+        let view = shadow + proof.view(bank.array);
+        (view..view + 4)
+            .chain(proof.map_bank(bank.array).map(|word| shadow + word))
+            .chain([shadow + proof.private_flag(bank.array)])
+    })
+}
+
 pub(in crate::native_artifact) struct Boundary<'a> {
+    shadow_entry: bool,
     pub(super) storage: Option<&'a crate::native_artifact::program::compact::arrays::Arrays>,
     owners: Vec<Option<cranelift_frontend::Variable>>,
     fixed_capacities: Vec<Option<Value>>,
@@ -264,7 +279,9 @@ impl<'a> Boundary<'a> {
                 Ok(Some(value))
             })
             .collect::<Result<Vec<_>, NativeCompileError>>()?;
+        let shadow_entry = private.is_some_and(|phase| phase.shadow.is_some());
         Ok(Self {
+            shadow_entry,
             storage,
             owners,
             fixed_capacities,
@@ -274,7 +291,7 @@ impl<'a> Boundary<'a> {
             output,
             entry,
             captures,
-            result: output_words(proof, compact_packet)?,
+            result: if shadow_entry { Vec::new() } else { output_words(proof, compact_packet)? },
             shadow: region
                 .shadow
                 .ok_or_else(|| backend("native plan lacks logical field coordinates"))?,
@@ -314,6 +331,7 @@ impl<'a> Boundary<'a> {
             .copied()
             .chain(inputs.iter().copied())
             .chain(self.captures.iter().copied())
+            .chain(initial_bank_words(proof, self.shadow, self.shadow_entry))
             .collect();
         let required = liveness::required(
             code,

@@ -88,6 +88,22 @@ pub(in crate::native_artifact) struct Report {
 }
 
 impl Report {
+    fn summary_instructions(
+        &mut self,
+        instructions: usize,
+        proof: &Proof,
+        sites: &[usize],
+    ) -> Result<(), NativeCompileError> {
+        let envelope = sites.iter().try_fold(
+            OVERHEAD + self.register_words as u64 * 2,
+            |bound, &site| bound.checked_add(proof.action(site)?.summary_budget()?.native_step),
+        ).ok_or_else(|| backend("private map phase lacks a finite summary envelope"))?;
+        crate::native_artifact::compiler::limit(
+            "private numeric summary instructions", instructions as u64, envelope,
+        )?;
+        self.maximum_source_instructions = self.maximum_source_instructions.max(instructions);
+        Ok(())
+    }
     fn source_instructions(&mut self, instructions: usize) -> Result<(), NativeCompileError> {
         self.maximum_source_instructions = self.maximum_source_instructions.max(instructions);
         // Cold synchronization is covered by the fixed boundary envelope.
@@ -175,6 +191,29 @@ pub(in crate::native_artifact) fn emit(
     let register_words = slots.len();
     let fresh = super::readonly_numeric::fresh_words(code, proof, shadow, &slots)?;
     let words = native.words(b, code, proof, site, slots.clone())?;
+    let shadow_phase = private.and_then(|phase| phase.shadow.as_ref());
+    if let Some(phase) = shadow_phase {
+        use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
+        let locals = (phase.local_bytes != 0).then(|| b.create_sized_stack_slot(
+            StackSlotData::new(StackSlotKind::ExplicitSlot, phase.local_bytes, 3)
+        ));
+        for bank in &phase.banks {
+            let view = shadow + proof.view(bank.array);
+            let pointer = if let Some(offset) = bank.local_offset {
+                b.ins().stack_addr(types::I64, locals.expect("local map bank"), offset as i32)
+            } else {
+                words.read(b, view)
+            };
+            words.write(b, view, pointer);
+            for (at, count) in [bank.elements, bank.shape[0], bank.shape[1]].into_iter().enumerate() {
+                let value = b.ins().iconst(types::I64, count as i64);
+                words.write(b, view + at + 1, value);
+            }
+            words.write(b, shadow + proof.map_bank(bank.array).expect("proved fixed map bank"), pointer);
+            let private = b.ins().iconst(types::I64, 1);
+            words.write(b, shadow + proof.private_flag(bank.array), private);
+        }
+    }
     let setup_work = b.func.dfg.num_insts() - setup_start;
     let exit = b.create_block();
     let bailout = b.create_block();
@@ -545,9 +584,14 @@ pub(in crate::native_artifact) fn emit(
                 if !private.is_some_and(|p| p.permits(proof)) {
                     return Err(backend("compact fold lacks a private checked handoff"));
                 }
-                let miss = b.create_block();
-                b.set_cold_block(miss);
-                boundaries.insert(miss);
+                let miss = if shadow_phase.is_some() {
+                    bailout
+                } else {
+                    let miss = b.create_block();
+                    b.set_cold_block(miss);
+                    boundaries.insert(miss);
+                    miss
+                };
                 if let Some(rows) = controls.enabled(OptimizationPass::OrderedMapDots)
                     .then(|| super::numeric_phase_reductions::row_dots::Rows::derive(&program.metadata().plan, fold))
                     .flatten()
@@ -564,15 +608,54 @@ pub(in crate::native_artifact) fn emit(
                     )?;
                 }
                 b.ins().jump(target(fold.source.after), &[]);
-                b.switch_to_block(miss);
-                let exported = native.handoff(b, &words, site)?
-                    .ok_or_else(|| backend("compact fold lost its source continuation"))?;
-                report.boundary_spill_words.push(("ordered-fold-miss", site, exported));
+                if shadow_phase.is_none() {
+                    b.switch_to_block(miss);
+                    let exported = native.handoff(b, &words, site)?
+                        .ok_or_else(|| backend("compact fold lost its source continuation"))?;
+                    report.boundary_spill_words.push(("ordered-fold-miss", site, exported));
+                }
                 report.ordered_folds.push((site, fold.source.region.header, fold.source.maximum));
-                report.source_instructions(b.func.dfg.num_insts() - before)?;
+                let instructions = b.func.dfg.num_insts() - before;
+                if shadow_phase.is_some() {
+                    report.summary_instructions(instructions, proof, &[site])?;
+                } else {
+                    report.source_instructions(instructions)?;
+                }
                 continue;
             }
             Some(Operation::Map { replacement }) => {
+                if let Some(phase) = shadow_phase {
+                    let projection = phase.projection.as_ref().filter(|group|
+                        [group.producer, group.row_store, group.column_update].contains(&site)
+                    );
+                    if let Some(group) = projection {
+                        if site == group.column_update {
+                            super::numeric_phase_maps::emit_projection_consumers(
+                                b, &words, shadow, proof, group, None, bailout,
+                            )?;
+                        }
+                    } else {
+                        super::numeric_phase_maps::emit(
+                            b, &words, shadow, proof, replacement, &program.metadata().plan,
+                            controls.enabled(OptimizationPass::MaskedMatrixMaps),
+                            controls.enabled(OptimizationPass::SelectiveScratchInitialization),
+                            controls.enabled(OptimizationPass::CompoundMatrixMasks),
+                            controls.enabled(OptimizationPass::TypedMapFolds),
+                            controls.enabled(OptimizationPass::OrderedMapDots),
+                            controls.enabled(OptimizationPass::AffineMapCells),
+                            false, None, bailout, None,
+                        )?;
+                    }
+                    b.ins().jump(target(replacement.source.after), &[]);
+                    let group_sites = projection.filter(|group| group.column_update == site)
+                        .map(|group| [group.producer, group.row_store, group.column_update]);
+                    report.summary_instructions(
+                        b.func.dfg.num_insts() - before,
+                        proof,
+                        group_sites.as_ref().map_or(&[site][..], |sites| sites.as_slice()),
+                    )?;
+                    continue;
+                }
                 let map = private.filter(|p| p.permits(proof))
                     .and_then(|p| p.reflected.as_ref())
                     .filter(|m| m.post.map_site == site && m.post.array == replacement.target)
@@ -1122,9 +1205,12 @@ pub(in crate::native_artifact) fn emit(
 
     b.switch_to_block(exit);
 
-    native.finish(b, &words, proof)?;
-
-    b.ins().jump(done, &[]);
+    if shadow_phase.is_some() {
+        b.ins().jump(bailout, &[]);
+    } else {
+        native.finish(b, &words, proof)?;
+        b.ins().jump(done, &[]);
+    }
     b.switch_to_block(failed);
     let status = b.block_params(failed)[0];
     if shared_failure {
