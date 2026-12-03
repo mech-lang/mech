@@ -1,0 +1,68 @@
+{
+  "A": {
+    "original": {
+      "events": {
+        "ordinary_scalar": 399,
+        "ordinary_vector": 5130,
+        "state_visit": 818
+      },
+      "ordered_product_terms": 10659,
+      "prefix_matrix_loads": 11058,
+      "phase_code_bytes": 952,
+      "phase_stack_bytes": 112,
+      "object_sha256": "8252a334fc97cd47133c4e76b8b481da1d534a3890f377befc154734e798823a",
+      "probe_sha256": "75c64a2eafc480d5e970eb31861eb07fd8731c0af9a61085649f999cd0080cdf"
+    },
+    "decoded": {
+      "events": {
+        "ordinary_scalar": 399,
+        "ordinary_vector": 5130,
+        "state_visit": 818
+      },
+      "ordered_product_terms": 10659,
+      "prefix_matrix_loads": 11058,
+      "phase_code_bytes": 952,
+      "phase_stack_bytes": 112,
+      "object_sha256": "8252a334fc97cd47133c4e76b8b481da1d534a3890f377befc154734e798823a",
+      "probe_sha256": "9d506e093c0a84f3548839c61ab2a0027c89d715c9461de73d149b2f1078a245"
+    }
+  },
+  "B": {
+    "original": {
+      "events": {
+        "second_paired_store": 342,
+        "first_paired_store": 342,
+        "ordinary_scalar": 57,
+        "ordinary_vector": 570,
+        "shared_vector": 2280,
+        "shared_scalar": 0,
+        "dependent_term": 342,
+        "state_visit": 170
+      },
+      "ordered_product_terms": 10659,
+      "prefix_matrix_loads": 8778,
+      "phase_code_bytes": 1524,
+      "phase_stack_bytes": 128,
+      "object_sha256": "f3eb94f816a3dd8926a919af09e6da5f5ff516515e2ac818deab0ccce2da4900",
+      "probe_sha256": "7369f742002c23d865665a9968c2f1166560dea95bac9f96df27a805c04ec277"
+    },
+    "decoded": {
+      "events": {
+        "second_paired_store": 342,
+        "first_paired_store": 342,
+        "ordinary_scalar": 57,
+        "ordinary_vector": 570,
+        "shared_vector": 2280,
+        "shared_scalar": 0,
+        "dependent_term": 342,
+        "state_visit": 170
+      },
+      "ordered_product_terms": 10659,
+      "prefix_matrix_loads": 8778,
+      "phase_code_bytes": 1524,
+      "phase_stack_bytes": 128,
+      "object_sha256": "f3eb94f816a3dd8926a919af09e6da5f5ff516515e2ac818deab0ccce2da4900",
+      "probe_sha256": "ff1c69b3c4ea88635eaaf509fc54d619339cf8b8614f7a52f8cd58987de85fa8"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "original": {
+    "cases": {
+      "6": {
+        "events": {
+          "shared_vector": 0,
+          "completed_pair": 0
+        },
+        "probe_sha256": "4368b3784028175f523514d25e431b1ee6d3e13f974a2c13975684cf1b445013",
+        "baseline_output_matches": true
+      },
+      "7": {
+        "events": {
+          "shared_vector": 3,
+          "completed_pair": 1
+        },
+        "probe_sha256": "0001fa9d8ecaa0c1661def484f079ce014a979aab11c33ff4855536bf5ea72c9",
+        "baseline_output_matches": true
+      }
+    },
+    "extra_row_events": {
+      "shared_vector": 3,
+      "completed_pair": 1
+    }
+  },
+  "decoded": {
+    "cases": {
+      "6": {
+        "events": {
+          "shared_vector": 0,
+          "completed_pair": 0
+        },
+        "probe_sha256": "698998ddd98cb7ce0595110ecb9a8a5bf773478ed9ff9de1e4e7061a58490f6b",
+        "baseline_output_matches": true
+      },
+      "7": {
+        "events": {
+          "shared_vector": 3,
+          "completed_pair": 1
+        },
+        "probe_sha256": "19bc906f33868cb841e0102eac5118eedd48380adba36286829c9fb6d818167b",
+        "baseline_output_matches": true
+      }
+    },
+    "extra_row_events": {
+      "shared_vector": 3,
+      "completed_pair": 1
+    }
+  }
+}
