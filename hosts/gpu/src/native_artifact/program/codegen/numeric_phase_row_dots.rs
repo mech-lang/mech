@@ -168,7 +168,7 @@ impl Rows {
             let bytes = b.ins().imul_imm(index, 8);
             b.ins().iadd(data[matrix], bytes)
         });
-        let value = paired_terms::emit_contiguous(b, spans[0], spans[1], count);
+        let value = paired_terms::emit_contiguous(b, spans[0], spans[1], count, true);
         // A nonfinite multiply or partial sum cannot become finite through the
         // remaining additions. The consuming phase replays the unchanged source
         // before the fold to recover its exact status and error origin.

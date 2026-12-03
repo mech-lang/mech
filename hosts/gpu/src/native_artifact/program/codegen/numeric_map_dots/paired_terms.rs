@@ -107,7 +107,7 @@ pub(super) fn emit(
     count: Value,
     maximum: u64,
 ) -> (Value, LoopBound) {
-    let (sum, body) = emit_loop(b, streams, count);
+    let (sum, body) = emit_loop(b, streams, count, true);
     (
         sum,
         LoopBound {
@@ -124,12 +124,14 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous(
     left: Value,
     right: Value,
     count: Value,
+    branch_on_decrement: bool,
 ) -> Value {
-    emit_ordered(
+    emit_loop(
         b,
         [(left, Direction::Forward), (right, Direction::Forward)],
         count,
-    )
+        branch_on_decrement,
+    ).0
 }
 
 /// Each bank and both reached endpoints were checked by its synchronous loan.
@@ -138,13 +140,14 @@ pub(super) fn emit_ordered(
     streams: [(Value, Direction); 2],
     count: Value,
 ) -> Value {
-    emit_loop(b, streams, count).0
+    emit_loop(b, streams, count, true).0
 }
 
 fn emit_loop(
     b: &mut FunctionBuilder<'_>,
     [left, right]: [(Value, Direction); 2],
     count: Value,
+    branch_on_decrement: bool,
 ) -> (Value, Block) {
     let pairs = b.ins().ushr_imm(count, 1);
     let one = b.ins().band_imm(count, 1);
@@ -181,10 +184,16 @@ fn emit_loop(
     let l_next = b.ins().iadd_imm(l, 2 * left.1.step());
     let r_next = b.ins().iadd_imm(r, 2 * right.1.step());
     let fewer = b.ins().iadd_imm(remaining, -1);
-    let more = b.ins().icmp_imm(IntCC::NotEqual, fewer, 0);
     let args = [l_next.into(), r_next.into(), fewer.into(), next.into()];
+    // Branch on the carried countdown itself. A separate comparison can
+    // become a test of the old counter and keep it live across the update.
+    let test = if branch_on_decrement {
+        fewer
+    } else {
+        b.ins().icmp_imm(IntCC::NotEqual, fewer, 0)
+    };
     b.ins().brif(
-        more,
+        test,
         body,
         &args,
         remainder,

@@ -176,7 +176,8 @@ impl Chain {
         let (view, lhs) = self.row_inputs(b, row);
         // Independent products share vector loads. Each dot retains its
         // original term order when adding the paired products.
-        let dot = paired_terms::emit_contiguous(b, lhs, self.producer_right, self.producer_inner);
+        // Retain the existing counter schedule in the streamed product.
+        let dot = paired_terms::emit_contiguous(b, lhs, self.producer_right, self.producer_inner, false);
         if let Some(cancelled) = self.cancelled {
             finite(b, dot, false, cancelled);
         }
