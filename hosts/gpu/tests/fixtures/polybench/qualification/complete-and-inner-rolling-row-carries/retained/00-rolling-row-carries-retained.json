@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Seidel crossed strict C in both independent confirmations. The whole-call gain is 3.95 percent and the prepared-entry gain is 3.97 percent. Executed matrix loads and ordered arithmetic match the baseline. The paired loop reduces reached controls and floating register copies.",
+  "scope": [
+    "seidel-2d"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-ordered-reduction-producers/compiler-scoped",
+      "sha256": "8255734c183b49c835563cb71c5cc258db9ac6e4a6f27bee7c7fa4007929fb43"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/compiler",
+      "sha256": "130a7fb57f11ab574e3f9a31c09e206a63450ddae316f330df18333236bbda9e"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/intent.json",
+    "sha256": "15c1f107907747f595e62ce6fd416b669f669d6e90e609166fc1c8e5947fb288"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/plan.json",
+    "sha256": "830629a7cb65caa22f89681c2edc7ce0d5cd94ab87339ef7a3e9331b80ed3e3d"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/screen-whole/result.json",
+        "sha256": "0bb0467779f53ab6a48fa0e14b14faf62c557f3781b06dd4ce3df4fcfd00b4bb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/screen-whole/observations.jsonl",
+        "sha256": "7d7fda8e2053f7018737b5ce74b0a916160f81dd6edd6c23c33d346ff625df8e"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/screen-entry/result.json",
+        "sha256": "6af6b54424d66cfd835aaab1f89bb9cd9874337051435d156d40f47531091180"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/screen-entry/observations.jsonl",
+        "sha256": "991f9943c3dd8db840fe76fb065b7f9ede0c74246e86bb46f068d714d0f5a2ae"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/confirm-whole/result.json",
+        "sha256": "2d03d45f15426384225537a63f4fb329652e5483bd695fd95bb446a4d30a9135"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/confirm-whole/observations.jsonl",
+        "sha256": "950d6c04ede6a32ff43753441bc820b28989774f8cf88171b1846fa9c43c58ae"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/confirm-entry/result.json",
+        "sha256": "dffd2d53f73ae62aa388ab0d288a998bc0c30b72477b99ceecc5beeee776c2d5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/studies/rolling-row-carries/confirm-entry/observations.jsonl",
+        "sha256": "a4adb9526fe3586bff11fd3b549137438f101f7835a155621c5ac9d4d811f6cb"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/physical.json",
+      "sha256": "08461d82c51c8b48849c9f0e0c54406a4fdb8da1f036f1a3195f289e56901a8d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/scope.json",
+      "sha256": "0b8a51221fa3363c88cc4c415ec33fae07e1ca7905e7477a40c39c2e7a17dd1c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/edges/candidate/grid/summary.json",
+      "sha256": "21a3176e2903f62c0ec321e8f794778a4ee0da43cb0f64188ecfd40bf30a8a48"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/native-tests.log",
+      "sha256": "0b397ef2f54fa68e48a6524fb72f4d5057818c99adf3aa51581b8f21bf24c9df"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
