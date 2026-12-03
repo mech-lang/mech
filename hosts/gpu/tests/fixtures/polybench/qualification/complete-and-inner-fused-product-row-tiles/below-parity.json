@@ -1,0 +1,87 @@
+{
+  "optimization": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "atax": 0.8811088882537867,
+        "bicg": 0.9212513484358144,
+        "cholesky": 0.9866212600340548,
+        "correlation": 0.9124999999999999,
+        "covariance": 0.7491618409021639,
+        "deriche": 0.9885902940522416,
+        "doitgen": 0.8472182999152781,
+        "gemm": 0.8433939393939394,
+        "nussinov": 0.8877840909090908,
+        "seidel-2d": 0.9942610850299287
+      },
+      "current": {
+        "atax": 0.9048299514146898,
+        "bicg": 0.988673139158576,
+        "correlation": 0.8875,
+        "covariance": 0.7523620847302651,
+        "deriche": 0.9821584358268187,
+        "doitgen": 0.7764755718723523,
+        "gemm": 0.8435151515151514,
+        "nussinov": 0.8862345041322313,
+        "seidel-2d": 0.9936724783663317
+      }
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "bicg": 0.9574789384299653,
+        "cholesky": 0.9239739023047107,
+        "correlation": 0.9704758197870631,
+        "deriche": 0.9919402072164992,
+        "doitgen": 0.743103335901909,
+        "gemm": 0.9756155166127549,
+        "nussinov": 0.9189924834072402
+      },
+      "current": {
+        "bicg": 0.9716738256216556,
+        "cholesky": 0.879696671904937,
+        "correlation": 0.9112471213203415,
+        "deriche": 0.9926610812171706,
+        "doitgen": 0.7779337008275649,
+        "gemm": 0.9462011558851631,
+        "nussinov": 0.921239103630156,
+        "seidel-2d": 0.9895088442344924
+      }
+    },
+    "direct": {
+      "population": 15,
+      "measured": 5,
+      "previous": {
+        "atax": 0.8477658500534192,
+        "doitgen": 0.645995081074738,
+        "gemm": 0.6488580513147967
+      },
+      "current": {
+        "doitgen": 0.6666615903764066,
+        "gemm": 0.6487409711900556
+      }
+    }
+  },
+  "holdout": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "direct": {
+      "population": 15,
+      "measured": 0,
+      "previous": {},
+      "current": {}
+    }
+  }
+}
