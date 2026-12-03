@@ -19,6 +19,8 @@ use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeScalarOp as Op,
 };
 use std::collections::{BTreeMap, BTreeSet};
+#[path = "numeric_phase_paired_cells.rs"]
+mod paired_cells;
 
 pub(in crate::native_artifact) use super::numeric_phase_reductions::row_dots::fixed_row_fold_spans;
 
@@ -61,6 +63,8 @@ pub(in crate::native_artifact) struct Report {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ordered_folds: Vec<(usize, u32, u64)>,
     pub contiguous_row_folds: Vec<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paired_row_updates: Option<(usize, usize)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub opposing_vector_folds: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -314,6 +318,19 @@ pub(in crate::native_artifact) fn emit(
         .chain(row_runs.values().map(|run| run.write))
         .chain(conditional_folds.iter().flat_map(|f| f.portable_steps.iter().copied()))
         .collect::<BTreeSet<_>>();
+    let paired_cells = if controls.enabled(OptimizationPass::OrderedMapDots)
+        && shadow_phase.is_none()
+        && row_runs.is_empty()
+        && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+    {
+        private.filter(|phase| phase.permits(proof)).and_then(|private| {
+            paired_cells::Run::derive(
+                &facts, &program.metadata().buffer_frames, proof, &region.tail, private,
+            )
+        })
+    } else {
+        None
+    };
     let versions = super::numeric_loop_windows::derive(
         code,
         proof,
@@ -410,6 +427,7 @@ pub(in crate::native_artifact) fn emit(
         proven_child_entry_checks: Vec::new(),
         ordered_folds: Vec::new(),
         contiguous_row_folds: Vec::new(),
+        paired_row_updates: paired_cells.as_ref().map(|run| (run.site, run.write)),
         opposing_vector_folds: Vec::new(),
         cell_windows: Vec::new(),
         row_runs: Vec::new(),
@@ -626,6 +644,11 @@ pub(in crate::native_artifact) fn emit(
                 let Some(private) = private.filter(|p| p.permits(proof)) else {
                     return Err(backend("compact fold lacks a private checked handoff"));
                 };
+                if let Some(run) = paired_cells.as_ref().filter(|run| run.site == site) {
+                    let ordinary = b.create_block();
+                    run.emit(b, &words, shadow, proof, ordinary, target(run.after_write));
+                    b.switch_to_block(ordinary);
+                }
                 let miss = if shadow_phase.is_some() {
                     bailout
                 } else {

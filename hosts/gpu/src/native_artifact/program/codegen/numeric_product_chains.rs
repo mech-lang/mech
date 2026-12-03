@@ -271,7 +271,7 @@ pub(in crate::native_artifact::program) fn emit_compact_column(
             let next_view = address(b, view, chain.rows);
             let next_left = address(b, left, chain.producer_inner);
             let [dot0, dot1] = paired_terms::emit_contiguous_rows(
-                b, [left, next_left], chain.producer_right, chain.producer_inner,
+                b, [left, next_left], chain.producer_right, chain.producer_inner, false,
             );
             chain.column_updates(b, [(view, dot0), (next_view, dot1)], None);
         } else {

@@ -411,6 +411,7 @@ impl Fold {
             bp,
             None,
             *frontier,
+            None,
         )?;
         if stop != bound.get() {
             return None;

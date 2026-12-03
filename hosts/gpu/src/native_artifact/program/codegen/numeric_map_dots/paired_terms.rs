@@ -148,14 +148,16 @@ fn add_pair(b: &mut FunctionBuilder<'_>, sum: Value, left: Value, right: Value) 
     f64_arithmetic(b, F64Add, partial, high)
 }
 
-/// Each admitted row uses the same checked contiguous right-hand vector.
+/// Each admitted row uses the same checked contiguous operand.
 /// A shared load supplies both independent dots in their original term order.
 pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
     b: &mut FunctionBuilder<'_>,
     [row0, row1]: [Value; 2],
     shared: Value,
     count: Value,
+    shared_is_left: bool,
 ) -> [Value; 2] {
+    let operands = |row, shared| if shared_is_left { (shared, row) } else { (row, shared) };
     let pairs = b.ins().ushr_imm(count, 1);
     let odd = b.ins().band_imm(count, 1);
     let zero = b.ins().f64const(0.0);
@@ -183,10 +185,12 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
     let [row0, row1, shared, remaining, sum0, sum1] =
         <[Value; 6]>::try_from(b.block_params(body)).unwrap();
     let term = load_pair(b, shared, Direction::Forward);
-    let left0 = load_pair(b, row0, Direction::Forward);
-    let left1 = load_pair(b, row1, Direction::Forward);
-    let sum0 = add_pair(b, sum0, left0, term);
-    let sum1 = add_pair(b, sum1, left1, term);
+    let part0 = load_pair(b, row0, Direction::Forward);
+    let part1 = load_pair(b, row1, Direction::Forward);
+    let (left0, right0) = operands(part0, term);
+    let (left1, right1) = operands(part1, term);
+    let sum0 = add_pair(b, sum0, left0, right0);
+    let sum1 = add_pair(b, sum1, left1, right1);
     let row0 = b.ins().iadd_imm(row0, 16);
     let row1 = b.ins().iadd_imm(row1, 16);
     let shared = b.ins().iadd_imm(shared, 16);
@@ -204,8 +208,9 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
     b.switch_to_block(tail);
     let term = b.ins().load(types::F64, MemFlags::new(), shared, 0);
     let [sum0, sum1] = [(row0, sum0), (row1, sum1)].map(|(row, sum)| {
-        let left = b.ins().load(types::F64, MemFlags::new(), row, 0);
-        let product = f64_arithmetic(b, F64Mul, left, term);
+        let part = b.ins().load(types::F64, MemFlags::new(), row, 0);
+        let (left, right) = operands(part, term);
+        let product = f64_arithmetic(b, F64Mul, left, right);
         f64_arithmetic(b, F64Add, sum, product)
     });
     b.ins().jump(done, &[sum0.into(), sum1.into()]);

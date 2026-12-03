@@ -65,6 +65,26 @@ pub(in crate::native_artifact::program::codegen) struct Rows {
 }
 
 impl Rows {
+    /// The exclusive end also names the advancing operand row. Both operands
+    /// read the same fixed private bank, and the other row is stationary.
+    pub(in crate::native_artifact::program::codegen) fn neighboring_prefix(
+        &self, fold: &Fold,
+    ) -> Option<(usize, [u64; 3], u32, bool)> {
+        let [(left, Row::Capture(a)), (right, Row::Capture(c))] = self.operands else {
+            return None;
+        };
+        let end = fold.source.last;
+        let (stationary, shared_is_left) = match (a == end, c == end) {
+            (true, false) => (c, false),
+            (false, true) => (a, true),
+            _ => return None,
+        };
+        let array = *fold.arrays.get(left)?;
+        let shape = self.matrices[left];
+        (fold.arrays.get(right) == Some(&array) && self.matrices[right] == shape)
+            .then_some((array, shape, stationary, shared_is_left))
+    }
+
     pub(in crate::native_artifact::program::codegen) fn derive(
         plan: &NativeProgramArtifactPlan,
         fold: &Fold,

@@ -135,6 +135,7 @@ fn row_stop(
     matrix_path: &[Path],
     restored_column: Option<u32>,
     write: u32,
+    minimum_column: Option<u64>,
 ) -> Option<u32> {
     let carrier = tail.carrier().get();
     let stable = |v| {
@@ -171,6 +172,7 @@ fn row_stop(
     let mut at = tail.header();
     let mut seen = BTreeSet::new();
     let mut predicates = BTreeMap::new();
+    let mut tag_predicates = BTreeSet::new();
     let mut required_tag = false;
     let mut limit = None;
     while at != first {
@@ -190,6 +192,7 @@ fn row_stop(
                     return None;
                 }
                 predicates.insert(output.get(), (Some(*observed == ordinal), None));
+                tag_predicates.insert(output.get());
             }
             Action::Structural { output, .. }
                 if field(facts, carrier, output.get())?.first()
@@ -225,7 +228,23 @@ fn row_stop(
                 {
                     predicates.insert(output.get(), (None, Some((*op, b))));
                 } else {
-                    return None;
+                    // The folded row arm repeats only above its source
+                    // lower-edge test (for example an empty prefix at one).
+                    let minimum = minimum_column?;
+                    let literal = |value| facts.plan().constants().iter().find_map(|c| {
+                        match c.constant().data() {
+                            mech_core::ValueData::U64(n) if c.value().get() == value => Some(*n),
+                            _ => None,
+                        }
+                    });
+                    let changing = |value| field(facts, carrier, value) == Some(column_path);
+                    let below = |value| literal(value).is_some_and(|n| n < minimum);
+                    if !matches!(op, Op::U64Eq | Op::U64Ne)
+                        || !(changing(a) && below(b) || changing(b) && below(a))
+                    {
+                        return None;
+                    }
+                    predicates.insert(output.get(), (Some(*op == Op::U64Ne), None));
                 }
             }
             _ => return None,
@@ -233,29 +252,44 @@ fn row_stop(
         at = match block.terminator() {
             Term::TailHeader { body, .. } if at == tail.header() => body,
             Term::Scalar(Branch::Jump(next)) => next,
-            Term::Scalar(Branch::Branch { condition, yes, no }) => {
-                let (tag, variable) = *predicates.get(&condition.get())?;
-                let taken = match tag {
-                    Some(t) => t,
+            Term::Scalar(branch @ (Branch::Branch { .. } | Branch::LiteralBranch { .. })) => {
+                let (condition, expected, yes, no) = match branch {
+                    Branch::Branch { condition, yes, no } => (condition, true, yes, no),
+                    Branch::LiteralBranch { left, right, yes, no } if minimum_column.is_some() => {
+                        let literal = facts.plan().constants().iter().find(|c| c.value() == right)?;
+                        let mech_core::ValueData::Bool(expected) = literal.constant().data() else {
+                            return None;
+                        };
+                        (left, *expected, yes, no)
+                    }
+                    _ => return None,
+                };
+                let (known, variable) = *predicates.get(&condition.get())?;
+                let taken = match known {
+                    Some(t) => t == expected,
                     None if reaches.contains(&yes) != reaches.contains(&no) => {
                         reaches.contains(&yes)
                     }
                     None => return None,
                 };
-                if matches!(tag, Some(true))
-                    && facts.predecessors(yes).ok()? == [at]
-                    && (yes == first || facts.strictly_dominates(yes, first).ok()?)
+                let chosen = if taken { yes } else { no };
+                if !reaches.contains(&chosen) {
+                    return None;
+                }
+                if tag_predicates.contains(&condition.get()) && known == Some(true)
+                    && facts.predecessors(chosen).ok()? == [at]
+                    && (chosen == first || facts.strictly_dominates(chosen, first).ok()?)
                 {
                     // Even a path from a different enum arm cannot enter this
                     // window without taking a successful test of its active tag.
                     required_tag = true;
                 }
                 if let Some((op, stop)) = variable {
-                    if taken != (op == Op::U64Lt) || limit.replace(stop).is_some() {
+                    if (taken == expected) != (op == Op::U64Lt) || limit.replace(stop).is_some() {
                         return None;
                     }
                 }
-                if taken { yes } else { no }
+                chosen
             }
             _ => return None,
         };
@@ -358,67 +392,9 @@ impl RowRun {
         {
             return None;
         }
-        let after_write = successor(facts, write)?;
-        let mut at = after_write;
-        let mut seen = BTreeSet::new();
-        let mut defs = BTreeMap::new();
-        let mut increment = None;
-        while at != tail.latch() {
-            let i = at as usize;
-            if !seen.insert(i) || seen.len() > 32 || !proof.sites.contains(&i) {
-                return None;
-            }
-            let action = facts.plan().blocks()[i].action();
-            let out = match action {
-                Action::Scalar(Scalar::None) => None,
-                Action::Scalar(Scalar::Copy { output, .. }) => Some(output),
-                Action::Scalar(Scalar::Primitive {
-                    op: Op::U64Add,
-                    operands,
-                    output,
-                }) => {
-                    let [x, y] = operands.as_ref() else {
-                        return None;
-                    };
-                    let one = |id| {
-                        facts.plan().constants().iter().any(|v| {
-                            v.value().get() == id
-                                && matches!(v.constant().data(), mech_core::ValueData::U64(1))
-                        })
-                    };
-                    if !(x.get() == *column && one(y.get()) || y.get() == *column && one(x.get()))
-                        || increment.replace(output.get()).is_some()
-                    {
-                        return None;
-                    }
-                    Some(output)
-                }
-                Action::LibraryCall { output, .. }
-                    if matches!(
-                        frames.action(i)?.operation(),
-                        Frame::Pack { .. } | Frame::EnumPack { .. } | Frame::Copy { .. }
-                    ) =>
-                {
-                    Some(output)
-                }
-                _ => return None,
-            };
-            if let Some(v) = out
-                && (facts.old_value_has_future_reads(*v, prefix.next).ok()?
-                    || defs.insert(v.get(), i).is_some())
-            {
-                return None;
-            }
-            at = successor(facts, i)?;
-        }
-        let carry = Carry {
-            facts,
-            frames,
-            carrier: c,
-            defs,
-            replacements: [(matrix.get(), written.get()), (*column, increment?)],
-        };
-        carry.unchanged_except_update(tail.next().get(), &mut Vec::new(), &mut 256)?;
+        let after_write = carry_cell_step(
+            facts, frames, proof, tail, write, matrix.get(), written.get(), *column,
+        )?;
         let stop = row_stop(
             facts,
             proof,
@@ -433,6 +409,7 @@ impl RowRun {
             matrix_path,
             Some(*column),
             prefix.next,
+            None,
         )?;
         Some(Self {
             stop,
@@ -442,4 +419,123 @@ impl RowRun {
             fresh,
         })
     }
+}
+
+
+fn carry_cell_step(
+    facts: &Facts<'_>,
+    frames: &NativeBufferFrames,
+    proof: &Proof,
+    tail: &NativeTailLoop,
+    write: usize,
+    matrix: u32,
+    written: u32,
+    column: u32,
+) -> Option<u32> {
+    let c = tail.carrier().get();
+    let after_write = successor(facts, write)?;
+    let mut at = after_write;
+    let mut seen = BTreeSet::new();
+    let mut defs = BTreeMap::new();
+    let mut increment = None;
+    while at != tail.latch() {
+        let i = at as usize;
+        if !seen.insert(i) || seen.len() > 32 || !proof.sites.contains(&i) {
+            return None;
+        }
+        let action = facts.plan().blocks()[i].action();
+        let out = match action {
+            Action::Scalar(Scalar::None) => None,
+            Action::Scalar(Scalar::Copy { output, .. }) => Some(output),
+            Action::Scalar(Scalar::Primitive {
+                op: Op::U64Add,
+                operands,
+                output,
+            }) => {
+                let [x, y] = operands.as_ref() else {
+                    return None;
+                };
+                let one = |id| {
+                    facts.plan().constants().iter().any(|v| {
+                        v.value().get() == id
+                            && matches!(v.constant().data(), mech_core::ValueData::U64(1))
+                    })
+                };
+                if !(x.get() == column && one(y.get()) || y.get() == column && one(x.get()))
+                    || increment.replace(output.get()).is_some()
+                {
+                    return None;
+                }
+                Some(output)
+            }
+            Action::LibraryCall { output, .. }
+                if matches!(
+                    frames.action(i)?.operation(),
+                    Frame::Pack { .. } | Frame::EnumPack { .. } | Frame::Copy { .. }
+                ) =>
+            {
+                Some(output)
+            }
+            _ => return None,
+        };
+        if let Some(v) = out
+            && (facts.old_value_has_future_reads(*v, write as u32).ok()?
+                || defs.insert(v.get(), i).is_some())
+        {
+            return None;
+        }
+        at = successor(facts, i)?;
+    }
+    let carry = Carry {
+        facts,
+        frames,
+        carrier: c,
+        defs,
+        replacements: [(matrix, written), (column, increment?)],
+    };
+    carry.unchanged_except_update(tail.next().get(), &mut Vec::new(), &mut 256)?;
+    Some(after_write)
+}
+
+/// Prove the writer's next-state constructor and the guards needed to
+/// take this same prefix arm again when its column advances by one.
+pub(in crate::native_artifact::program::codegen) fn proved_folded_row(
+    facts: &Facts<'_>,
+    frames: &NativeBufferFrames,
+    proof: &Proof,
+    tail: &NativeTailLoop,
+    entry: usize,
+    write: usize,
+    minimum_column: u64,
+) -> Option<u32> {
+    let Operation::CellWrite { row, column, .. } = proof.action(write)? else {
+        return None;
+    };
+    let Action::LibraryCall { operands, output: written, .. } =
+        facts.plan().blocks().get(write)?.action()
+    else {
+        return None;
+    };
+    let [matrix, _, y, x] = operands.as_ref() else { return None };
+    if (y.get(), x.get()) != (*row, *column) {
+        return None;
+    }
+    let carrier = tail.carrier().get();
+    let matrix_path = field(facts, carrier, matrix.get())?;
+    let row_path = field(facts, carrier, *row)?;
+    let column_path = field(facts, carrier, *column)?;
+    let [Path::EnumPayload { ordinal }, _] = matrix_path else { return None };
+    if row_path == column_path || row_path.first() != matrix_path.first()
+        || column_path.first() != matrix_path.first()
+        || facts.old_value_has_future_reads(tail.carrier(), write as u32).ok()?
+    {
+        return None;
+    }
+    carry_cell_step(facts, frames, proof, tail, write, matrix.get(), written.get(), *column)?;
+    let stop = row_stop(
+        facts, proof, tail, u32::try_from(entry).ok()?, std::iter::empty(), *ordinal,
+        column_path, matrix_path, Some(*column), write as u32, Some(minimum_column),
+    )?;
+    // A separate projection of the stationary row has the same value.
+    (field(facts, carrier, stop)? == row_path).then_some(*row)
 }
