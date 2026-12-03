@@ -425,6 +425,27 @@
 
 ;;;; Rules for `fmul` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+(decl pure partial mul_by_element_size (Type) VectorSize)
+(rule (mul_by_element_size (multi_lane 32 2)) (VectorSize.Size32x2))
+(rule (mul_by_element_size (multi_lane 32 4)) (VectorSize.Size32x4))
+(rule (mul_by_element_size (multi_lane 64 2)) (VectorSize.Size64x2))
+
+;; The by-element operand is the right operand of FMUL. Keeping the operand
+;; order also preserves the selection of a NaN when both inputs are NaNs.
+(rule 2 (lower (has_type ty (fmul _ vector (splat _ (extractlane _ scalar (u8_from_uimm8 idx))))))
+      (if-let size (mul_by_element_size ty))
+      (vec_fmul_elem vector scalar size idx))
+
+;; A scalar FP parameter or arithmetic result is already in the FP
+;; register class. Leave general broadcasts, including load replication and
+;; integer-to-float register moves for transported bits, to their own rules.
+(decl pure partial fmul_scalar_register (Value) Unit)
+(extern constructor fmul_scalar_register fmul_scalar_register)
+(rule 1 (lower (has_type ty (fmul _ vector (splat _ scalar))))
+      (if-let size (mul_by_element_size ty))
+      (if-let _ (fmul_scalar_register scalar))
+      (vec_fmul_elem vector scalar size 0))
+
 (rule -1 (lower (has_type ty @ (multi_lane _ _) (fmul _ rn rm)))
       (vec_rrr (VecALUOp.Fmul) rn rm (vector_size ty)))
 

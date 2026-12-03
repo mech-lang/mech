@@ -931,6 +931,19 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
         CondBrKind::Cond(*cond)
     }
 
+    fn fmul_scalar_register(&mut self, value: Value) -> Option<Unit> {
+        use crate::ir::ValueDef;
+        let dfg = &self.lower_ctx.f.dfg;
+        match dfg.value_def(value) {
+            ValueDef::Param(..) => Some(()),
+            ValueDef::Result(inst, _) => match dfg.insts[inst].opcode() {
+                Opcode::Fadd | Opcode::Fsub | Opcode::Fmul | Opcode::Fdiv | Opcode::Sqrt => Some(()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     fn zero_comparison_branch(&mut self, cc: &IntCC, ty: Type) -> Option<bool> {
         if !self.lower_ctx.f.aarch64_branch_on_zero || !matches!(ty, I32 | I64) {
             return None;

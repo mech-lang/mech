@@ -324,6 +324,31 @@ fn enc_vec_rrr(top11: u32, rm: Reg, bit15_10: u32, rn: Reg, rd: Writable<Reg>) -
         | machreg_to_vec(rd.to_reg())
 }
 
+fn enc_vec_float_elem(
+    op: u32,
+    rd: Writable<Reg>,
+    rn: Reg,
+    rm: Reg,
+    size: VectorSize,
+    idx: u8,
+) -> u32 {
+    let idx = u32::from(idx);
+    let (q, _) = size.enc_size();
+    let (h, l) = match size {
+        VectorSize::Size32x2 | VectorSize::Size32x4 => {
+            assert!(idx < 4);
+            (idx >> 1, idx & 1)
+        }
+        VectorSize::Size64x2 => {
+            assert!(idx < 2);
+            (idx, 0)
+        }
+        _ => unreachable!(),
+    };
+    let top11 = 0b000_011111_00 | (q << 9) | (size.enc_float_size() << 1) | l;
+    enc_vec_rrr(top11, rm, (op << 2) | (h << 1), rn, rd)
+}
+
 fn enc_vec_rrr_long(
     q: u32,
     u: u32,
@@ -2875,30 +2900,21 @@ impl Inst {
                 idx,
             } => {
                 debug_assert_eq!(rd.to_reg(), ri);
-                let idx = u32::from(idx);
-
-                let (q, _size) = size.enc_size();
-                let o2 = match alu_op {
-                    VecALUModOp::Fmla => 0b0,
-                    VecALUModOp::Fmls => 0b1,
+                let op = match alu_op {
+                    VecALUModOp::Fmla => 0b0001,
+                    VecALUModOp::Fmls => 0b0101,
                     _ => unreachable!(),
                 };
-
-                let (h, l) = match size {
-                    VectorSize::Size32x4 => {
-                        assert!(idx < 4);
-                        (idx >> 1, idx & 1)
-                    }
-                    VectorSize::Size64x2 => {
-                        assert!(idx < 2);
-                        (idx, 0)
-                    }
-                    _ => unreachable!(),
-                };
-
-                let top11 = 0b000_011111_00 | (q << 9) | (size.enc_float_size() << 1) | l;
-                let bit15_10 = 0b000100 | (o2 << 4) | (h << 1);
-                sink.put4(enc_vec_rrr(top11, rm, bit15_10, rn, rd));
+                sink.put4(enc_vec_float_elem(op, rd, rn, rm, size, idx));
+            }
+            &Inst::VecFmulElem {
+                rd,
+                rn,
+                rm,
+                size,
+                idx,
+            } => {
+                sink.put4(enc_vec_float_elem(0b1001, rd, rn, rm, size, idx));
             }
             &Inst::VecLoadReplicate {
                 rd,

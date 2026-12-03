@@ -720,6 +720,14 @@
         (size VectorSize)
         (idx u8))
 
+       ;; Floating vector multiplication by one register lane.
+       (VecFmulElem
+        (rd WritableReg)
+        (rn Reg)
+        (rm Reg)
+        (size VectorSize)
+        (idx u8))
+
        ;; Vector two register miscellaneous instruction.
        (VecMisc
         (op VecMisc2)
@@ -2192,6 +2200,12 @@
 (rule (vec_fmla_elem op src1 src2 src3 size idx)
       (let ((dst WritableReg (temp_writable_reg $I8X16))
             (_1 Unit (emit (MInst.VecFmlaElem op dst src1 src2 src3 size idx))))
+        dst))
+
+(decl vec_fmul_elem (Reg Reg VectorSize u8) Reg)
+(rule (vec_fmul_elem vector scalar size idx)
+      (let ((dst WritableReg (temp_writable_reg $I8X16))
+            (_ Unit (emit (MInst.VecFmulElem dst vector scalar size idx))))
         dst))
 
 (decl fpu_rri (FPUOpRI Reg) Reg)

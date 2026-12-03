@@ -782,7 +782,7 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_def(rd);
             collector.reg_use(rn);
         }
-        Inst::VecRRR { rd, rn, rm, .. } => {
+        Inst::VecRRR { rd, rn, rm, .. } | Inst::VecFmulElem { rd, rn, rm, .. } => {
             collector.reg_def(rd);
             collector.reg_use(rn);
             collector.reg_use(rm);
@@ -2539,6 +2539,18 @@ impl Inst {
                 let rn = pretty_print_vreg_vector(rn, size);
                 let rm = pretty_print_vreg_element(rm, idx.into(), size.lane_size());
                 format!("{op} {rd}, {ri}, {rn}, {rm}")
+            }
+            &Inst::VecFmulElem {
+                rd,
+                rn,
+                rm,
+                size,
+                idx,
+            } => {
+                let rd = pretty_print_vreg_vector(rd.to_reg(), size);
+                let rn = pretty_print_vreg_vector(rn, size);
+                let rm = pretty_print_vreg_element(rm, idx.into(), size.lane_size());
+                format!("fmul {rd}, {rn}, {rm}")
             }
             &Inst::VecRRRLong {
                 rd,
