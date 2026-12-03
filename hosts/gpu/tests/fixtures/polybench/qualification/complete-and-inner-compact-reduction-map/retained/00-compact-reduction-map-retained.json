@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The isolated Correlation complete-call confirmation shows a supported 7.01% gain. The compiled-entry estimate is favorable with uncertainty. Keep the source-closed fusion with exact output, two fewer payload requests, and identical workers for the five previous winners.",
+  "scope": [
+    "correlation"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/compiler",
+      "sha256": "37277beff524a0f99523625e596481641741b9230eb4b2374e2624638be75bda"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/compiler",
+      "sha256": "15cbce1a9a84566315b0762afd84b06a7a258e66631aeed6cfc04bedc4d7d053"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/intent.json",
+    "sha256": "89c9516f7295adfd4dec97b487f896508a8b7fb6786ffb50e7da4bb2269ea13d"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/plan.json",
+    "sha256": "924f440f84cd5fd28f5e9855eb97cb0ab73235833c34f364a1a22fed9a01629d"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/screen-whole/result.json",
+        "sha256": "a7eca1b2fe7d84229ff8e9e84e956793b829b8f72b7ab0bb1d72b96885de74ec"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/screen-whole/observations.jsonl",
+        "sha256": "6d025c2ab1f4a91582b58aceba95e9ef343449cd3ddc0dd3cff29b8bd9bad8c0"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/screen-entry/result.json",
+        "sha256": "81d22a6464354bcb7fbf1667c5b5e843dafbced1987ff40790c09f8f1d856641"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/screen-entry/observations.jsonl",
+        "sha256": "8cc78ca17c8a61609f333d9c50c125382d5d5b8937df4e9bbd88b3841b9d8235"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/confirm-whole/result.json",
+        "sha256": "5d434a0990995aa9691c02241636ac77b035c178cede40d585a71cf107f7e7c0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/confirm-whole/observations.jsonl",
+        "sha256": "a570cd34641b56eab9fe4d11db0bfa8d2b7d145fef11fafde4b755df86313282"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/confirm-entry/result.json",
+        "sha256": "1bddda4874dfa1ed34c3b450eaefaf73f8d1cd0f8157373230e8b4f1e90c413f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/studies/compact-reduction-map/confirm-entry/observations.jsonl",
+        "sha256": "8a38cf867e165a24c693c49f024e4687e9529c8b3e1f639569cee0bfd08b4587"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/physical.json",
+      "sha256": "b7bdf2456d6df1661f0e050aa2802797fd5454949ab5c95398defa673badbc99"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/edge-B/qualification.json",
+      "sha256": "6292132f1b649fe86b81238ce23d2711331579dfd3176c3945b72a0d097e76b0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/scope.json",
+      "sha256": "cb780cdf0ba33c8830193c8797c8ef0fc9b8835304854a823f182c7aa4f0f6d4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/preserved-winners.json",
+      "sha256": "67d56ea3c0a0a051794305a2e06a174b8bfd55994da57ce84cf092fda3e5b444"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/early-region-check.log",
+      "sha256": "4767b18af0d8e65a3ef0ea760809c226375e5e5887465d7e2a1fa3e10c29bad7"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

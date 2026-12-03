@@ -1,0 +1,188 @@
+{
+  "optimization_changed": [
+    "correlation"
+  ],
+  "actor_identity": {
+    "2mm": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "3mm": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "atax": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "bicg": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "cholesky": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "correlation": {
+      "original": {
+        "object": false,
+        "entry": false,
+        "whole": false
+      },
+      "decoded": {
+        "object": false,
+        "entry": false,
+        "whole": false
+      }
+    },
+    "covariance": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "deriche": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "doitgen": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "durbin": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "gemm": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "gramschmidt": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "mvt": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "nussinov": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    },
+    "seidel-2d": {
+      "original": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      },
+      "decoded": {
+        "object": true,
+        "entry": true,
+        "whole": true
+      }
+    }
+  },
+  "qualified_per_arm": 30
+}

@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "compact-reduction-map",
+  "optimization_cases": [
+    "correlation"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/intent.md",
+      "sha256": "20982ba06f203abf3743ba38a8b7569ebd676640dad1866e0712b03125354583"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/physical.json",
+      "sha256": "b7bdf2456d6df1661f0e050aa2802797fd5454949ab5c95398defa673badbc99"
+    }
+  ],
+  "hypothesis": "Emit the proved scalar selection and scaling at the end of each ordered reduction. Remove the deviation and guarded vectors while preserving their exact operation order and the source allocation sequence for bounded storage.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

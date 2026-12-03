@@ -1,0 +1,3 @@
+# Store scaled reduction coefficients directly
+
+Correlation materializes deviations, runs a comparison and select over the deviations, then multiplies the resulting row by a scalar. The lowered graph proves one F64 selection per completed reduction and no escaping intermediate. Feed the compared value and both arms to the existing ordered reduction emitter and apply the scalar broadcast, in its original operand order, before storing each final coefficient. The guarded and deviation vectors each account for one 224-byte payload request and a 28-cell output pass in MINI. Caller arenas still run the original allocation sequence, and the private result remains unpublished until the entire fast path succeeds.
