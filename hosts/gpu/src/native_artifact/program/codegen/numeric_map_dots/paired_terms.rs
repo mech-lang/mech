@@ -218,6 +218,52 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
     <[Value; 2]>::try_from(b.block_params(done)).unwrap()
 }
 
+/// Four validated adjacent rows share the same contiguous prefix. The caller
+/// provides a positive pair count and a row pitch suitable for vector loads
+/// from one moving address. Each sum adds its low term before its high term.
+pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
+    b: &mut FunctionBuilder<'_>,
+    moving: Value,
+    shared: Value,
+    pairs: Value,
+    pitch: i32,
+    shared_is_left: bool,
+) -> [Value; 4] {
+    let body = b.create_block();
+    let done = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(body, types::I64);
+    }
+    for _ in 0..4 {
+        b.append_block_param(body, types::F64);
+        b.append_block_param(done, types::F64);
+    }
+    let zero = b.ins().f64const(0.0);
+    b.ins().jump(body, &[moving, shared, pairs, zero, zero, zero, zero].map(Into::into));
+    b.switch_to_block(body);
+
+    let [moving, shared, remaining, s0, s1, s2, s3] =
+        <[Value; 7]>::try_from(b.block_params(body)).unwrap();
+    let common = load_pair(b, shared, Direction::Forward);
+    let [s0, s1, s2, s3] = std::array::from_fn(|row| {
+        let input = b.ins().load(types::F64X2, MemFlags::new(), moving, row as i32 * pitch);
+        let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
+        add_pair(b, [s0, s1, s2, s3][row], left, right)
+    });
+    let moving = b.ins().iadd_imm(moving, 16);
+    let shared = b.ins().iadd_imm(shared, 16);
+    let remaining = b.ins().iadd_imm(remaining, -1);
+    b.ins().brif(
+        remaining,
+        body,
+        &[moving, shared, remaining, s0, s1, s2, s3].map(Into::into),
+        done,
+        &[s0, s1, s2, s3].map(Into::into),
+    );
+    b.switch_to_block(done);
+    <[Value; 4]>::try_from(b.block_params(done)).unwrap()
+}
+
 /// Each bank and both reached endpoints were checked by its synchronous loan.
 pub(super) fn emit_ordered(
     b: &mut FunctionBuilder<'_>,

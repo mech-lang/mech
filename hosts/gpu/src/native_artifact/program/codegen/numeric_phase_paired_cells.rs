@@ -1,5 +1,5 @@
-//! Advance a private row in pairs around its neighboring ordered prefix dots.
-//! Each pair is checked before either store. The admitted row stays current
+//! Advance a private row in groups of neighboring ordered prefix dots.
+//! Each group is checked before its stores. The admitted row stays current
 //! until its first ordinary tail cell or the unchanged source recurrence latch.
 use super::super::numeric_cell_prefix::row_runs::proved_folded_row;
 use super::super::numeric_map_dots::paired_terms;
@@ -10,7 +10,7 @@ use crate::native_artifact::{
     compiler::f64_arithmetic,
     program::{compact::PrivatePhase, prepare::readonly_numeric::{Operation, Proof}},
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, condcodes::IntCC, types};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeBufferFrames, NativeIterationAction as Action, NativeIterationTerminator as Term,
@@ -197,7 +197,56 @@ impl Run {
         let body = b.create_block();
         let current = b.append_block_param(body, types::I64);
         let moving = b.append_block_param(body, types::I64);
-        b.ins().jump(body, &[column.into(), first_moving.into()]);
+        let done = b.create_block();
+        let last = b.append_block_param(done, types::I64);
+        let value = b.append_block_param(done, types::F64);
+
+        // Four cells share the common prefix when the certified layout makes
+        // every neighboring vector load a fixed displacement. The existing
+        // pair covers a short row or the last two off-diagonal cells.
+        let fits_four = |b: &mut FunctionBuilder<'_>, column| {
+            let third = b.ins().iadd_imm(column, 2);
+            let fourth = b.ins().iadd_imm(column, 3);
+            let in_span = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, third, last_column);
+            let before_stop = b.ins().icmp(IntCC::UnsignedLessThan, fourth, row);
+            b.ins().band(in_span, before_stop)
+        };
+        let fits_pair = |b: &mut FunctionBuilder<'_>, column| {
+            let second = b.ins().iadd_imm(column, 1);
+            let in_span = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, column, last_column);
+            let before_stop = b.ins().icmp(IntCC::UnsignedLessThan, second, row);
+            b.ins().band(in_span, before_stop)
+        };
+        if rows >= 7 && last_column >= 5 && pitch % 16 == 0
+            && pitch <= i64::from((i32::MAX - 24) / 3)
+        {
+            let wide = b.create_block();
+            let wide_column = b.append_block_param(wide, types::I64);
+            let wide_moving = b.append_block_param(wide, types::I64);
+            let wide_fits = fits_four(b, column);
+            let start = [column.into(), first_moving.into()];
+            b.ins().brif(wide_fits, wide, &start, body, &start);
+            b.switch_to_block(wide);
+
+            // A miss recovers at the first cell of this group. No write of
+            // this group has happened, and preceding writes stay committed.
+            words.write(b, self.column as usize, wide_column);
+            let count = b.ins().iadd_imm(wide_column, -1);
+            let fourth = self.emit_four(b, common, wide_moving, count, pitch as i32, ordinary);
+            let future = b.ins().iadd_imm(wide_column, 4);
+            let future_moving = b.ins().iadd_imm(wide_moving, 4 * pitch);
+            let advanced = [future.into(), future_moving.into()];
+            let more_wide = fits_four(b, future);
+            let finish_wide = b.create_block();
+            b.ins().brif(more_wide, wide, &advanced, finish_wide, &[]);
+            b.switch_to_block(finish_wide);
+
+            let more_pair = fits_pair(b, future);
+            let last_wide = b.ins().iadd_imm(wide_column, 3);
+            b.ins().brif(more_pair, body, &advanced, done, &[last_wide.into(), fourth.into()]);
+        } else {
+            b.ins().jump(body, &[column.into(), first_moving.into()]);
+        }
         b.switch_to_block(body);
 
         // A checked miss after earlier successful pairs resumes the ordinary
@@ -235,21 +284,70 @@ impl Run {
         b.ins().store(MemFlags::new(), first, cell, 0);
         b.ins().store(MemFlags::new(), second, cell, 8);
         let future = b.ins().iadd_imm(current, 2);
-        let future_last = b.ins().iadd_imm(current, 3);
-        let fits_span = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, future, last_column);
-        let off_diagonal = b.ins().icmp(IntCC::UnsignedLessThan, future_last, row);
-        let more = b.ins().band(fits_span, off_diagonal);
+        let more = fits_pair(b, future);
         let next_moving = b.ins().iadd_imm(adjacent, pitch);
-        let done = b.create_block();
-        b.ins().brif(more, body, &[future.into(), next_moving.into()], done, &[]);
+        let last_pair = b.ins().iadd_imm(current, 1);
+        b.ins().brif(
+            more,
+            body,
+            &[future.into(), next_moving.into()],
+            done,
+            &[last_pair.into(), second.into()],
+        );
 
         b.switch_to_block(done);
         // Reenter the ordinary successor with the coordinate of its just
         // completed write. Its existing latch advances to the remaining cell.
-        let last = b.ins().iadd_imm(current, 1);
-        let bits = b.ins().bitcast(types::I64, MemFlags::new(), second);
+        let bits = b.ins().bitcast(types::I64, MemFlags::new(), value);
         words.write(b, self.column as usize, last);
         words.write(b, self.incoming as usize, bits);
         b.ins().jump(after_write, &[]);
+    }
+
+    fn emit_four(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        common: Value,
+        moving: Value,
+        count: Value,
+        pitch: i32,
+        ordinary: Block,
+    ) -> Value {
+        let pairs = b.ins().ushr_imm(count, 1);
+        let prefixes = paired_terms::emit_contiguous_four_rows(
+            b, moving, common, pairs, pitch, self.shared_is_left,
+        );
+        let bytes = b.ins().ishl_imm(count, 3);
+        let targets = b.ins().iadd(common, bytes);
+        let coefficients = b.ins().iadd(moving, bytes);
+        let flags = MemFlags::new();
+        let mut results = prefixes;
+        for (index, mut sum) in prefixes.into_iter().enumerate() {
+            let row_offset = index as i32 * pitch;
+            for (prior, &result) in results[..index].iter().enumerate() {
+                let coefficient = b.ins().load(
+                    types::F64, flags, coefficients, row_offset + prior as i32 * 8,
+                );
+                let (left, right) = if self.shared_is_left {
+                    (result, coefficient)
+                } else {
+                    (coefficient, result)
+                };
+                let term = f64_arithmetic(b, F64Mul, left, right);
+                sum = f64_arithmetic(b, F64Add, sum, term);
+            }
+            finite(b, sum, false, ordinary);
+            let at = index as i32 * 8;
+            let old = b.ins().load(types::F64, flags, targets, at);
+            let diagonal = b.ins().load(types::F64, flags, coefficients, row_offset + at);
+            let difference = f64_arithmetic(b, F64Sub, old, sum);
+            let value = f64_arithmetic(b, F64Div, difference, diagonal);
+            finite(b, value, false, ordinary);
+            results[index] = value;
+        }
+        for (index, value) in results.into_iter().enumerate() {
+            b.ins().store(flags, value, targets, index as i32 * 8);
+        }
+        results[3]
     }
 }
