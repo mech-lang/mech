@@ -28,6 +28,7 @@ impl Terms for Epilogue<'_> {
         vector: bool,
     ) {
         let result = self.finish_sum(b, sum, index, vector);
+        let result = self.compact_tail.map_or(result, |tail| tail.apply(b, result, vector));
         let destination = address(b, output, index);
         b.ins().store(MemFlags::new(), result, destination, 0);
     }

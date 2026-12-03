@@ -13,7 +13,7 @@ use crate::native_artifact::program::{
 };
 use crate::native_artifact::{
     NativeCompileError,
-    compiler::{backend, f64_arithmetic, f64_unary, guard},
+    compiler::{backend, f64_arithmetic, f64_comparison, f64_unary, guard},
 };
 use cranelift_codegen::ir::{
     Block, InstBuilder, MemFlags, Value,
@@ -21,7 +21,7 @@ use cranelift_codegen::ir::{
     types,
 };
 use cranelift_frontend::FunctionBuilder;
-use mech_engine::native_artifact::NativeMatchValue;
+use mech_engine::native_artifact::{NativeMatchValue, NativeScalarOp};
 use std::mem::offset_of;
 #[path = "numeric_reduction_broadcasts.rs"]
 mod broadcasts;
@@ -44,6 +44,49 @@ pub(super) struct Epilogue<'a> {
     recipe: &'a Candidate,
     leaves: Vec<Leaf>,
     cancelled: Option<Block>,
+    pub(super) compact_tail: Option<CompactReductionTail>,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program) enum CompactReducedOperand {
+    Cell,
+    Scalar(Value),
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program) struct CompactReductionTail {
+    pub comparison: NativeScalarOp,
+    pub compared: [CompactReducedOperand; 2],
+    pub arms: [CompactReducedOperand; 2],
+    pub operation: NativeScalarOp,
+    pub scalar: Value,
+    pub scalar_first: bool,
+}
+impl CompactReductionTail {
+    pub(super) fn apply(self, b: &mut FunctionBuilder<'_>, cell: Value, vector: bool) -> Value {
+        let kind = b.func.dfg.value_type(cell);
+        let scalar = |b: &mut FunctionBuilder<'_>, value| {
+            if vector { b.ins().splat(kind, value) } else { value }
+        };
+        let resolve = |b: &mut FunctionBuilder<'_>, source| match source {
+            CompactReducedOperand::Cell => cell,
+            CompactReducedOperand::Scalar(value) => scalar(b, value),
+        };
+        let [left, right] = self.compared.map(|value| resolve(b, value));
+        let select = f64_comparison(b, self.comparison, left, right);
+        let [yes, no] = self.arms.map(|value| resolve(b, value));
+        let guarded = if vector {
+            let yes = b.ins().bitcast(types::I64X2, MemFlags::new(), yes);
+            let no = b.ins().bitcast(types::I64X2, MemFlags::new(), no);
+            let bits = b.ins().bitselect(select, yes, no);
+            b.ins().bitcast(kind, MemFlags::new(), bits)
+        } else {
+            b.ins().select(select, yes, no)
+        };
+        let scalar = scalar(b, self.scalar);
+        let (left, right) = if self.scalar_first { (scalar, guarded) } else { (guarded, scalar) };
+        f64_arithmetic(b, self.operation, left, right)
+    }
 }
 /// Finish one ordered accumulator before the shared product emitter stores
 /// it. This chooses the source semantics during code generation.
@@ -240,7 +283,7 @@ impl<'a> Epilogue<'a> {
                 }
             })
             .collect();
-        Self { recipe, leaves, cancelled: Some(cancelled) }
+        Self { recipe, leaves, cancelled: Some(cancelled), compact_tail: None }
     }
 
     pub(super) fn transposed_left(&self) -> bool {
@@ -379,6 +422,7 @@ pub(in crate::native_artifact::program) fn emit_compact_sum(
     count: Value,
     inner: Value,
     axis: usize,
+    compact_tail: Option<CompactReductionTail>,
     done: Block,
 ) {
     let leaves = inputs.iter().map(|&(word, inline)| Leaf {
@@ -387,7 +431,7 @@ pub(in crate::native_artifact::program) fn emit_compact_sum(
         mode: None,
         inline,
     }).collect();
-    let terms = Epilogue { recipe, leaves, cancelled: None };
+    let terms = Epilogue { recipe, leaves, cancelled: None, compact_tail };
     super::numeric_reduction_producers::emit(b, output, count, inner, axis, &terms, done);
 }
 

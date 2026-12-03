@@ -21,6 +21,8 @@ use cranelift_codegen::ir::{Block, InstBuilder, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::Module;
 use std::collections::BTreeSet;
+#[path = "ordered_reduction_tail.rs"]
+mod tail;
 
 pub(in crate::native_artifact::program::compact) struct Reduction<'a> {
     recipe: &'a Candidate,
@@ -28,6 +30,7 @@ pub(in crate::native_artifact::program::compact) struct Reduction<'a> {
     axis: usize,
     sum: usize,
     broadcast: Option<ReductionBroadcast>,
+    tail: Option<tail::Tail>,
     retire: Vec<usize>,
 }
 impl<'a> Reduction<'a> {
@@ -52,8 +55,13 @@ impl<'a> Reduction<'a> {
             {
                 continue;
             }
-            if let Some(plan) = Self::derive(recipe, layout, owners, actions) {
+            if let Some(plan) = Self::derive(prepared, recipe, layout, owners, actions, |site| {
+                !claimed.contains(&site) && site_available(site)
+            }) {
                 claimed.extend(recipe.steps.iter().map(|step| step.site() as usize));
+                if let Some(tail) = &plan.tail {
+                    claimed.extend(tail.sites.iter().map(|&site| site as usize));
+                }
                 selected.push(plan);
             }
         }
@@ -61,10 +69,12 @@ impl<'a> Reduction<'a> {
     }
 
     fn derive(
+        prepared: &PreparedNativeProgram,
         recipe: &'a Candidate,
         layout: &Layout,
         owners: &OwnerFlow,
         actions: &[Recipe],
+        site_available: impl Fn(usize) -> bool,
     ) -> Option<Self> {
         let broadcast = recipe.reduction_broadcast()
             .filter(|route| route.input == route.broadcast.external);
@@ -119,13 +129,31 @@ impl<'a> Reduction<'a> {
         {
             return None;
         }
-        let retire = owners.retire_bypass(recipe.entry as usize, recipe.resume as usize, &[owner]);
+        let tail = if broadcast.is_none() {
+            tail::Tail::derive(prepared, recipe, actions).filter(|tail| {
+                let value = tail.output.get();
+                let ty = layout.ty(value);
+                matches!(ty.kind, LayoutKind::Array { .. })
+                    && ty.owners == [ARRAY_OWNER]
+                    && !owners.live_at_entry(recipe.entry as usize, layout.slot(value) + ARRAY_OWNER)
+                    && !owners.live_at_entry(tail.exit, owner)
+                    && site_available(tail.exit)
+                    && tail.sites.iter().all(|&site| site_available(site as usize))
+            })
+        } else {
+            None
+        };
+        let (exit, owner) = tail.as_ref().map_or((recipe.resume as usize, owner), |tail| {
+            (tail.exit, layout.slot(tail.output.get()) + ARRAY_OWNER)
+        });
+        let retire = owners.retire_bypass(recipe.entry as usize, exit, &[owner]);
         Some(Self {
             recipe,
             operators,
             axis,
             sum,
             broadcast,
+            tail,
             retire,
         })
     }
@@ -135,7 +163,7 @@ impl<'a> Reduction<'a> {
     }
 
     pub(in crate::native_artifact::program::compact) fn exit(&self) -> usize {
-        self.recipe.resume as usize
+        self.tail.as_ref().map_or(self.recipe.resume as usize, |tail| tail.exit)
     }
 
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> serde_json::Value {
@@ -149,6 +177,12 @@ impl<'a> Reduction<'a> {
         });
         if self.broadcast.is_some() {
             report["consumer_broadcast"] = true.into();
+        }
+        if let Some(tail) = &self.tail {
+            report["scalar_map_broadcast"] = serde_json::json!({
+                "sites": tail.sites,
+                "store": tail.store,
+            });
         }
         report
     }
@@ -213,10 +247,19 @@ impl<'a> Reduction<'a> {
             op.check_shape(b, axes, rejected);
         }
 
-        let result = self.recipe.output.get();
-        let axes = if self.broadcast.is_some() { matrix } else { reduced };
+        let result = self.tail.as_ref().map_or(self.recipe.output, |tail| tail.output).get();
+        let mut axes = if self.broadcast.is_some() { matrix } else { reduced };
         let count = cell_count(b, axes[0], axes[1], rejected);
-        arrays.source(self.recipe.nodes.last().expect("proved result").site as usize);
+        let store = if let Some(tail) = &self.tail {
+            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, u32::MAX as i64);
+            guard(b, fits, rejected, INVALID);
+            axes = [one, count];
+            tail.operation.check_shape(b, axes, rejected);
+            tail.store
+        } else {
+            self.recipe.nodes.last().expect("proved result").site as usize
+        };
+        arrays.source(store);
         let mut result_view =
             arrays.allocate(b, count, layout.ty(result).element()?, false, rejected)?;
         let done = b.create_block();
@@ -226,8 +269,9 @@ impl<'a> Reduction<'a> {
                 b, broadcast, inputs[broadcast.input].0, scalar, matrix, result_view[0], done,
             );
         } else {
+            let tail = self.tail.as_ref().map(|tail| tail.bind(b, words, layout));
             emit_compact_sum(
-                b, self.recipe, &inputs, result_view[0], count, matrix[self.axis], self.axis, done,
+                b, self.recipe, &inputs, result_view[0], count, matrix[self.axis], self.axis, tail, done,
             );
         }
         b.switch_to_block(done);

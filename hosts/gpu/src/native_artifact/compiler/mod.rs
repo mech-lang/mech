@@ -529,17 +529,7 @@ pub(in crate::native_artifact) fn primitive(
                 match op {
                     F64Add | F64Sub | F64Mul | F64Div => f64_arithmetic(b, op, left, right),
                     _ => {
-                        let cc = match op {
-                            F64Eq => FloatCC::Equal,
-                            // NotEqual includes unordered, matching Rust !=.
-                            F64Ne => FloatCC::NotEqual,
-                            F64Lt => FloatCC::LessThan,
-                            F64Le => FloatCC::LessThanOrEqual,
-                            F64Gt => FloatCC::GreaterThan,
-                            F64Ge => FloatCC::GreaterThanOrEqual,
-                            _ => unreachable!("typed floating primitive"),
-                        };
-                        let value = b.ins().fcmp(cc, left, right);
+                        let value = f64_comparison(b, op, left, right);
                         return b.ins().uextend(types::I64, value);
                     }
                 }
@@ -1053,6 +1043,27 @@ pub(in crate::native_artifact) fn f64_arithmetic(
         F64Div => b.ins().fdiv(left, right),
         _ => unreachable!("source-selected F64 arithmetic"),
     }
+}
+
+/// Compare scalar words or independent lanes with the same ordered and
+/// unordered predicates as the original typed scalar action.
+pub(in crate::native_artifact) fn f64_comparison(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    left: Value,
+    right: Value,
+) -> Value {
+    use mech_engine::native_artifact::NativeScalarOp::*;
+    let cc = match op {
+        F64Eq => FloatCC::Equal,
+        F64Ne => FloatCC::NotEqual,
+        F64Lt => FloatCC::LessThan,
+        F64Le => FloatCC::LessThanOrEqual,
+        F64Gt => FloatCC::GreaterThan,
+        F64Ge => FloatCC::GreaterThanOrEqual,
+        _ => unreachable!("source-selected F64 comparison"),
+    };
+    b.ins().fcmp(cc, left, right)
 }
 
 /// One vocabulary for strict scalar words and independent packed F64 lanes.

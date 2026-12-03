@@ -103,7 +103,7 @@ fn scalar_width(body: &SchemaBody) -> Option<u8> {
         NativeScalarKind::U64 | NativeScalarKind::I64 | NativeScalarKind::F64 => 8,
     })
 }
-pub(super) fn immutable_before(
+pub(in crate::native_artifact::program) fn immutable_before(
     facts: &Facts<'_>,
     value: Value,
     at: u32,
