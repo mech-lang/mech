@@ -1,0 +1,222 @@
+{
+  "center-and-normalize/original": {
+    "selection": [
+      {
+        "normalize": 30,
+        "output": 19,
+        "scale_store": 29,
+        "variance_entry": 5,
+        "variance_operations": [
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    ],
+    "object_sha256": "0c85305daa361679e37d3eb1afd6b010027a46e1d1abc0cd7786328b8c0b2e01",
+    "passes": {
+      "system": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "38a837ac7085eb8fb99a1f35214501775c30d8e05f0e6df0bd0db45061577d2c"
+      },
+      "bounded": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "2672b4825c8d04d44957b8d74a2caff34b233ca8a35fd977416d0fe47ca899c2"
+      },
+      "denied": {
+        "calls": 15,
+        "successes": 1,
+        "stdout_sha256": "aa22370213236ce8f08fe05548704e85cd52fc3979ce4ffaedd4984686bc6c60"
+      }
+    }
+  },
+  "center-and-normalize/decoded": {
+    "selection": [
+      {
+        "normalize": 30,
+        "output": 19,
+        "scale_store": 29,
+        "variance_entry": 5,
+        "variance_operations": [
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    ],
+    "object_sha256": "0c85305daa361679e37d3eb1afd6b010027a46e1d1abc0cd7786328b8c0b2e01",
+    "passes": {
+      "system": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "38a837ac7085eb8fb99a1f35214501775c30d8e05f0e6df0bd0db45061577d2c"
+      },
+      "bounded": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "2672b4825c8d04d44957b8d74a2caff34b233ca8a35fd977416d0fe47ca899c2"
+      },
+      "denied": {
+        "calls": 15,
+        "successes": 1,
+        "stdout_sha256": "aa22370213236ce8f08fe05548704e85cd52fc3979ce4ffaedd4984686bc6c60"
+      }
+    }
+  },
+  "zero-guard/original": {
+    "selection": [
+      {
+        "normalize": 30,
+        "output": 19,
+        "scale_store": 29,
+        "variance_entry": 5,
+        "variance_operations": [
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    ],
+    "object_sha256": "450056d2845e68b898b1907384451e8e425a118220cb396b1dd019890d6bab48",
+    "passes": {
+      "system": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "9027dffcdafcb34ece296472961e454796027af8c274c2844ca8e06574db1518"
+      },
+      "bounded": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "e4f27413ff6a4481801b8b3ece4f7f8d8d7e1f94c95ccef83e87c6c27b71f54b"
+      },
+      "denied": {
+        "calls": 15,
+        "successes": 1,
+        "stdout_sha256": "aa22370213236ce8f08fe05548704e85cd52fc3979ce4ffaedd4984686bc6c60"
+      }
+    }
+  },
+  "zero-guard/decoded": {
+    "selection": [
+      {
+        "normalize": 30,
+        "output": 19,
+        "scale_store": 29,
+        "variance_entry": 5,
+        "variance_operations": [
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    ],
+    "object_sha256": "450056d2845e68b898b1907384451e8e425a118220cb396b1dd019890d6bab48",
+    "passes": {
+      "system": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "9027dffcdafcb34ece296472961e454796027af8c274c2844ca8e06574db1518"
+      },
+      "bounded": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "e4f27413ff6a4481801b8b3ece4f7f8d8d7e1f94c95ccef83e87c6c27b71f54b"
+      },
+      "denied": {
+        "calls": 15,
+        "successes": 1,
+        "stdout_sha256": "aa22370213236ce8f08fe05548704e85cd52fc3979ce4ffaedd4984686bc6c60"
+      }
+    }
+  },
+  "escaped-centered/original": {
+    "selection": [],
+    "object_sha256": "4f87e3017539c2ac9940c871ac1509e3fa8434311deee16dff53aa1ec51e47d2",
+    "passes": {
+      "system": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "f78fb018096811d10fe3741bf36b94b41a3242b3151eb6f565780857f48a2c33"
+      },
+      "bounded": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "99116284e8b2ed1992a66117b2d927fbee01aee4c18c703584ce2c772c8ca113"
+      },
+      "denied": {
+        "calls": 15,
+        "successes": 1,
+        "stdout_sha256": "663a92b6b3721dd4d5d48ab19d41249e4893ca38b9ac6d1d47c5d71af0ce783c"
+      }
+    }
+  },
+  "escaped-centered/decoded": {
+    "selection": [],
+    "object_sha256": "4f87e3017539c2ac9940c871ac1509e3fa8434311deee16dff53aa1ec51e47d2",
+    "passes": {
+      "system": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "f78fb018096811d10fe3741bf36b94b41a3242b3151eb6f565780857f48a2c33"
+      },
+      "bounded": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "99116284e8b2ed1992a66117b2d927fbee01aee4c18c703584ce2c772c8ca113"
+      },
+      "denied": {
+        "calls": 15,
+        "successes": 1,
+        "stdout_sha256": "663a92b6b3721dd4d5d48ab19d41249e4893ca38b9ac6d1d47c5d71af0ce783c"
+      }
+    }
+  },
+  "different-producer/original": {
+    "selection": [],
+    "object_sha256": "54999fb9385f9e2a200fc4064710c4729fcced6c6e408a708df488749f937b35",
+    "passes": {
+      "system": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "ba8cf15a89539a6bdee26baa07203e36d3ec3cc1eefb6db928f55a47752e3427"
+      },
+      "bounded": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "fd7acb1b617c34145fc02c510c93b4d6fafb22ce9478eb392f0a423b44e2734e"
+      },
+      "denied": {
+        "calls": 15,
+        "successes": 1,
+        "stdout_sha256": "aa22370213236ce8f08fe05548704e85cd52fc3979ce4ffaedd4984686bc6c60"
+      }
+    }
+  },
+  "different-producer/decoded": {
+    "selection": [],
+    "object_sha256": "54999fb9385f9e2a200fc4064710c4729fcced6c6e408a708df488749f937b35",
+    "passes": {
+      "system": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "ba8cf15a89539a6bdee26baa07203e36d3ec3cc1eefb6db928f55a47752e3427"
+      },
+      "bounded": {
+        "calls": 15,
+        "successes": 14,
+        "stdout_sha256": "fd7acb1b617c34145fc02c510c93b4d6fafb22ce9478eb392f0a423b44e2734e"
+      },
+      "denied": {
+        "calls": 15,
+        "successes": 1,
+        "stdout_sha256": "aa22370213236ce8f08fe05548704e85cd52fc3979ce4ffaedd4984686bc6c60"
+      }
+    }
+  }
+}

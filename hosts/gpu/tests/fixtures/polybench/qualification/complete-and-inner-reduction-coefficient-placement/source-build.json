@@ -1,0 +1,107 @@
+{
+  "source_commit": "4d725bfab06def7b0fa7c8711dadbe8b2af2811b",
+  "compiler_sha256": "485b5d9580d37afbfbe2ae872bf7aaf36d5cf01e25861693987010cb9349cfea",
+  "build_log_sha256": "6b1c8cbe0bd9cb3b12baa322a9182419af04da4050d3affc7c9798b1b46e30b5",
+  "build_transcript": "    Finished `release` profile [optimized] target(s) in 0.21s\n",
+  "prior_source": "97360a6d589a8f2546fb4b11e6f3ce0cdb5829fd",
+  "accepted_training_component_identities": {
+    "correlation": {
+      "A": {
+        "original": {
+          "object": "1af38aca1ccb0139440b7f79a635facab321543784cdf42b78652155a306ccc7",
+          "entry": "d8f42353687b9da8d29b615871bdcc56bbdf23e7c9eacea82a7cad0597d13c31",
+          "whole": "d64fd2b44dbcc762778073c3b92b002138ba413a513c733935de1925fdc76f71",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+          },
+          "inputs": "9a653e9d08f9e31765e0ad0bd6aaaf59f74eba3d09f7bbb67dedc682d0886f1f",
+          "mech_source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515"
+        },
+        "decoded": {
+          "object": "1af38aca1ccb0139440b7f79a635facab321543784cdf42b78652155a306ccc7",
+          "entry": "d8f42353687b9da8d29b615871bdcc56bbdf23e7c9eacea82a7cad0597d13c31",
+          "whole": "d64fd2b44dbcc762778073c3b92b002138ba413a513c733935de1925fdc76f71",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+          },
+          "inputs": "9a653e9d08f9e31765e0ad0bd6aaaf59f74eba3d09f7bbb67dedc682d0886f1f",
+          "mech_source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515"
+        }
+      },
+      "B": {
+        "original": {
+          "object": "dc5afa6df160776f50433e96d2a87fff34577925bc45d3c342927ca7319cd94b",
+          "entry": "bf2d716a42a39038e87661134153d1f745c5f80b1475b2bc8491282977c64b81",
+          "whole": "1860e43b37b95563b1343e7e714678f4183aa8d96cb9512534a681c6a18aa5e9",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+          },
+          "inputs": "9a653e9d08f9e31765e0ad0bd6aaaf59f74eba3d09f7bbb67dedc682d0886f1f",
+          "mech_source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515"
+        },
+        "decoded": {
+          "object": "dc5afa6df160776f50433e96d2a87fff34577925bc45d3c342927ca7319cd94b",
+          "entry": "bf2d716a42a39038e87661134153d1f745c5f80b1475b2bc8491282977c64b81",
+          "whole": "1860e43b37b95563b1343e7e714678f4183aa8d96cb9512534a681c6a18aa5e9",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+          },
+          "inputs": "9a653e9d08f9e31765e0ad0bd6aaaf59f74eba3d09f7bbb67dedc682d0886f1f",
+          "mech_source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515"
+        }
+      }
+    }
+  }
+}
