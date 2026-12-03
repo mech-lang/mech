@@ -154,6 +154,7 @@ impl Products {
         let done = wide_columns.then(|| b.create_block());
         if let Some(done) = done {
             self.wide_prefix(b, rows, zero, done);
+            self.exact_row_groups(b, rows, done);
         }
         b.ins().brif(full, wide, &[], narrow, &[]);
 
