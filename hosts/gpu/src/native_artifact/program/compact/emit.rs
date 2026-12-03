@@ -818,6 +818,23 @@ fn define_entry<M: Module>(
             && route_sites.is_empty() && !route_locations && automatic.is_none())
             .then(|| super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions))
             .flatten();
+        let fused_sums = if worker.is_none() && memory && !partitioned && !is_helper
+            && automatic.is_none() && shared_products.is_none()
+        {
+            let phase_destinations = phases.iter().flat_map(|phase| phase.destinations())
+                .collect::<BTreeSet<_>>();
+            super::numeric_matrices::reductions::Reduction::derive_all(
+                prepared, actions, layout, &owner_flow, |site| {
+                    owns_source(site) && cfg_reachable[site] && !product_views.contains_key(&site)
+                        && !phase_destinations.contains(&site)
+                        && phases.iter().all(|phase| !phase.covers_source(plan, site))
+                        && projections.iter().all(|p| !p.sites.contains(&site)
+                            && p.preceding.as_ref().is_none_or(|map| !map.sites.contains(&site)))
+                },
+            )
+        } else {
+            Vec::new()
+        };
         let checked_symbol = if automatic.is_some() {
             super::numeric_matrices::automatic::DYNAMIC
         } else if terminal_appends.is_some() {
@@ -1227,6 +1244,9 @@ fn define_entry<M: Module>(
                     required.extend([transition.entry, transition.exit]);
                     if let Some(map) = &transition.preceding { required.insert(map.source.source.entry as usize); }
                 }
+                for sum in &fused_sums {
+                    required.extend([sum.entry(), sum.exit()]);
+                }
                 for pack in &packs {
                     required.extend([pack.first, pack.next as usize]);
                 }
@@ -1296,6 +1316,9 @@ fn define_entry<M: Module>(
             for transition in &projections {
                 remaining[transition.exit] += 1;
                 if transition.preceding.is_some() { remaining[transition.entry] += 1; }
+            }
+            for sum in &fused_sums {
+                remaining[sum.exit()] += 1;
             }
             for pack in &packs {
                 remaining[pack.next as usize] += 1;
@@ -1837,6 +1860,17 @@ fn define_entry<M: Module>(
                     remaining[transition.exit] -= 1;
                     if remaining[transition.exit] == 0 {
                         b.seal_block(blocks[transition.exit].unwrap());
+                    }
+                }
+                if let Some(sum) = fused_sums.iter().find(|sum| sum.entry() == site) {
+                    let exit = sum.exit();
+                    sum.emit(
+                        module, &mut b, &words, layout, arrays.as_ref().expect("sum owns result"),
+                        blocks[exit].expect("sum continuation"), error,
+                    )?;
+                    remaining[exit] -= 1;
+                    if remaining[exit] == 0 {
+                        b.seal_block(blocks[exit].unwrap());
                     }
                 }
                 if let Some(reduction) = reductions.get(&site) {
@@ -2919,6 +2953,11 @@ fn define_entry<M: Module>(
                 report["closed_row_generators"] = serde_json::json!(row_generators);
             }
             report["transpose_product_views"] = serde_json::json!(view_decisions);
+            if !fused_sums.is_empty() {
+                report["fused_ordered_sums"] = serde_json::json!(
+                    fused_sums.iter().map(|sum| sum.summary()).collect::<Vec<_>>()
+                );
+            }
             if !projections.is_empty() {
                 report["projection_transitions"] = serde_json::json!(projections.iter().map(|p|p.summary()).collect::<Vec<_>>());
             }

@@ -424,6 +424,25 @@ impl Phase {
             )
             .collect()
     }
+    pub(super) fn covers_source(
+        &self,
+        plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+        site: usize,
+    ) -> bool {
+        if self.header == site || self.source_sites.contains(&site) {
+            return true;
+        }
+        // Nested summaries can elide child PCs from the phase action list.
+        let mut iteration = plan.blocks()[site].iteration();
+        while let Some(id) = iteration {
+            if id == self.source_iteration {
+                return true;
+            }
+            iteration = plan.iterations()[id as usize].as_ref().parent();
+        }
+        false
+    }
+
     /// Phase packets admit canonical six-word views. The compact transpose
     /// changes the layout understood by precisely one ordinary product.
     pub(super) fn view_conflict(
@@ -434,18 +453,7 @@ impl Phase {
         backing_owner: usize,
         owners: &OwnerFlow,
     ) -> Option<&'static str> {
-        let inside = |site: usize| {
-            if self.header == site || self.source_sites.contains(&site) {
-                return true;
-            }
-            // Nested summaries can elide child PCs from the phase action list.
-            let mut iteration = plan.blocks()[site].iteration();
-            while let Some(id) = iteration {
-                if id == self.source_iteration { return true; }
-                iteration = plan.iterations()[id as usize].as_ref().parent();
-            }
-            false
-        };
+        let inside = |site| self.covers_source(plan, site);
         if let Some(reason) = view_lifetime_conflict(lifetime, inside, &self.destinations()) {
             return Some(reason);
         }

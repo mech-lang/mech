@@ -137,6 +137,8 @@ pub(super) mod shared_products;
 
 #[path = "matrix_storage.rs"]
 pub(super) mod storage;
+#[path = "ordered_reductions.rs"]
+pub(super) mod reductions;
 
 /// The optional bounded-allocator adapter uses the same source graph as the
 /// automatic planner and preserves its existing metadata shape.

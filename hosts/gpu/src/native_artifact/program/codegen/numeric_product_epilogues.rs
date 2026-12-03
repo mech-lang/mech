@@ -36,13 +36,13 @@ mod tiles;
 struct Leaf {
     pointer: Value,
     scalar: Value,
-    mode: Value,
+    mode: Option<Value>,
     inline: bool,
 }
 pub(super) struct Epilogue<'a> {
     recipe: &'a Candidate,
     leaves: Vec<Leaf>,
-    cancelled: Block,
+    cancelled: Option<Block>,
 }
 /// Finish one ordered accumulator before the shared product emitter stores
 /// it. This chooses the source semantics during code generation.
@@ -181,20 +181,23 @@ impl Leaf {
             let v = b.ins().bitcast(types::F64, MemFlags::new(), self.scalar);
             return if vector { b.ins().splat(kind, v) } else { v };
         }
+        let Some(mode) = self.mode else {
+            return Input(self.pointer).emit(b, row, column, index, vector);
+        };
         let plain = b.create_block();
         let matrix = b.create_block();
         let done = b.create_block();
         b.append_block_param(done, kind);
-        let scalar = b.ins().icmp_imm(IntCC::Equal, self.mode, 0);
+        let scalar = b.ins().icmp_imm(IntCC::Equal, mode, 0);
         b.ins().brif(scalar, plain, &[], matrix, &[]);
         b.switch_to_block(plain);
         let v = b.ins().bitcast(types::F64, MemFlags::new(), self.scalar);
         let v = if vector { b.ins().splat(kind, v) } else { v };
         b.ins().jump(done, &[v.into()]);
         b.switch_to_block(matrix);
-        let col = b.ins().icmp_imm(IntCC::Equal, self.mode, 2);
+        let col = b.ins().icmp_imm(IntCC::Equal, mode, 2);
         let coord = b.ins().select(col, row, column);
-        let exact = b.ins().icmp_imm(IntCC::Equal, self.mode, 1);
+        let exact = b.ins().icmp_imm(IntCC::Equal, mode, 1);
         let at = b.ins().select(exact, index, coord);
         let pointer = address(b, self.pointer, at);
         if vector {
@@ -231,12 +234,12 @@ impl<'a> Epilogue<'a> {
                 Leaf {
                     pointer: get(b, frame, base + offset_of!(NumericProductLeaf, pointer)),
                     scalar: get(b, frame, base + offset_of!(NumericProductLeaf, scalar)),
-                    mode: get(b, frame, base + offset_of!(NumericProductLeaf, mode)),
+                    mode: Some(get(b, frame, base + offset_of!(NumericProductLeaf, mode))),
                     inline: is_scalar(id),
                 }
             })
             .collect();
-        Self { recipe, leaves, cancelled }
+        Self { recipe, leaves, cancelled: Some(cancelled) }
     }
 
     pub(super) fn transposed_left(&self) -> bool {
@@ -277,12 +280,14 @@ impl<'a> Epilogue<'a> {
             // Every consumed intermediate must be finite; otherwise discard
             // private output and replay the unchanged original source, whose
             // input validation and NaN payload behavior remain authoritative.
-            if at + 1 < self.recipe.nodes.len() || matches!(node.kind, Kind::Unary(_)) {
-                finite(b, value, vector, self.cancelled);
-            } else if self.recipe.input_validation == InputValidation::ConsumedWithFinalNanGuard {
-                // The accepted final operation permits infinity. Reject only
-                // NaN from a newly consumed input, preserving that same route.
-                not_nan(b, value, vector, self.cancelled);
+            if let Some(cancelled) = self.cancelled {
+                if at + 1 < self.recipe.nodes.len() || matches!(node.kind, Kind::Unary(_)) {
+                    finite(b, value, vector, cancelled);
+                } else if self.recipe.input_validation == InputValidation::ConsumedWithFinalNanGuard {
+                    // The accepted final operation permits infinity. Reject only
+                    // NaN from a newly consumed input, preserving that same route.
+                    not_nan(b, value, vector, cancelled);
+                }
             }
             values.push(Some(value));
         }
@@ -297,7 +302,9 @@ impl<'a> Epilogue<'a> {
         index: Value,
         vector: bool,
     ) -> Value {
-        finite(b, product, vector, self.cancelled);
+        if let Some(cancelled) = self.cancelled {
+            finite(b, product, vector, cancelled);
+        }
         // The virtual view has no per-cell scalar. Keep its node slot empty;
         // the closed source proof permits it only as the product's operand.
         let mut values = vec![None; self.recipe.product_index().expect("selected product")];
@@ -342,7 +349,9 @@ impl<'a> Epilogue<'a> {
             return sum;
         }
         // A nonfinite intermediate belongs to the ordinary source path.
-        finite(b, sum, vector, self.cancelled);
+        if let Some(cancelled) = self.cancelled {
+            finite(b, sum, vector, cancelled);
+        }
         let mut values = vec![None; node];
         values.push(Some(sum));
         let zero = b.ins().iconst(types::I64, 0);
@@ -350,12 +359,37 @@ impl<'a> Epilogue<'a> {
         let result = self.expression(
             b, values, self.recipe.nodes.len(), row, column, index, vector,
         );
-        if matches!(self.recipe.nodes.last().unwrap().kind, Kind::Elementwise(_)) {
-            not_nan(b, result, vector, self.cancelled);
+        if let Some(cancelled) = self.cancelled
+            && matches!(self.recipe.nodes.last().unwrap().kind, Kind::Elementwise(_))
+        {
+            not_nan(b, result, vector, cancelled);
         }
         result
     }
 }
+/// An exact matrix leaf supplies its canonical cells; a scalar leaf supplies
+/// its raw bits. Compact operators use the same strict F64 instructions on
+/// nonfinite words as the ordinary numeric entry.
+pub(in crate::native_artifact::program) fn emit_compact_sum(
+    b: &mut FunctionBuilder<'_>,
+    recipe: &Candidate,
+    inputs: &[(Value, bool)],
+    output: Value,
+    count: Value,
+    inner: Value,
+    axis: usize,
+    done: Block,
+) {
+    let leaves = inputs.iter().map(|&(word, inline)| Leaf {
+        pointer: word,
+        scalar: word,
+        mode: None,
+        inline,
+    }).collect();
+    let terms = Epilogue { recipe, leaves, cancelled: None };
+    super::numeric_reduction_producers::emit(b, output, count, inner, axis, &terms, done);
+}
+
 fn get(b: &mut FunctionBuilder<'_>, frame: Value, offset: usize) -> Value {
     b.ins()
         .load(types::I64, MemFlags::new(), frame, offset as i32)
