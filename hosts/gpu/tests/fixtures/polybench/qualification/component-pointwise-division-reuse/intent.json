@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "pointwise-division-reuse",
+  "optimization_cases": [
+    "correlation"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pointwise-division-reuse/intent.md",
+      "sha256": "6ebe1b0e2d971f76cb457b154e57d26ab9ad2bc3b0af394c67cce559912e0734"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pointwise-division-reuse/physical.json",
+      "sha256": "70f705ce6f6e133697c9b9f200d2aec6bc28284ff707830d63fc2b8611275e94"
+    }
+  ],
+  "hypothesis": "Use the held private dividend for the final exact-shape division. Count the saved allocation and preserve bounded allocation failures.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

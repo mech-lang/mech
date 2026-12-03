@@ -1,0 +1,3 @@
+# Feed ordered reduction coefficients directly into their broadcast consumer
+
+Reuse the resident reduction emitter for compact expressions where the same immutable matrix supplies the ordered axis sum and the pointwise broadcast. Apply any original scalar operation to each finished sum, then reuse that exact coefficient in the full output. Allocate the final centered matrix once. The original reduction and scale vectors are private to the expression. Bounded callers and declined geometry keep the ordinary checked source sequence. The original Correlation square, sum, divide and square-root fusion continues to compute deviations.

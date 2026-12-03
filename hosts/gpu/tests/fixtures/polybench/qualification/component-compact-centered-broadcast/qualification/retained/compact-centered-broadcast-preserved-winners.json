@@ -1,0 +1,62 @@
+{
+  "covariance": {
+    "original": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "decoded": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    }
+  },
+  "doitgen": {
+    "original": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "decoded": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    }
+  },
+  "gemm": {
+    "original": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "decoded": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    }
+  },
+  "nussinov": {
+    "original": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "decoded": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    }
+  },
+  "seidel-2d": {
+    "original": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "decoded": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    }
+  }
+}

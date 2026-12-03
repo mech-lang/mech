@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Fresh optimization-only confirmation improved Correlation at both boundaries. Both compiler versions have the same outputs, the combined candidate removes three allocations, and all existing complete-call winning actors match byte for byte.",
+  "scope": [
+    "correlation"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/compiler",
+      "sha256": "f5e3c3f63c4a541d44551ca562e04b678f94b95ccbd93a0aff0e93046eb9330c"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/compiler",
+      "sha256": "37277beff524a0f99523625e596481641741b9230eb4b2374e2624638be75bda"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/intent.json",
+    "sha256": "802cdaa99bf50743b4d2960d4601bd3d6ebd3d9405fbdd15d61275d429518b5a"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/plan.json",
+    "sha256": "d64d4956d4b2197c4ba62bbfe003566f8439b99bfd0889b46d85dbc208631b19"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/screen-whole/result.json",
+        "sha256": "7cada3bd4dbb54f48bc4b33d4f0317320807ddc1d9b69bba336e0d35c2c686ae"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/screen-whole/observations.jsonl",
+        "sha256": "705896ceb80e29acb80dd757ce2aeb54f1c486ebe69b00313cce0f040b42c1f0"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/screen-entry/result.json",
+        "sha256": "da4df778e4ca2617a20bc1885798ad92cbda814952b5ef29e6a0864fe4b70ed4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/screen-entry/observations.jsonl",
+        "sha256": "53881a6bdf0ab4ca4937ea586bca0a66dcc2bc5c340d0eea7fdb98548d86aab5"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/confirm-whole/result.json",
+        "sha256": "0e0ac0d31f8ac3ed5c0cf119a0e3544b231f994d37d529ed3802feee4e82c3ca"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/confirm-whole/observations.jsonl",
+        "sha256": "11ffc769b6673833e640af5db1651ae358e81ca62c07a067a19edcc04ebc6cfb"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/confirm-entry/result.json",
+        "sha256": "c26bccac3e7802211131b7534fa3a1cb7378257a2f80309853af2246fb6213a4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/studies/compact-centered-broadcast/confirm-entry/observations.jsonl",
+        "sha256": "4906bd90c60a3cfcc012f94b10ea6499c5afe81dd904cf5f73c2357c8de8dcd0"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/physical.json",
+      "sha256": "64d9f8a64152df221374959daed5ff4891982413ebc153e6b0e1fe81165e019a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/edge-B/qualification.json",
+      "sha256": "159fafce9e2b8e46625475cf0e385087d7d5b95e87cfbda0b6711b4468f1e774"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pointwise-division-reuse/edge-combined/qualification.json",
+      "sha256": "8f2556b842e6498c5a14eed9a18350e76e1f2c7c97828eea3f2e263025fbdfd3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/scope.json",
+      "sha256": "cb780cdf0ba33c8830193c8797c8ef0fc9b8835304854a823f182c7aa4f0f6d4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/preserved-winners.json",
+      "sha256": "67d56ea3c0a0a051794305a2e06a174b8bfd55994da57ce84cf092fda3e5b444"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/early-region-check.log",
+      "sha256": "40b31d67b268a0122e0491a66d4b3d1cfe647d8b6e05648c639cd5b02b508270"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
