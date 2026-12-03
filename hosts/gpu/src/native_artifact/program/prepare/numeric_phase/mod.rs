@@ -19,6 +19,8 @@ mod cold;
 pub(in crate::native_artifact) mod fixed_state;
 mod flow;
 pub(in crate::native_artifact) use fixed_state::{StateTrips, fixed_state_trips};
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) use fixed_state::{VectorWrite, overwrites_vector};
 mod homes;
 mod intervals;
 pub(in crate::native_artifact) mod map_banks;

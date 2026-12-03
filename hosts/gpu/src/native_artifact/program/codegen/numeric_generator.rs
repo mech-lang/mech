@@ -13,8 +13,9 @@ use crate::native_artifact::program::{
     },
     prepare::{
         numeric_generators::{
-            Region, rows, seed_banks,
+            Region,
             banks::{Frame, Layout as Banks, MatrixView},
+            rows, seed_banks,
         },
         readonly_numeric::{ArrayStorage, Operation},
     },
@@ -24,7 +25,7 @@ use crate::native_artifact::{
     compiler::{backend, guard, primitive},
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
-use cranelift_frontend::{FunctionBuilder, Switch};
+use cranelift_frontend::{FunctionBuilder, Switch, Variable};
 use mech_engine::native_artifact::{
     NativeControlLoop as Loop, NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeMatchAction as Scalar, NativeScalarAggregateAction as Aggregate,
@@ -244,7 +245,12 @@ pub(in crate::native_artifact) fn emit(
         .iter()
         .map(|bank| b.ins().iadd_imm(scratch, (bank.offset * 8) as i64))
         .collect::<Vec<_>>();
-    let seed_banks = seed_banks::derive(program, region, banks);
+    let seeds = seed_banks::derive(
+        program,
+        region,
+        banks,
+        options.enabled(OptimizationPass::GeneratorOverwrittenSeeds),
+    );
     let mut indices = BTreeMap::new();
     let mut counts = BTreeMap::new();
     for (at, &iteration) in banks.loops.iter().enumerate() {
@@ -271,6 +277,9 @@ pub(in crate::native_artifact) fn emit(
             }
         }
     }
+    for (&entry, seed) in &seeds.overwritten {
+        skipped.extend(seed.sites.iter().copied().filter(|&site| site != entry));
+    }
     let blocks = region
         .sites
         .iter()
@@ -288,14 +297,34 @@ pub(in crate::native_artifact) fn emit(
     b.ins().jump(target(region.header), &[]);
     for (&site, &native_block) in &blocks {
         b.switch_to_block(native_block);
+        if let Some(seed) = seeds.overwritten.get(&site) {
+            let map = region.maps.iter().find(|map| map.entry == site).unwrap();
+            account_map(
+                b,
+                counts[&map.region.iteration],
+                seed.visits,
+                seed.previous_limit,
+                bad,
+            );
+            describe(
+                b,
+                &words,
+                &layout,
+                map.output,
+                private[seed.bank],
+                map.extents,
+            );
+            b.ins().jump(target(map.after), &[]);
+            continue;
+        }
         if let Some((map, row)) = row_views.get(&site) {
-            let counter = counts[&map.region.iteration];
-            let old = b.use_var(counter);
-            let valid = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, old, row.previous_limit as i64);
-            require(b, valid, bad);
-            let next = b.ins().iadd_imm(old, row.visits as i64);
-            b.def_var(counter, next);
-
+            account_map(
+                b,
+                counts[&map.region.iteration],
+                row.visits,
+                row.previous_limit,
+                bad,
+            );
             let coordinate = words.read(b, region.element as usize);
             let ordinal = b.ins().iadd_imm(coordinate, -1);
             let row_start = b.ins().imul_imm(ordinal, row.columns as i64);
@@ -492,7 +521,7 @@ pub(in crate::native_artifact) fn emit(
                                     | ArrayStorage::TaggedCarrier { field, .. } => field,
                                     _ => return Err(backend("generator child bank lost carrier")),
                                 };
-                                let shared = seed_banks.get(&bank).map(|&bank| private[bank]);
+                                let shared = seeds.reused.get(&bank).map(|&bank| private[bank]);
                                 bind_child_bank(
                                     b,
                                     &words,
@@ -675,6 +704,22 @@ pub(in crate::native_artifact) fn emit(
         .iconst(types::I64, super::numeric_minimal::BOUNDS as i64);
     b.ins().jump(miss, &[status.into()]);
     Ok(())
+}
+
+fn account_map(
+    b: &mut FunctionBuilder<'_>,
+    counter: Variable,
+    visits: u64,
+    previous_limit: u64,
+    bad: Block,
+) {
+    let old = b.use_var(counter);
+    let valid = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedLessThanOrEqual, old, previous_limit as i64);
+    require(b, valid, bad);
+    let next = b.ins().iadd_imm(old, visits as i64);
+    b.def_var(counter, next);
 }
 
 fn bind_child_bank(

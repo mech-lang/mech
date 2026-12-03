@@ -2,7 +2,10 @@
 //! These functional tests grant no ordinary entry or benchmark qualification.
 use super::*;
 use crate::native_artifact::{
-    codegen::{control::plan::CodePlan, options::{OptimizationOptions, OptimizationPass}},
+    codegen::{
+        control::plan::CodePlan,
+        options::{OptimizationOptions, OptimizationPass},
+    },
     program::{
         codegen::numeric_generator,
         prepare::{
@@ -155,7 +158,8 @@ fn numeric_generator_kernel_executes_source_frames_forward_reverse_and_broadcast
     ];
     for (text, reverse, binary) in cases {
         for artifact in artifacts(&text) {
-            let (kernel, prepared, region, banks) = compile(&artifact, 0, OptimizationOptions::default());
+            let (kernel, prepared, region, banks) =
+                compile(&artifact, 0, OptimizationOptions::default());
             let _keep_module = &kernel.module;
             let mode = NativeProgramLimitMode::NoLimits;
             let memory = mode.memory_budget();
@@ -349,7 +353,8 @@ fn numeric_generator_kernel_compiles_both_complete_optimization_fixture_roots() 
         "../../../../../tests/fixtures/polybench/deriche.mec"
     )) {
         for root in 0..2 {
-            let (_kernel, _prepared, region, banks) = compile(&artifact, root, OptimizationOptions::default());
+            let (_kernel, _prepared, region, banks) =
+                compile(&artifact, root, OptimizationOptions::default());
             assert_eq!(region.extents, [64, 64]);
             assert!(banks.elements > 0);
         }
@@ -360,7 +365,8 @@ fn numeric_generator_kernel_compiles_both_complete_optimization_fixture_roots() 
 fn numeric_generator_kernel_rejects_malformed_geometry_epochs_and_overlapping_spans_before_writes()
 {
     for artifact in artifacts(&source("4u64", false, false)) {
-        let (kernel, prepared, region, banks) = compile(&artifact, 0, OptimizationOptions::default());
+        let (kernel, prepared, region, banks) =
+            compile(&artifact, 0, OptimizationOptions::default());
         let _keep_module = &kernel.module;
         let mut locals = vec![0; prepared.metadata().local_words().unwrap()];
         for input in prepared.metadata().plan.inputs() {
@@ -450,13 +456,23 @@ fn numeric_generator_row_views_preserve_private_banks_and_exact_traversals() {
         for artifact in artifacts(text) {
             for root in 0..roots {
                 let mut result = None;
-                for borrow in [false, true] {
-                    let options = if borrow {
-                        OptimizationOptions::default()
-                    } else {
-                        OptimizationOptions::without(OptimizationPass::GeneratorRowViews)
+                for (borrow, overwrite) in [(false, true), (true, true), (true, false)] {
+                    let options = match (borrow, overwrite) {
+                        (false, _) => {
+                            OptimizationOptions::without(OptimizationPass::GeneratorRowViews)
+                        }
+                        (_, false) => OptimizationOptions::without(
+                            OptimizationPass::GeneratorOverwrittenSeeds,
+                        ),
+                        (true, true) => OptimizationOptions::default(),
                     };
                     let (kernel, prepared, region, banks) = compile(&artifact, root, options);
+                    if text == filter {
+                        let seeds = numeric_generators::seed_banks::derive(
+                            &prepared, &region, &banks, overwrite,
+                        );
+                        assert_eq!(seeds.overwritten.len(), if overwrite { 2 } else { 0 });
+                    }
                     let plan = &prepared.metadata().plan;
                     let facts = plan.facts();
                     let [input] = banks.inputs.as_slice() else {

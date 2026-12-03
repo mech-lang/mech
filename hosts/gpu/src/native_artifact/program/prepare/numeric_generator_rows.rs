@@ -72,8 +72,26 @@ pub(in crate::native_artifact) fn prove(
         return None;
     }
 
-    // Replacing the subgraph is valid only at its entry and through the
-    // original finish. In particular, preserve alternate parent branches.
+    let sites = replacement_sites(facts, map, bridge)?;
+    let visits = map.count.checked_add(1)?;
+    let previous_limit = parent.count.checked_sub(1)?.checked_mul(visits)?;
+    previous_limit.checked_add(visits)?;
+    Some(Row {
+        matrix,
+        columns: input.extents[1],
+        first_column,
+        visits,
+        previous_limit,
+        sites,
+    })
+}
+
+pub(super) fn replacement_sites(
+    facts: &NativeProgramFacts<'_>,
+    map: &MatrixMap,
+    bridge: &[u32],
+) -> Option<BTreeSet<u32>> {
+    // Keep alternate parent branches and the original continuation.
     let sites: BTreeSet<_> = map.source_sites().chain(bridge.iter().copied()).collect();
     let terminal = *map.completion.last()?;
     for &site in &sites {
@@ -96,17 +114,7 @@ pub(in crate::native_artifact) fn prove(
             return None;
         }
     }
-    let visits = map.count.checked_add(1)?;
-    let previous_limit = parent.count.checked_sub(1)?.checked_mul(visits)?;
-    previous_limit.checked_add(visits)?;
-    Some(Row {
-        matrix,
-        columns: input.extents[1],
-        first_column,
-        visits,
-        previous_limit,
-        sites,
-    })
+    Some(sites)
 }
 
 /// A materialized row and its shape-only transpose share one bank only

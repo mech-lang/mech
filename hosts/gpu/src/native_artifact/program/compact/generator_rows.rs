@@ -152,9 +152,10 @@ impl Generators {
             .values()
             .map(|row| {
                 let group = &prepared.metadata().numeric_generators.regions[row.selected];
+                let seeds = seed_banks::derive(prepared, &group.region, &group.banks, true);
                 serde_json::json!({"header":group.region.header,"exit":group.region.exit,
                 "borrowed_row_maps":row.row_sites,"source_children":group.banks.children,
-                "reused_seed_banks":seed_banks::derive(prepared,&group.region,&group.banks),
+                "reused_seed_banks":seeds.reused,"overwritten_seed_maps":seeds.overwritten,
                 "source_sites":group.region.sites,"scratch_cells":group.banks.elements,
                 "private_extent_bytes":row.offsets.bytes,"destination_shape":group.region.extents})
             })

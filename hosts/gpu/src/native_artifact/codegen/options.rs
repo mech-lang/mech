@@ -97,6 +97,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     GeneratorF64Homes,
     /// Borrow a proved row of a pinned input for private scalar reads.
     GeneratorRowViews,
+    /// Omit literal fills of private child vectors proved written before use.
+    GeneratorOverwrittenSeeds,
     /// Native typed whole-matrix arithmetic; ordinary calls remain the fallback.
     NumericMatrixArithmetic,
     /// Traverse admitted row/column broadcasts with row-local SIMD kernels.

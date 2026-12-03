@@ -72,7 +72,10 @@ impl<'a, 'p> Source<'a, 'p> {
         }
     }
 
-    pub(in crate::native_artifact) fn constructors(&self, value: Value) -> Option<Vec<Constructor>> {
+    pub(in crate::native_artifact) fn constructors(
+        &self,
+        value: Value,
+    ) -> Option<Vec<Constructor>> {
         self.constructors_inner(value, &mut BTreeSet::new())
     }
 
@@ -252,6 +255,34 @@ pub(in crate::native_artifact) fn fixed_state_trips(
     aggregates: &NativeScalarAggregates,
     tail: &NativeTailLoop,
 ) -> Result<StateTrips, &'static str> {
+    prove_traversal(facts, frames, aggregates, tail, None)
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact) struct VectorWrite {
+    pub site: usize,
+    pub index: u32,
+    pub count: u64,
+}
+
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) fn overwrites_vector(
+    facts: &NativeProgramFacts<'_>,
+    frames: &NativeBufferFrames,
+    aggregates: &NativeScalarAggregates,
+    tail: &NativeTailLoop,
+    write: VectorWrite,
+) -> bool {
+    prove_traversal(facts, frames, aggregates, tail, Some(write)).is_ok()
+}
+
+fn prove_traversal(
+    facts: &NativeProgramFacts<'_>,
+    frames: &NativeBufferFrames,
+    aggregates: &NativeScalarAggregates,
+    tail: &NativeTailLoop,
+    write: Option<VectorWrite>,
+) -> Result<StateTrips, &'static str> {
     let plan = facts.plan();
     let forest = Forest::derive(plan, tail)?;
     if forest.loops.len() != 1
@@ -346,8 +377,9 @@ pub(in crate::native_artifact) fn fixed_state_trips(
                 yes,
                 no,
             };
-            if let Some(maximum) = prove(&source, &flow, &words, &guard, tag, other, &next, &seeds)
-            {
+            if let Some(maximum) = prove(
+                &source, &flow, &words, &guard, tag, other, &next, &seeds, write,
+            ) {
                 return Ok(StateTrips {
                     iteration: loop_.iteration,
                     field,
@@ -370,6 +402,7 @@ fn prove(
     other: u64,
     next: &[Constructor],
     seeds: &[Constructor],
+    write: Option<VectorWrite>,
 ) -> Option<u64> {
     let forward = matches!(guard.op, NativeScalarOp::U64Lt | NativeScalarOp::U64Le);
     let mut stride = 0;
@@ -400,6 +433,12 @@ fn prove(
     if stride == 0 {
         return None;
     }
+    if let Some(write) = write {
+        if stride != 1 {
+            return None;
+        }
+        covers_vector(source, flow, words, guard, tag, other, next, seeds, write)?;
+    }
     if forward {
         // Advancing by at least one bounds the number of active traversals.
         // The checked envelope also proves that a wrapping update cannot wrap.
@@ -427,4 +466,77 @@ fn prove(
     }
     // One final failed comparison plus one traversal of a terminal tag.
     start?.checked_add(2)
+}
+
+/// The active state cannot return or change its tag before the next unit
+/// step. Its only continuing traversal writes the current one-based element.
+fn covers_vector(
+    source: &Source<'_, '_>,
+    flow: &Flow<'_, '_>,
+    words: &words::Words<'_, '_>,
+    guard: &Guard,
+    tag: Option<u32>,
+    other: u64,
+    next: &[Constructor],
+    seeds: &[Constructor],
+    write: VectorWrite,
+) -> Option<()> {
+    let active_tag = Some(u64::from(tag?));
+    let [seed] = seeds else { return None };
+    if seed.tag != tag
+        || write.count == 0
+        || words.framed_carrier(write.index, tag) != Some(guard.field)
+    {
+        return None;
+    }
+    let (start, last) = match guard.op {
+        NativeScalarOp::U64Le => (1, other),
+        NativeScalarOp::U64Lt => (1, other.checked_sub(1)?),
+        NativeScalarOp::U64Ge if other == 1 => (write.count, write.count),
+        NativeScalarOp::U64Gt if other == 0 => (write.count, write.count),
+        _ => return None,
+    };
+    if last != write.count || source.constant(source.field(seed.payload, guard.field)?)? != start {
+        return None;
+    }
+
+    let active = Some((guard.predicate, true));
+    let loop_ = flow.loop_;
+    let [definition] = source.facts.definition_sites(guard.predicate).ok()? else {
+        return None;
+    };
+    let skip_guard = Some((definition.site()? as usize, usize::MAX));
+    if [loop_.latch, loop_.finish, loop_.exit]
+        .into_iter()
+        .any(|site| flow.reaches(site, skip_guard, active_tag))
+    {
+        return None;
+    }
+
+    let mut recurring = false;
+    for state in next {
+        // A constructor outside this traversal can remain live without
+        // taking its defining edge. Require exact current constructors here.
+        if !loop_.sites.contains(&state.site) {
+            return None;
+        }
+        if flow.reaches_with(state.site, None, active_tag, active) {
+            if state.tag != tag {
+                return None;
+            }
+            recurring = true;
+        }
+    }
+    (recurring
+        && flow.edge_dominates(guard, write.site, active_tag)
+        && flow.reaches_with(loop_.latch, None, active_tag, active)
+        && !flow.reaches_with(
+            loop_.latch,
+            Some((write.site, usize::MAX)),
+            active_tag,
+            active,
+        )
+        && !flow.reaches_with(loop_.finish, None, active_tag, active)
+        && !flow.reaches_with(loop_.exit, None, active_tag, active))
+    .then_some(())
 }
