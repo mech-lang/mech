@@ -697,6 +697,25 @@ impl Phase {
             let mut fits = b
                 .ins()
                 .icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+            if let Some(&[cells, rows, columns]) =
+                self.private.as_ref().and_then(|p| p.row_fold_spans.get(&array))
+            {
+                // Check the invariant view while the original source can
+                // still resume at the header without any phase mutation.
+                let row_count = words.read(b, base + 3);
+                let column_count = words.read(b, base + 4);
+                for (actual, expected) in [(length, cells), (row_count, rows), (column_count, columns)] {
+                    let exact = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+                    fits = b.ins().band(fits, exact);
+                }
+                let pointer = words.read(b, base);
+                let live = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
+                let bytes = b.ins().iconst(types::I64, (cells * 8) as i64);
+                let (_, wraps) = b.ins().uadd_overflow(pointer, bytes);
+                let valid_span = b.ins().icmp_imm(IntCC::Equal, wraps, 0);
+                fits = b.ins().band(fits, live);
+                fits = b.ins().band(fits, valid_span);
+            }
             // A fixed writable extent shares the capacity refusal edge.
             for span in self
                 .entry_spans
@@ -1997,6 +2016,11 @@ pub(super) fn define<M: Module>(
             },
             |body| body.summary.clone(),
         );
+        if let Some(private) = &private
+            && !private.row_fold_spans.is_empty()
+        {
+            summary["inherited_row_fold_spans"] = serde_json::json!(private.row_fold_spans);
+        }
         let mut vector = None;
         let mut packed_input = None;
         let mut entry_spans = Vec::new();

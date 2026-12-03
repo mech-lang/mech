@@ -19,6 +19,8 @@ use mech_engine::native_artifact::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(in crate::native_artifact) use super::numeric_phase_reductions::row_dots::fixed_row_fold_spans;
+
 #[derive(serde::Serialize)]
 pub(in crate::native_artifact) struct Report {
     pub header: usize,
@@ -581,9 +583,9 @@ pub(in crate::native_artifact) fn emit(
         match proof.action(site) {
             Some(Operation::Fallback) => unreachable!("cold edge emitted above"),
             Some(Operation::Reduce { fold }) => {
-                if !private.is_some_and(|p| p.permits(proof)) {
+                let Some(private) = private.filter(|p| p.permits(proof)) else {
                     return Err(backend("compact fold lacks a private checked handoff"));
-                }
+                };
                 let miss = if shadow_phase.is_some() {
                     bailout
                 } else {
@@ -596,7 +598,7 @@ pub(in crate::native_artifact) fn emit(
                     .then(|| super::numeric_phase_reductions::row_dots::Rows::derive(&program.metadata().plan, fold))
                     .flatten()
                 {
-                    rows.emit(b, &words, shadow, proof, fold, miss);
+                    rows.emit(b, &words, shadow, proof, fold, private, miss);
                     report.contiguous_row_folds.push(site);
                 } else {
                     super::numeric_phase_reductions::emit(

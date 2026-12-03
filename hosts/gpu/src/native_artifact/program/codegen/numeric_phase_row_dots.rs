@@ -3,6 +3,7 @@
 use super::{fold_count, require};
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
+    compact::PrivatePhase,
     codegen::{
         numeric_map::fixed_geometry, numeric_map_dots::paired_terms,
         numeric_product_epilogues::finite,
@@ -10,12 +11,47 @@ use crate::native_artifact::program::{
     prepare::{
         numeric_maps::dots::{Dot, Expr},
         numeric_phase::Fold,
-        readonly_numeric::Proof,
+        readonly_numeric::{ArrayStorage, Operation, Proof},
     },
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
+use std::collections::BTreeMap;
+
+/// Collect exact view requirements only for stable writable carrier fields.
+/// Incompatible requirements keep their existing checks at the fold.
+pub(in crate::native_artifact) fn fixed_row_fold_spans(
+    plan: &NativeProgramArtifactPlan,
+    proof: &Proof,
+) -> BTreeMap<usize, [u64; 3]> {
+    let mut spans = BTreeMap::<usize, Option<[u64; 3]>>::new();
+    for (_, action) in &proof.actions {
+        let Operation::Reduce { fold } = action else {
+            continue;
+        };
+        let Some(rows) = Rows::derive(plan, fold) else {
+            continue;
+        };
+        for (&array, shape) in fold.arrays.iter().zip(rows.matrices) {
+            let storage = &proof.arrays[array];
+            if shape[0] == 0
+                || !storage.writable
+                || storage.appends
+                || !matches!(storage.storage, ArrayStorage::TaggedCarrier { .. })
+                || proof.map_bank(array).is_some()
+            {
+                continue;
+            }
+            spans.entry(array).and_modify(|old| {
+                if *old != Some(shape) {
+                    *old = None;
+                }
+            }).or_insert(Some(shape));
+        }
+    }
+    spans.into_iter().filter_map(|(array, shape)| Some((array, shape?))).collect()
+}
 
 #[derive(Clone, Copy)]
 enum Row {
@@ -77,6 +113,7 @@ impl Rows {
         shadow: usize,
         proof: &Proof,
         fold: &Fold,
+        private: &PrivatePhase,
         miss: Block,
     ) {
         let source = &fold.source;
@@ -84,23 +121,26 @@ impl Rows {
         let last = words.read(b, source.last as usize);
         let count = fold_count(b, source, first, last, miss);
         let first0 = b.ins().iadd_imm(first, -1);
-        // Source geometry and bounds are checked on the active matrix owner.
-        // No address is retained from a previous state-machine iteration.
         let mut data = Vec::new();
-        for (&root, &[cells, rows, columns]) in fold.arrays.iter().zip(&self.matrices) {
+        for (&root, &shape) in fold.arrays.iter().zip(&self.matrices) {
+            let [cells, rows, columns] = shape;
             let base = shadow + proof.view(root);
             let ptr = words.read(b, base);
-            for (lane, expected) in [(1, cells), (2, rows), (3, columns)] {
-                let actual = words.read(b, base + lane);
-                let exact = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
-                require(b, exact, miss);
+            // Only the entry guard on this exact private phase may supply
+            // the span. The current row and reached prefix still vary.
+            if !private.admits_row_fold_span(proof, root, shape) {
+                for (lane, expected) in [(1, cells), (2, rows), (3, columns)] {
+                    let actual = words.read(b, base + lane);
+                    let exact = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+                    require(b, exact, miss);
+                }
+                let live = b.ins().icmp_imm(IntCC::NotEqual, ptr, 0);
+                require(b, live, miss);
+                let bytes = b.ins().iconst(types::I64, (cells * 8) as i64);
+                let (_, wraps) = b.ins().uadd_overflow(ptr, bytes);
+                let valid = b.ins().icmp_imm(IntCC::Equal, wraps, 0);
+                require(b, valid, miss);
             }
-            let live = b.ins().icmp_imm(IntCC::NotEqual, ptr, 0);
-            require(b, live, miss);
-            let bytes = b.ins().iconst(types::I64, (cells * 8) as i64);
-            let (_, wraps) = b.ins().uadd_overflow(ptr, bytes);
-            let valid = b.ins().icmp_imm(IntCC::Equal, wraps, 0);
-            require(b, valid, miss);
             // count is positive. The subtraction is issued only after first0
             // fits, also rejecting the underflow of a one-based zero start.
             let valid = b

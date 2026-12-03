@@ -5,6 +5,8 @@
 //! caller instead owns exclusive fixed buffers throughout a synchronous call,
 //! and exports current source state before any unsupported operation executes.
 use super::*;
+use crate::native_artifact::codegen::options::OptimizationPass;
+use crate::native_artifact::program::codegen::numeric_compact;
 use crate::native_artifact::program::prepare::{
     numeric_plan::ExitKind, readonly_numeric::Proof, tail::Region,
 };
@@ -84,6 +86,7 @@ pub(in crate::native_artifact) struct PrivatePhase {
     pub(in crate::native_artifact) reflected: Option<ReflectedMap>,
     pub(in crate::native_artifact) shadow: Option<shadow_phase::ShadowPhase>,
     pub(super) handoffs: Vec<Handoff>,
+    pub(super) row_fold_spans: BTreeMap<usize, [u64; 3]>,
 }
 
 impl PrivatePhase {
@@ -339,17 +342,39 @@ impl PrivatePhase {
                 .compiler_inputs()
                 .var_os("MECH_PHASE_INVARIANT_VIEWS")
                 .is_some();
+        // This tagged private contract excludes growth and rebinding.
+        // Keep replacement-map phases on their existing view checks.
+        let mut row_fold_spans = BTreeMap::new();
+        if tagged.is_some() && reflected.is_none() && shadow.is_none() {
+            let controls = CompilationControls::with_inputs(
+                OptimizationOptions::default(),
+                prepared.compiler_inputs(),
+            );
+            if controls.enabled(OptimizationPass::OrderedMapDots) {
+                row_fold_spans = numeric_compact::fixed_row_fold_spans(plan, proof);
+            }
+        }
         Ok(Some(Self {
             proof,
             compact_packet: shadow.is_some() || compact_packet,
             shadow,
             handoffs,
             reflected,
+            row_fold_spans,
         }))
     }
 
     pub(in crate::native_artifact) fn permits(&self, proof: &Proof) -> bool {
         std::ptr::eq(self.proof, proof)
+    }
+
+    pub(in crate::native_artifact) fn admits_row_fold_span(
+        &self,
+        proof: &Proof,
+        array: usize,
+        shape: [u64; 3],
+    ) -> bool {
+        self.permits(proof) && self.row_fold_spans.get(&array) == Some(&shape)
     }
 
     /// The root holds every immutable lane until this synchronous call returns.
