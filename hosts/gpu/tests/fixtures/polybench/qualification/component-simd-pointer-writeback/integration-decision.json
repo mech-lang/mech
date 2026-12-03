@@ -1,0 +1,330 @@
+{
+  "cases": [
+    "bicg",
+    "cholesky",
+    "durbin",
+    "mvt"
+  ],
+  "decision": "Durbin executed two vector loads with writeback and nine instructions per vector pair, matching strict C. The four-case compiled-entry geometric mean regressed in two confirmations. Every individual interval crosses zero in the pooled result. The previous compiler remains the selected baseline.",
+  "retained_for_suite": false,
+  "candidate_compiler": "e18113313cd9d0bd8c0bbe696554aef35f23f7e4dd7f4ef0957291753ff706fd",
+  "measured_source": "source/writeback.patch.gz",
+  "previous_source": "9903ef3e1dae285227be48889bd98ca6bc50d5a0",
+  "physical_compatibility": {
+    "dot": {
+      "arms": {
+        "A/original": {
+          "object": "00c8ce18f39c2c76e2aeedda1d08de970aae096b21c970a12256e8762ef0ba84",
+          "exact_output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+          "vector_pairs": 380,
+          "dot_body_instructions": 4180,
+          "code_bytes": 2196,
+          "frame_bytes": 832,
+          "body": [
+            {
+              "word": 1021280886,
+              "op": "ldur",
+              "args": "q22, [x19, #-8]"
+            },
+            {
+              "word": 1035993783,
+              "op": "ldr",
+              "args": "q23, [x21]"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 3506455155,
+              "op": "sub",
+              "args": "x19, x19, #16"
+            },
+            {
+              "word": 2432713397,
+              "op": "add",
+              "args": "x21, x21, #16"
+            },
+            {
+              "word": 1846952662,
+              "op": "ext.16b",
+              "args": "v22, v22, v22, #8"
+            },
+            {
+              "word": 1853349590,
+              "op": "fmul.2d",
+              "args": "v22, v22, v23"
+            },
+            {
+              "word": 511060503,
+              "op": "fadd",
+              "args": "d23, d16, d22"
+            },
+            {
+              "word": 1578632918,
+              "op": "mov",
+              "args": "d22, v22[1]"
+            },
+            {
+              "word": 511060720,
+              "op": "fadd",
+              "args": "d16, d23, d22"
+            },
+            {
+              "word": 3053453012,
+              "op": "cbnz",
+              "args": "x20, 0x184 <_mech_compact_numeric_4+0x184>"
+            }
+          ]
+        },
+        "A/decoded": {
+          "object": "00c8ce18f39c2c76e2aeedda1d08de970aae096b21c970a12256e8762ef0ba84",
+          "exact_output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+          "vector_pairs": 380,
+          "dot_body_instructions": 4180,
+          "code_bytes": 2196,
+          "frame_bytes": 832,
+          "body": [
+            {
+              "word": 1021280886,
+              "op": "ldur",
+              "args": "q22, [x19, #-8]"
+            },
+            {
+              "word": 1035993783,
+              "op": "ldr",
+              "args": "q23, [x21]"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 3506455155,
+              "op": "sub",
+              "args": "x19, x19, #16"
+            },
+            {
+              "word": 2432713397,
+              "op": "add",
+              "args": "x21, x21, #16"
+            },
+            {
+              "word": 1846952662,
+              "op": "ext.16b",
+              "args": "v22, v22, v22, #8"
+            },
+            {
+              "word": 1853349590,
+              "op": "fmul.2d",
+              "args": "v22, v22, v23"
+            },
+            {
+              "word": 511060503,
+              "op": "fadd",
+              "args": "d23, d16, d22"
+            },
+            {
+              "word": 1578632918,
+              "op": "mov",
+              "args": "d22, v22[1]"
+            },
+            {
+              "word": 511060720,
+              "op": "fadd",
+              "args": "d16, d23, d22"
+            },
+            {
+              "word": 3053453012,
+              "op": "cbnz",
+              "args": "x20, 0x184 <_mech_compact_numeric_4+0x184>"
+            }
+          ]
+        },
+        "B/original": {
+          "object": "78ea6095888eccf694d4f39a008f578f968b58a3f64bcd07c0a16ef9f8488e36",
+          "exact_output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+          "vector_pairs": 380,
+          "dot_body_instructions": 3420,
+          "code_bytes": 2192,
+          "frame_bytes": 832,
+          "body": [
+            {
+              "word": 1021249143,
+              "op": "ldr",
+              "args": "q23, [x19], #-16"
+            },
+            {
+              "word": 1019283128,
+              "op": "ldr",
+              "args": "q24, [x21], #16"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 1847018231,
+              "op": "ext.16b",
+              "args": "v23, v23, v23, #8"
+            },
+            {
+              "word": 1853415159,
+              "op": "fmul.2d",
+              "args": "v23, v23, v24"
+            },
+            {
+              "word": 511126072,
+              "op": "fadd",
+              "args": "d24, d17, d23"
+            },
+            {
+              "word": 1578632951,
+              "op": "mov",
+              "args": "d23, v23[1]"
+            },
+            {
+              "word": 511126289,
+              "op": "fadd",
+              "args": "d17, d24, d23"
+            },
+            {
+              "word": 3053453076,
+              "op": "cbnz",
+              "args": "x20, 0x188 <_mech_compact_numeric_4+0x188>"
+            }
+          ]
+        },
+        "B/decoded": {
+          "object": "78ea6095888eccf694d4f39a008f578f968b58a3f64bcd07c0a16ef9f8488e36",
+          "exact_output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0",
+          "vector_pairs": 380,
+          "dot_body_instructions": 3420,
+          "code_bytes": 2192,
+          "frame_bytes": 832,
+          "body": [
+            {
+              "word": 1021249143,
+              "op": "ldr",
+              "args": "q23, [x19], #-16"
+            },
+            {
+              "word": 1019283128,
+              "op": "ldr",
+              "args": "q24, [x21], #16"
+            },
+            {
+              "word": 3506439828,
+              "op": "sub",
+              "args": "x20, x20, #1"
+            },
+            {
+              "word": 1847018231,
+              "op": "ext.16b",
+              "args": "v23, v23, v23, #8"
+            },
+            {
+              "word": 1853415159,
+              "op": "fmul.2d",
+              "args": "v23, v23, v24"
+            },
+            {
+              "word": 511126072,
+              "op": "fadd",
+              "args": "d24, d17, d23"
+            },
+            {
+              "word": 1578632951,
+              "op": "mov",
+              "args": "d23, v23[1]"
+            },
+            {
+              "word": 511126289,
+              "op": "fadd",
+              "args": "d17, d24, d23"
+            },
+            {
+              "word": 3053453076,
+              "op": "cbnz",
+              "args": "x20, 0x188 <_mech_compact_numeric_4+0x188>"
+            }
+          ]
+        }
+      },
+      "strict_C_kernel_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+      "strict_C_pair_body_instructions": 9,
+      "reached_instructions_removed": 760,
+      "scope": "paired ordered SIMD dot body"
+    },
+    "other_cases": {
+      "bicg": {
+        "original": {
+          "object": "7398cc86fe845a5faaf1088fa139c10343a6e511f0b33d60ad92a794a83f2b26",
+          "reached": {
+            "load": 84,
+            "store": 84
+          },
+          "exact_output_sha256": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc"
+        },
+        "decoded": {
+          "object": "7398cc86fe845a5faaf1088fa139c10343a6e511f0b33d60ad92a794a83f2b26",
+          "reached": {
+            "load": 84,
+            "store": 84
+          },
+          "exact_output_sha256": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc"
+        }
+      },
+      "cholesky": {
+        "original": {
+          "object": "ad2486fad05165a8c6153ca0580fdd7e8caf75702c0049356187013fbafc04b1",
+          "reached": {
+            "load": 10260
+          },
+          "exact_output_sha256": "fa0d015a8b033d03228d71645d17052b5964803e52f24df1f71e44264edd5500"
+        },
+        "decoded": {
+          "object": "ad2486fad05165a8c6153ca0580fdd7e8caf75702c0049356187013fbafc04b1",
+          "reached": {
+            "load": 10260
+          },
+          "exact_output_sha256": "fa0d015a8b033d03228d71645d17052b5964803e52f24df1f71e44264edd5500"
+        }
+      },
+      "mvt": {
+        "original": {
+          "object": "310eb17c9172d9200b8372773c392a7060f46c2beb2c50285515ee35d28857a2",
+          "reached": {
+            "load": 100,
+            "store": 100
+          },
+          "exact_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073"
+        },
+        "decoded": {
+          "object": "310eb17c9172d9200b8372773c392a7060f46c2beb2c50285515ee35d28857a2",
+          "reached": {
+            "load": 100,
+            "store": 100
+          },
+          "exact_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073"
+        }
+      }
+    },
+    "prior_complete_winners_byte_identical": [
+      "atax",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "gemm",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "qualified_in_original_and_decoded": 30
+  },
+  "matched_component_plan": "6eacd5ea97d433ca38d8e5cc9c44023b1daf430133bb176cffae3ea3fd94c08d",
+  "physical_evidence_sha256": "b28461a7ef90a7ddf693a43c35b22025f3fd941853a4e57705f344d045931d23"
+}
