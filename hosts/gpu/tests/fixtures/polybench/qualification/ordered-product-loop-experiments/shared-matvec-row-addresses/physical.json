@@ -1,0 +1,118 @@
+{
+  "bicg": {
+    "A": {
+      "object_sha256": "6bead328c52ee73e824f29623175551dafc4899c247ed2c6b3499e7beff4e9e1",
+      "entry_stack_bytes": 368,
+      "entry_code_bytes": 6192,
+      "loops": [
+        {
+          "loop": "0x434",
+          "end": "0x51c",
+          "per_pair": 59,
+          "address_adds": 7,
+          "matrix_and_factor_load_instructions": 9,
+          "stack_accesses": 0,
+          "row_pairs": 21
+        },
+        {
+          "loop": "0x7ac",
+          "end": "0x898",
+          "per_pair": 60,
+          "address_adds": 7,
+          "matrix_and_factor_load_instructions": 10,
+          "stack_accesses": 0,
+          "row_pairs": 63
+        }
+      ],
+      "paired_instructions": 5019,
+      "paired_address_adds": 588,
+      "paired_stack_accesses": 0
+    },
+    "B": {
+      "object_sha256": "94b3f9cab394cb3416f3a4cc9f86669f61829e1aca9d67068176c1e942f9432c",
+      "entry_stack_bytes": 368,
+      "entry_code_bytes": 6172,
+      "loops": [
+        {
+          "loop": "0x434",
+          "end": "0x510",
+          "per_pair": 56,
+          "address_adds": 4,
+          "matrix_and_factor_load_instructions": 9,
+          "stack_accesses": 0,
+          "row_pairs": 21
+        },
+        {
+          "loop": "0x7a4",
+          "end": "0x884",
+          "per_pair": 57,
+          "address_adds": 4,
+          "matrix_and_factor_load_instructions": 10,
+          "stack_accesses": 0,
+          "row_pairs": 63
+        }
+      ],
+      "paired_instructions": 4767,
+      "paired_address_adds": 336,
+      "paired_stack_accesses": 0
+    }
+  },
+  "mvt": {
+    "A": {
+      "object_sha256": "d628c6796fe34ce0e0811e4768971391c997880ef6eef4ae959ee910887dc3cd",
+      "entry_stack_bytes": 544,
+      "entry_code_bytes": 10760,
+      "loops": [
+        {
+          "loop": "0x5f8",
+          "end": "0x6e0",
+          "per_pair": 59,
+          "address_adds": 7,
+          "matrix_and_factor_load_instructions": 9,
+          "stack_accesses": 0,
+          "row_pairs": 20
+        },
+        {
+          "loop": "0xa20",
+          "end": "0xb0c",
+          "per_pair": 60,
+          "address_adds": 7,
+          "matrix_and_factor_load_instructions": 10,
+          "stack_accesses": 0,
+          "row_pairs": 80
+        }
+      ],
+      "paired_instructions": 5980,
+      "paired_address_adds": 700,
+      "paired_stack_accesses": 0
+    },
+    "B": {
+      "object_sha256": "e21d9534b4968a90751b1670b561d590e97b64dc4191431e4b651398f85c9ff7",
+      "entry_stack_bytes": 544,
+      "entry_code_bytes": 10768,
+      "loops": [
+        {
+          "loop": "0x5f8",
+          "end": "0x6d4",
+          "per_pair": 56,
+          "address_adds": 4,
+          "matrix_and_factor_load_instructions": 9,
+          "stack_accesses": 0,
+          "row_pairs": 20
+        },
+        {
+          "loop": "0xa1c",
+          "end": "0xafc",
+          "per_pair": 57,
+          "address_adds": 4,
+          "matrix_and_factor_load_instructions": 10,
+          "stack_accesses": 0,
+          "row_pairs": 80
+        }
+      ],
+      "paired_instructions": 5680,
+      "paired_address_adds": 400,
+      "paired_stack_accesses": 0
+    }
+  }
+}

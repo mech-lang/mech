@@ -1,0 +1,21 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "compact-product-column-tiles",
+  "optimization_cases": [
+    "2mm",
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-product-column-tiles/intent.md",
+      "sha256": "bafe9a3c528c931af52a4f95894eca5321129bf51bb537e0c68ac02ff215dbd5"
+    }
+  ],
+  "hypothesis": "Dense chained products can share left-operand loads across two SIMD output packs.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
