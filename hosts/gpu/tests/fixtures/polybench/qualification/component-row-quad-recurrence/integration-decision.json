@@ -1,0 +1,99 @@
+{
+  "cases": [
+    "cholesky"
+  ],
+  "decision": "Two paired confirmations place Cholesky below strict C on complete calls. Counted execution and checked replay preserve source order.",
+  "retained_for_suite": true,
+  "measured_source": "82dda69d012c6d47775bcd54164bb0408c11b3f9",
+  "previous_source": "baf18e8ec5d633ba29cf48539a79ea4438caa4ca",
+  "physical_compatibility": {
+    "A": {
+      "original": {
+        "events": {
+          "ordinary_vector": 570,
+          "pair_vector": 2280,
+          "pair_scalar": 0,
+          "pair_first_store": 342,
+          "state_visit": 170,
+          "ordinary_scalar": 57,
+          "pair_dependency": 342,
+          "pair_last_store": 342
+        },
+        "terms": 10659,
+        "shared_prefix_vector_loads": 6840,
+        "shared_prefix_loop_instructions": 36480,
+        "phase_code_bytes": 1524,
+        "phase_stack_bytes": 128,
+        "object_sha256": "f3eb94f816a3dd8926a919af09e6da5f5ff516515e2ac818deab0ccce2da4900",
+        "count_manifest_sha256": "2df5b6f3db70d580e89c0376677ca604e12eefd141c66afdc625844308b07568"
+      },
+      "decoded": {
+        "events": {
+          "ordinary_vector": 570,
+          "pair_vector": 2280,
+          "pair_scalar": 0,
+          "pair_first_store": 342,
+          "state_visit": 170,
+          "ordinary_scalar": 57,
+          "pair_dependency": 342,
+          "pair_last_store": 342
+        },
+        "terms": 10659,
+        "shared_prefix_vector_loads": 6840,
+        "shared_prefix_loop_instructions": 36480,
+        "phase_code_bytes": 1524,
+        "phase_stack_bytes": 128,
+        "object_sha256": "f3eb94f816a3dd8926a919af09e6da5f5ff516515e2ac818deab0ccce2da4900",
+        "count_manifest_sha256": "7e1673ce0a73a2867b887fcd92fa6ed3b88ff8a1d9e12160ef863634f5959b17"
+      }
+    },
+    "B": {
+      "original": {
+        "events": {
+          "wide_vector": 978,
+          "ordinary_vector": 570,
+          "pair_vector": 162,
+          "pair_scalar": 0,
+          "pair_first_store": 18,
+          "wide_dependency": 972,
+          "state_visit": 170,
+          "wide_store": 648,
+          "ordinary_scalar": 57,
+          "pair_dependency": 18,
+          "pair_last_store": 18
+        },
+        "terms": 10659,
+        "shared_prefix_vector_loads": 5376,
+        "shared_prefix_loop_instructions": 27042,
+        "phase_code_bytes": 2212,
+        "phase_stack_bytes": 128,
+        "object_sha256": "336cc7f10b73eb6818e7e24a2e2523ce6c1813d31e1e17df7f7c01bc324dd640",
+        "count_manifest_sha256": "326449058e330dad83e657422f565df34f9be2728fffa29d3fee47b9edd1baba"
+      },
+      "decoded": {
+        "events": {
+          "wide_vector": 978,
+          "ordinary_vector": 570,
+          "pair_vector": 162,
+          "pair_scalar": 0,
+          "pair_first_store": 18,
+          "wide_dependency": 972,
+          "state_visit": 170,
+          "wide_store": 648,
+          "ordinary_scalar": 57,
+          "pair_dependency": 18,
+          "pair_last_store": 18
+        },
+        "terms": 10659,
+        "shared_prefix_vector_loads": 5376,
+        "shared_prefix_loop_instructions": 27042,
+        "phase_code_bytes": 2212,
+        "phase_stack_bytes": 128,
+        "object_sha256": "336cc7f10b73eb6818e7e24a2e2523ce6c1813d31e1e17df7f7c01bc324dd640",
+        "count_manifest_sha256": "38f5ea13fbade5f17f95f808c3122106e2a16c7695bd86d3a53cb69343b2585c"
+      }
+    }
+  },
+  "matched_component_plan": "60d558f0ff933bd521cbf77a6af20e802057e6823c9f00f5fbfc41e09883a2b8",
+  "physical_evidence_sha256": "30620efbe285e2814dff67022c1b166f7342499b48b3667b8ba1a7ccbacc2e23"
+}

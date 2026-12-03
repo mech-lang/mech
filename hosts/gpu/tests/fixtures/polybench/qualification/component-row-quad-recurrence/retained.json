@@ -1,0 +1,102 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Two paired confirmations place Cholesky below strict C on complete calls. Counted execution and checked replay preserve source order.",
+  "scope": [
+    "cholesky"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/compiler",
+      "sha256": "6ea02866a41c447c414eee7bb974f2478028b9c45ac97625186befb09766b583"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/compiler",
+      "sha256": "dbff144144686ec6212c199d90719ed4d451ec95d04061346d24a6f137e36c1b"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/intent.json",
+    "sha256": "b35fe93af9626d32521dba05d29a7813bc547da46185f0f8cfb71131c5a7cf5f"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/plan.json",
+    "sha256": "60d558f0ff933bd521cbf77a6af20e802057e6823c9f00f5fbfc41e09883a2b8"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/screen-whole/result.json",
+        "sha256": "dcdf5e4406673641613ef1f79ec49034a3214ea0b49bf1ec7004ff8e5e02532a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/screen-whole/observations.jsonl",
+        "sha256": "f2a541266a41d83dd2cb42655a75929159eaf9f8fbc8ba0b465e51baf18fd206"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/screen-entry/result.json",
+        "sha256": "7bde69736df176a6bfcf9764d3923adb309cf84a0e0b72ec0378f0f879e0245c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/screen-entry/observations.jsonl",
+        "sha256": "352b23bef0c5e8f209cc301ba7bde860702e04b42de899966acda3917b28b2e1"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/confirm-whole/result.json",
+        "sha256": "95d23dc5bf9deafc2c54fda76f0f5430b63a4737136df8d90b9879f3097576b1"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/confirm-whole/observations.jsonl",
+        "sha256": "5a996f9a61d4241efe93f390cd197a77af056413aa66640ab9a70827d33f31ec"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/confirm-entry/result.json",
+        "sha256": "5edc058789ddbadcc0356dc1e783be1c7d470df3fc6c5fe0f0f9ac4029dafec3"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/studies/row-quad-recurrence/confirm-entry/observations.jsonl",
+        "sha256": "920313ec99b6258656d387ceafb244b877e1f2d47fc498e68c04b851023bb862"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/measured-source.patch",
+      "sha256": "98cbad7b33666531983d4c54454cebb677e27f83d9fca38c0574c95c4c26c661"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/physical.json",
+      "sha256": "30620efbe285e2814dff67022c1b166f7342499b48b3667b8ba1a7ccbacc2e23"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/cold-resumption.json",
+      "sha256": "edf0490eada5773e10f441fae6832a8dffdc4cfa79079997fd6e6099871599b4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/edges-quad/qualification.json",
+      "sha256": "bb881ea8131c0cfb0011c66834bbd64f4cb0a74b76b3240fadd3ce81c49fa806"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/deflate-smoke.log",
+      "sha256": "24400b3e2938b630d974b5a5cb7033c6655c26b386ad8c9da1eaa7890904069f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/runtime-only.log",
+      "sha256": "d6f14fa414f78cc9fa069b992a2381a482fd9b613d9c0482bf01a39931f158e1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/scope.json",
+      "sha256": "18da13925f49f906f8aaea8f88cb091d6cae7f2040bf07f2709098728ab44d53"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/pooled-confirmations.json",
+      "sha256": "34a7606ecac99df8c4a4cf3a4ee8ab081f240737407a12e39bfa0d6ce5ffcb31"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

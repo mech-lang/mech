@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "row-quad-recurrence-recheck",
+  "optimization_cases": [
+    "cholesky"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/intent.md",
+      "sha256": "ee720cc1e03b2dba09abd8328f9e30b4ca6e95bb2f3ac36a56453e1ee2dae153"
+    }
+  ],
+  "hypothesis": "Four source-proved neighboring row cells share one ordered prefix traversal, then solve the dependent terms in original order.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
