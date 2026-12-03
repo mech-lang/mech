@@ -68,3 +68,16 @@ The scoped backedge trial kept 29 of the 30 compiled Objects byte-identical. Its
 | Broadcast each packed lane directly | Compiled entry | 1.746× | 2.848× | -38.69% | -43.65% to -31.02% |
 
 The first paired-term variant cut reached branches from 5,136 to 1,284, with six 128-bit loads replacing ten loads per pair of terms. Its second term still used a lane move followed by a broadcast. The direct shuffle removed 5,136 reached moves from those loops and kept the same load count. The two timing boundaries moved in opposite directions. Both variants retained the exact 2mm workers and passed 168 targeted dynamic calls. The four-column schedule was then measured separately. [Paired-term comparison evidence](paired-term-evidence.tar.gz)
+
+## Applying four-column tiles to fused epilogues
+
+| 2mm schedule | Boundary | Previous Mech/C | Candidate Mech/C | Speedup | 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Both products | Complete call | 1.330× | 1.912× | -30.47% | -34.04% to -25.15% |
+| Both products | Compiled entry | 2.218× | 2.188× | +1.35% | -2.61% to +7.23% |
+| Private scratch product | Complete call | 1.236× | 1.811× | -31.72% | -34.65% to -28.14% |
+| Private scratch product | Compiled entry | 2.245× | 2.181× | +2.91% | -1.84% to +7.78% |
+| Final result product | Complete call | 1.276× | 1.441× | -11.45% | -20.08% to -1.40% |
+| Final result product | Compiled entry | 2.121× | 2.165× | -2.02% | -6.55% to +3.82% |
+
+Across the reached four-row loops, the combined schedule cut left-matrix loads from 6,624 to 3,488. The private-only and final-only variants used 5,216 and 4,896 left-matrix loads respectively. 3mm's Objects and both timing executables remained byte-identical in all three comparisons. Each variant matched all 168 dynamic checks in source and decoded forms. [Epilogue trial evidence](product-epilogue-evidence.tar.gz)
