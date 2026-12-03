@@ -1,0 +1,40 @@
+{
+  "whole": {
+    "previous_ratio": 1.309267819913013,
+    "new_ratio": 1.4163284339357496,
+    "speedup_percent": -7.5590245494988935,
+    "interval95_percent": [
+      -13.749696971336078,
+      -1.5257057363116777
+    ],
+    "independent_campaign_observations_sha256": [
+      "38b1d088702666075931e4afc6d07181e8c218a5d08cbcbc2e1a35ee10c2f2f8",
+      "6201ae58db5f2c61a934acd184f9c11309c764146846dee28dbadc6225388014",
+      "63afade1505b8947c36dec185411219362ddc8099f9bfe0e7d36c628f1e83b80"
+    ],
+    "actors_sha256": {
+      "B": "0757d2c4399adb06451254d7095725c302a80df4dcb9b174c745c00a104d912c",
+      "A": "14d7828643aa65a793eac4d4fb29b4a74d0939f79bf9b7d1dca5548eb9d224f9",
+      "C": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837"
+    }
+  },
+  "entry": {
+    "previous_ratio": 2.2217242518052243,
+    "new_ratio": 1.6974100130976726,
+    "speedup_percent": 30.889074216706746,
+    "interval95_percent": [
+      25.080293653932518,
+      35.906267407171555
+    ],
+    "independent_campaign_observations_sha256": [
+      "f7708c53c6559a88c7e44de95a9999ff5e208bc8b16843ce32695737790ddc85",
+      "667ffa234cab674d7092c7792a6821da759159c4a6c5f3af404847c44d05a691",
+      "81d837d3369bb0dee4be0e94fce26d4997c6b4072da0c849451681acde3df6da"
+    ],
+    "actors_sha256": {
+      "B": "9438396c4c0069464a967797ed55feee8aa81080fade9c3d31343f67cdd45303",
+      "C": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+      "A": "34a9ff2c85bd40c403d9264f152b5be62dc32dd467e5e63e4294f4d44ab755cc"
+    }
+  }
+}

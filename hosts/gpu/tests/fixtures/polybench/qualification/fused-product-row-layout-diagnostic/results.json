@@ -1,0 +1,38 @@
+{
+  "first-entry": {
+    "previous_ratio": 1.6631334493552683,
+    "new_ratio": 3.4721652603290214,
+    "speedup_percent": -52.1009708737864,
+    "speedup_interval95": [
+      0.42562194499161016,
+      0.735377168212989
+    ]
+  },
+  "first-whole": {
+    "previous_ratio": 1.654944145635085,
+    "new_ratio": 1.8098882912701697,
+    "speedup_percent": -8.560978397531137,
+    "speedup_interval95": [
+      0.8430218875029418,
+      0.9908888888888888
+    ]
+  },
+  "second-entry": {
+    "previous_ratio": 1.511399631546945,
+    "new_ratio": 2.756097369402881,
+    "speedup_percent": -45.161602477259535,
+    "speedup_interval95": [
+      0.44159588560741836,
+      0.7083750000000001
+    ]
+  },
+  "second-whole": {
+    "previous_ratio": 1.7110970730680144,
+    "new_ratio": 1.8513371236049696,
+    "speedup_percent": -7.575068243858052,
+    "speedup_interval95": [
+      0.8472645922310351,
+      0.9997576345128455
+    ]
+  }
+}
