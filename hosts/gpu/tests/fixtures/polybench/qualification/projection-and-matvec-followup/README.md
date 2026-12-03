@@ -81,3 +81,18 @@ The first paired-term variant cut reached branches from 5,136 to 1,284, with six
 | Final result product | Compiled entry | 2.121× | 2.165× | -2.02% | -6.55% to +3.82% |
 
 Across the reached four-row loops, the combined schedule cut left-matrix loads from 6,624 to 3,488. The private-only and final-only variants used 5,216 and 4,896 left-matrix loads respectively. 3mm's Objects and both timing executables remained byte-identical in all three comparisons. Each variant matched all 168 dynamic checks in source and decoded forms. [Epilogue trial evidence](product-epilogue-evidence.tar.gz)
+
+## Follow-up schedules for the published four-column tile
+
+| 3mm schedule | Boundary | Previous Mech/C | Candidate Mech/C | Speedup | 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Carry stream bases through the four-column tile | Complete call | 1.054× | 1.088× | -3.16% | -13.76% to +1.27% |
+| Carry stream bases through the four-column tile | Compiled entry | 1.733× | 1.729× | +0.25% | -3.48% to +4.96% |
+| Share input loads across eight output columns | Complete call | 1.026× | 1.147× | -10.58% | -15.59% to -5.28% |
+| Share input loads across eight output columns | Compiled entry | 1.725× | 2.906× | -40.65% | -43.89% to -37.16% |
+| Share input loads across six output columns | Complete call | 1.054× | 1.456× | -27.62% | -34.81% to -22.70% |
+| Share input loads across six output columns | Compiled entry | 1.743× | 2.828× | -38.36% | -40.93% to -28.75% |
+
+Carrying the addresses removed 6,960 reached instructions, including 2,320 address multiplications. The three layouts reached the same ordered reductions. The six- and eight-column variants cut left-input loads from 5,632 to 3,648, with arithmetic frame sizes of 8,272 and 8,320 bytes alongside 8,240 bytes for the published tile. Both 2mm timing executables matched the published build in all three comparisons.
+
+A separate sampler repeatedly invoked each exact Object on already-prepared inputs. Generated arithmetic accounted for 97.9% to 99.2% of samples. The six- and eight-column variants generated fewer arithmetic samples in this repeated-call diagnostic at both sampling periods. Their ordinary single-call comparisons showed the measured slowdowns above. The sampler references identical strict C kernel bytes across all workers. The published four-column tile remains selected. [Executed work, timing and repeated-call profiles](wide-product-followups.tar.gz)
