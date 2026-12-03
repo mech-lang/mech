@@ -53,7 +53,7 @@ pub(in crate::native_artifact) fn fixed_row_fold_spans(
     spans.into_iter().filter_map(|(array, shape)| Some((array, shape?))).collect()
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Row {
     Capture(u32),
     Constant(u64),
@@ -141,8 +141,13 @@ impl Rows {
         let last = words.read(b, source.last as usize);
         let count = fold_count(b, source, first, last, miss);
         let first0 = b.ins().iadd_imm(first, -1);
+        let [(left, left_row), (right, right_row)] = self.operands;
+        let same_span = left_row == right_row
+            && fold.arrays.get(left) == fold.arrays.get(right)
+            && self.matrices[left] == self.matrices[right];
+        let spans = if same_span { 1 } else { self.matrices.len() };
         let mut data = Vec::new();
-        for (&root, &shape) in fold.arrays.iter().zip(&self.matrices) {
+        for (&root, &shape) in fold.arrays.iter().zip(&self.matrices).take(spans) {
             let [cells, rows, columns] = shape;
             let base = shadow + proof.view(root);
             let ptr = words.read(b, base);
@@ -174,7 +179,7 @@ impl Rows {
             require(b, fits, miss);
             data.push(ptr);
         }
-        let spans = self.operands.map(|(matrix, row)| {
+        let span = |b: &mut FunctionBuilder<'_>, matrix: usize, row: Row| {
             let [_, rows, columns] = self.matrices[matrix];
             let row = match row {
                 Row::Capture(id) => words.read(b, id as usize),
@@ -186,9 +191,14 @@ impl Rows {
             let row_base = b.ins().imul_imm(row0, columns as i64);
             let index = b.ins().iadd(row_base, first0);
             let bytes = b.ins().imul_imm(index, 8);
-            b.ins().iadd(data[matrix], bytes)
-        });
-        let value = paired_terms::emit_contiguous(b, spans[0], spans[1], count, true);
+            let pointer = data[if same_span { 0 } else { matrix }];
+            b.ins().iadd(pointer, bytes)
+        };
+        // Both source operands use the same current row. With one
+        // admitted span, each pair and trailing scalar needs only one read.
+        let first = span(b, left, left_row);
+        let second = if same_span { first } else { span(b, right, right_row) };
+        let value = paired_terms::emit_contiguous(b, first, second, count, true);
         // A nonfinite multiply or partial sum cannot become finite through the
         // remaining additions. The consuming phase replays the unchanged source
         // before the fold to recover its exact status and error origin.
