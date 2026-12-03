@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "paired-generator-lines",
+  "optimization_cases": [
+    "deriche"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/intent.md",
+      "sha256": "b73768f9afee369ed700aecca32d8a6bdf2dabcdca07d1d58fe77e72ab62df10"
+    }
+  ],
+  "hypothesis": "Within a closed generator, two source-proved independent rows execute the same recurrence control with their own ordered F64 SIMD lanes.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

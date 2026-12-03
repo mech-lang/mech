@@ -1,0 +1,78 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Select the independently confirmed parity crossing for the structurally admitted Deriche scan. The code preserves expression order, logical counts, compact replay, and the previous faster workers.",
+  "scope": [
+    "deriche"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/final-compiler",
+      "sha256": "67b850135faba0d34ba5154f27b9915b579f9397609eb0b0f37077419441f1a8"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/compiler",
+      "sha256": "ad053180edd90c6ab6a2b9144d6836e796f7462d57e47281057bba2280e851b5"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/intent.json",
+    "sha256": "6c81191fb7b76303c067fe07a82a529204506e82ddcb7c7fb067af15605c092b"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/plan.json",
+    "sha256": "79ec9cd0222197b0f08d1610c9c216a2e91b8cd923acdbb3d0e64aecd0b684fe"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/screen-whole/result.json",
+        "sha256": "31c1c178b5b9e3b22d9cc26430370cd1813ae60ea0194629ec7933b2c6c7f6af"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/screen-whole/observations.jsonl",
+        "sha256": "f4b84ab9c887934572ec27c868d570568881f83cf8a4272cb7f3f7590bfe42f1"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/screen-entry/result.json",
+        "sha256": "5bdacf25a2c561578ba1c3be0803ece3e8fe494248eb20d4dd4012268c7ceff4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/screen-entry/observations.jsonl",
+        "sha256": "402291ecc6ea07fb4d6c10deb2268521ed980975c802f5e3f223c7b7226e11cf"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/confirm-whole/result.json",
+        "sha256": "45b689954fb26f36e49ee10c5d33a3d79a769b25192dedde05f6a99cfcd170bb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/confirm-whole/observations.jsonl",
+        "sha256": "9fe67f29140e26db7745d7049e9c571603003162466527990df5bc7e9313570b"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/confirm-entry/result.json",
+        "sha256": "5a745e0c73470c82a985887d64be95410c93bee9e825da1e112de0b0e0c140c3"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/studies/paired-generator-lines/confirm-entry/observations.jsonl",
+        "sha256": "ccd8eb6bb28277259ba7cdc4fc53f482dc26cb29fa9c787dd9a90961f406ffcc"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/physical.json",
+      "sha256": "b150eb1e32e655396360868fa8903b88d656f9a430d9b1a1b360fec532fd57e2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-generator-lines/scope.json",
+      "sha256": "a28452e83d0026e2db5b583e0197ad58b05f0553fc5de2d606f4d9e22ea33c2d"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

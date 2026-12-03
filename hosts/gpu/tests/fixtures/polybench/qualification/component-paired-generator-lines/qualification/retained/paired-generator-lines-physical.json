@@ -1,0 +1,418 @@
+{
+  "forms": {
+    "original": {
+      "scored": {
+        "A": {
+          "object": "a0fde550b85b458e2b02761e7140b2af315661fe84b6b9803528e45cb63d7e05",
+          "worker": "72f36cd2e54b1798774b230ae1afbbe3a7698835fbce7f501dec8cadfbf6a229",
+          "code_bytes": 40224,
+          "stack_bytes": 38784,
+          "reached_roots": {
+            "35": {
+              "reached_calls": 1,
+              "source_rows": 64,
+              "cells_per_recurrence": 64,
+              "complete_recurrences_in_each_row": 2,
+              "simd_groups": 0,
+              "scalar_steps": 8192,
+              "paired_steps": 0
+            },
+            "200": {
+              "reached_calls": 1,
+              "source_rows": 64,
+              "cells_per_recurrence": 64,
+              "complete_recurrences_in_each_row": 2,
+              "simd_groups": 0,
+              "scalar_steps": 8192,
+              "paired_steps": 0
+            }
+          },
+          "packed_loop_bodies": [],
+          "storage": [
+            "storage 2 65536 0 0 65536",
+            "storage 2 65536 0 0 65536"
+          ]
+        },
+        "B": {
+          "object": "416a40a76ef1475181e131683e68d7cd2732f5aa2c80c589169456651f11f6b6",
+          "worker": "3629b60f4a9260a06a43cc6ac41e6dd2a09c0ac368466f7cd9863d0de113f5f7",
+          "code_bytes": 40244,
+          "stack_bytes": 42400,
+          "reached_roots": {
+            "35": {
+              "reached_calls": 1,
+              "source_rows": 64,
+              "cells_per_recurrence": 64,
+              "complete_recurrences_in_each_row": 2,
+              "simd_groups": 32,
+              "scalar_steps": 0,
+              "paired_steps": 4096
+            },
+            "200": {
+              "reached_calls": 1,
+              "source_rows": 64,
+              "cells_per_recurrence": 64,
+              "complete_recurrences_in_each_row": 2,
+              "simd_groups": 32,
+              "scalar_steps": 0,
+              "paired_steps": 4096
+            }
+          },
+          "packed_loop_bodies": [
+            [
+              "00000000000023c4\tb.hs\t0x26a4",
+              "00000000000023c8\tfmov\td31, d21",
+              "00000000000023cc\tmov.d\tv31[1], v23[0]",
+              "00000000000023d0\tfmul.2d\tv6, v3, v31",
+              "00000000000023d4\tfmul.2d\tv7, v4, v22",
+              "00000000000023d8\tfadd.2d\tv6, v6, v7",
+              "00000000000023dc\tfmul.2d\tv7, v1, v5",
+              "00000000000023e0\tfadd.2d\tv6, v6, v7",
+              "00000000000023e4\tfmul.2d\tv7, v2, v24",
+              "00000000000023e8\tfadd.2d\tv26, v6, v7",
+              "00000000000023ec\tadd\tx27, x22, x25, lsl #3",
+              "00000000000023f0\tstr\tq26, [x27, x26]",
+              "00000000000023f4\tadd\tx26, x24, #0x1",
+              "00000000000023f8\tcmp\tx26, x24",
+              "00000000000023fc\tb.lo\t0x26a4",
+              "0000000000002400\tcmp\tx25, #0x40"
+            ],
+            [
+              "0000000000002500\tsub\tx23, x26, #0x1",
+              "0000000000002504\tcmp\tx23, x24",
+              "0000000000002508\tb.hs\t0x26a4",
+              "000000000000250c\tfmul.2d\tv7, v27, v4",
+              "0000000000002510\tfmul.2d\tv6, v28, v6",
+              "0000000000002514\tfadd.2d\tv6, v7, v6",
+              "0000000000002518\tfmul.2d\tv7, v1, v3",
+              "000000000000251c\tfadd.2d\tv6, v6, v7",
+              "0000000000002520\tfmul.2d\tv5, v2, v5",
+              "0000000000002524\tfadd.2d\tv5, v6, v5",
+              "0000000000002528\tlsl\tx27, x23, #3",
+              "000000000000252c\tadd\tx28, x22, x23, lsl #3",
+              "0000000000002530\tstr\tq5, [x28, x27]",
+              "0000000000002534\tcmp\tx23, #0x40",
+              "0000000000002538\tb.hs\t0x26a4",
+              "000000000000253c\tldr\td16, [x21, x23, lsl #3]"
+            ],
+            [
+              "0000000000003670\tb.hs\t0x3960",
+              "0000000000003674\tfmov\td5, d22",
+              "0000000000003678\tmov.d\tv5[1], v23[0]",
+              "000000000000367c\tfmul.2d\tv5, v3, v5",
+              "0000000000003680\tfmul.2d\tv6, v4, v16",
+              "0000000000003684\tfadd.2d\tv5, v5, v6",
+              "0000000000003688\tfmul.2d\tv6, v1, v26",
+              "000000000000368c\tfadd.2d\tv5, v5, v6",
+              "0000000000003690\tfmul.2d\tv6, v2, v18",
+              "0000000000003694\tfadd.2d\tv21, v5, v6",
+              "0000000000003698\tadd\tx3, x26, x22, lsl #3",
+              "000000000000369c\tstr\tq21, [x3, x0]",
+              "00000000000036a0\tadd\tx0, x28, #0x1",
+              "00000000000036a4\tcmp\tx0, x28",
+              "00000000000036a8\tb.lo\t0x3960",
+              "00000000000036ac\tcmp\tx24, #0x40"
+            ],
+            [
+              "00000000000037b0\tsub\tx4, x28, #0x1",
+              "00000000000037b4\tcmp\tx4, x26",
+              "00000000000037b8\tb.hs\t0x3960",
+              "00000000000037bc\tfmul.2d\tv7, v28, v4",
+              "00000000000037c0\tfmul.2d\tv6, v29, v6",
+              "00000000000037c4\tfadd.2d\tv6, v7, v6",
+              "00000000000037c8\tfmul.2d\tv7, v1, v3",
+              "00000000000037cc\tfadd.2d\tv6, v6, v7",
+              "00000000000037d0\tfmul.2d\tv5, v2, v5",
+              "00000000000037d4\tfadd.2d\tv5, v6, v5",
+              "00000000000037d8\tsub\tx22, x28, #0x1",
+              "00000000000037dc\tlsl\tx27, x22, #3",
+              "00000000000037e0\tadd\tx4, x25, x22, lsl #3",
+              "00000000000037e4\tstr\tq5, [x4, x27]",
+              "00000000000037e8\tsub\tx4, x28, #0x1",
+              "00000000000037ec\tcmp\tx4, #0x40"
+            ]
+          ],
+          "storage": [
+            "storage 2 65536 0 0 65536",
+            "storage 2 65536 0 0 65536"
+          ]
+        }
+      },
+      "executed_scalar_steps_before": 16384,
+      "executed_paired_steps_after": 8192,
+      "packed_multiply_instructions": 32768,
+      "packed_add_instructions": 24576,
+      "source_arithmetic_order_preserved": true
+    },
+    "decoded": {
+      "scored": {
+        "A": {
+          "object": "a0fde550b85b458e2b02761e7140b2af315661fe84b6b9803528e45cb63d7e05",
+          "worker": "72f36cd2e54b1798774b230ae1afbbe3a7698835fbce7f501dec8cadfbf6a229",
+          "code_bytes": 40224,
+          "stack_bytes": 38784,
+          "reached_roots": {
+            "35": {
+              "reached_calls": 1,
+              "source_rows": 64,
+              "cells_per_recurrence": 64,
+              "complete_recurrences_in_each_row": 2,
+              "simd_groups": 0,
+              "scalar_steps": 8192,
+              "paired_steps": 0
+            },
+            "200": {
+              "reached_calls": 1,
+              "source_rows": 64,
+              "cells_per_recurrence": 64,
+              "complete_recurrences_in_each_row": 2,
+              "simd_groups": 0,
+              "scalar_steps": 8192,
+              "paired_steps": 0
+            }
+          },
+          "packed_loop_bodies": [],
+          "storage": [
+            "storage 2 65536 0 0 65536",
+            "storage 2 65536 0 0 65536"
+          ]
+        },
+        "B": {
+          "object": "416a40a76ef1475181e131683e68d7cd2732f5aa2c80c589169456651f11f6b6",
+          "worker": "3629b60f4a9260a06a43cc6ac41e6dd2a09c0ac368466f7cd9863d0de113f5f7",
+          "code_bytes": 40244,
+          "stack_bytes": 42400,
+          "reached_roots": {
+            "35": {
+              "reached_calls": 1,
+              "source_rows": 64,
+              "cells_per_recurrence": 64,
+              "complete_recurrences_in_each_row": 2,
+              "simd_groups": 32,
+              "scalar_steps": 0,
+              "paired_steps": 4096
+            },
+            "200": {
+              "reached_calls": 1,
+              "source_rows": 64,
+              "cells_per_recurrence": 64,
+              "complete_recurrences_in_each_row": 2,
+              "simd_groups": 32,
+              "scalar_steps": 0,
+              "paired_steps": 4096
+            }
+          },
+          "packed_loop_bodies": [
+            [
+              "00000000000023c4\tb.hs\t0x26a4",
+              "00000000000023c8\tfmov\td31, d21",
+              "00000000000023cc\tmov.d\tv31[1], v23[0]",
+              "00000000000023d0\tfmul.2d\tv6, v3, v31",
+              "00000000000023d4\tfmul.2d\tv7, v4, v22",
+              "00000000000023d8\tfadd.2d\tv6, v6, v7",
+              "00000000000023dc\tfmul.2d\tv7, v1, v5",
+              "00000000000023e0\tfadd.2d\tv6, v6, v7",
+              "00000000000023e4\tfmul.2d\tv7, v2, v24",
+              "00000000000023e8\tfadd.2d\tv26, v6, v7",
+              "00000000000023ec\tadd\tx27, x22, x25, lsl #3",
+              "00000000000023f0\tstr\tq26, [x27, x26]",
+              "00000000000023f4\tadd\tx26, x24, #0x1",
+              "00000000000023f8\tcmp\tx26, x24",
+              "00000000000023fc\tb.lo\t0x26a4",
+              "0000000000002400\tcmp\tx25, #0x40"
+            ],
+            [
+              "0000000000002500\tsub\tx23, x26, #0x1",
+              "0000000000002504\tcmp\tx23, x24",
+              "0000000000002508\tb.hs\t0x26a4",
+              "000000000000250c\tfmul.2d\tv7, v27, v4",
+              "0000000000002510\tfmul.2d\tv6, v28, v6",
+              "0000000000002514\tfadd.2d\tv6, v7, v6",
+              "0000000000002518\tfmul.2d\tv7, v1, v3",
+              "000000000000251c\tfadd.2d\tv6, v6, v7",
+              "0000000000002520\tfmul.2d\tv5, v2, v5",
+              "0000000000002524\tfadd.2d\tv5, v6, v5",
+              "0000000000002528\tlsl\tx27, x23, #3",
+              "000000000000252c\tadd\tx28, x22, x23, lsl #3",
+              "0000000000002530\tstr\tq5, [x28, x27]",
+              "0000000000002534\tcmp\tx23, #0x40",
+              "0000000000002538\tb.hs\t0x26a4",
+              "000000000000253c\tldr\td16, [x21, x23, lsl #3]"
+            ],
+            [
+              "0000000000003670\tb.hs\t0x3960",
+              "0000000000003674\tfmov\td5, d22",
+              "0000000000003678\tmov.d\tv5[1], v23[0]",
+              "000000000000367c\tfmul.2d\tv5, v3, v5",
+              "0000000000003680\tfmul.2d\tv6, v4, v16",
+              "0000000000003684\tfadd.2d\tv5, v5, v6",
+              "0000000000003688\tfmul.2d\tv6, v1, v26",
+              "000000000000368c\tfadd.2d\tv5, v5, v6",
+              "0000000000003690\tfmul.2d\tv6, v2, v18",
+              "0000000000003694\tfadd.2d\tv21, v5, v6",
+              "0000000000003698\tadd\tx3, x26, x22, lsl #3",
+              "000000000000369c\tstr\tq21, [x3, x0]",
+              "00000000000036a0\tadd\tx0, x28, #0x1",
+              "00000000000036a4\tcmp\tx0, x28",
+              "00000000000036a8\tb.lo\t0x3960",
+              "00000000000036ac\tcmp\tx24, #0x40"
+            ],
+            [
+              "00000000000037b0\tsub\tx4, x28, #0x1",
+              "00000000000037b4\tcmp\tx4, x26",
+              "00000000000037b8\tb.hs\t0x3960",
+              "00000000000037bc\tfmul.2d\tv7, v28, v4",
+              "00000000000037c0\tfmul.2d\tv6, v29, v6",
+              "00000000000037c4\tfadd.2d\tv6, v7, v6",
+              "00000000000037c8\tfmul.2d\tv7, v1, v3",
+              "00000000000037cc\tfadd.2d\tv6, v6, v7",
+              "00000000000037d0\tfmul.2d\tv5, v2, v5",
+              "00000000000037d4\tfadd.2d\tv5, v6, v5",
+              "00000000000037d8\tsub\tx22, x28, #0x1",
+              "00000000000037dc\tlsl\tx27, x22, #3",
+              "00000000000037e0\tadd\tx4, x25, x22, lsl #3",
+              "00000000000037e4\tstr\tq5, [x4, x27]",
+              "00000000000037e8\tsub\tx4, x28, #0x1",
+              "00000000000037ec\tcmp\tx4, #0x40"
+            ]
+          ],
+          "storage": [
+            "storage 2 65536 0 0 65536",
+            "storage 2 65536 0 0 65536"
+          ]
+        }
+      },
+      "executed_scalar_steps_before": 16384,
+      "executed_paired_steps_after": 8192,
+      "packed_multiply_instructions": 32768,
+      "packed_add_instructions": 24576,
+      "source_arithmetic_order_preserved": true
+    }
+  },
+  "changed_inputs": "105cc6dce9868b8f555d93443c4577ba9fc997a79ec6c7329b4b47efcb1ba284",
+  "edge_cases": {
+    "3x5-full/original": {
+      "packed_roots": [
+        {
+          "one_row_tail": 1,
+          "paired_groups": 1,
+          "proof": {
+            "row_read_strides": {
+              "137": 40,
+              "52": 40,
+              "62": 40
+            },
+            "scratch_cells": 70
+          },
+          "source_rows": 3
+        }
+      ],
+      "calls": 14
+    },
+    "3x5-full/decoded": {
+      "packed_roots": [
+        {
+          "one_row_tail": 1,
+          "paired_groups": 1,
+          "proof": {
+            "row_read_strides": {
+              "137": 40,
+              "52": 40,
+              "62": 40
+            },
+            "scratch_cells": 70
+          },
+          "source_rows": 3
+        }
+      ],
+      "calls": 14
+    },
+    "4x3-full/original": {
+      "packed_roots": [
+        {
+          "one_row_tail": 0,
+          "paired_groups": 2,
+          "proof": {
+            "row_read_strides": {
+              "137": 24,
+              "52": 24,
+              "62": 24
+            },
+            "scratch_cells": 42
+          },
+          "source_rows": 4
+        }
+      ],
+      "calls": 14
+    },
+    "4x3-full/decoded": {
+      "packed_roots": [
+        {
+          "one_row_tail": 0,
+          "paired_groups": 2,
+          "proof": {
+            "row_read_strides": {
+              "137": 24,
+              "52": 24,
+              "62": 24
+            },
+            "scratch_cells": 42
+          },
+          "source_rows": 4
+        }
+      ],
+      "calls": 14
+    },
+    "3x5-divergent/original": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "3x5-divergent/decoded": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "3x5-prefix/original": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "3x5-prefix/decoded": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "3x5-read/original": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "3x5-read/decoded": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "3x5-same/original": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "3x5-same/decoded": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "5x4-subtract/original": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "5x4-subtract/decoded": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "5x5-strided/original": {
+      "packed_roots": [],
+      "calls": 14
+    },
+    "5x5-strided/decoded": {
+      "packed_roots": [],
+      "calls": 14
+    }
+  },
+  "edge_output_words": "f5ba1433c8ec8e8caa9143eb59b6d66cf7ad7d40c9f0dfa363fdd1565b129593",
+  "heap_requests_and_work_match": true,
+  "timing_observations": 0
+}
