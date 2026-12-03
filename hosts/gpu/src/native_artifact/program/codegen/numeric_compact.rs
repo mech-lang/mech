@@ -75,6 +75,8 @@ pub(in crate::native_artifact) struct Report {
     store_observers: BTreeSet<cranelift_codegen::ir::Inst>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reflected_maps: Vec<(usize, u32, u64)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub direct_private_maps: Vec<(usize, usize, u64, &'static str)>,
     pub typed_stores: Vec<(usize, u8)>,
     pub first_change_boundaries: Vec<usize>,
     pub cold_exits: Vec<(usize, usize)>,
@@ -219,6 +221,9 @@ pub(in crate::native_artifact) fn emit(
             words.write(b, shadow + proof.private_flag(bank.array), private);
         }
     }
+    let private_bank_views = shadow_phase
+        .filter(|_| controls.enabled(OptimizationPass::TransactionalBankViews))
+        .map(|_| super::numeric_phase_reductions::BankViews::derive(proof, None));
     let setup_work = b.func.dfg.num_insts() - setup_start;
     let exit = b.create_block();
     let bailout = b.create_block();
@@ -401,6 +406,7 @@ pub(in crate::native_artifact) fn emit(
         conditional_folds: Vec::new(),
         store_observers: BTreeSet::new(),
         reflected_maps: Vec::new(),
+        direct_private_maps: Vec::new(),
         typed_stores: Vec::new(),
         first_change_boundaries: Vec::new(),
         cold_exits: proof
@@ -663,6 +669,20 @@ pub(in crate::native_artifact) fn emit(
                                 b, &words, shadow, proof, group, None, bailout,
                             )?;
                         }
+                    } else if let Some(banks) = &private_bank_views
+                        && let Some(placement) = super::numeric_phase_maps::emit_private_bank(
+                        b, &words, shadow, proof, replacement, &program.metadata().plan,
+                        controls.enabled(OptimizationPass::MaskedMatrixMaps),
+                        controls.enabled(OptimizationPass::CompoundMatrixMasks),
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        banks,
+                        bailout,
+                    )? {
+                        report.direct_private_maps.push((
+                            site, replacement.target, replacement.source.elements, placement.name(),
+                        ));
                     } else {
                         super::numeric_phase_maps::emit(
                             b, &words, shadow, proof, replacement, &program.metadata().plan,

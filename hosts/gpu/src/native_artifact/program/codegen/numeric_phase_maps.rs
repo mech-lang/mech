@@ -96,6 +96,120 @@ fn require(b: &mut FunctionBuilder<'_>, good: cranelift_codegen::ir::Value, miss
     b.ins().brif(good, next, &[], miss, &[]);
     b.switch_to_block(next);
 }
+/// A whole compact phase can discard all its banks and replay from the source
+/// owners. Its setup stages disjoint carriers and separate fixed local spans.
+/// Every map keeps its root's bank, including across tagged backedges.
+pub(super) enum DirectMap {
+    Complete,
+    SameCell,
+}
+
+impl DirectMap {
+    pub(super) fn name(&self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::SameCell => "same-cell",
+        }
+    }
+}
+
+pub(super) fn emit_private_bank(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    replacement: &Replacement,
+    plan: &Plan,
+    masked_maps: bool,
+    compound_domains: bool,
+    typed_folds: bool,
+    ordered_dots: bool,
+    affine_cells: bool,
+    banks: &BankViews,
+    miss: Block,
+) -> Result<Option<DirectMap>, NativeCompileError> {
+    use crate::native_artifact::program::prepare::numeric_phase::masks::{Mask, domains::Domain};
+
+    let source = &replacement.source;
+    let target = replacement.target;
+    let bank = proof.map_banks.iter().find(|bank| bank.array == target);
+    let Some(home) = proof.map_bank(target).filter(|_| bank.is_some_and(|bank| {
+        bank.elements == source.elements && bank.extents == source.extents
+    })) else {
+        return Ok(None);
+    };
+    if proof.arrays[target].width != 8 || source.region.output_width != 8 {
+        return Ok(None);
+    }
+
+    // MatrixMap proves a literal range and full output geometry. Reuse the
+    // first literal here, and require a one-based range for same-cell writes.
+    let Some(first) = plan.constants().iter().find_map(|constant| {
+        if constant.value().get() == source.first
+            && let mech_core::ValueData::U64(value) = constant.constant().data()
+        {
+            return Some(*value);
+        }
+        None
+    }) else {
+        return Ok(None);
+    };
+    let same_cell = if let Some((mask, cell)) = (masked_maps && affine_cells && first == 1)
+        .then(|| transactional_cell(plan, proof, replacement)).flatten()
+    {
+        Some((mask, cell))
+    } else {
+        if replacement.arrays.contains(&target)
+            || (masked_maps && (Mask::derive(plan, proof, replacement).is_some()
+                || (compound_domains && Domain::derive(plan, proof, replacement).is_some())))
+        {
+            return Ok(None);
+        }
+        None
+    };
+
+    let (matrices, admitted) = child_views(
+        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
+    )?;
+    let matrices = FoldViews { words: &matrices, admitted: &admitted };
+    let captures = source.region.captures.iter()
+        .map(|&value| (value, words.read(b, value as usize)))
+        .collect::<BTreeMap<_, _>>();
+    let first = b.ins().iconst(types::I64, first as i64);
+    let count = b.ins().iconst(types::I64, source.count as i64);
+    let destination = words.read(b, shadow + home);
+    let capacity = b.ins().iconst(types::I64, (source.elements * 8) as i64);
+    // Both routes write unpublished storage. A checked miss can leave partial
+    // writes here because the entire staged phase is abandoned before replay.
+    let placement = if let Some((mask, cell)) = same_cell {
+        let domain = compound_domains.then(|| Domain::derive(plan, proof, replacement))
+            .flatten().filter(|domain| domain.strictly_refines(Some(&mask)));
+        let selection = if let Some(domain) = &domain {
+            super::numeric_map::selection::Selection::compound(b, domain, Some(&mask), &captures)?
+        } else {
+            super::numeric_map::selection::Selection::new(b, &mask, &captures)?
+        };
+        let initialized = b.ins().iconst(types::I64, 1);
+        super::numeric_phase_reductions::emit_region_transactional(
+            b, &source.region, plan, first, count, matrices, &captures,
+            typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
+            Some(&selection), Some(initialized), &cell, miss, None,
+        )?;
+        DirectMap::SameCell
+    } else {
+        super::numeric_phase_reductions::emit_region_with_selection(
+            b, &source.region, plan, first, count, matrices, &captures,
+            typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
+            None, None, miss,
+        )?;
+        DirectMap::Complete
+    };
+    words.write(b, shadow + proof.view(target), destination);
+    let initialized = b.ins().iconst(types::I64, 1);
+    words.write(b, shadow + proof.private_flag(target), initialized);
+    Ok(Some(placement))
+}
+
 pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
