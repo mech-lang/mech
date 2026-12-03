@@ -1,0 +1,130 @@
+{
+  "cases": [
+    "bicg",
+    "mvt"
+  ],
+  "decision": "Retain the consistent BiCG complete-call speedup. Both matched comparisons use the same accepted and candidate actors. MVT timing is inconclusive, and paired execution removes forward memory instructions in both programs without floating-point spills. All 30 programs qualify in both forms and all eight previous complete-call winners have byte-identical Objects and workers.",
+  "retained_for_suite": true,
+  "measured_source": "eb6d1b8c80d2aac0f6bfa4050ae4100a2cce8ac4",
+  "previous_source": "8b34771a6ec0acde179a9043636b3e7e1ba132aa",
+  "physical_compatibility": {
+    "bicg": {
+      "previous": {
+        "original": {
+          "object": "85c3e66d076d062c8de89adbf4640f4918a47d14a915345232a1b42c7134fd23",
+          "memory": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "forward_load": 252,
+          "continued_store": 252,
+          "first_store": 42
+        },
+        "decoded": {
+          "object": "85c3e66d076d062c8de89adbf4640f4918a47d14a915345232a1b42c7134fd23",
+          "memory": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "forward_load": 252,
+          "continued_store": 252,
+          "first_store": 42
+        }
+      },
+      "current": {
+        "original": {
+          "object": "b71cd72578295bcfae71135ebaca5daef05972f052bbd5437a10607bccc016e4",
+          "native_frame_bytes": 368,
+          "native_entry_bytes": 6220,
+          "full_tile_forward_instructions_removed": 147,
+          "full_tile_paired_forward_memory_instructions": {
+            "seed_store": 21,
+            "continued_load": 63,
+            "continued_store": 63
+          },
+          "generated_forward_pack_uses": "two ordered adds through UZP1, F64X2 add, UZP2, F64X2 add",
+          "fp_stack_load_or_store_instructions": 0
+        },
+        "decoded": {
+          "object": "b71cd72578295bcfae71135ebaca5daef05972f052bbd5437a10607bccc016e4",
+          "native_frame_bytes": 368,
+          "native_entry_bytes": 6220,
+          "full_tile_forward_instructions_removed": 147,
+          "full_tile_paired_forward_memory_instructions": {
+            "seed_store": 21,
+            "continued_load": 63,
+            "continued_store": 63
+          },
+          "generated_forward_pack_uses": "two ordered adds through UZP1, F64X2 add, UZP2, F64X2 add",
+          "fp_stack_load_or_store_instructions": 0
+        }
+      }
+    },
+    "mvt": {
+      "previous": {
+        "original": {
+          "object": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35",
+          "memory": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "forward_load": 160,
+          "continued_store": 160,
+          "first_store": 40
+        },
+        "decoded": {
+          "object": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35",
+          "memory": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "forward_load": 160,
+          "continued_store": 160,
+          "first_store": 40
+        }
+      },
+      "current": {
+        "original": {
+          "object": "8d3850294d23a71314c621ae01995a894e3ffc662b6104a55328685c69b73834",
+          "native_frame_bytes": 544,
+          "native_entry_bytes": 10848,
+          "full_tile_forward_instructions_removed": 180,
+          "full_tile_paired_forward_memory_instructions": {
+            "seed_store": 20,
+            "continued_load": 80,
+            "continued_store": 80
+          },
+          "generated_forward_pack_uses": "two ordered adds through UZP1, F64X2 add, UZP2, F64X2 add",
+          "fp_stack_load_or_store_instructions": 0
+        },
+        "decoded": {
+          "object": "8d3850294d23a71314c621ae01995a894e3ffc662b6104a55328685c69b73834",
+          "native_frame_bytes": 544,
+          "native_entry_bytes": 10848,
+          "full_tile_forward_instructions_removed": 180,
+          "full_tile_paired_forward_memory_instructions": {
+            "seed_store": 20,
+            "continued_load": 80,
+            "continued_store": 80
+          },
+          "generated_forward_pack_uses": "two ordered adds through UZP1, F64X2 add, UZP2, F64X2 add",
+          "fp_stack_load_or_store_instructions": 0
+        }
+      }
+    }
+  },
+  "matched_component_plan": "fed8b7cc52691d44def2ae5fd90f951fcd6c8ddfbf3481816dae622626d2013c",
+  "physical_evidence_sha256": "cc2fb4ce04aa8cfe6c451decaa946c57038de8b40144b2ed45f62fefb3222ca5"
+}

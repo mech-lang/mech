@@ -1,0 +1,118 @@
+{
+  "bicg": {
+    "previous": {
+      "original": {
+        "object": "85c3e66d076d062c8de89adbf4640f4918a47d14a915345232a1b42c7134fd23",
+        "memory": {
+          "requests": 2,
+          "requested_bytes": 640,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 640
+        },
+        "forward_load": 252,
+        "continued_store": 252,
+        "first_store": 42
+      },
+      "decoded": {
+        "object": "85c3e66d076d062c8de89adbf4640f4918a47d14a915345232a1b42c7134fd23",
+        "memory": {
+          "requests": 2,
+          "requested_bytes": 640,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 640
+        },
+        "forward_load": 252,
+        "continued_store": 252,
+        "first_store": 42
+      }
+    },
+    "current": {
+      "original": {
+        "object": "b71cd72578295bcfae71135ebaca5daef05972f052bbd5437a10607bccc016e4",
+        "native_frame_bytes": 368,
+        "native_entry_bytes": 6220,
+        "full_tile_forward_instructions_removed": 147,
+        "full_tile_paired_forward_memory_instructions": {
+          "seed_store": 21,
+          "continued_load": 63,
+          "continued_store": 63
+        },
+        "generated_forward_pack_uses": "two ordered adds through UZP1, F64X2 add, UZP2, F64X2 add",
+        "fp_stack_load_or_store_instructions": 0
+      },
+      "decoded": {
+        "object": "b71cd72578295bcfae71135ebaca5daef05972f052bbd5437a10607bccc016e4",
+        "native_frame_bytes": 368,
+        "native_entry_bytes": 6220,
+        "full_tile_forward_instructions_removed": 147,
+        "full_tile_paired_forward_memory_instructions": {
+          "seed_store": 21,
+          "continued_load": 63,
+          "continued_store": 63
+        },
+        "generated_forward_pack_uses": "two ordered adds through UZP1, F64X2 add, UZP2, F64X2 add",
+        "fp_stack_load_or_store_instructions": 0
+      }
+    }
+  },
+  "mvt": {
+    "previous": {
+      "original": {
+        "object": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35",
+        "memory": {
+          "requests": 2,
+          "requested_bytes": 640,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 640
+        },
+        "forward_load": 160,
+        "continued_store": 160,
+        "first_store": 40
+      },
+      "decoded": {
+        "object": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35",
+        "memory": {
+          "requests": 2,
+          "requested_bytes": 640,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 640
+        },
+        "forward_load": 160,
+        "continued_store": 160,
+        "first_store": 40
+      }
+    },
+    "current": {
+      "original": {
+        "object": "8d3850294d23a71314c621ae01995a894e3ffc662b6104a55328685c69b73834",
+        "native_frame_bytes": 544,
+        "native_entry_bytes": 10848,
+        "full_tile_forward_instructions_removed": 180,
+        "full_tile_paired_forward_memory_instructions": {
+          "seed_store": 20,
+          "continued_load": 80,
+          "continued_store": 80
+        },
+        "generated_forward_pack_uses": "two ordered adds through UZP1, F64X2 add, UZP2, F64X2 add",
+        "fp_stack_load_or_store_instructions": 0
+      },
+      "decoded": {
+        "object": "8d3850294d23a71314c621ae01995a894e3ffc662b6104a55328685c69b73834",
+        "native_frame_bytes": 544,
+        "native_entry_bytes": 10848,
+        "full_tile_forward_instructions_removed": 180,
+        "full_tile_paired_forward_memory_instructions": {
+          "seed_store": 20,
+          "continued_load": 80,
+          "continued_store": 80
+        },
+        "generated_forward_pack_uses": "two ordered adds through UZP1, F64X2 add, UZP2, F64X2 add",
+        "fp_stack_load_or_store_instructions": 0
+      }
+    }
+  }
+}

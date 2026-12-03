@@ -1,0 +1,132 @@
+{
+  "cases": [
+    "bicg",
+    "mvt"
+  ],
+  "decision": "Sixteen forward rows create substantial stack traffic. The reached entries transport 1,778 floating stack words in BiCG and 2,032 in MVT. Both compiled entries slow down despite fewer predicted output partial transfers. Evaluate two-row grouping inside the existing column tile.",
+  "retained_for_suite": false,
+  "measured_source": "8b34771a6ec0acde179a9043636b3e7e1ba132aa plus row-blocks.patch (untagged local experiment)",
+  "previous_source": "8b34771a6ec0acde179a9043636b3e7e1ba132aa",
+  "physical_compatibility": {
+    "bicg": {
+      "baseline": {
+        "original": {
+          "object": "85c3e66d076d062c8de89adbf4640f4918a47d14a915345232a1b42c7134fd23",
+          "memory": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "forward_load": 252,
+          "continued_store": 252,
+          "first_store": 42
+        },
+        "decoded": {
+          "object": "85c3e66d076d062c8de89adbf4640f4918a47d14a915345232a1b42c7134fd23",
+          "memory": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "forward_load": 252,
+          "continued_store": 252,
+          "first_store": 42
+        }
+      },
+      "row_panel": {
+        "original": {
+          "object": "53f5debb7c009b9ac7c445e58a89945d609942e9d3c502ac51fd7061cf7cefc0",
+          "counts": {
+            "fp_stack_store_words": 500,
+            "half_panel_pair": 19,
+            "fp_stack_load_words": 1278,
+            "full_panel_pair": 38
+          },
+          "stack_frame_bytes": 976,
+          "generated_entry_bytes": 9080
+        },
+        "decoded": {
+          "object": "53f5debb7c009b9ac7c445e58a89945d609942e9d3c502ac51fd7061cf7cefc0",
+          "counts": {
+            "fp_stack_store_words": 500,
+            "half_panel_pair": 19,
+            "fp_stack_load_words": 1278,
+            "full_panel_pair": 38
+          },
+          "stack_frame_bytes": 976,
+          "generated_entry_bytes": 9080
+        }
+      },
+      "traffic_model": {
+        "forward_partial_words_removed": 480,
+        "reverse_partial_and_forward_weight_words_added": 342,
+        "words_saved_before_spills": 138
+      }
+    },
+    "mvt": {
+      "baseline": {
+        "original": {
+          "object": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35",
+          "memory": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "forward_load": 160,
+          "continued_store": 160,
+          "first_store": 40
+        },
+        "decoded": {
+          "object": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35",
+          "memory": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "forward_load": 160,
+          "continued_store": 160,
+          "first_store": 40
+        }
+      },
+      "row_panel": {
+        "original": {
+          "object": "1a728ed42735d518ab2058d7675444bf5e8d54d43a824e9a95ef23c8fff9d60f",
+          "counts": {
+            "fp_stack_store_words": 528,
+            "half_panel_pair": 20,
+            "fp_stack_load_words": 1504,
+            "full_panel_pair": 40
+          },
+          "stack_frame_bytes": 1168,
+          "generated_entry_bytes": 13764
+        },
+        "decoded": {
+          "object": "1a728ed42735d518ab2058d7675444bf5e8d54d43a824e9a95ef23c8fff9d60f",
+          "counts": {
+            "fp_stack_store_words": 528,
+            "half_panel_pair": 20,
+            "fp_stack_load_words": 1504,
+            "full_panel_pair": 40
+          },
+          "stack_frame_bytes": 1168,
+          "generated_entry_bytes": 13764
+        }
+      },
+      "traffic_model": {
+        "forward_partial_words_removed": 320,
+        "reverse_partial_and_forward_weight_words_added": 240,
+        "words_saved_before_spills": 80
+      }
+    }
+  },
+  "matched_component_plan": "ef1efe9d5beac9a3a8802b62e0693ff5b702e9c7fa3f1176aa9e2874cb6ae5c3",
+  "physical_evidence_sha256": "98753904f8746686dfd6a632745997e73153eb195543eacbfaffcf06eb9f4ce5"
+}

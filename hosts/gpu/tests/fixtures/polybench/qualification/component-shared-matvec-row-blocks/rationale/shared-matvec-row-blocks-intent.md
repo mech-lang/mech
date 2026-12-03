@@ -1,0 +1,5 @@
+# Keep shared matrix-vector forward sums in row registers
+
+BiCG and MVT use the same compact source-proved forward/transposed product emitter. The current accepted Objects are byte-identical to the archived instructions counted on both source forms. The eight-column schedule repeatedly writes and rereads the incomplete forward vectors while keeping reverse partials in registers.
+
+For compatible positive AArch64 shapes, group sixteen adjacent rows and keep their forward sums as eight F64x2 registers. Use an eight-row group when available at the end. Handle the remaining rows on the existing column schedule starting with the completed reverse prefixes. Each dot starts from positive zero, keeps the same ordered rounded multiply and add, and presents the same private final results for validation and bias. Choose the row schedule on a strict reduction in predicted repeated forward, reverse and input-weight words. Measure the generated traffic including spills and use fresh matched BiCG and MVT comparisons before selection.

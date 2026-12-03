@@ -1,0 +1,29 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-matvec-paired-rows-recheck",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/paired-intent.md",
+      "sha256": "2483cb4919549c0c328a90c7033ba538d548cfccd94947ad28c67944453457e2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/confirm-entry/result.json",
+      "sha256": "f0a366d71ed6aca41232d482660e14f52f798b80e011ad6426c2ba178c6037c2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/confirm-whole/result.json",
+      "sha256": "9ebbefbd561159dde775e12aef03c60a1dad104316778f38053346642da93803"
+    }
+  ],
+  "hypothesis": "Confirm the BiCG complete-call and MVT compiled-entry gains on an independently balanced schedule using the exact same three actors.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

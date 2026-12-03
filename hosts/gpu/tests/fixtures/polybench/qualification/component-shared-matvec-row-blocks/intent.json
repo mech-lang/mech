@@ -1,0 +1,25 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-matvec-row-blocks",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/intent.md",
+      "sha256": "82a45a021d287f9f42a20c17e26bff6ef456d6c4b09ed6af2498fb4a5ad86623"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/baseline-accelerator.json",
+      "sha256": "0d55d3f52f2faaf1a1c54c127f955b55da16f3c22b9fd69f501ab53bad8848b0"
+    }
+  ],
+  "hypothesis": "Buffer forward sums in SIMD registers across contiguous slices of the shared matrix-vector traversal.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
