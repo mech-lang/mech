@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "automatic-transpose-view",
+  "optimization_cases": [
+    "atax"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/intent.md",
+      "sha256": "ee566c34b69f79599e111ba04dd3e63dc3e96ebac3eda0d83f2c5b38515b5277"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/physical.json",
+      "sha256": "8a6b7993f3430eb204dcefc029b5c25d26c819ebe4b2951b65fee85b25d0193c"
+    }
+  ],
+  "hypothesis": "The same existing transpose view can feed the automatic storage graph. Remove one intermediate heap request while preserving the ordered products.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

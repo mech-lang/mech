@@ -1,0 +1,13 @@
+   Compiling cranelift-codegen-meta v0.131.3 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/vendor/cranelift-codegen-meta)
+    Checking regalloc2 v0.15.2 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/vendor/regalloc2)
+    Checking mech-core v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/src/core)
+   Compiling cranelift-codegen v0.131.3 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/vendor/cranelift-codegen)
+    Checking mech-engine v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/src/engine)
+    Checking cranelift-module v0.131.3
+    Checking cranelift-native v0.131.3
+    Checking cranelift-frontend v0.131.3 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/vendor/cranelift-frontend)
+    Checking cranelift-jit v0.131.3
+    Checking cranelift-object v0.131.3
+    Checking mech-compute v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/src/compute)
+    Checking mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 30.52s
