@@ -220,7 +220,8 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
 
 /// Four validated adjacent rows share the same contiguous prefix. The caller
 /// provides a positive pair count and a row pitch suitable for vector loads
-/// from one moving address. Each sum adds its low term before its high term.
+/// from one moving address. Accumulator lanes hold independent rows and each
+/// lane adds the low term before the high term.
 pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     b: &mut FunctionBuilder<'_>,
     moving: Value,
@@ -229,39 +230,61 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
+    let flags = MemFlags::new().with_endianness(Endianness::Little);
+    let [low_lanes, high_lanes] = [(0u8, 16u8), (8, 24)].map(|(first, second)| {
+        let bytes = (first..first + 8).chain(second..second + 8).collect::<Vec<_>>();
+        b.func.dfg.immediates.push(ConstantData::from(bytes))
+    });
     let body = b.create_block();
     let done = b.create_block();
     for _ in 0..3 {
         b.append_block_param(body, types::I64);
     }
-    for _ in 0..4 {
-        b.append_block_param(body, types::F64);
-        b.append_block_param(done, types::F64);
+    for _ in 0..2 {
+        b.append_block_param(body, types::F64X2);
+        b.append_block_param(done, types::F64X2);
     }
     let zero = b.ins().f64const(0.0);
-    b.ins().jump(body, &[moving, shared, pairs, zero, zero, zero, zero].map(Into::into));
+    let zero = b.ins().splat(types::F64X2, zero);
+    b.ins().jump(body, &[moving, shared, pairs, zero, zero].map(Into::into));
     b.switch_to_block(body);
 
-    let [moving, shared, remaining, s0, s1, s2, s3] =
-        <[Value; 7]>::try_from(b.block_params(body)).unwrap();
+    let [moving, shared, remaining, sum01, sum23] =
+        <[Value; 5]>::try_from(b.block_params(body)).unwrap();
     let common = load_pair(b, shared, Direction::Forward);
-    let [s0, s1, s2, s3] = std::array::from_fn(|row| {
+    let terms: [Value; 4] = std::array::from_fn(|row| {
         let input = b.ins().load(types::F64X2, MemFlags::new(), moving, row as i32 * pitch);
         let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
-        add_pair(b, [s0, s1, s2, s3][row], left, right)
+        let products = f64_arithmetic(b, F64Mul, left, right);
+        b.ins().bitcast(types::I8X16, flags, products)
     });
+    let [sum01, sum23] = [(sum01, terms[0], terms[1]), (sum23, terms[2], terms[3])]
+        .map(|(sum, first, second)| {
+            let low = b.ins().shuffle(first, second, low_lanes);
+            let high = b.ins().shuffle(first, second, high_lanes);
+            let low = b.ins().bitcast(types::F64X2, flags, low);
+            let high = b.ins().bitcast(types::F64X2, flags, high);
+            let partial = f64_arithmetic(b, F64Add, sum, low);
+            f64_arithmetic(b, F64Add, partial, high)
+        });
     let moving = b.ins().iadd_imm(moving, 16);
     let shared = b.ins().iadd_imm(shared, 16);
     let remaining = b.ins().iadd_imm(remaining, -1);
     b.ins().brif(
         remaining,
         body,
-        &[moving, shared, remaining, s0, s1, s2, s3].map(Into::into),
+        &[moving, shared, remaining, sum01, sum23].map(Into::into),
         done,
-        &[s0, s1, s2, s3].map(Into::into),
+        &[sum01, sum23].map(Into::into),
     );
     b.switch_to_block(done);
-    <[Value; 4]>::try_from(b.block_params(done)).unwrap()
+    let [sum01, sum23] = <[Value; 2]>::try_from(b.block_params(done)).unwrap();
+    [
+        b.ins().extractlane(sum01, 0),
+        b.ins().extractlane(sum01, 1),
+        b.ins().extractlane(sum23, 0),
+        b.ins().extractlane(sum23, 1),
+    ]
 }
 
 /// Each bank and both reached endpoints were checked by its synchronous loan.

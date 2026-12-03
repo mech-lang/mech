@@ -336,15 +336,22 @@ impl Run {
                 let term = f64_arithmetic(b, F64Mul, left, right);
                 sum = f64_arithmetic(b, F64Add, sum, term);
             }
-            finite(b, sum, false, ordinary);
             let at = index as i32 * 8;
             let old = b.ins().load(types::F64, flags, targets, at);
             let diagonal = b.ins().load(types::F64, flags, coefficients, row_offset + at);
             let difference = f64_arithmetic(b, F64Sub, old, sum);
             let value = f64_arithmetic(b, F64Div, difference, diagonal);
-            finite(b, value, false, ordinary);
             results[index] = value;
         }
+        // A nonfinite prefix cannot become finite through subtraction and
+        // division. Check all four corrections together before writing any
+        // cell. The source continuation still replays from this group's first
+        // cell, where it can recover the original exceptional value or error.
+        let [first, second, third, fourth] = results.map(|value| b.ins().fabs(value));
+        let low = b.ins().fmax(first, second);
+        let high = b.ins().fmax(third, fourth);
+        let largest = b.ins().fmax(low, high);
+        finite(b, largest, false, ordinary);
         for (index, value) in results.into_iter().enumerate() {
             b.ins().store(flags, value, targets, index as i32 * 8);
         }
