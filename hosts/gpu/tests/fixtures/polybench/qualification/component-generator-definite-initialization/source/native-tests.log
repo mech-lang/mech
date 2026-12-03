@@ -1,0 +1,29 @@
+   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)
+    Finished `release` profile [optimized] target(s) in 2m 06s
+     Running unittests src/lib.rs (/private/tmp/mech-polybench-pr1000-target/release/deps/mech_gpu-82903bb8e2e36806)
+
+running 22 tests
+test native_artifact::program::runtime::composition_tests::numeric_generator_f64_homes::numeric_generator_f64_homes_captured_choice_is_compile_only_and_rejects_invalid_settings ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_execution::loan_checks::numeric_generator_loans_reject_forged_finish_and_interleaving_then_retry ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_execution::numeric_generator_images_rederive_private_funding_and_reject_unpaid_headers ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_execution::numeric_generator_finite_refusals_preserve_ordinary_outputs_and_retry_without_claims ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_execution::numeric_generator_source_bounds_miss_replays_the_original_error_without_publication ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_execution::numeric_generator_ordinary_original_decoded_and_restored_have_no_body_callbacks ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_execution::numeric_generator_physical_byte_and_node_refusal_replays_and_releases_private_claims ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_f64_homes::numeric_generator_f64_homes_layout_tracks_products_tags_and_excludes_descriptors_and_unselected_values ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_kernel::numeric_generator_kernel_rejects_malformed_geometry_epochs_and_overlapping_spans_before_writes ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_f64_homes::numeric_generator_f64_homes_default_and_explicit_typed_objects_have_identical_authority ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_f64_homes::numeric_generator_f64_homes_captured_jit_modes_preserve_reports_and_clean_retries ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_f64_homes::numeric_generator_f64_homes_cover_actual_carriers_without_changing_source_owners_or_scalar_kinds ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generators::numeric_generators_decline_unbounded_children_without_changing_the_ordinary_program ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generators::numeric_generators_compose_bounded_array_children_and_maps_with_closed_source_ownership ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_execution::numeric_generator_complete_optimization_fixture_selects_with_fixed_benchmark_limits_and_matches_c ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generators::numeric_generators_keep_external_boolean_values_read_only_by_terminators ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_kernel::numeric_generator_row_views_decline_arithmetic_noncontiguous_and_unbounded_reads ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generators::numeric_generators_inventory_both_optimization_fixture_roots_and_every_child ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_kernel::numeric_generator_kernel_compiles_both_complete_optimization_fixture_roots ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_kernel::numeric_generator_kernel_executes_source_frames_forward_reverse_and_broadcast_arithmetic ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_kernel::numeric_generator_row_views_preserve_private_banks_and_exact_traversals ... ok
+test native_artifact::program::runtime::composition_tests::numeric_generator_f64_homes::numeric_generator_f64_homes_preserve_bits_first_errors_caps_and_restored_retry ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 1776 filtered out; finished in 2.38s

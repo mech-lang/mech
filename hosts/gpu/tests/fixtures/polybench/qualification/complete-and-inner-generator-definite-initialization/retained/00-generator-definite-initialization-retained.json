@@ -1,0 +1,78 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Keep the source-proved complete overwrite transformation after both independently matched Deriche timing boundaries improved. The final compiler emits identical Deriche actors and leaves the previously faster optimization programs byte-identical.",
+  "scope": [
+    "deriche"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/durbin/compiler",
+      "sha256": "88b2e5052cd9305205bd6d30ef0d061eec51f89204b0ed3e0d29eee1519b826b"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/compiler",
+      "sha256": "5935a269dcadfc3b394be018343bf256f45dce57c53b908efc6a45e54676136f"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/intent.json",
+    "sha256": "2b162f8aa42235c8b45aaf334969412f2d99b269bb78fa328fa8f68519b59866"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/plan.json",
+    "sha256": "8e26e62247e5bdd48d7714af2b5efaf80e4c02164b90cfec48bc0ba9bdd7338b"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/screen-whole/result.json",
+        "sha256": "9b303b098635d615c1a4af3645ba7b7b13b59bf2b9b83a3da332c9f10ae74374"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/screen-whole/observations.jsonl",
+        "sha256": "fa3239de198110042014734306ca85f5cc5ad08e821806566d1a43ab87aa3731"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/screen-entry/result.json",
+        "sha256": "22869120416c5ea7fcd8104fabf85fce39b88a5a8d4594cb3b4860133745a91e"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/screen-entry/observations.jsonl",
+        "sha256": "be1500e1972b5829d85542384a6637414d7e55a584b81253b27136b25105b1f2"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/confirm-whole/result.json",
+        "sha256": "fe735292fd3239357b4526c446397a672ff092409b12c19a78d1af117257ebe9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/confirm-whole/observations.jsonl",
+        "sha256": "beb42a910c581e1d61f5a09ee28c86d4b2648bf45ce0f1044b1a09af72fcc964"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/confirm-entry/result.json",
+        "sha256": "ed173f88ede1ced9ecda6da6acea4fcf7695b8911aae5e1c1ce9eabb2200123f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/studies/generator-definite-initialization/confirm-entry/observations.jsonl",
+        "sha256": "bd6c6660423b5fdba6995111a79ba1f066cefd4542c526bc3fa7b4511ad2a263"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/physical.json",
+      "sha256": "97c50947564759dbb2333011fa42eca66122de64feaf7a201192ef41a77e03b7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/scope.json",
+      "sha256": "902968e5a134803650e54f18c3494a7cf77f5daf9145d07de4bf22ffffd41e0e"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
