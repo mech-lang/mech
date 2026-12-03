@@ -19,6 +19,9 @@ use mech_engine::native_artifact::{
 };
 use std::mem::{offset_of, size_of};
 
+#[path = "numeric_shared_matvec_rows.rs"]
+mod row_tiles;
+
 struct Products {
     matrix: Value,
     x: Value,
@@ -39,6 +42,10 @@ impl Products {
         rows: Value,
         vector: bool,
     ) {
+        if cfg!(target_arch = "aarch64") && PACKS == 4 && vector {
+            self.paired_rows::<PACKS, FIRST>(b, column, rows);
+            return;
+        }
         let lanes = lane_type(vector);
         let matrix = address(b, self.matrix, column);
         let weights = address(b, self.x, column);
