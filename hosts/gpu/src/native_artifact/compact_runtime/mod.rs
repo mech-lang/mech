@@ -485,9 +485,12 @@ impl<'storage> Heap<'storage> {
             // SAFETY: current private owner came from this live transaction;
             // native last-use permits replacing this source, not a live alias.
             let record = unsafe { &*owner };
+            // A valid stronger backing alignment satisfies the view. The
+            // owner keeps its original allocation layout through reuse.
             if self.owner_at(record.slot) != Some(owner)
                 || record.stride != stride
-                || record.alignment() != alignment
+                || record.alignment() < alignment
+                || !alignment.is_power_of_two()
                 || record.data as u64 != source[0]
                 || record.capacity != capacity
             {
@@ -640,7 +643,7 @@ pub unsafe extern "C" fn mech_compact_exclusive_f64(
             && record.data.cast_const() == data
             && record.capacity == cells
             && record.stride == 8
-            && record.alignment() == 8,
+            && record.alignment() >= 8,
     )
 }
 
@@ -1058,6 +1061,36 @@ mod tests {
             assert_eq!([view[1], view[3], view[4]], [6, 2, 3]);
             assert_eq!(view[5] == source[5], reuses);
         }
+    }
+
+    #[test]
+    fn owned_f64_result_can_reuse_a_stronger_backing_alignment() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let first = heap.allocate(2, 8, 8, true).unwrap();
+        let mut view = heap.allocate(5, 8, 16, true).unwrap();
+        view[1] = 5;
+        view[3] = 5;
+        view[4] = 1;
+        let owner = view[5] as *mut Owner;
+        assert_eq!(view[0] % 16, 0);
+        assert_eq!(unsafe { (*owner).alignment() }, 16);
+        // The two result banks remain independent and neither needs the slab.
+        assert!(!heap.registry.as_ref().unwrap().scratch.contains(owner));
+        unsafe { (*owner).references = 1 };
+        assert_eq!(
+            unsafe { mech_compact_exclusive_f64(&heap, owner, view[0] as *const u8, 5) },
+            1
+        );
+        assert_eq!(heap.writable(view, true, 5, 8, 8).unwrap(), view);
+        for alignment in [0, 3, 32] {
+            assert_eq!(heap.writable(view, true, 5, 8, alignment), Err(INVALID));
+        }
+        unsafe { heap.release(first[5] as *mut Owner).unwrap() };
+        assert_eq!(heap.counters.live_payload_bytes, 40);
+        assert_eq!(unsafe { (view[0] as *const u64).read() }, 0);
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owner) }, 0);
+        assert_eq!(heap.counters.live_payload_bytes, 0);
     }
 
     #[test]

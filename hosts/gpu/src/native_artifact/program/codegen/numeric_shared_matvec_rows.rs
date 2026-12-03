@@ -9,7 +9,8 @@ use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul};
 
 impl Products {
-    pub(super) fn paired_rows<const PACKS: usize, const FIRST: bool>(
+    /// COMPLETE_ROWS requires a positive even height from the caller's shape guard.
+    pub(super) fn paired_rows<const PACKS: usize, const FIRST: bool, const COMPLETE_ROWS: bool>(
         &self,
         b: &mut FunctionBuilder<'_>,
         column: Value,
@@ -26,24 +27,31 @@ impl Products {
         let zero_pair = broadcast(b, zero, true);
         let pair_count = b.ins().ushr_imm(rows, 1);
         let leading = b.create_block();
-        let tail = b.create_block();
-        let one = b.create_block();
+        let fringe = (!COMPLETE_ROWS).then(|| (b.create_block(), b.create_block()));
         let done = b.create_block();
         for _ in 0..3 {
             b.append_block_param(leading, types::I64);
-            b.append_block_param(tail, types::I64);
+            if let Some((tail, _)) = fringe {
+                b.append_block_param(tail, types::I64);
+            }
         }
         b.append_block_param(leading, types::I64);
         for _ in 0..PACKS {
             b.append_block_param(leading, types::F64X2);
-            b.append_block_param(tail, types::F64X2);
+            if let Some((tail, _)) = fringe {
+                b.append_block_param(tail, types::F64X2);
+            }
             b.append_block_param(done, types::F64X2);
         }
         let state: Vec<BlockArg> = [matrix, self.forward, self.y]
             .into_iter().map(BlockArg::from).chain([zero_pair; PACKS].map(BlockArg::from)).collect();
         let mut paired = state.clone();
         paired.insert(3,pair_count.into());
-        b.ins().brif(pair_count, leading, &paired, tail, &state);
+        if let Some((tail, _)) = fringe {
+            b.ins().brif(pair_count, leading, &paired, tail, &state);
+        } else {
+            b.ins().jump(leading, &paired);
+        }
 
         b.switch_to_block(leading);
         let params = b.block_params(leading).to_vec();
@@ -93,37 +101,41 @@ impl Products {
             .into_iter().map(BlockArg::from).chain(sums).collect();
         let mut paired = next.clone();
         paired.insert(3,left.into());
-        b.ins().brif(left, leading, &paired, tail, &next);
+        if let Some((tail, one)) = fringe {
+            b.ins().brif(left, leading, &paired, tail, &next);
 
-        b.switch_to_block(tail);
-        let params = b.block_params(tail).to_vec();
-        let (matrix, forward, y) = (params[0], params[1], params[2]);
-        let sums: Vec<BlockArg> = params[3..].iter().copied().map(BlockArg::from).collect();
-        let odd = b.ins().band_imm(rows, 1);
-        b.ins().brif(odd, one, &[], done, &sums);
+            b.switch_to_block(tail);
+            let params = b.block_params(tail).to_vec();
+            let (matrix, forward, y) = (params[0], params[1], params[2]);
+            let sums: Vec<BlockArg> = params[3..].iter().copied().map(BlockArg::from).collect();
+            let odd = b.ins().band_imm(rows, 1);
+            b.ins().brif(odd, one, &[], done, &sums);
 
-        // Keep the original ordered row for an odd matrix height.
-        b.switch_to_block(one);
-        let factor = b.ins().load(types::F64, MemFlags::new(), y, 0);
-        let factor = broadcast(b, factor, true);
-        let mut forward_sum = if FIRST {
-            zero
+            // Keep the original ordered row for an odd matrix height.
+            b.switch_to_block(one);
+            let factor = b.ins().load(types::F64, MemFlags::new(), y, 0);
+            let factor = broadcast(b, factor, true);
+            let mut forward_sum = if FIRST {
+                zero
+            } else {
+                b.ins().load(types::F64, MemFlags::new(), forward, 0)
+            };
+            let sums: [BlockArg; PACKS] = std::array::from_fn(|pack| {
+                let cell = b.ins().load(types::F64X2, MemFlags::new(), matrix, pack as i32 * 16);
+                let term = f64_arithmetic(b, F64Mul, cell, factor);
+                let sum = f64_arithmetic(b, F64Add, params[3 + pack], term);
+                let terms = f64_arithmetic(b, F64Mul, cell, x[pack]);
+                for lane in [0, 1] {
+                    let term = b.ins().extractlane(terms, lane);
+                    forward_sum = f64_arithmetic(b, F64Add, forward_sum, term);
+                }
+                sum.into()
+            });
+            b.ins().store(MemFlags::new(), forward_sum, forward, 0);
+            b.ins().jump(done, &sums);
         } else {
-            b.ins().load(types::F64, MemFlags::new(), forward, 0)
-        };
-        let sums: [BlockArg; PACKS] = std::array::from_fn(|pack| {
-            let cell = b.ins().load(types::F64X2, MemFlags::new(), matrix, pack as i32 * 16);
-            let term = f64_arithmetic(b, F64Mul, cell, factor);
-            let sum = f64_arithmetic(b, F64Add, params[3 + pack], term);
-            let terms = f64_arithmetic(b, F64Mul, cell, x[pack]);
-            for lane in [0, 1] {
-                let term = b.ins().extractlane(terms, lane);
-                forward_sum = f64_arithmetic(b, F64Add, forward_sum, term);
-            }
-            sum.into()
-        });
-        b.ins().store(MemFlags::new(), forward_sum, forward, 0);
-        b.ins().jump(done, &sums);
+            b.ins().brif(left, leading, &paired, done, &next[3..]);
+        }
         b.switch_to_block(done);
         let result = b.block_params(done).to_vec();
         for (pack, value) in result.into_iter().enumerate() {

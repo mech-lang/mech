@@ -43,7 +43,7 @@ impl Products {
         vector: bool,
     ) {
         if cfg!(target_arch = "aarch64") && PACKS == 4 && vector {
-            self.paired_rows::<PACKS, FIRST>(b, column, rows);
+            self.paired_rows::<PACKS, FIRST, false>(b, column, rows);
             return;
         }
         let lanes = lane_type(vector);
@@ -118,13 +118,43 @@ impl Products {
         }
     }
 
-    fn column_tiles(&self, b: &mut FunctionBuilder<'_>, rows: Value) {
+    /// A complete rectangle uses the wider loop without partial rows or
+    /// columns. Geometry with a fringe keeps the existing tile schedule.
+    fn wide_prefix(&self, b: &mut FunctionBuilder<'_>, rows: Value, zero: Value, done: Block) {
+        let full = b.ins().udiv_imm(self.columns, 10);
+        let covered = b.ins().imul_imm(full, 10);
+        let complete = b.ins().icmp(IntCC::Equal, covered, self.columns);
+        let repeated = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, full, 2);
+        let leftover_row = b.ins().band_imm(rows, 1);
+        let even_rows = b.ins().icmp_imm(IntCC::Equal, leftover_row, 0);
+        let complete = b.ins().band(complete, repeated);
+        let complete = b.ins().band(complete, even_rows);
+        let wide = b.create_block();
+        let ordinary = b.create_block();
+        b.ins().brif(complete, wide, &[], ordinary, &[]);
+        b.switch_to_block(wide);
+        self.paired_rows::<5, true, true>(b, zero, rows);
+        let remaining = b.ins().iadd_imm(full, -1);
+        indices(b, remaining, |b, tile| {
+            let tile = b.ins().iadd_imm(tile, 1);
+            let column = b.ins().imul_imm(tile, 10);
+            self.paired_rows::<5, false, true>(b, column, rows);
+        });
+        b.ins().jump(done, &[]);
+        b.switch_to_block(ordinary);
+    }
+
+    fn column_tiles(&self, b: &mut FunctionBuilder<'_>, rows: Value, wide_columns: bool) {
         let zero = b.ins().iconst(types::I64, 0);
         let full = b.ins().ushr_imm(self.columns, 3);
         let wide = b.create_block();
         let narrow = b.create_block();
         let tail = b.create_block();
         let first_tail = b.append_block_param(tail, types::I64);
+        let done = wide_columns.then(|| b.create_block());
+        if let Some(done) = done {
+            self.wide_prefix(b, rows, zero, done);
+        }
         b.ins().brif(full, wide, &[], narrow, &[]);
 
         b.switch_to_block(wide);
@@ -160,6 +190,10 @@ impl Products {
             let column = b.ins().iadd(first_tail, offset);
             self.column_tile::<1, false>(b, column, rows, vector);
         });
+        if let Some(done) = done {
+            b.ins().jump(done, &[]);
+            b.switch_to_block(done);
+        }
     }
 }
 
@@ -174,10 +208,12 @@ pub(in crate::native_artifact::program) fn ordered_pair(
     outputs: [Value; 2],
     rows: Value,
     columns: Value,
+    wide_columns: bool,
 ) {
     let [x, y] = factors;
     let [forward, reverse] = outputs;
-    Products { matrix, x, y, forward, reverse, columns }.column_tiles(b, rows);
+    let wide_columns = cfg!(target_arch = "aarch64") && wide_columns;
+    Products { matrix, x, y, forward, reverse, columns }.column_tiles(b, rows, wide_columns);
 }
 
 /// Leaves the builder in the ordinary independent-field block. Any failure
@@ -216,7 +252,7 @@ pub(in crate::native_artifact::program::codegen) fn emit(
     let independent = b.create_block();
     b.ins().brif(compatible, shared, &[], independent, &[]);
     b.switch_to_block(shared);
-    ordered_pair(b, a, [x, y], outputs, rows, cols);
+    ordered_pair(b, a, [x, y], outputs, rows, cols, false);
     // Products are private until checked in their original evaluation order.
     // Scalar epilogue indices are logical rows of single-column result banks.
     for (field, recipe_field) in recipe.fields.iter().enumerate() {

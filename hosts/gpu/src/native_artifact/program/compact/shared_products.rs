@@ -22,7 +22,7 @@ use mech_engine::native_artifact::{
     NativeScalarAggregateAction as Aggregate, NativeScalarOp,
 };
 use serde_json::{Value as Json, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{collections::{BTreeMap, BTreeSet}, mem::size_of};
 
 #[derive(Clone, Copy)]
 struct Bias {
@@ -316,12 +316,18 @@ impl Plan {
         let second_denied = b.create_block();
         b.append_block_param(second_denied, types::I64);
         b.set_cold_block(second_denied);
+        // Each result is a complete private F64 column, written in pairs
+        // where its geometry permits. Align the final backing to a full SIMD
+        // vector. This uses the system allocator for escaped buffers rather
+        // than putting them in the invocation's temporary numeric slab.
+        let result_alignment = size_of::<[f64; 2]>();
         let mut results = Vec::with_capacity(2);
         for (i, f) in self.fields.iter().enumerate() {
             arrays.source(f.product);
             let element = layout.ty(f.result.get()).element()?;
             let error = if i == 0 { rejected } else { second_denied };
-            let mut result = arrays.allocate(b, lengths[i], element, false, error)?;
+            let mut result =
+                arrays.allocate_aligned(b, lengths[i], element, result_alignment, false, error)?;
             result[1] = lengths[i];
             result[3] = lengths[i];
             result[4] = one;
@@ -329,7 +335,7 @@ impl Plan {
         }
         let factors = [self.forward, reverse].map(|i| views[&self.fields[i].factor.get()].data);
         let destinations = [self.forward, reverse].map(|i| results[i][0]);
-        shared_matvec::ordered_pair(b, matrix.data, factors, destinations, rows, columns);
+        shared_matvec::ordered_pair(b, matrix.data, factors, destinations, rows, columns, true);
         for (i, f) in self.fields.iter().enumerate() {
             arrays.source(f.product);
             arrays.work(b, arrays::work_events::CELLS, |_| lengths[i]);

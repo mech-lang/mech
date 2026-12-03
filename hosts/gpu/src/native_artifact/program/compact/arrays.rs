@@ -458,11 +458,24 @@ impl Arrays {
         zeroed: bool,
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
+        self.allocate_aligned(b, capacity, element, element.packed_align, zeroed, error)
+    }
+
+    pub(super) fn allocate_aligned(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        capacity: Value,
+        element: &Type,
+        minimum_alignment: usize,
+        zeroed: bool,
+        error: Block,
+    ) -> Result<Vec<Value>, NativeCompileError> {
         let stride = element
             .packed_bytes
             .ok_or_else(|| backend("compact allocator requires a fixed element stride"))?;
         let stride = b.ins().iconst(types::I64, stride as i64);
-        let align = b.ins().iconst(types::I64, element.packed_align as i64);
+        let alignment = element.packed_align.max(minimum_alignment);
+        let align = b.ins().iconst(types::I64, alignment as i64);
         self.observe_backing(b);
         let zeroed = b.ins().iconst(types::I64, i64::from(zeroed));
         if self.register_backing {
