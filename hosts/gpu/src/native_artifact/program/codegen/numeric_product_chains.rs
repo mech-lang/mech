@@ -267,10 +267,13 @@ pub(in crate::native_artifact::program) fn emit_compact_column(
     pairs_and_tail(b, remaining, |b, index, pair| {
         let row = b.ins().iadd_imm(index, 1);
         if pair {
-            let first = chain.column_contribution(b, row);
-            let next_row = b.ins().iadd_imm(row, 1);
-            let second = chain.column_contribution(b, next_row);
-            chain.column_updates(b, [first, second], None);
+            let (view, left) = chain.row_inputs(b, row);
+            let next_view = address(b, view, chain.rows);
+            let next_left = address(b, left, chain.producer_inner);
+            let [dot0, dot1] = paired_terms::emit_contiguous_rows(
+                b, [left, next_left], chain.producer_right, chain.producer_inner,
+            );
+            chain.column_updates(b, [(view, dot0), (next_view, dot1)], None);
         } else {
             chain.column_row(b, row, None);
         }

@@ -140,6 +140,79 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous(
     ).0
 }
 
+fn add_pair(b: &mut FunctionBuilder<'_>, sum: Value, left: Value, right: Value) -> Value {
+    let terms = f64_arithmetic(b, F64Mul, left, right);
+    let low = b.ins().extractlane(terms, 0);
+    let high = b.ins().extractlane(terms, 1);
+    let partial = f64_arithmetic(b, F64Add, sum, low);
+    f64_arithmetic(b, F64Add, partial, high)
+}
+
+/// Each admitted row uses the same checked contiguous right-hand vector.
+/// A shared load supplies both independent dots in their original term order.
+pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
+    b: &mut FunctionBuilder<'_>,
+    [row0, row1]: [Value; 2],
+    shared: Value,
+    count: Value,
+) -> [Value; 2] {
+    let pairs = b.ins().ushr_imm(count, 1);
+    let odd = b.ins().band_imm(count, 1);
+    let zero = b.ins().f64const(0.0);
+    let body = b.create_block();
+    let remainder = b.create_block();
+    let tail = b.create_block();
+    let done = b.create_block();
+    for ty in [types::I64, types::I64, types::I64, types::I64, types::F64, types::F64] {
+        b.append_block_param(body, ty);
+    }
+    for ty in [types::I64, types::I64, types::I64, types::F64, types::F64] {
+        b.append_block_param(remainder, ty);
+    }
+    for _ in 0..2 {
+        b.append_block_param(done, types::F64);
+    }
+    b.ins().brif(
+        pairs,
+        body,
+        &[row0.into(), row1.into(), shared.into(), pairs.into(), zero.into(), zero.into()],
+        remainder,
+        &[row0.into(), row1.into(), shared.into(), zero.into(), zero.into()],
+    );
+    b.switch_to_block(body);
+    let [row0, row1, shared, remaining, sum0, sum1] =
+        <[Value; 6]>::try_from(b.block_params(body)).unwrap();
+    let term = load_pair(b, shared, Direction::Forward);
+    let left0 = load_pair(b, row0, Direction::Forward);
+    let left1 = load_pair(b, row1, Direction::Forward);
+    let sum0 = add_pair(b, sum0, left0, term);
+    let sum1 = add_pair(b, sum1, left1, term);
+    let row0 = b.ins().iadd_imm(row0, 16);
+    let row1 = b.ins().iadd_imm(row1, 16);
+    let shared = b.ins().iadd_imm(shared, 16);
+    let remaining = b.ins().iadd_imm(remaining, -1);
+    b.ins().brif(
+        remaining,
+        body,
+        &[row0.into(), row1.into(), shared.into(), remaining.into(), sum0.into(), sum1.into()],
+        remainder,
+        &[row0.into(), row1.into(), shared.into(), sum0.into(), sum1.into()],
+    );
+    b.switch_to_block(remainder);
+    let [row0, row1, shared, sum0, sum1] = <[Value; 5]>::try_from(b.block_params(remainder)).unwrap();
+    b.ins().brif(odd, tail, &[], done, &[sum0.into(), sum1.into()]);
+    b.switch_to_block(tail);
+    let term = b.ins().load(types::F64, MemFlags::new(), shared, 0);
+    let [sum0, sum1] = [(row0, sum0), (row1, sum1)].map(|(row, sum)| {
+        let left = b.ins().load(types::F64, MemFlags::new(), row, 0);
+        let product = f64_arithmetic(b, F64Mul, left, term);
+        f64_arithmetic(b, F64Add, sum, product)
+    });
+    b.ins().jump(done, &[sum0.into(), sum1.into()]);
+    b.switch_to_block(done);
+    <[Value; 2]>::try_from(b.block_params(done)).unwrap()
+}
+
 /// Each bank and both reached endpoints were checked by its synchronous loan.
 pub(super) fn emit_ordered(
     b: &mut FunctionBuilder<'_>,
@@ -182,11 +255,7 @@ fn emit_loop(
     let [l, r, remaining, sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
     let first = load_pair(b, l, left.1);
     let second = load_pair(b, r, right.1);
-    let terms = f64_arithmetic(b, F64Mul, first, second);
-    let low = b.ins().extractlane(terms, 0);
-    let high = b.ins().extractlane(terms, 1);
-    let partial = f64_arithmetic(b, F64Add, sum, low);
-    let next = f64_arithmetic(b, F64Add, partial, high);
+    let next = add_pair(b, sum, first, second);
     let l_next = b.ins().iadd_imm(l, 2 * left.1.step());
     let r_next = b.ins().iadd_imm(r, 2 * right.1.step());
     let fewer = b.ins().iadd_imm(remaining, -1);
