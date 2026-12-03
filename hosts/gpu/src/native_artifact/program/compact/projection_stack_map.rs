@@ -158,12 +158,11 @@ impl<'a> StackMap<'a> {
         let bytes = b.ins().iconst(types::I64, i64::from(self.bytes));
         let count = b.ins().iconst(types::I64, src.count as i64);
         let first = words.read(b, layout.slot(src.first));
-        emit_compact_range_map(
+        emit_compact_map(
             b,
             region,
             plan,
-            first,
-            count,
+            CompactMapInput::Range { first, count },
             &views,
             &captures,
             Some(CompactMapOutput {

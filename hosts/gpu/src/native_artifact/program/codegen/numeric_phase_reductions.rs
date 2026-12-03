@@ -645,6 +645,7 @@ fn emit_from_views_inner(
         None,
         recorded.then_some(source.maximum),
         None,
+        None,
         miss,
         slots,
     )?;
@@ -669,21 +670,34 @@ pub(in crate::native_artifact) struct CompactMapOutput {
     pub current_rectangle: Option<(Value, Value)>,
 }
 
-/// Emit a checked compact range map or ordered scalar fold. The caller
+pub(in crate::native_artifact) enum CompactMapInput {
+    Range { first: Value, count: Value },
+    Values { data: Value, count: Value },
+}
+
+/// Emit a checked compact map or ordered scalar fold. The caller
 /// retains the captured owners and handles release and replay. A masked result
 /// uses either a complete private copy or scratch for selected write-back.
-pub(in crate::native_artifact) fn emit_compact_range_map(
+pub(in crate::native_artifact) fn emit_compact_map(
     b: &mut FunctionBuilder<'_>,
     region: &crate::native_artifact::program::prepare::numeric_maps::Region,
     plan: &Plan,
-    first: Value,
-    count: Value,
+    input: CompactMapInput,
     matrices: &[[Value; 4]],
     captures: &BTreeMap<u32, Value>,
     output: Option<CompactMapOutput>,
     mask: Option<&crate::native_artifact::program::prepare::numeric_phase::masks::Mask>,
     miss: Block,
 ) -> Result<(Option<Value>, Option<Value>), NativeCompileError> {
+    let (first, count, source_words) = match input {
+        CompactMapInput::Range { first, count } if region.range => (first, count, None),
+        CompactMapInput::Values { data, count } if !region.range => {
+            let first = b.ins().iconst(types::I64, 0);
+            let bytes = b.ins().imul_imm(count, i64::from(region.input_width));
+            (first, count, Some((data, bytes)))
+        }
+        _ => return Err(backend("compact map source differs from its closed region")),
+    };
     let selection = mask
         .map(|mask| super::numeric_map::selection::Selection::new(b, mask, captures))
         .transpose()?;
@@ -713,6 +727,7 @@ pub(in crate::native_artifact) fn emit_compact_range_map(
         None,
         None,
         output.as_ref().and_then(|output| output.current_rectangle),
+        source_words,
         miss,
         None,
     )?;
@@ -777,6 +792,7 @@ pub(super) fn emit_region_with_selection(
         None,
         None,
         None,
+        None,
         miss,
         None,
     )
@@ -817,6 +833,7 @@ pub(super) fn emit_region_recorded(
         None,
         Some(maximum),
         None,
+        None,
         miss,
         slots,
     )
@@ -856,6 +873,7 @@ pub(super) fn emit_region_transactional(
         Some(same_cell),
         None,
         None,
+        None,
         miss,
         slots,
     )
@@ -877,6 +895,7 @@ fn emit_region_selected(
     transaction: Option<&super::numeric_map_dots::cells::SameCell<'_>>,
     recorded: Option<u64>,
     current_rectangle: Option<(Value, Value)>,
+    source_words: Option<(Value, Value)>,
     miss: Block,
     slots: Option<&SourceSlots<'_>>,
 ) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
@@ -918,16 +937,17 @@ fn emit_region_selected(
     } else {
         count
     };
-    for at in [
-        offset_of!(Frame, input),
-        offset_of!(Frame, input_bytes),
-        offset_of!(Frame, output),
-        offset_of!(Frame, capacity_bytes),
-        offset_of!(Frame, output_count),
-        offset_of!(Frame, fold),
-        offset_of!(Frame, next),
+    let (input, input_bytes) = source_words.unwrap_or((zero, zero));
+    for (at, value) in [
+        (offset_of!(Frame, input), input),
+        (offset_of!(Frame, input_bytes), input_bytes),
+        (offset_of!(Frame, output), zero),
+        (offset_of!(Frame, capacity_bytes), zero),
+        (offset_of!(Frame, output_count), zero),
+        (offset_of!(Frame, fold), zero),
+        (offset_of!(Frame, next), zero),
     ] {
-        b.ins().store(MemFlags::new(), zero, frame, at as i32);
+        b.ins().store(MemFlags::new(), value, frame, at as i32);
     }
     if let Some((output, capacity)) = output {
         b.ins().store(

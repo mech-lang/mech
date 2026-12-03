@@ -1010,6 +1010,12 @@ fn define_entry<M: Module>(
             let classes = super::utf8_classes::State::reserve(&mut b, &class_proofs, &flow);
             // Native partition workers keep their caller-owned inputs.
             let reusable_owners = worker.is_none().then_some(&owner_flow);
+            // A selected projection already owns its closed map computations.
+            // Its ordinary source path handles a declined projection.
+            let owns_specialized_map = |site| projections.iter().any(|group| {
+                group.sites.contains(&site)
+                    || group.preceding.as_ref().is_some_and(|map| map.sites.contains(&site))
+            });
             #[cfg(feature = "early-region-emission")]
             let collections = if let Some(unit) = unit {
                 Collections::new_scoped(
@@ -1020,12 +1026,15 @@ fn define_entry<M: Module>(
                     zero,
                     |id| unit.owns_iteration(id),
                     |id| unit.owns_collection(id),
+                    owns_specialized_map,
                 )?
             } else {
-                Collections::new(&mut b, prepared, &layout, reusable_owners, zero)?
+                Collections::new(&mut b, prepared, &layout, reusable_owners, zero, owns_specialized_map)?
             };
             #[cfg(not(feature = "early-region-emission"))]
-            let collections = Collections::new(&mut b, prepared, &layout, reusable_owners, zero)?;
+            let collections = Collections::new(
+                &mut b, prepared, &layout, reusable_owners, zero, owns_specialized_map,
+            )?;
             #[cfg(feature = "early-region-emission")]
             let region_packets = unit
                 .filter(|u| !u.helper && !share_source_packets)

@@ -5,6 +5,8 @@
 mod generator_rows;
 #[path = "diagonal_overwrite.rs"]
 mod diagonal_overwrite;
+#[path = "linear_map_body.rs"]
+mod linear_map_body;
 
 use super::{
     arrays::{self, Arrays},
@@ -17,7 +19,7 @@ use super::{
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
     codegen::{
-        numeric_phase_reductions::{CompactMapOutput, emit_compact_range_map},
+        numeric_phase_reductions::{CompactMapInput, CompactMapOutput, emit_compact_map},
         numeric_transpose,
     },
     prepare::{
@@ -109,6 +111,8 @@ pub(super) struct Collections {
     rectangles: Vec<Option<RectangularMap>>,
     diagonal_overwrites: BTreeMap<u32, diagonal_overwrite::Overwrite>,
     masked_scratch: Option<StackSlot>,
+    linear_maps: Vec<u32>,
+    linear_packet: Option<StackSlot>,
     generators: generator_rows::Generators,
     uniform_f64: Vec<NativeUniformWordCollection>,
 }
@@ -174,9 +178,11 @@ impl Collections {
         layout: &Layout,
         owners: Option<&OwnerFlow>,
         zero: Value,
+        owns_specialized_map: impl Fn(usize) -> bool,
     ) -> Result<Self, NativeCompileError> {
-        let mut collections =
-            Self::new_scoped(b, prepared, layout, owners, zero, |_| true, |_| true)?;
+        let mut collections = Self::new_scoped(
+            b, prepared, layout, owners, zero, |_| true, |_| true, owns_specialized_map,
+        )?;
         if let Some(owners) = owners {
             collections.diagonal_overwrites = prepared
                 .metadata()
@@ -201,6 +207,7 @@ impl Collections {
         zero: Value,
         owns_iteration: impl Fn(usize) -> bool,
         owns_collection: impl Fn(usize) -> bool,
+        owns_specialized_map: impl Fn(usize) -> bool,
     ) -> Result<Self, NativeCompileError> {
         let plan = prepared.plan();
         for definition in plan.collections() {
@@ -327,9 +334,28 @@ impl Collections {
             .map(|bytes| {
                 b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3))
             });
-        let uniform_f64 = facts.uniform_f64_collections().into_iter()
+        let uniform_f64: Vec<_> = facts.uniform_f64_collections().into_iter()
             .filter(|proof| owns_iteration(proof.iteration() as usize) && owns_collection(proof.collection() as usize))
             .collect();
+        let linear_regions = prepared.metadata().numeric_maps.regions.iter()
+            .filter(|region| {
+                region.rectangle.is_none()
+                    && region.reduction.is_none()
+                    && owns_iteration(region.iteration as usize)
+                    && owns_collection(region.collection as usize)
+                    && !owns_specialized_map(region.header as usize)
+                    && plan.values()[region.result as usize].scalar_kind() == Some(NativeScalarKind::F64)
+                    && !prepared.metadata().word_collections.iter().any(|proof| proof.iteration == region.iteration)
+                    && !uniform_f64.iter().any(|proof| proof.iteration() == region.iteration)
+            });
+        let linear_maps = linear_regions.clone().map(|region| region.iteration).collect();
+        // The outlined calls finish before the next collection can bind this
+        // packet. Its captures never escape or alias the private result.
+        let linear_packet = linear_regions.map(linear_map_body::binding_words).max().map(|words| {
+            b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot, (words.max(1) * 8) as u32, 3,
+            ))
+        });
         let generators = generator_rows::Generators::derive(
             b, prepared, zero, owners.is_some(), &owns_iteration, &owns_collection,
         );
@@ -342,6 +368,8 @@ impl Collections {
             rectangles,
             diagonal_overwrites: BTreeMap::new(),
             masked_scratch,
+            linear_maps,
+            linear_packet,
             uniform_f64,
         })
     }
@@ -755,14 +783,91 @@ impl Collections {
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         // The accumulator stays private through every checked source term.
         // The eliminated map and sum each have only the proved next consumer.
-        let (value, _) = emit_compact_range_map(
-            b, region, plan, first, count, &views, &captures, None, None, ordinary,
+        let (value, _) = emit_compact_map(
+            b, region, plan, CompactMapInput::Range { first, count },
+            &views, &captures, None, None, ordinary,
         )?;
         let value = value.ok_or_else(|| backend("compact ordered fold lost its scalar result"))?;
         words.write(b, layout.slot(reduction.scalar), value);
         b.def_var(cursor.index, count);
         arrays.retire(b, words, retire, error);
         b.ins().jump(after, &[]);
+        b.switch_to_block(ordinary);
+        Ok(())
+    }
+
+    fn linear_map<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        arrays: &Arrays,
+        plan: &Plan,
+        region: &Region,
+        cursor: &Cursor,
+        exit: Block,
+        error: Block,
+    ) -> Result<(), NativeCompileError> {
+        let ordinary = b.create_block();
+        let ready = b.create_block();
+        let declined = b.create_block();
+        let failed = b.create_block();
+        b.append_block_param(declined, types::I64);
+        b.set_cold_block(declined);
+        b.set_cold_block(failed);
+        let count = b.use_var(cursor.count);
+        let index = b.use_var(cursor.index);
+        let view = self.view(b, region.collection);
+        let positive = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
+        let bounded = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, (isize::MAX / 8) as i64);
+        let mut fresh = b.ins().band(positive, bounded);
+        for word in [index, view[1], view[2], view[5]] {
+            let empty = b.ins().icmp_imm(IntCC::Equal, word, 0);
+            fresh = b.ins().band(fresh, empty);
+        }
+        b.ins().brif(fresh, ready, &[], ordinary, &[]);
+        b.switch_to_block(ready);
+        // The caller arena observes the original sequence of reservations.
+        let source_order = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
+        let source_order = module.declare_func_in_func(source_order, b.func);
+        let check = b.ins().call(source_order, &[arrays.heap]);
+        let ordered = b.inst_results(check)[0];
+        let allocate = b.create_block();
+        b.ins().brif(ordered, ordinary, &[], allocate, &[]);
+        b.switch_to_block(allocate);
+        let input = if region.range {
+            CompactMapInput::Range { first: b.use_var(cursor.start), count }
+        } else {
+            let source = layout.slot(region.source);
+            let [data, length, capacity] = [0, 1, 2].map(|lane| words.read(b, source + lane));
+            let fits = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+            let same = b.ins().icmp(IntCC::Equal, count, length);
+            let admitted = b.ins().band(fits, same);
+            let valid = b.create_block();
+            b.ins().brif(admitted, valid, &[], ordinary, &[]);
+            b.switch_to_block(valid);
+            CompactMapInput::Values { data, count }
+        };
+        let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
+        let element = layout.ty(region.output).element()?;
+        let mut result = arrays.allocate(b, count, element, false, declined)?;
+        linear_map_body::call(
+            module, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
+            input, &views, &captures, result[0], failed,
+        )?;
+        arrays.work(b, arrays::work_events::CELLS, |_| count);
+        result[1] = count;
+        result[4] = count;
+        self.replace(b, arrays, region.collection, &result, error);
+        b.def_var(cursor.index, count);
+        b.ins().jump(exit, &[]);
+
+        b.switch_to_block(failed);
+        arrays.free_private(b, result[5], error);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(declined);
+        b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
         Ok(())
     }
@@ -934,12 +1039,11 @@ impl Collections {
         };
         // Every reached cell observes the old views. The reusable result
         // publishes its checked cells from scratch only after they all succeed.
-        let (_, selected) = emit_compact_range_map(
+        let (_, selected) = emit_compact_map(
             b,
             region,
             plan,
-            first,
-            columns,
+            CompactMapInput::Range { first, count: columns },
             &views,
             &captures,
             Some(CompactMapOutput {
@@ -1179,10 +1283,14 @@ impl Collections {
             let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else {
                 return Err(backend("compact loop header has no collection cursor"));
             };
-            if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize)
-                && let Some(rectangle) = &self.rectangles[region.collection as usize]
-            {
-                self.rectangular_map(module, b, words, layout, arrays, plan, region, rectangle, cursor, exit, error)?;
+            if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize) {
+                if let Some(rectangle) = &self.rectangles[region.collection as usize] {
+                    self.rectangular_map(
+                        module, b, words, layout, arrays, plan, region, rectangle, cursor, exit, error,
+                    )?;
+                } else if self.linear_maps.contains(&iteration) {
+                    self.linear_map(module, b, words, layout, arrays, plan, region, cursor, exit, error)?;
+                }
             }
             let index = b.use_var(cursor.index);
             let count = b.use_var(cursor.count);

@@ -14,7 +14,7 @@ use crate::native_artifact::{
     program::{
         codegen::{
             numeric_phase_maps::emit_compact_projection_consumers,
-            numeric_phase_reductions::{CompactMapOutput, emit_compact_range_map},
+            numeric_phase_reductions::{CompactMapInput, CompactMapOutput, emit_compact_map},
         },
         prepare::{
             PreparedNativeProgram,
@@ -547,12 +547,11 @@ impl<'a> Transition<'a> {
                     .collect::<BTreeMap<_, _>>();
                 let first = words.read(b, layout.slot(src.first));
                 let count = b.ins().iconst(types::I64, src.count as i64);
-                let (_, selected) = emit_compact_range_map(
+                let (_, selected) = emit_compact_map(
                     b,
                     region,
                     plan,
-                    first,
-                    count,
+                    CompactMapInput::Range { first, count },
                     &views,
                     &captures,
                     Some(CompactMapOutput {
