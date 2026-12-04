@@ -290,18 +290,19 @@ impl View {
         source: Source,
         error: Block,
     ) -> Result<Self, NativeCompileError> {
-        let [data, len, capacity, rows, columns, owner] = arrays::read(words, b, layout, source)
+        let lanes = arrays::read(words, b, layout, source)
             .try_into()
             .map_err(|_| backend("compact F64 operation requires a typed array view"))?;
+        Ok(Self::from_lanes(b, lanes, error))
+    }
+
+    fn from_lanes(
+        b: &mut FunctionBuilder<'_>,
+        [data, len, capacity, rows, columns, owner]: [Value; 6],
+        error: Block,
+    ) -> Self {
         Self::validate(b, data, len, capacity, rows, columns, error);
-        Ok(Self {
-            data,
-            len,
-            capacity,
-            rows,
-            columns,
-            owner,
-        })
+        Self { data, len, capacity, rows, columns, owner }
     }
     fn validate(
         b: &mut FunctionBuilder<'_>, data: Value, len: Value, capacity: Value,

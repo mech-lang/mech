@@ -58,6 +58,34 @@ pub(super) fn declare_import<M: Module>(
         .declare_function(name, Linkage::Import, &signature)
         .map_err(backend)
 }
+/// Terminal F64 fields keep distinct descriptors and disjoint spans in
+/// one reservation in the unobserved terminal entry.
+pub(super) fn allocate_f64_output_pair<M: Module>(
+    module: &mut M,
+    b: &mut FunctionBuilder<'_>,
+    lengths: [Value; 2],
+    heap: Value,
+    error: Block,
+) -> Result<[[Value; 6]; 2], NativeCompileError> {
+    let alloc = declare_import(
+        module, "mech_compact_allocate_owned_inline_f64_output_pair", 3, 1,
+    )?;
+    let alloc = module.declare_func_in_func(alloc, b.func);
+    let call = b.ins().call(alloc, &[heap, lengths[0], lengths[1]]);
+    let first = b.inst_results(call)[0];
+    let allocated = b.ins().icmp_imm(IntCC::NotEqual, first, 0);
+    // The caller replays allocation refusal in its original source order.
+    guard(b, allocated, error, INVALID);
+    let second = b.ins().iadd_imm(first, std::mem::size_of::<Owner>() as i64);
+    let columns = b.ins().iconst(types::I64, 1);
+    Ok(std::array::from_fn(|i| {
+        let length = lengths[i];
+        let owner = [first, second][i];
+        let data = b.ins().load(types::I64, MemFlags::new(), owner, Owner::DATA_OFFSET);
+        [data, length, length, length, columns, owner]
+    }))
+}
+
 fn success(b: &mut FunctionBuilder<'_>, status: Value, error: Block) {
     let next = b.create_block();
     b.ins().brif(status, error, &[status.into()], next, &[]);
@@ -503,39 +531,6 @@ impl Arrays {
             [zero, one, zero]
         });
         Ok(self.result(b, geometry, self.forward_view_geometry.then_some(capacity)))
-    }
-
-    /// Terminal F64 fields keep distinct descriptors and disjoint spans in
-    /// one allocation. Each field keeps the source request in work telemetry.
-    pub(super) fn allocate_f64_output_pair<M: Module>(
-        &self,
-        module: &mut M,
-        b: &mut FunctionBuilder<'_>,
-        lengths: [Value; 2],
-        sites: [usize; 2],
-        error: Block,
-    ) -> Result<[[Value; 6]; 2], NativeCompileError> {
-        let alloc = declare_import(
-            module, "mech_compact_allocate_owned_inline_f64_output_pair", 3, 1,
-        )?;
-        let alloc = module.declare_func_in_func(alloc, b.func);
-        for site in sites {
-            self.source(site);
-            self.observe_backing(b);
-        }
-        let call = b.ins().call(alloc, &[self.heap, lengths[0], lengths[1]]);
-        let first = b.inst_results(call)[0];
-        let allocated = b.ins().icmp_imm(IntCC::NotEqual, first, 0);
-        // The caller replays allocation refusal in its original source order.
-        guard(b, allocated, error, INVALID);
-        let second = b.ins().iadd_imm(first, std::mem::size_of::<Owner>() as i64);
-        let columns = b.ins().iconst(types::I64, 1);
-        Ok(std::array::from_fn(|i| {
-            let length = lengths[i];
-            let owner = [first, second][i];
-            let data = b.ins().load(types::I64, MemFlags::new(), owner, Owner::DATA_OFFSET);
-            [data, length, length, length, columns, owner]
-        }))
     }
 
     /// Keep three positive result spans and their independent owners in one block.

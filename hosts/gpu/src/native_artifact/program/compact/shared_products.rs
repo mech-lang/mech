@@ -1,28 +1,68 @@
 //! A closed two-field result can share the resident ordered matrix-vector
 //! traversal. The ordinary entry handles every case outside these proofs.
 use super::{
-    Arrays, Kernel, Layout, Operation, PreparedNativeProgram, ProductSource, ProductStep, Recipe,
+    Kernel, Layout, Operation, PreparedNativeProgram, ProductSource, ProductStep, Recipe,
     Source, View, Words, arrays,
 };
 use crate::native_artifact::{
     NativeCompileError,
     compact_runtime::INVALID,
-    compiler::{guard, offset},
+    compiler::{backend, compiled_stack_bytes, guard, offset},
     program::{
         codegen::{numeric_binary, numeric_product_epilogues::shared_matvec},
         compact::flow::Flow,
         prepare::{numeric_binary::Kind, numeric_product_packs::Candidate},
     },
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
-use cranelift_frontend::FunctionBuilder;
-use cranelift_module::Module;
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Signature, Value, condcodes::IntCC, types};
+use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchAction as Scalar,
     NativeScalarAggregateAction as Aggregate, NativeScalarOp,
 };
 use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(in crate::native_artifact::program::compact) const REPLAY: &str =
+    "mech_compact_shared_product_replay";
+
+enum ViewSource<'a> {
+    Packet { value: Value, offsets: &'a BTreeMap<usize, usize> },
+    Bound(&'a Words),
+}
+
+struct InputViews<'a> {
+    source: ViewSource<'a>,
+    layout: &'a Layout,
+}
+
+impl InputViews<'_> {
+    fn read(
+        &self, b: &mut FunctionBuilder<'_>, port: Source,
+    ) -> Result<[Value; 6], NativeCompileError> {
+        let (packet, offsets) = match self.source {
+            ViewSource::Packet { value, offsets } => (value, offsets),
+            ViewSource::Bound(words) => {
+                return arrays::read(words, b, self.layout, port).try_into()
+                    .map_err(|_| backend("shared product input requires a typed array view"));
+            }
+        };
+        let value = port.get();
+        let start = self.layout.slot(value);
+        let at = *offsets.get(&start)
+            .ok_or_else(|| backend("shared products require a borrowed input view"))?;
+        if self.layout.ty(value).words != 6 {
+            return Err(backend("shared product input requires a typed array view"));
+        }
+        // Every port uses consecutive ABI lanes in the ordinary input packet.
+        let mut lanes = [packet; 6];
+        for (lane, value) in lanes.iter_mut().enumerate() {
+            *value = b.ins().load(types::I64, MemFlags::new(), packet, offset(at + lane)?);
+        }
+        Ok(lanes)
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Bias {
@@ -120,17 +160,12 @@ fn retained_port(
 /// is representable without another checked rows-by-columns multiply.
 fn read_column(
     b: &mut FunctionBuilder<'_>,
-    words: &Words,
-    layout: &Layout,
+    inputs: &InputViews<'_>,
     port: Source,
     length: Value,
     error: Block,
 ) -> Result<View, NativeCompileError> {
-    let [data, len, capacity, rows, columns, owner] = arrays::read(words, b, layout, port)
-        .try_into()
-        .map_err(|_| crate::native_artifact::compiler::backend(
-            "compact F64 column requires a typed array view",
-        ))?;
+    let [data, len, capacity, rows, columns, owner] = inputs.read(b, port)?;
     let same_length = b.ins().icmp(IntCC::Equal, len, length);
     let same_rows = b.ins().icmp(IntCC::Equal, rows, length);
     let one_column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
@@ -281,30 +316,106 @@ impl Plan {
 
     /// An eligible call returns directly. No input is written. The ordinary
     /// block starts with the original packet and untouched source SSA homes.
-    pub(in crate::native_artifact::program::compact) fn emit<M: Module>(
+    pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+        &self,
+        module: &mut M,
+        layout: &Layout,
+        input_offsets: &BTreeMap<usize, usize>,
+        symbol: &str,
+        signature: &Signature,
+        replay: FuncId,
+    ) -> Result<Json, NativeCompileError> {
+        let entry = module.declare_function(symbol, Linkage::Export, signature)
+            .map_err(backend)?;
+        let mut context = module.make_context();
+        context.func.signature = signature.clone();
+        let mut builder = FunctionBuilderContext::new();
+        {
+            let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
+            let start = b.create_block();
+            b.append_block_params_for_function_params(start);
+            b.switch_to_block(start);
+            let [heap, packet, output] = b.block_params(start) else {
+                return Err(backend("invalid shared product entry signature"));
+            };
+            let [heap, packet, output] = [*heap, *packet, *output];
+            let inputs = InputViews {
+                source: ViewSource::Packet { value: packet, offsets: input_offsets },
+                layout,
+            };
+            let rejected = b.create_block();
+            b.append_block_param(rejected, types::I64);
+            b.set_cold_block(rejected);
+            self.emit(module, &mut b, &inputs, heap, output, rejected)?;
+            // No successful allocation has been published on this path.
+            // Reenter the original native body with unchanged arguments.
+            b.switch_to_block(rejected);
+            let replay = module.declare_func_in_func(replay, b.func);
+            let call = b.ins().call(replay, &[heap, packet, output]);
+            let results = b.inst_results(call).to_vec();
+            b.ins().return_(&results);
+            b.seal_all_blocks();
+            b.finalize();
+        }
+        module.define_function(entry, &mut context).map_err(backend)?;
+        let compiled = context.compiled_code()
+            .ok_or_else(|| backend("shared product entry lacks native code"))?;
+        let mut info = self.summary();
+        info["ordinary_entry"] = json!({
+            "symbol": symbol,
+            "code_bytes": compiled.code_info().total_size,
+            "stack_bytes": compiled_stack_bytes(&compiled.buffer)?,
+        });
+        Ok(info)
+    }
+
+    /// Four independent columns already share the admitted matrix extents.
+    /// Direct packet binding also avoids setting up their ordinary replay.
+    pub(in crate::native_artifact::program::compact) fn reuses_column_extent(&self) -> bool {
+        self.fields.iter()
+            .flat_map(|field| std::iter::once(field.factor).chain(field.bias.map(|bias| bias.value)))
+            .filter(|&port| port != self.matrix)
+            .map(|port| port.get())
+            .collect::<BTreeSet<_>>()
+            .len() == 4
+    }
+
+    pub(in crate::native_artifact::program::compact) fn emit_inline<M: Module>(
         &self,
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
-        arrays: &Arrays,
+        heap: Value,
         output: Value,
     ) -> Result<(), NativeCompileError> {
         let ordinary = b.create_block();
         let rejected = b.create_block();
         b.append_block_param(rejected, types::I64);
         b.set_cold_block(rejected);
+        let inputs = InputViews { source: ViewSource::Bound(words), layout };
+        self.emit(module, b, &inputs, heap, output, rejected)?;
+        b.switch_to_block(rejected);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        Ok(())
+    }
+
+    fn emit<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        inputs: &InputViews<'_>,
+        heap: Value,
+        output: Value,
+        rejected: Block,
+    ) -> Result<(), NativeCompileError> {
         // Inspecting borrowed descriptors has no side effects. The terminal
         // reservation rejects a caller-funded workspace before it reserves
         // any storage, then the ordinary path reports the precise failure.
         // Four distinct column operands can reuse the matrix extent. Keep
         // the existing admission for smaller and aliased operand sets.
-        let reuse_column_extent = self.fields.iter()
-            .flat_map(|field| std::iter::once(field.factor).chain(field.bias.map(|bias| bias.value)))
-            .filter(|&port| port != self.matrix)
-            .map(|port| port.get())
-            .collect::<BTreeSet<_>>()
-            .len() == 4;
+        let reuse_column_extent = self.reuses_column_extent();
         let mut views = BTreeMap::new();
         let ports = std::iter::once(self.matrix)
             .chain(self.fields.iter().map(|f| f.factor))
@@ -318,7 +429,8 @@ impl Plan {
                 continue;
             }
             if let std::collections::btree_map::Entry::Vacant(entry) = views.entry(port.get()) {
-                let view = View::read(b, words, layout, port, rejected)?;
+                let lanes = inputs.read(b, port)?;
+                let view = View::from_lanes(b, lanes, rejected);
                 let borrowed = b.ins().icmp_imm(IntCC::Equal, view.owner, 0);
                 guard(b, borrowed, rejected, INVALID);
                 entry.insert(view);
@@ -340,7 +452,7 @@ impl Plan {
         lengths[reverse] = columns;
         for (i, field) in self.fields.iter().enumerate() {
             if reuse_column_extent {
-                let column = read_column(b, words, layout, field.factor, lengths[1 - i], rejected)?;
+                let column = read_column(b, inputs, field.factor, lengths[1 - i], rejected)?;
                 views.insert(field.factor.get(), column);
             } else {
                 let rhs = &views[&field.factor.get()];
@@ -352,7 +464,7 @@ impl Plan {
             field.factory.check_shape(b, [lengths[i], one], rejected);
             if let Some(bias) = field.bias {
                 if reuse_column_extent {
-                    let column = read_column(b, words, layout, bias.value, lengths[i], rejected)?;
+                    let column = read_column(b, inputs, bias.value, lengths[i], rejected)?;
                     views.insert(bias.value.get(), column);
                 } else {
                     let v = &views[&bias.value.get()];
@@ -370,7 +482,7 @@ impl Plan {
         }
 
         for field in &self.fields {
-            let element = layout.ty(field.result.get()).element()?;
+            let element = inputs.layout.ty(field.result.get()).element()?;
             if element.packed_bytes != Some(8) || element.packed_align != 8 {
                 return Err(crate::native_artifact::compiler::backend(
                     "shared product lost its F64 result layout",
@@ -380,14 +492,11 @@ impl Plan {
         // Both independent, terminal result columns are allocated together.
         // Their ownership and admission depend on the product plan; bias
         // epilogues do not change either result's lifetime.
-        let sites = self.fields.each_ref().map(|field| field.product);
-        let results = arrays.allocate_f64_output_pair(module, b, lengths, sites, rejected)?;
+        let results = arrays::allocate_f64_output_pair(module, b, lengths, heap, rejected)?;
         let factors = [self.forward, reverse].map(|i| views[&self.fields[i].factor.get()].data);
         let destinations = [self.forward, reverse].map(|i| results[i][0]);
         shared_matvec::ordered_pair(b, matrix_data, factors, destinations, rows, columns, true);
         for (i, f) in self.fields.iter().enumerate() {
-            arrays.source(f.product);
-            arrays.work(b, arrays::work_events::CELLS, |_| lengths[i]);
             if let Some(bias) = f.bias {
                 let source = views[&bias.value.get()].data;
                 let result = results[i][0];
@@ -412,8 +521,6 @@ impl Plan {
                     done,
                 );
                 b.switch_to_block(done);
-                arrays.source(bias.site);
-                arrays.work(b, arrays::work_events::CELLS, |_| lengths[i]);
             }
         }
         for (field, view) in self.fields.iter().zip(&results) {
@@ -427,10 +534,6 @@ impl Plan {
             }
         }
         b.ins().return_(&[zero, zero]);
-
-        b.switch_to_block(rejected);
-        b.ins().jump(ordinary, &[]);
-        b.switch_to_block(ordinary);
         Ok(())
     }
 }
