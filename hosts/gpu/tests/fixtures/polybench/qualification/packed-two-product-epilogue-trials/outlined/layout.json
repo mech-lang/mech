@@ -1,0 +1,86 @@
+{
+  "baseline": {
+    "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+    "sizes": {
+      "arithmetic": {
+        "code_bytes": 1956,
+        "stack_bytes": 8256,
+        "symbol": "mech_compact_f64_products"
+      }
+    },
+    "positions": {
+      "object": {
+        "entry": "0x2380",
+        "ordinary": "0x1b80"
+      },
+      "entry": {
+        "entry": "0x10003c900",
+        "ordinary": "0x10003c100"
+      },
+      "whole": {
+        "entry": "0x10003d580",
+        "ordinary": "0x10003cd80"
+      }
+    }
+  },
+  "inline": {
+    "object_sha256": "b969b3f6ca50beb66ddf5b015b2a2a7d5ea104b28d10727637cde1f46c7bfe5a",
+    "sizes": {
+      "arithmetic": {
+        "code_bytes": 3908,
+        "stack_bytes": 8288,
+        "symbol": "mech_compact_f64_products"
+      }
+    },
+    "positions": {
+      "object": {
+        "entry": "0x2b00",
+        "ordinary": "0x1b80"
+      },
+      "entry": {
+        "entry": "0x10003c900",
+        "ordinary": "0x10003b980"
+      },
+      "whole": {
+        "entry": "0x10003d580",
+        "ordinary": "0x10003c600"
+      }
+    }
+  },
+  "outlined": {
+    "object_sha256": "7e37105d61cc42021fe4ca9b6dfb1bf6cbad2ce166bc87112026ec519b13eb81",
+    "sizes": {
+      "arithmetic": {
+        "code_bytes": 1956,
+        "stack_bytes": 8256,
+        "symbol": "mech_compact_f64_products"
+      },
+      "packed_row_chain": {
+        "arithmetic": {
+          "code_bytes": 1936,
+          "stack_bytes": 2128,
+          "symbol": "mech_compact_f64_packed_row_chain"
+        },
+        "private_scratch_bytes": 2048,
+        "selection": "complete four-row bands and scalar producer epilogue"
+      }
+    },
+    "positions": {
+      "object": {
+        "entry": "0x2b80",
+        "ordinary": "0x1b80",
+        "packed": "0x2380"
+      },
+      "entry": {
+        "entry": "0x10003c880",
+        "ordinary": "0x10003b880",
+        "packed": "0x10003c080"
+      },
+      "whole": {
+        "entry": "0x10003d500",
+        "ordinary": "0x10003c500",
+        "packed": "0x10003cd00"
+      }
+    }
+  }
+}

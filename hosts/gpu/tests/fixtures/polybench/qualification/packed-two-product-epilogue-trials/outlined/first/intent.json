@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "outlined-packed-epilogue-chain",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-packed-epilogue-chain/physical-work.json",
+      "sha256": "1ab8a91591bbdb9f45ce969981ff12aeebdeb45ddbb84006ffaa841682e9d140"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-packed-epilogue-chain/edge-candidate/qualification.json",
+      "sha256": "08e8af17e8fd4c968b36e06c96f9863a444680b7c980b2376cf8d4e7e88cfce3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-packed-epilogue-chain/focused-scope.json",
+      "sha256": "beadd0c66168cac359c3773d162ee18c153f7a87a2e7a232d5af3ac63289c59b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-packed-epilogue-chain/intent.md",
+      "sha256": "6b6724d38a773d2ce909fe053d28344ac8c0809cc0f118403b0996cec604b633"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-packed-epilogue-chain/measured.patch",
+      "sha256": "96871fe05e5107fd1a9d713d7a283b3a083765d53017b1539d99f72d2175a0c0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-packed-epilogue-chain/strict-comparison.json",
+      "sha256": "c5e276383b0f4765f9716266f4a8911c7b3afd6d1efdfb6f643b313e99bf1580"
+    }
+  ],
+  "hypothesis": "Dispatch the admitted packed row chain from the ordinary checked adapters. The packed arithmetic is a separate function with two small private banks. It retains the existing scalar producer and row-major consumer epilogues.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "production": {
+    "A": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/qualified/entry/2mm/original/worker",
+        "sample"
+      ],
+      "sha256": "9438396c4c0069464a967797ed55feee8aa81080fade9c3d31343f67cdd45303",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+        "max_absolute_error": 1.4210854715202004e-14
+      }
+    },
+    "B": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/outlined-packed-epilogue-chain/qualified/entry/2mm/original/worker",
+        "sample"
+      ],
+      "sha256": "6687a7fdb350f168c13c3922f2ce9c69a1f8b9696c5fc18cbbf9de20bc68c14b",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+        "max_absolute_error": 1.4210854715202004e-14
+      }
+    },
+    "C": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+        "1"
+      ],
+      "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+        "max_absolute_error": 0.0
+      }
+    }
+  },
+  "relinked": {
+    "linked_A": {
+      "seat": "A",
+      "body": "A",
+      "address": "0x10003c100",
+      "worker_sha256": "9438396c4c0069464a967797ed55feee8aa81080fade9c3d31343f67cdd45303",
+      "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3"
+    },
+    "linked_B": {
+      "seat": "A",
+      "body": "B",
+      "address": "0x10003c100",
+      "worker_sha256": "82bed43e873ef1ef1b4d4d518c57dfe88d342761285d976fbc414507e7b119c0",
+      "object_sha256": "6160d0a94deb8b0f81ba548c18beb1dfc12731c82649198fc18c870cc69a95f9"
+    }
+  }
+}
