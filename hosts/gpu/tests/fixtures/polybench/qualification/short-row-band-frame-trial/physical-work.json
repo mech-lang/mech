@@ -1,0 +1,80 @@
+{
+  "baseline": {
+    "original": {
+      "Object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+      "frame_bytes": 8256,
+      "code_bytes": 1956,
+      "counts": {
+        "frame reserve": 1,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 6624
+      },
+      "trace_sha256": "1be82cfc9c1207558c80c3019529fcd85a9dc8a85c89084346124a8cc51b0199"
+    },
+    "decoded": {
+      "Object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+      "frame_bytes": 8256,
+      "code_bytes": 1956,
+      "counts": {
+        "frame reserve": 1,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 6624
+      },
+      "trace_sha256": "967c9a47cb9989176f72e0b358758fdc7309f2c0186d41567b50150af5d97854"
+    }
+  },
+  "large": {
+    "original": {
+      "Object_sha256": "6bb72bc7cd4d094afe3eb1f5caac4e637b0c495b28e72d4b905f85a7f0e72dd5",
+      "frame_bytes": 8256,
+      "code_bytes": 1956,
+      "counts": {
+        "frame reserve": 0,
+        "fmul.2d": 0,
+        "fadd.2d": 0,
+        "ld1r.2d": 0
+      },
+      "trace_sha256": "2a369336230b09629e8b538986748b391aff8fa80f44fefc637ebec776288c01"
+    },
+    "decoded": {
+      "Object_sha256": "6bb72bc7cd4d094afe3eb1f5caac4e637b0c495b28e72d4b905f85a7f0e72dd5",
+      "frame_bytes": 8256,
+      "code_bytes": 1956,
+      "counts": {
+        "frame reserve": 0,
+        "fmul.2d": 0,
+        "fadd.2d": 0,
+        "ld1r.2d": 0
+      },
+      "trace_sha256": "d92473fdf4692b352510f6825a093c17759f5348aa74579478d29a9395330dbb"
+    }
+  },
+  "short": {
+    "original": {
+      "Object_sha256": "6bb72bc7cd4d094afe3eb1f5caac4e637b0c495b28e72d4b905f85a7f0e72dd5",
+      "frame_bytes": 1088,
+      "code_bytes": 1956,
+      "counts": {
+        "frame reserve": 1,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 6624
+      },
+      "trace_sha256": "e9221781fbee457b6d8814fb3e66d027b3e5d4b8e680d00ba557219cf583001b"
+    },
+    "decoded": {
+      "Object_sha256": "6bb72bc7cd4d094afe3eb1f5caac4e637b0c495b28e72d4b905f85a7f0e72dd5",
+      "frame_bytes": 1088,
+      "code_bytes": 1956,
+      "counts": {
+        "frame reserve": 1,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 6624
+      },
+      "trace_sha256": "0056e23a14d12a0d77151f8c9b0228168302b37b6cc059d58e43683e9f178038"
+    }
+  }
+}
