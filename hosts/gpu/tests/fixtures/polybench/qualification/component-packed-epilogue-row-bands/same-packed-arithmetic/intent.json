@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "packed-epilogue-alignment-only",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-packed-epilogue-bands/placement.json",
+      "sha256": "f69a7b54d135f514336b24b0b7e5e5ddbe0d91ea6b16f9511df7de25de0f0bfc"
+    }
+  ],
+  "hypothesis": "The same packed arithmetic can occupy one executable page in both ordinary workers. Time the original and aligned executables with fresh matched strict C.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
