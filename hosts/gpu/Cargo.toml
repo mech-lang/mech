@@ -18,6 +18,7 @@ default = []
 # Standalone compact links request this ABI when the Object imports it.
 compact-native-paired-outputs = []
 compact-native-inline-pair = ["compact-native-paired-outputs"]
+compact-native-inline-single = ["compact-native-inline-pair"]
 compact-native-grouped-outputs = ["compact-native-paired-outputs"]
 canonical-native-runtime = ["mech-engine/native-artifact", "mech-engine/integer_bits"]
 canonical-native = ["canonical-native-runtime", "aot", "dep:toml_edit"]

@@ -284,6 +284,17 @@ pub(super) unsafe fn release(
 ) -> Result<(), u64> {
     // SAFETY: the caller validated this current registered, unreferenced owner.
     let record = unsafe { &*owner };
+    #[cfg(all(
+        target_arch = "aarch64", target_os = "macos",
+        any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+    ))]
+    if record.alignment_and_mapping == INLINE_SINGLE_TAG {
+        heap.remove_slot(record.slot);
+        heap.counters.live_payload_bytes -= bytes as u64;
+        // SAFETY: this descriptor and its payload are part of OwnerStorage.
+        unsafe { owner.drop_in_place() };
+        return Ok(());
+    }
     let side = match record.alignment_and_mapping {
         FIRST => 0,
         SECOND => 1,
@@ -564,6 +575,46 @@ mod tests {
         assert_eq!(heap.counters.payload_requests, before);
     }
 
+    #[cfg(all(
+        target_arch = "aarch64", target_os = "macos",
+        any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+    ))]
+    #[test]
+    fn single_terminal_result_keeps_live_output_and_reuses_retired_space() {
+        let mut storage = OwnerStorage::default();
+        let inline = ptr::addr_of_mut!(storage.inline_pair).cast::<u8>();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let reserve = |heap: &mut Heap<'_>, length| {
+            let result = unsafe { mech_compact_allocate_owned_inline_f64_output(heap, length) };
+            assert_ne!(result.data, 0);
+            result.owner_or_status as *mut Owner
+        };
+        let first = reserve(&mut heap, 42);
+        assert!(!first.is_null());
+        assert_eq!(unsafe { (*first).data }, inline);
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, first) }, 0);
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+
+        let reused = reserve(&mut heap, INLINE_BYTES / 8);
+        assert!(!reused.is_null());
+        assert_eq!(unsafe { (*reused).data }, inline);
+        unsafe { inline.cast::<u64>().write(37) };
+        let next = reserve(&mut heap, 46);
+        assert!(!next.is_null());
+        assert_ne!(unsafe { (*next).data }, inline);
+        assert_eq!(unsafe { inline.cast::<u64>().read() }, 37);
+        assert_eq!(heap.counters.live_payload_bytes, INLINE_BYTES as u64 + 8 * 46);
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, next) }, 0);
+        assert_eq!(heap.counters.live_payload_bytes, INLINE_BYTES as u64);
+        heap.discard_private();
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+        assert_eq!(heap.counters.payload_requests, 3);
+        assert!(reserve(&mut heap, 0).is_null());
+        let rejected = unsafe { mech_compact_allocate_owned_inline_f64_output(&mut heap, usize::MAX) };
+        assert_eq!(rejected.data, 0);
+        assert_eq!(heap.counters.payload_requests, 3);
+    }
+
     #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
     #[test]
     fn terminal_pair_starts_with_one_reference_per_result() {
@@ -595,6 +646,82 @@ mod tests {
 
 #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
 use {super::OwnerRegistry, std::num::NonZeroUsize};
+
+/// Reserve one fully overwritten final F64 result with its sole reference.
+/// An automatic heap can use its exclusive inline payload when it is empty.
+/// Caller-funded requests replay against their original source allocation order.
+///
+/// # Safety
+/// `context` is the current exclusive heap. The caller fully initializes the
+/// returned owner's payload before publishing the final view.
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_owned_inline_f64_output(
+    context: *mut Heap<'_>,
+    length: usize,
+) -> super::BackingResult {
+    // SAFETY: the native entry supplies its current exclusive heap.
+    let Some(heap) = (unsafe { context.as_mut() }) else {
+        return Err(INVALID).into();
+    };
+    if heap.workspace().is_some() {
+        return Err(INVALID).into();
+    }
+    const CELL_BYTES: usize = size_of::<f64>();
+    if length == 0 {
+        return Ok([align_of::<f64>() as u64, 0, 0, 1, 0, 0]).into();
+    }
+    if length <= INLINE_BYTES / CELL_BYTES {
+        let bytes = length * CELL_BYTES;
+        if let Some(payload) = OutputPair::inline_block(heap, bytes) {
+            let owner = heap.owner_storage().expect("inline backing has owner storage");
+            // SAFETY: the reservation is empty, the first descriptor is
+            // vacant, and the payload is a disjoint aligned span of `bytes`.
+            unsafe {
+                owner.as_ptr().write(Owner {
+                    references: 1,
+                    slot: 0,
+                    data: payload.cast(),
+                    capacity: length,
+                    stride: CELL_BYTES,
+                    alignment_and_mapping: INLINE_SINGLE_TAG,
+                });
+            }
+            heap.first_owner = owner.as_ptr();
+            heap.account_allocation(bytes, false);
+            return super::BackingResult {
+                data: payload as u64,
+                owner_or_status: owner.as_ptr() as u64,
+            };
+        }
+    }
+    allocate_owned_single(heap, length)
+}
+
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+))]
+#[cold]
+#[inline(never)]
+fn allocate_owned_single(heap: &mut Heap<'_>, length: usize) -> super::BackingResult {
+    let allocation = heap.allocate(length, size_of::<f64>(), align_of::<f64>(), false);
+    if let Ok(view) = &allocation {
+        let owner = view[5] as *mut Owner;
+        // SAFETY: a positive successful allocation has a fresh registered owner.
+        unsafe { (*owner).references = 1 };
+    }
+    allocation.into()
+}
+
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+))]
+const INLINE_SINGLE_TAG: usize = ALIGNMENT | 8;
 
 /// Reserve both final writable spans and their sole published references.
 /// The returned pointer is the first of two contiguous owner records.
@@ -703,6 +830,13 @@ pub(super) unsafe fn release_inline(heap: &mut Heap<'_>, owner: NonNull<Owner>) 
         return false;
     }
     match (record.alignment_and_mapping, record.slot) {
+        #[cfg(all(
+            target_arch = "aarch64", target_os = "macos",
+            any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+        ))]
+        (INLINE_SINGLE_TAG, 0) if heap.first_owner == owner.as_ptr() => {
+            heap.first_owner = ptr::null_mut();
+        }
         (tag, 0) if tag == INLINE_TAGS[0] && heap.first_owner == owner.as_ptr() => {
             heap.first_owner = ptr::null_mut();
         }
@@ -713,8 +847,7 @@ pub(super) unsafe fn release_inline(heap: &mut Heap<'_>, owner: NonNull<Owner>) 
         }
         _ => return false,
     }
-    // These tags are issued only for a fully checked inline pair. Its capacity
-    // still describes the original (unrounded) F64 payload.
+    // Inline results retain the original, unrounded F64 payload capacity.
     heap.counters.live_payload_bytes -= record.capacity as u64 * size_of::<f64>() as u64;
     unsafe { owner.as_ptr().drop_in_place() };
     true

@@ -547,8 +547,13 @@ fn wrapper<M: Module>(
         b.switch_to_block(entry);
         let args = b.block_params(entry).to_vec();
         let normal = fallback.is_some();
+        let inline_result = normal
+            && !observe
+            && streamed_body.is_some()
+            && cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64;
         let bounded_route = fallback
-            .filter(|_| plan.steps.iter().any(|s| s.transposed_left))
+            .filter(|_| !inline_result && plan.steps.iter().any(|s| s.transposed_left))
             .map(|id| (b.create_block(), module.declare_func_in_func(id, b.func)));
         if let Some((target, _)) = bounded_route {
             // Caller-funded source allocations retain their original order
@@ -570,7 +575,7 @@ fn wrapper<M: Module>(
         b.append_block_param(allocation_error, types::I64);
         b.set_cold_block(allocation_error);
         let mut output = None;
-        let storage = if normal {
+        let storage = if normal && !inline_result {
             Some(Arrays::new(
                 compiler_inputs,
                 module,
@@ -581,7 +586,22 @@ fn wrapper<M: Module>(
         } else {
             None
         };
-        let pointer = if let Some(storage) = &storage {
+        let pointer = if inline_result {
+            // The allocator declines caller-funded heaps before any storage
+            // is reserved. The untouched fallback retains source-order fees.
+            let view = arrays::allocate_inline_f64_output(
+                module,
+                &mut b,
+                args[0],
+                ready.result.count,
+                ready.result.rows,
+                ready.result.columns,
+                allocation_error,
+            )?;
+            let pointer = view[0];
+            output = Some(view.to_vec());
+            pointer
+        } else if let Some(storage) = &storage {
             storage.source(origin);
             let mut view = storage.allocate(
                 &mut b,
@@ -714,22 +734,24 @@ fn wrapper<M: Module>(
         } else {
             b.ins().call(kernel, &[packet, pointer]);
         }
-        if let (Some(view), Some(storage)) = (output, &storage) {
-            for (ordinal, (step, count)) in plan.steps.iter().zip(ready.counts).enumerate() {
-                if step.placement == Placement::Cell {
-                    continue;
-                }
-                storage.source(step.site);
-                storage.work(&mut b, arrays::work_events::CELLS, |b| {
-                    if ordinal == 0 && let Some(single) = ready.streamed_column {
-                        let zero = b.ins().iconst(types::I64, 0);
-                        b.ins().select(single, zero, count)
-                    } else {
-                        count
+        if let Some(view) = output {
+            if let Some(storage) = &storage {
+                for (ordinal, (step, count)) in plan.steps.iter().zip(ready.counts).enumerate() {
+                    if step.placement == Placement::Cell {
+                        continue;
                     }
-                });
+                    storage.source(step.site);
+                    storage.work(&mut b, arrays::work_events::CELLS, |b| {
+                        if ordinal == 0 && let Some(single) = ready.streamed_column {
+                            let zero = b.ins().iconst(types::I64, 0);
+                            b.ins().select(single, zero, count)
+                        } else {
+                            count
+                        }
+                    });
+                }
+                storage.retain(&mut b, view[5]);
             }
-            storage.retain(&mut b, view[5]);
             for (i, value) in view.into_iter().enumerate() {
                 b.ins().store(MemFlags::new(), value, args[2], offset(i)?);
             }

@@ -86,6 +86,23 @@ pub(super) fn allocate_f64_output_pair<M: Module>(
     }))
 }
 
+/// Reserve an already owned F64 result. A miss replays the checked source.
+pub(super) fn allocate_inline_f64_output<M: Module>(
+    module: &mut M,
+    b: &mut FunctionBuilder<'_>,
+    heap: Value,
+    count: Value,
+    rows: Value,
+    columns: Value,
+    error: Block,
+) -> Result<[Value; 6], NativeCompileError> {
+    let alloc = declare_import(module, "mech_compact_allocate_owned_inline_f64_output", 2, 2)?;
+    let alloc = module.declare_func_in_func(alloc, b.func);
+    let call = b.ins().call(alloc, &[heap, count]);
+    let (data, owner) = backing_result(b, call, error);
+    Ok([data, count, count, rows, columns, owner])
+}
+
 fn success(b: &mut FunctionBuilder<'_>, status: Value, error: Block) {
     let next = b.create_block();
     b.ins().brif(status, error, &[status.into()], next, &[]);
