@@ -1,0 +1,121 @@
+{
+  "eligible_for_timing": true,
+  "original_and_decoded_counts": {
+    "A": {
+      "original": {
+        "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3",
+        "code_bytes": 2028,
+        "stack_bytes": 128,
+        "reached_ops": {
+          "cmp": 2545,
+          "subs": 95,
+          "cset": 456,
+          "fmul.2d": 4806,
+          "fadd": 2835,
+          "fmul": 1047,
+          "fsqrt": 38,
+          "ccmp": 529,
+          "fadd.2d": 3912,
+          "fdiv": 779
+        },
+        "probe_sha256": "41ef4efc34b839c6501813cae335dc486a25496f1df9e131c29a76dfee84cba8"
+      },
+      "decoded": {
+        "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3",
+        "code_bytes": 2028,
+        "stack_bytes": 128,
+        "reached_ops": {
+          "cmp": 2545,
+          "subs": 95,
+          "cset": 456,
+          "fmul.2d": 4806,
+          "fadd": 2835,
+          "fmul": 1047,
+          "fsqrt": 38,
+          "ccmp": 529,
+          "fadd.2d": 3912,
+          "fdiv": 779
+        },
+        "probe_sha256": "35d3d28c74076a8a5f598d03a766e55b7bf7f8a8ab3c317fc3f75ee31e410025"
+      }
+    },
+    "B": {
+      "original": {
+        "object_sha256": "b549466166ad28886c2f20a680124513f890fb3503e8b83c445bbfaca490ad17",
+        "code_bytes": 1968,
+        "stack_bytes": 128,
+        "reached_ops": {
+          "cmp": 2545,
+          "subs": 95,
+          "cset": 456,
+          "fmul.2d": 4806,
+          "fadd": 2835,
+          "fmul": 1047,
+          "fsqrt": 38,
+          "ccmp": 279,
+          "fadd.2d": 3912,
+          "fdiv": 779
+        },
+        "probe_sha256": "b094bfb96767a1859646bcebf23e9ffc36aa71de4cf6256f22b1483065d2e0cf"
+      },
+      "decoded": {
+        "object_sha256": "b549466166ad28886c2f20a680124513f890fb3503e8b83c445bbfaca490ad17",
+        "code_bytes": 1968,
+        "stack_bytes": 128,
+        "reached_ops": {
+          "cmp": 2545,
+          "subs": 95,
+          "cset": 456,
+          "fmul.2d": 4806,
+          "fadd": 2835,
+          "fmul": 1047,
+          "fsqrt": 38,
+          "ccmp": 279,
+          "fadd.2d": 3912,
+          "fdiv": 779
+        },
+        "probe_sha256": "4e93b6c6eafd6e083576fddc1eb32c3c83d763c26e8170309276d37e8779403b"
+      }
+    }
+  },
+  "protected": {
+    "bicg": {
+      "original": [
+        "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204",
+        "c445e82a7d7a52ec1a342e04938da6fa5bd8c41e975cc3663062dfa98d2273e3",
+        "519a91784fff2e1d41c4621440173ea747eb62a31720cc0741fde459e17b7381"
+      ],
+      "decoded": [
+        "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204",
+        "c445e82a7d7a52ec1a342e04938da6fa5bd8c41e975cc3663062dfa98d2273e3",
+        "519a91784fff2e1d41c4621440173ea747eb62a31720cc0741fde459e17b7381"
+      ]
+    },
+    "mvt": {
+      "original": [
+        "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd",
+        "3b4b9e1a7e145f3d868f06f9a25daedbd5c3c0781569947b0d324349ee84d805",
+        "8258ac9146983263959a8e4cd91d0b17f09fcf1f25f053d23ce712e3fc9855f4"
+      ],
+      "decoded": [
+        "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd",
+        "3b4b9e1a7e145f3d868f06f9a25daedbd5c3c0781569947b0d324349ee84d805",
+        "8258ac9146983263959a8e4cd91d0b17f09fcf1f25f053d23ce712e3fc9855f4"
+      ]
+    },
+    "durbin": {
+      "original": [
+        "ff30ae639be884603cfcc2b7fbe2735908d5ba9764cfd67bab663c77ec0752b5",
+        "406a5b3ccc13b179347fa2cd5259e2ffb5331e77a23af2deefc7405c6bf8b573",
+        "7a25a5b612a3a99e7b529efa33b5900391866cce7f3fc8714d567c888d2c097c"
+      ],
+      "decoded": [
+        "ff30ae639be884603cfcc2b7fbe2735908d5ba9764cfd67bab663c77ec0752b5",
+        "406a5b3ccc13b179347fa2cd5259e2ffb5331e77a23af2deefc7405c6bf8b573",
+        "7a25a5b612a3a99e7b529efa33b5900391866cce7f3fc8714d567c888d2c097c"
+      ]
+    }
+  },
+  "edge_qualification_sha256": "0bcd68d46f33e3deec1d4aa2697eaf3728948f05e9154d59a13adb4e84be8cd8",
+  "source_patch_sha256": "9fb21136ef6ac594997ad80e8b33b5a24dbc55c3e445588770301d0b800c3f23"
+}
