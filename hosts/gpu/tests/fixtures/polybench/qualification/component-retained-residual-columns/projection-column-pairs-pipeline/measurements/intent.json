@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-column-pairs-pipeline",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-pairs-pipeline/physical-work.json",
+      "sha256": "25ce4b4b04377a747c1a8dc94132dfd2f872e417b534f4edec86b513e727a97c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-pairs-pipeline/replay/receipt.json",
+      "sha256": "db046dc54b317d6d0ca2f8a495ca0d1e0424699c91b7878002c30381f7bd707e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-pairs-pipeline/intent.md",
+      "sha256": "fd269e9e5a2b5c4df392c7eb017c9e8030e5e316b7c4a4d5d260df28b2ab4bb1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-pairs-pipeline/measured.patch",
+      "sha256": "b3ab77daeeadb542cd239994d5e7b1c0d78a5fdc9d245de6c3f9bb2d37361280"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-pairs-pipeline/full-scope.json",
+      "sha256": "6e84833fa54f0c32b04c5997e73be9068fce992c956b7035cf5b0a74ff8d4098"
+    }
+  ],
+  "hypothesis": "Feed each updated residual row directly into the next pivot's ordered dot. Keep the reduction order, retain the residual pair and use the existing private publication and replay.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

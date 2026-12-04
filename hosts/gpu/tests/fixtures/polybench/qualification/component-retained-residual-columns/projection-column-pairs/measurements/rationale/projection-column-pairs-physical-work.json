@@ -1,0 +1,122 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "928c0b4f1d7c490968835d1a46da2797427e1e670b44efd54b422b9994d215dc",
+      "trace_sha256": "9a0626f821b175be3e66dbfe1f4f208fc4c22e17f5a8f73b6930801709fc578b",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "numerical_body_residual_cells_stored": 8700,
+      "counts": {
+        "sp str": 1,
+        "sp stp": 3,
+        "via pointer ldr": 10200,
+        "sp ldp": 3,
+        "sp ldr": 1,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "via pointer str": 855,
+        "fmul.d": 600,
+        "fsub": 300,
+        "residual store": 4500,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "fsub.2d": 4200
+      },
+      "code_bytes": 3532,
+      "stack_bytes": 592
+    },
+    "decoded": {
+      "object_sha256": "928c0b4f1d7c490968835d1a46da2797427e1e670b44efd54b422b9994d215dc",
+      "trace_sha256": "4088506e4102e31726865bc433da27d032450fc00fc4762fc0da3709ce448a4f",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "numerical_body_residual_cells_stored": 8700,
+      "counts": {
+        "sp str": 1,
+        "sp stp": 3,
+        "via pointer ldr": 10200,
+        "sp ldp": 3,
+        "sp ldr": 1,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "via pointer str": 855,
+        "fmul.d": 600,
+        "fsub": 300,
+        "residual store": 4500,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "fsub.2d": 4200
+      },
+      "code_bytes": 3532,
+      "stack_bytes": 592
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "da16b10b4a5480f2817c690ef14aebbf997398460dcfa87476c94778f713eb2e",
+      "trace_sha256": "f06235ee8892cc718646759e7afee1bf0f5cd0051c299bb67d6c66889c4b5ed5",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "numerical_body_residual_cells_stored": 600,
+      "counts": {
+        "sp stp": 4,
+        "via pointer ldr": 600,
+        "sp ldp": 4,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 0,
+        "via pointer str": 1245,
+        "fmul.d": 600,
+        "fsub": 300,
+        "fmul.2d": 0,
+        "fadd.2d": 0,
+        "fsub.2d": 0,
+        "sp str": 316,
+        "retained inner ldr": 2310,
+        "retained inner fmul.2d": 8400,
+        "retained inner fadd.2d": 4200,
+        "retained inner str": 210,
+        "retained inner fsub.2d": 4200,
+        "sp ldr": 375,
+        "residual store": 600,
+        "fdiv": 600
+      },
+      "code_bytes": 6400,
+      "stack_bytes": 5568
+    },
+    "decoded": {
+      "object_sha256": "da16b10b4a5480f2817c690ef14aebbf997398460dcfa87476c94778f713eb2e",
+      "trace_sha256": "2c1e4d5d5bb782fa1024e4bb586a003eebb0899dc53ba4e824d2f63a171a25be",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "numerical_body_residual_cells_stored": 600,
+      "counts": {
+        "sp stp": 4,
+        "via pointer ldr": 600,
+        "sp ldp": 4,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 0,
+        "via pointer str": 1245,
+        "fmul.d": 600,
+        "fsub": 300,
+        "fmul.2d": 0,
+        "fadd.2d": 0,
+        "fsub.2d": 0,
+        "sp str": 316,
+        "retained inner ldr": 2310,
+        "retained inner fmul.2d": 8400,
+        "retained inner fadd.2d": 4200,
+        "retained inner str": 210,
+        "retained inner fsub.2d": 4200,
+        "sp ldr": 375,
+        "residual store": 600,
+        "fdiv": 600
+      },
+      "code_bytes": 6400,
+      "stack_bytes": 5568
+    }
+  }
+}

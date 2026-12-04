@@ -1,0 +1,972 @@
+{
+  "compact-127": {
+    "entry_samples": 3614,
+    "routine_samples": {
+      "entry": 109,
+      "mech_compact_numeric_5": 3495
+    },
+    "external_samples": [
+      [
+        "_xzm_xzone_malloc_small_freelist",
+        4
+      ],
+      [
+        "xzm_malloc",
+        3
+      ],
+      [
+        "_xzm_xzone_malloc",
+        2
+      ],
+      [
+        "mech_compact_allocate_f64_output_group",
+        1
+      ]
+    ],
+    "hot_instructions": [
+      [
+        [
+          "mech_compact_numeric_5",
+          3852,
+          [
+            "fsub.2d",
+            "v3, v3, v0"
+          ]
+        ],
+        588
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3824,
+          [
+            "fmul.2d",
+            "v0, v15, v13[0]"
+          ]
+        ],
+        462
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3796,
+          [
+            "str",
+            "q15, [x8]"
+          ]
+        ],
+        241
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3880,
+          [
+            "fmul.2d",
+            "v0, v15, v10[1]"
+          ]
+        ],
+        218
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3776,
+          [
+            "fadd.2d",
+            "v15, v15, v0"
+          ]
+        ],
+        93
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3748,
+          [
+            "fmul.2d",
+            "v0, v21, v30[0]"
+          ]
+        ],
+        89
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3964,
+          [
+            "fsub.2d",
+            "v31, v31, v0"
+          ]
+        ],
+        88
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          5084,
+          [
+            "str",
+            "q10, [sp, #0x14c0]"
+          ]
+        ],
+        87
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3908,
+          [
+            "fsub.2d",
+            "v17, v17, v0"
+          ]
+        ],
+        77
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          4796,
+          [
+            "ldr",
+            "q13, [sp, #0x1530]"
+          ]
+        ],
+        75
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3720,
+          [
+            "fadd.2d",
+            "v15, v15, v0"
+          ]
+        ],
+        75
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          5068,
+          [
+            "str",
+            "q9, [sp, #0x14d0]"
+          ]
+        ],
+        68
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          5100,
+          [
+            "str",
+            "q11, [sp, #0x14b0]"
+          ]
+        ],
+        61
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3936,
+          [
+            "fmul.2d",
+            "v0, v15, v28[0]"
+          ]
+        ],
+        59
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          4140,
+          [
+            "mov.d",
+            "x0, v0[0]"
+          ]
+        ],
+        50
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3692,
+          [
+            "fmul.2d",
+            "v0, v7, v11[1]"
+          ]
+        ],
+        47
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3536,
+          [
+            "ldr",
+            "q21, [x7, #0xd20]"
+          ]
+        ],
+        42
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          4804,
+          [
+            "ldr",
+            "q13, [sp, #0x1560]"
+          ]
+        ],
+        41
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3844,
+          [
+            "fsub.2d",
+            "v1, v1, v0"
+          ]
+        ],
+        39
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3624,
+          [
+            "ldr",
+            "q28, [x10, #0x80]"
+          ]
+        ],
+        37
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3544,
+          [
+            "ldr",
+            "q25, [x7, #0xf00]"
+          ]
+        ],
+        37
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          4784,
+          [
+            "str",
+            "d28, [x0, x7]"
+          ]
+        ],
+        35
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3524,
+          [
+            "ldr",
+            "q16, [x7, #0xa50]"
+          ]
+        ],
+        33
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3664,
+          [
+            "fadd.2d",
+            "v15, v15, v0"
+          ]
+        ],
+        25
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3816,
+          [
+            "fmul.2d",
+            "v0, v15, v14[1]"
+          ]
+        ],
+        24
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3856,
+          [
+            "fmul.2d",
+            "v0, v15, v11[0]"
+          ]
+        ],
+        24
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3872,
+          [
+            "fmul.2d",
+            "v0, v15, v10[0]"
+          ]
+        ],
+        24
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3848,
+          [
+            "fmul.2d",
+            "v0, v15, v12[1]"
+          ]
+        ],
+        21
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3512,
+          [
+            "ldr",
+            "q22, [x7, #0x780]"
+          ]
+        ],
+        21
+      ],
+      [
+        [
+          "entry",
+          1344,
+          [
+            "str",
+            "q18, [x3, #0x30]"
+          ]
+        ],
+        21
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3836,
+          [
+            "fsub.2d",
+            "v2, v2, v0"
+          ]
+        ],
+        20
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3840,
+          [
+            "fmul.2d",
+            "v0, v15, v12[0]"
+          ]
+        ],
+        20
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3864,
+          [
+            "fmul.2d",
+            "v0, v15, v11[1]"
+          ]
+        ],
+        20
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3792,
+          [
+            "fadd.2d",
+            "v15, v15, v0"
+          ]
+        ],
+        17
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3788,
+          [
+            "fmul.2d",
+            "v0, v31, v26[1]"
+          ]
+        ],
+        16
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3828,
+          [
+            "fsub.2d",
+            "v4, v4, v0"
+          ]
+        ],
+        15
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3952,
+          [
+            "fmul.2d",
+            "v0, v15, v26[0]"
+          ]
+        ],
+        15
+      ],
+      [
+        [
+          "entry",
+          1768,
+          [
+            "ldr",
+            "x1, [sp, #0x70f8]"
+          ]
+        ],
+        15
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3860,
+          [
+            "fsub.2d",
+            "v5, v5, v0"
+          ]
+        ],
+        14
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3832,
+          [
+            "fmul.2d",
+            "v0, v15, v13[1]"
+          ]
+        ],
+        13
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3808,
+          [
+            "fmul.2d",
+            "v0, v15, v14[0]"
+          ]
+        ],
+        12
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3868,
+          [
+            "fsub.2d",
+            "v7, v7, v0"
+          ]
+        ],
+        11
+      ]
+    ]
+  },
+  "compact-223": {
+    "entry_samples": 2029,
+    "routine_samples": {
+      "entry": 61,
+      "mech_compact_numeric_5": 1964
+    },
+    "external_samples": [
+      [
+        "_xzm_xzone_malloc_small_freelist",
+        3
+      ],
+      [
+        "mech_compact_allocate_f64_output_group",
+        1
+      ]
+    ],
+    "hot_instructions": [
+      [
+        [
+          "mech_compact_numeric_5",
+          3852,
+          [
+            "fsub.2d",
+            "v3, v3, v0"
+          ]
+        ],
+        322
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3824,
+          [
+            "fmul.2d",
+            "v0, v15, v13[0]"
+          ]
+        ],
+        245
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3880,
+          [
+            "fmul.2d",
+            "v0, v15, v10[1]"
+          ]
+        ],
+        136
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3796,
+          [
+            "str",
+            "q15, [x8]"
+          ]
+        ],
+        121
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3776,
+          [
+            "fadd.2d",
+            "v15, v15, v0"
+          ]
+        ],
+        62
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          5084,
+          [
+            "str",
+            "q10, [sp, #0x14c0]"
+          ]
+        ],
+        54
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          4796,
+          [
+            "ldr",
+            "q13, [sp, #0x1530]"
+          ]
+        ],
+        48
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3908,
+          [
+            "fsub.2d",
+            "v17, v17, v0"
+          ]
+        ],
+        43
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3964,
+          [
+            "fsub.2d",
+            "v31, v31, v0"
+          ]
+        ],
+        41
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3720,
+          [
+            "fadd.2d",
+            "v15, v15, v0"
+          ]
+        ],
+        40
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3748,
+          [
+            "fmul.2d",
+            "v0, v21, v30[0]"
+          ]
+        ],
+        37
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          4804,
+          [
+            "ldr",
+            "q13, [sp, #0x1560]"
+          ]
+        ],
+        36
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3692,
+          [
+            "fmul.2d",
+            "v0, v7, v11[1]"
+          ]
+        ],
+        35
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3936,
+          [
+            "fmul.2d",
+            "v0, v15, v28[0]"
+          ]
+        ],
+        33
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          5068,
+          [
+            "str",
+            "q9, [sp, #0x14d0]"
+          ]
+        ],
+        32
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          5100,
+          [
+            "str",
+            "q11, [sp, #0x14b0]"
+          ]
+        ],
+        31
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          4140,
+          [
+            "mov.d",
+            "x0, v0[0]"
+          ]
+        ],
+        31
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          4784,
+          [
+            "str",
+            "d28, [x0, x7]"
+          ]
+        ],
+        29
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3524,
+          [
+            "ldr",
+            "q16, [x7, #0xa50]"
+          ]
+        ],
+        25
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3844,
+          [
+            "fsub.2d",
+            "v1, v1, v0"
+          ]
+        ],
+        24
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3544,
+          [
+            "ldr",
+            "q25, [x7, #0xf00]"
+          ]
+        ],
+        22
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3624,
+          [
+            "ldr",
+            "q28, [x10, #0x80]"
+          ]
+        ],
+        20
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3536,
+          [
+            "ldr",
+            "q21, [x7, #0xd20]"
+          ]
+        ],
+        17
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3848,
+          [
+            "fmul.2d",
+            "v0, v15, v12[1]"
+          ]
+        ],
+        15
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3856,
+          [
+            "fmul.2d",
+            "v0, v15, v11[0]"
+          ]
+        ],
+        14
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3948,
+          [
+            "fsub.2d",
+            "v27, v27, v0"
+          ]
+        ],
+        12
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3664,
+          [
+            "fadd.2d",
+            "v15, v15, v0"
+          ]
+        ],
+        11
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3792,
+          [
+            "fadd.2d",
+            "v15, v15, v0"
+          ]
+        ],
+        11
+      ],
+      [
+        [
+          "entry",
+          1344,
+          [
+            "str",
+            "q18, [x3, #0x30]"
+          ]
+        ],
+        11
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3816,
+          [
+            "fmul.2d",
+            "v0, v15, v14[1]"
+          ]
+        ],
+        10
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3788,
+          [
+            "fmul.2d",
+            "v0, v31, v26[1]"
+          ]
+        ],
+        9
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          4092,
+          [
+            "fmul.d",
+            "d26, d21, v21[0]"
+          ]
+        ],
+        9
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3808,
+          [
+            "fmul.2d",
+            "v0, v15, v14[0]"
+          ]
+        ],
+        8
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3832,
+          [
+            "fmul.2d",
+            "v0, v15, v13[1]"
+          ]
+        ],
+        8
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3836,
+          [
+            "fsub.2d",
+            "v2, v2, v0"
+          ]
+        ],
+        8
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3868,
+          [
+            "fsub.2d",
+            "v7, v7, v0"
+          ]
+        ],
+        8
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3512,
+          [
+            "ldr",
+            "q22, [x7, #0x780]"
+          ]
+        ],
+        8
+      ],
+      [
+        [
+          "entry",
+          1768,
+          [
+            "ldr",
+            "x1, [sp, #0x70f8]"
+          ]
+        ],
+        8
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3780,
+          [
+            "fmul.2d",
+            "v0, v29, v26[0]"
+          ]
+        ],
+        7
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3860,
+          [
+            "fsub.2d",
+            "v5, v5, v0"
+          ]
+        ],
+        7
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3864,
+          [
+            "fmul.2d",
+            "v0, v15, v11[1]"
+          ]
+        ],
+        7
+      ],
+      [
+        [
+          "mech_compact_numeric_5",
+          3872,
+          [
+            "fmul.2d",
+            "v0, v15, v10[0]"
+          ]
+        ],
+        7
+      ]
+    ]
+  }
+}
