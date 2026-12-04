@@ -1,0 +1,1213 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "component",
+  "id": "inline-terminal-f64-pair-recheck/8ecd296c4b6fb394eaeeb563e5c53b131a9c9b0fa02dc1f13fc8712c53a276a8",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "3a18c02c4ac34c3ff1cdfdb81c5963b049fd3c119df5dd2f75f7e350052d07cf"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "f0ce758a76ae3f72fc57d29329fd2f1ce7a2fc7e03f5efb9527572c612af0e9e"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/baseline-qualified/arm/arm.json",
+      "sha256": "38c28d7ad2e0ebfa6611f8c1cb3da614a9be41d3fb3c90f04fa20e9bed4bbf20"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/candidate-qualified/arm/arm.json",
+      "sha256": "0b62d341be809ffdb5118f0d1bdee68d711dc687f763625f75d1dc421cc8d9f7"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-compiler",
+      "sha256": "74f9138ada8d688c9a85249d37db56c0c64cec2d3bbaf1cdccfc3be3b5f43364"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/compiler",
+      "sha256": "615dd29b77ee290e88e29727984a8bd276fbe1586591cb88d88939f97d3b9477"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "bicg",
+    "mvt"
+  ],
+  "actors": {
+    "whole": {
+      "bicg": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/baseline-qualified/arm/whole/arm/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "017e93870accee44dde7dbde8fc666bffce80df247b797779d16cfffa9b2ef28",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/candidate-qualified/arm/whole/arm/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "5b28d61bcb026400ece52af3ea1ba8a6e0039103ca689a971576feefd7a5d13e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/bicg/strict-complete",
+            "whole"
+          ],
+          "sha256": "122736fc29cea956f3f3b06e5a95b34b0e2cabf0b22684787b8d7a3e85892e83",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "mvt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/baseline-qualified/arm/whole/arm/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "af8c2b44c8fdb5fdee93b01c62e1953550b874d7e848ce8d31f2c227e1fd32ee",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/candidate-qualified/arm/whole/arm/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "05875edacdaf9c65dc46024bf12ddcaac0b87f9cd470784ba5e58aa497076c62",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/strict-complete",
+            "whole"
+          ],
+          "sha256": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "bicg": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/baseline-qualified/entry/bicg/original/worker",
+            "sample"
+          ],
+          "sha256": "2ed8cd77c8ae3c27321907ca9a635061f588dba70a005edbd2f1e84e88693cb5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/candidate-qualified/entry/bicg/original/worker",
+            "sample"
+          ],
+          "sha256": "39ff3a2e500f9ca771479f9cb50e46cf99c4984c98d8e9abfd6f726e0dce9de1",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/bicg",
+            "1"
+          ],
+          "sha256": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "mvt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/baseline-qualified/entry/mvt/original/worker",
+            "sample"
+          ],
+          "sha256": "150f0b330edcc1e5e72bb76977ccee48990e2b2aa69eb831605ffbfa30bef1e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/candidate-qualified/entry/mvt/original/worker",
+            "sample"
+          ],
+          "sha256": "4530f65f5826b5f567903e00cb8f6bbfb8ef6954dd17ab13cf3d0cace317f79f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt",
+            "1"
+          ],
+          "sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "screen-whole": {
+      "scope": [
+        "bicg",
+        "mvt"
+      ],
+      "population": [
+        "bicg",
+        "mvt"
+      ],
+      "group": "screen",
+      "lane": "whole",
+      "seed": 15044753900351560285,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ABC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        }
+      ]
+    },
+    "screen-entry": {
+      "scope": [
+        "bicg",
+        "mvt"
+      ],
+      "population": [
+        "bicg",
+        "mvt"
+      ],
+      "group": "screen",
+      "lane": "entry",
+      "seed": 2580599532304900547,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        }
+      ]
+    },
+    "confirm-whole": {
+      "scope": [
+        "bicg",
+        "mvt"
+      ],
+      "population": [
+        "bicg",
+        "mvt"
+      ],
+      "group": "confirm",
+      "lane": "whole",
+      "seed": 11565458679505670934,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        }
+      ]
+    },
+    "confirm-entry": {
+      "scope": [
+        "bicg",
+        "mvt"
+      ],
+      "population": [
+        "bicg",
+        "mvt"
+      ],
+      "group": "confirm",
+      "lane": "entry",
+      "seed": 18209561174104620657,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BAC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BAC",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "mvt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "bicg"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair-recheck/intent.json",
+    "sha256": "8ecd296c4b6fb394eaeeb563e5c53b131a9c9b0fa02dc1f13fc8712c53a276a8"
+  }
+}

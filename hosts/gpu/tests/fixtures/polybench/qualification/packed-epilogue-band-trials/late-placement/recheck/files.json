@@ -14,7 +14,7 @@
   "qualification/B-entry.json": "683f3c7ddddb91d26cf9247c7266ba395cd7b9b334bb3e1ad9164ae198f1cbaa",
   "qualification/B-host.json": "4e6ea2ebd3e9de1e15d4c6d5deda2920545f961e20b880febef955309300eac2",
   "rationale/edge-candidate-qualification.json": "4b9dedc1abe5f84e4fab3501512d4fafc253b63c45bb8c7dbf03758094a784a3",
-  "rationale/late-placement-measured.patch": "73ef4c0457c88d3ecc0eff7693cac968ec987148c25f5b1a595ee2733147b924",
+  "rationale/late-placement-measured.patch.gz": "35805b11ad482828b7d9e865d0beb729ba4e10fc3e83de14871c4a4297d6a7e2",
   "rationale/late-placement-packed-bands-intent.md": "e4d2bf857b3a9e37d2bd535e9114a09349621f0f3932f6527e09d38520a26c9a",
   "rationale/late-placement-physical-work.json": "9f78d1e12f6752dc06bbcfc2e503bd9beeb68a7fb2dbe105922d438031421696",
   "screen-entry/observations.jsonl": "a60f3a57535b1e13e56dfbc5bd49c2aa06b312358c580cdb98948a93ba5c4af6",

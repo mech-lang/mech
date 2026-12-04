@@ -14,7 +14,7 @@
   "qualification/B-entry.json": "7a3354e6c9b16484f0414804e9a1a39fe04a55dcf0aafa8d57902f6221d552de",
   "qualification/B-host.json": "4e6ea2ebd3e9de1e15d4c6d5deda2920545f961e20b880febef955309300eac2",
   "rationale/edge-candidate-qualification.json": "43407aa2d331bc7fbbfa6954a1ce5c534fd381ff982dffb28ce9f822af74ec4c",
-  "rationale/hybrid-measured.patch": "ae0925208fbb8ef41cafa71191291e62ef1dcfe354f0512f09b931afd1173832",
+  "rationale/hybrid-measured.patch.gz": "cc83f12b998ac2ffa8d371f1e00c631ad718a4d47bc7e4a88f2ac882d1ca7ac6",
   "rationale/hybrid-packed-bands-intent.md": "d958e327cfa91217f281c62a1b9dbb0ab2efe87666af845491b83e104cd96cb5",
   "rationale/hybrid-physical-work.json": "f429e4c972d96ba4331dc7f0cb5f453639d282d02325e99ec6889a327a63a759",
   "screen-entry/observations.jsonl": "f7f80ad3cb7abbbc08592343c56ffb8527012c8559d8a7dccb2d54f174d4dc3b",
