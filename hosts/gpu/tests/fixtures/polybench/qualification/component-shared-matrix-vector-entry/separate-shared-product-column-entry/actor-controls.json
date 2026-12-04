@@ -1,0 +1,62 @@
+{
+  "mvt": {
+    "original": {
+      "same_workers": true,
+      "comparison_arm": "wide_candidate",
+      "candidate": {
+        "object": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+        "entry": "14f424970bd3dd82106ab3ba47a7b98107cebde429b32b7c3cf7a2111c20b390",
+        "whole": "8febaac70d19369a12cd41d02e36c5577f68a29773e1106b194256d7b4a34687"
+      },
+      "comparator": {
+        "object": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+        "entry": "14f424970bd3dd82106ab3ba47a7b98107cebde429b32b7c3cf7a2111c20b390",
+        "whole": "8febaac70d19369a12cd41d02e36c5577f68a29773e1106b194256d7b4a34687"
+      }
+    },
+    "decoded": {
+      "same_workers": true,
+      "comparison_arm": "wide_candidate",
+      "candidate": {
+        "object": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+        "entry": "14f424970bd3dd82106ab3ba47a7b98107cebde429b32b7c3cf7a2111c20b390",
+        "whole": "8febaac70d19369a12cd41d02e36c5577f68a29773e1106b194256d7b4a34687"
+      },
+      "comparator": {
+        "object": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+        "entry": "14f424970bd3dd82106ab3ba47a7b98107cebde429b32b7c3cf7a2111c20b390",
+        "whole": "8febaac70d19369a12cd41d02e36c5577f68a29773e1106b194256d7b4a34687"
+      }
+    }
+  },
+  "bicg": {
+    "original": {
+      "same_workers": true,
+      "comparison_arm": "accepted",
+      "candidate": {
+        "object": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+        "entry": "a45a3314dc2fc6d61b7df12a787ed0681fb11e49d067fac114437cfa5f7abc02",
+        "whole": "8827e81351371068543bdb54f4ac6554c54200421375947aa0b7211f5e2a18a6"
+      },
+      "comparator": {
+        "object": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+        "entry": "a45a3314dc2fc6d61b7df12a787ed0681fb11e49d067fac114437cfa5f7abc02",
+        "whole": "8827e81351371068543bdb54f4ac6554c54200421375947aa0b7211f5e2a18a6"
+      }
+    },
+    "decoded": {
+      "same_workers": true,
+      "comparison_arm": "accepted",
+      "candidate": {
+        "object": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+        "entry": "a45a3314dc2fc6d61b7df12a787ed0681fb11e49d067fac114437cfa5f7abc02",
+        "whole": "8827e81351371068543bdb54f4ac6554c54200421375947aa0b7211f5e2a18a6"
+      },
+      "comparator": {
+        "object": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+        "entry": "a45a3314dc2fc6d61b7df12a787ed0681fb11e49d067fac114437cfa5f7abc02",
+        "whole": "8827e81351371068543bdb54f4ac6554c54200421375947aa0b7211f5e2a18a6"
+      }
+    }
+  }
+}

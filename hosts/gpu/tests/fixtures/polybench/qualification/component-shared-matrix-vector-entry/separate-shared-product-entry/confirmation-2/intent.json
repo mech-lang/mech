@@ -1,0 +1,41 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "separate-shared-product-entry-recheck",
+  "optimization_cases": [
+    "mvt",
+    "bicg"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-entry/physical-work.json",
+      "sha256": "4df793641b608bb8bb0b4ba7c785027c44d6a10b4b348d2f6180d07795e4cfd3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-output-bias-sweep/edge-baseline/qualification.json",
+      "sha256": "47a11c3ed9332e43eab592a5acc682316cb5fd6c3dbc1489e9b1cfee1fc0bdb3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-entry/edge-candidate/qualification.json",
+      "sha256": "012b3d3d41025e2f9cfc012c8e7e48bad54a33e17e67c207ced3e801835c83b2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-entry/intent.md",
+      "sha256": "ffa50d4f2afc614fbbf0666f357b84a244390cb2b3acd966de50372cd5b22db0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-entry/measured.patch",
+      "sha256": "1f4b60c569e245583e9ce26981999c19444740deeeba6912b8089dbee7e29b14"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-entry/focused-scope.json",
+      "sha256": "57641e21f5ec3930e93b18be0bde98f6aafc7a55b03aecb704a9ccd477a9be3b"
+    }
+  ],
+  "hypothesis": "Compile the existing shared matrix-vector calculation in its own ordinary entry, with direct reads of the canonical input packet. The original native computation is a cold replay for invalid, owned, broadcast, or bounded inputs. Avoid setting up its frame and preserving its locals on successful shared products. Keep both output owners, all arithmetic, checks, allocation policy, input lifetimes and the measured call boundaries. Compare untouched MVT and BiCG to current Mech and fresh strict C in both boundaries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

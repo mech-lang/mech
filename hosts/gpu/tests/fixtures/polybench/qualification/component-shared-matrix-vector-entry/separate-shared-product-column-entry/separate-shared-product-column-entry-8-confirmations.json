@@ -1,0 +1,86 @@
+{
+  "whole": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 1.1440455589682383,
+        "new_ratio": 1.0857631067159519,
+        "speedup_percent": 5.367879226304728,
+        "interval95_percent": [
+          1.76013890213218,
+          8.644489862430738
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1440455589682383,
+        "new_ratio": 1.0857631067159519,
+        "speedup_percent": 5.367879226304728,
+        "interval95_percent": [
+          1.76013890213218,
+          8.644489862430738
+        ]
+      }
+    },
+    "campaigns": [
+      "separate-shared-product-column-entry",
+      "separate-shared-product-column-entry-recheck",
+      "separate-shared-product-column-entry-confirm-three",
+      "separate-shared-product-column-entry-confirm-four",
+      "separate-shared-product-entry",
+      "separate-shared-product-entry-recheck",
+      "separate-shared-product-entry-confirm-three",
+      "separate-shared-product-entry-confirm-four"
+    ],
+    "observation_sha256": [
+      "353eea43996241bcf705cbf834751a9abae9c371808af9d47538cb1c0815321e",
+      "e9876f06553e704aba9aa8dc7d21da242ca7f6e389ec16130927765da32b1772",
+      "c3ec0430985d00d7cb6e73b584b3899006d85562237e12611eb347730775b7ae",
+      "7604b92ae38b3bd57c9f22bc19bce2aca390e0079b89d990c7f93c9fd2d8dedd",
+      "c2a04daf9937185e0e10f79fed009c165e5db4244f8cf107fc336a3074dd2a95",
+      "8e80aebcb41188cd0904185c700bdf74c9aeb692450c0ffd1de76d5b1fe0d863",
+      "f3f8c166d3a5be0274ffec6bfb5f47f3bed9ff13768cdc1bda1b690c95a2fbd4",
+      "d08097d96d4e20e497e42942f9c1947b3fd9615fd92161c71dcf91b3a642e59c"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 0.8310570692758581,
+        "new_ratio": 0.8354258773498318,
+        "speedup_percent": -0.5229438292996824,
+        "interval95_percent": [
+          -4.092712128636611,
+          3.5828084286063877
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8310570692758581,
+        "new_ratio": 0.8354258773498318,
+        "speedup_percent": -0.5229438292996824,
+        "interval95_percent": [
+          -4.092712128636611,
+          3.5828084286063877
+        ]
+      }
+    },
+    "campaigns": [
+      "separate-shared-product-column-entry",
+      "separate-shared-product-column-entry-recheck",
+      "separate-shared-product-column-entry-confirm-three",
+      "separate-shared-product-column-entry-confirm-four",
+      "separate-shared-product-entry",
+      "separate-shared-product-entry-recheck",
+      "separate-shared-product-entry-confirm-three",
+      "separate-shared-product-entry-confirm-four"
+    ],
+    "observation_sha256": [
+      "132fa08417e06a869c5e179beb0fd1c9cbb4bb92cf1d5ea18f8576a9ef0d4f9b",
+      "462d47de8e1e2edef5932d907d6e40b7fb9c2c2371e0b91e20ae8b29fc6a919d",
+      "428d3c5024005e490b9f6022a2081e4527872d062f2681087eb222bb57ecc6e5",
+      "d0b330c37f8ebb2ef6bf77421604c4d7e7def776da40f2bca131ecc7fd558e8b",
+      "bd2eb58b7d3d55f97f08569f8443ff92b4a9baf65f12bad6113cd85bd4ec106a",
+      "8bee6f1295de929a94b3e2224b5607583641cea8e7c53b98a088304d9914fae2",
+      "ff9b2b4f79b8077d8b7d6e95e38d3202e8a0a5f4e75b5a7f92efc1bae0c27949",
+      "e2cc896ed4cd6ebf8f294ce9aea82d6e75eb731837d2e248dc7a00bab5ea8565"
+    ]
+  }
+}
