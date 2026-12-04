@@ -194,11 +194,11 @@ pub(super) fn inspect(
         "ownership":{"begin":builder.begin(),"finish":builder.finish(),"collection":generator.collection(),
             "parent_collection":builder.parent_collection(),"strategy":format!("{:?}",builder.kind()),
             "generators":builder.generators(),"materialized":matches!(builder.result(),ResultKind::Materialized),
-            "status":"not assessed","dependency":"one private unsigned row builder with exact finish-to-publication identity"},
+            "status":"not assessed","dependency":"scoped ownership for each unsigned row builder and exact identity for the published builder"},
         "composition":if nested {
             json!({"status":"unresolved","dependency":"bound repeated activations and compose the enclosing loops"})
         } else {
-            json!({"status":"not needed for this activation","dependency":"whole entry still requires one collection"})
+            json!({"status":"not needed for this activation","dependency":"whole-entry collection forest and one owned publication"})
         },
         "collection_only_composition": if enclosing_tail.is_some() {
             json!({"status":"blocked by enclosing Tail"})
@@ -212,7 +212,7 @@ pub(super) fn inspect(
         } else {
             json!({"status":"no enclosing Tail"})
         },
-        "whole_entry":{"status":"not assessed per loop","dependency":"one reachable loop, checked body and owned publication"},
+        "whole_entry":{"status":"not assessed per loop","dependency":"checked collection forest, scoped ownership and one owned entry-level publication"},
         "selected_code":{"status":"not assessed","dependency":"checked entry must reach native selection"}
     })
 }

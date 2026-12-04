@@ -384,7 +384,9 @@ fn linked_compositions_from_source_and_decoded_bytecode() {
                     args,case.expected,case.visits
                 ));
             }
-            for (label, bad, headroom, native_status, minimum_payload) in failure_cases(name) {
+            for (label, bad, allocation_retry, native_status, minimum_payload) in
+                failure_cases(name)
+            {
                 use mech_engine::native_artifact::{
                     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeScalarOp,
                     lower_native_program_artifact_with_definition_table_limit,
@@ -422,8 +424,12 @@ fn linked_compositions_from_source_and_decoded_bytecode() {
                     block.origin()
                 );
                 let prior = &case_list[3];
+                let allocation_retry = allocation_retry.map_or_else(
+                    || "None".to_owned(),
+                    |(headroom, expected)| format!("Some(({headroom}, &{expected:?}))"),
+                );
                 driver_cases.push_str(&format!(
-                    "failure(bind!(mech_compact_{name}_v1), {name:?}, {label:?}, vec![{}], vec![{}], &{:?}, {headroom:?}, {native_status}, {origin}, {minimum_payload});\n",
+                    "failure(bind!(mech_compact_{name}_v1), {name:?}, {label:?}, vec![{}], vec![{}], &{:?}, {allocation_retry}, {native_status}, {origin}, {minimum_payload});\n",
                     render_args(&prior.inputs),render_args(&bad),prior.expected,
                 ));
             }
@@ -465,7 +471,7 @@ fn linked_compositions_from_source_and_decoded_bytecode() {
 type FailureCase = (
     &'static str,
     BTreeMap<&'static str, Vec<u64>>,
-    Option<u64>,
+    Option<(u64, &'static [u64])>,
     u64,
     usize,
 );
@@ -478,14 +484,14 @@ fn failure_cases(name: &str) -> Vec<FailureCase> {
             (
                 "child-allocation",
                 pair(vec![1], vec![1]),
-                Some(0),
+                Some((0, &[1])),
                 ALLOCATION,
                 0,
             ),
             (
                 "outer-growth",
                 pair(ascending(5), vec![]),
-                Some(32),
+                Some((32, &[0, 0, 0, 0, 0])),
                 ALLOCATION,
                 32,
             ),
@@ -494,7 +500,7 @@ fn failure_cases(name: &str) -> Vec<FailureCase> {
             (
                 "child-growth",
                 pair(vec![1, 5], (0..5).collect()),
-                Some(64),
+                Some((64, &[1, 5])),
                 ALLOCATION,
                 96,
             ),

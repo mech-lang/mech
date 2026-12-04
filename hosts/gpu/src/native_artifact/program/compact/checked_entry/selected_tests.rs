@@ -279,3 +279,105 @@ fn retained_cyclic_helper_counts_physical_calls_to_a_shared_copy_body() {
             .is_err()
     );
 }
+
+#[test]
+fn composition_rejects_duplicate_loop_markers_in_a_reachable_acyclic_helper() {
+    use crate::native_artifact::program::prepare::collection_progress::CollectionProgress;
+
+    let cursor = CollectionProgress {
+        iteration: 0,
+        initialize: 0,
+        header: 1,
+        body: 2,
+        latch: 3,
+        exit: 4,
+    };
+    let proof = LoopSites::composition(
+        &BTreeMap::from([(0, (cursor, None, 0))]),
+        BTreeMap::new(),
+        5,
+    )
+    .unwrap();
+    let header_mark = proof.header(1).unwrap();
+    let latch_mark = proof.latch(3, 1).unwrap();
+    let inputs = CompilationInputs::capture([]);
+    let profiles = SelectedProfiles::new();
+    let (object, _) = backend::baseline_object(
+        "composition_marker_fixture",
+        &[
+            ("opt_level", "speed"),
+            ("preserve_frame_pointers", "true"),
+            ("unwind_info", "true"),
+            ("is_pic", "true"),
+        ],
+        &inputs,
+    )
+    .unwrap();
+    let mut module = PreparedObject::new(object, &inputs, &profiles);
+    module.enable_checked_resources();
+    let mut sig = module.make_signature();
+    sig.params.push(AbiParam::new(types::I64));
+
+    for extra in [None, Some(header_mark), Some(latch_mark)] {
+        let helper = module.declare_anonymous_function(&sig).unwrap();
+        let mut ctx = module.make_context();
+        ctx.func.signature = sig.clone();
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut ctx.func, &mut frontend);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let ret = b.ins().return_(&[]);
+        if let Some(mark) = extra {
+            b.func.set_srcloc(ret, mark);
+        }
+        b.seal_all_blocks();
+        b.finalize();
+        module.define_function(helper, &mut ctx).unwrap();
+
+        let root = module.declare_anonymous_function(&sig).unwrap();
+        let mut ctx = module.make_context();
+        ctx.func.signature = sig.clone();
+        let helper_ref = module.declare_func_in_func(helper, &mut ctx.func);
+        let mut b = FunctionBuilder::new(&mut ctx.func, &mut frontend);
+        let entry = b.create_block();
+        let header = b.create_block();
+        let latch = b.create_block();
+        let exit = b.create_block();
+        b.append_block_param(header, types::I64);
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let count = b.block_params(entry)[0];
+        b.ins().jump(header, &[count.into()]);
+        b.switch_to_block(header);
+        let remaining = b.block_params(header)[0];
+        let branch = b.ins().brif(remaining, latch, &[], exit, &[]);
+        b.func.set_srcloc(branch, header_mark);
+        b.switch_to_block(latch);
+        b.ins().call(helper_ref, &[remaining]);
+        let next = b.ins().iadd_imm(remaining, -1);
+        let jump = b.ins().jump(header, &[next.into()]);
+        b.func.set_srcloc(jump, latch_mark);
+        b.switch_to_block(exit);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        module.define_function(root, &mut ctx).unwrap();
+
+        let result = module.resource_totals(root, &proof.mutations, Some(&proof), None);
+        if extra.is_some() {
+            assert!(
+                matches!(
+                    result,
+                    Err(Error::InvalidPlan {
+                        reason: "unexpected loop marker in an acyclic generated function",
+                        ..
+                    })
+                ),
+                "extra marker {extra:?} should be refused"
+            );
+        } else {
+            result.unwrap();
+        }
+    }
+}

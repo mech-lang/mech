@@ -186,7 +186,7 @@ fn failure(
     good: Vec<Arg>,
     bad: Vec<Arg>,
     expected: &[u64],
-    headroom: Option<u64>,
+    allocation_retry: Option<(u64, &[u64])>,
     status: u64,
     origin: u64,
     minimum_payload: usize,
@@ -197,7 +197,11 @@ fn failure(
     let infra = infrastructure(&account);
     let good_req = program.requirements(&good).unwrap();
     let bad_req = program.requirements(&bad).unwrap();
-    let exact = 2 * good_req.work + bad_req.work;
+    let (retry_args, retry_work, retry_expected) = match allocation_retry {
+        Some((_, denied_expected)) => (&bad, bad_req.work, denied_expected),
+        None => (&good, good_req.work, expected),
+    };
+    let exact = good_req.work + bad_req.work + retry_work;
     let mut meter = NativeWorkMeter::new(exact).unwrap();
     let limits = CompactInvocationLimits {
         max_native_stack_bytes: good_req.native_stack_bytes,
@@ -218,7 +222,7 @@ fn failure(
         } else {
             0
         };
-    let pressure = headroom.map(|bytes| {
+    let pressure = allocation_retry.map(|(bytes, _)| {
         account
             .reserve_capacity(
                 account.limit_bytes() - capacity - infra - bytes - descriptor_room as u64,
@@ -234,7 +238,7 @@ fn failure(
         "{program_name}/{label}"
     );
     assert_eq!(backing.allocated, backing.freed);
-    if headroom.is_some() {
+    if allocation_retry.is_some() {
         assert_eq!(
             backing.allocated,
             infra as usize + minimum_payload + descriptor_room,
@@ -252,21 +256,28 @@ fn failure(
     drop(pressure);
     let (_, retry) = measured(|| {
         program
-            .invoke_into(&good, &mut meter, &account, limits, &mut out)
+            .invoke_into(retry_args, &mut meter, &account, limits, &mut out)
             .unwrap()
     });
-    assert_eq!(snapshot(out.as_ref().unwrap()), original);
-    assert_eq!(retry.allocated, retry.freed);
-    assert_eq!(account.used_bytes(), capacity);
+    let (values, elements, width) = snapshot(out.as_ref().unwrap());
+    assert_eq!(values, retry_expected, "{program_name}/{label}");
+    let retry_capacity = elements * width;
+    assert_eq!(
+        retry.allocated + capacity as usize,
+        retry.freed + retry_capacity
+    );
+    assert_eq!(account.used_bytes(), retry_capacity as u64);
     assert_eq!(meter.used(), exact);
     let (_, release) = measured(|| drop(out));
-    assert_eq!(
-        (release.freed, account.used_bytes()),
-        (capacity as usize, 0)
-    );
+    assert_eq!((release.freed, account.used_bytes()), (retry_capacity, 0));
     println!(
-        "composition-failure program={program_name} case={label} status={status} origin={origin} debit={} allocated={} freed={} prior_capacity={capacity} descriptor_headroom={descriptor_room} retry_work={} retry_allocated={} retry_freed={}",
-        bad_req.work, backing.allocated, backing.freed, good_req.work, retry.allocated, retry.freed
+        "composition-failure program={program_name} case={label} status={status} origin={origin} debit={} allocated={} freed={} prior_capacity={capacity} descriptor_headroom={descriptor_room} retry_exact_denied={} retry_work={retry_work} retry_capacity={retry_capacity} retry_allocated={} retry_freed={}",
+        bad_req.work,
+        backing.allocated,
+        backing.freed,
+        allocation_retry.is_some(),
+        retry.allocated,
+        retry.freed
     );
 }
 

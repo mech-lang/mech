@@ -50,6 +50,15 @@ pub(super) fn selected(
     entry: Block,
 ) -> Result<(Vec<Block>, Vec<Cycle>), NativeCompileError> {
     if let Some(blocks) = order(f, entry, &BTreeSet::new()) {
+        if blocks.iter().any(|&block| {
+            f.layout
+                .block_insts(block)
+                .any(|inst| matches!(f.srcloc(inst).bits() & !SITE_MASK, HEADER | LATCH))
+        }) {
+            return Err(invalid(
+                "unexpected loop marker in an acyclic generated function",
+            ));
+        }
         return Ok((blocks, Vec::new()));
     }
     let mut headers = BTreeMap::new();

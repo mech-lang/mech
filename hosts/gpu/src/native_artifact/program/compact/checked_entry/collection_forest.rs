@@ -51,6 +51,36 @@ struct Builder {
     parent_collection: Option<u32>,
 }
 
+fn verify_child_use(
+    site: u32,
+    finish: u32,
+    body: u32,
+    region: &BTreeSet<u32>,
+    graph: &BTreeMap<u32, Vec<u32>>,
+    cut_edges: &BTreeSet<(u32, u32)>,
+) -> Result<(), &'static str> {
+    if !region.contains(&site) {
+        return Err("checked child row descriptor escapes its activation");
+    }
+    let mut visited = BTreeSet::new();
+    let mut pending = vec![body];
+    while let Some(next) = pending.pop() {
+        if next == finish || !visited.insert(next) || !region.contains(&next) {
+            continue;
+        }
+        if next == site {
+            return Err("child row use can bypass the current activation's finish");
+        }
+        pending.extend(
+            graph[&next]
+                .iter()
+                .copied()
+                .filter(|to| !cut_edges.contains(&(next, *to))),
+        );
+    }
+    Ok(())
+}
+
 impl CollectionForest {
     pub fn derive(
         plan: &Plan,
@@ -299,34 +329,15 @@ impl CollectionForest {
                         return Err(err(site, "row use must follow its finished builder"));
                     }
                     if let Some(parent) = parent {
-                        if !regions.blocks[&parent].contains(&site) {
-                            return Err(err(
-                                site,
-                                "checked child row descriptor escapes its activation",
-                            ));
-                        }
-                        let mut visited = BTreeSet::new();
-                        let mut pending = vec![cursors[&parent].0.body];
-                        while let Some(next) = pending.pop() {
-                            if next == finish
-                                || !visited.insert(next)
-                                || !regions.blocks[&parent].contains(&next)
-                            {
-                                continue;
-                            }
-                            if next == site {
-                                return Err(err(
-                                    site,
-                                    "child row use can bypass the current activation's finish",
-                                ));
-                            }
-                            pending.extend(
-                                graph[&next]
-                                    .iter()
-                                    .copied()
-                                    .filter(|to| !cut_edges.contains(&(next, *to))),
-                            );
-                        }
+                        verify_child_use(
+                            site,
+                            finish,
+                            cursors[&parent].0.body,
+                            &regions.blocks[&parent],
+                            &graph,
+                            &cut_edges,
+                        )
+                        .map_err(|reason| err(site, reason))?;
                     }
                 }
             }
@@ -465,5 +476,41 @@ impl CollectionForest {
         .chain(builders.into_iter().flatten())
         .flat_map(u64::to_le_bytes)
         .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn child_descriptor_cannot_escape_its_enclosing_activation() {
+        // The enclosing cursor runs 1 -> 2 -> 3 -> 4 -> 5 -> 1.
+        // The child is finished at 3 and site 6 is the enclosing exit.
+        let mut graph = BTreeMap::from([
+            (0, vec![1]),
+            (1, vec![2, 6]),
+            (2, vec![3]),
+            (3, vec![4]),
+            (4, vec![5]),
+            (5, vec![1]),
+            (6, vec![]),
+        ]);
+        let regions = loop_regions::verify(0, &graph, &BTreeMap::from([(0, (1, 5))])).unwrap();
+        let region = &regions.blocks[&0];
+        let cut_edges = BTreeSet::from([(5, 1)]);
+        assert_eq!(
+            verify_child_use(4, 3, 2, region, &graph, &cut_edges),
+            Ok(())
+        );
+        assert_eq!(
+            verify_child_use(6, 3, 2, region, &graph, &cut_edges),
+            Err("checked child row descriptor escapes its activation")
+        );
+        graph.get_mut(&2).unwrap().push(4);
+        assert_eq!(
+            verify_child_use(4, 3, 2, region, &graph, &cut_edges),
+            Err("child row use can bypass the current activation's finish")
+        );
     }
 }
