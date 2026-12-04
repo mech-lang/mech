@@ -409,6 +409,17 @@ fn composition_uses_builder_context_for_each_physical_helper_call() {
         .declare_function("memcpy", Linkage::Import, &copy_signature)
         .unwrap()
         .0;
+    let mut writable_signature = ir::Signature::new(cc);
+    writable_signature.params = vec![AbiParam::new(types::I64); 7];
+    writable_signature.returns = vec![AbiParam::new(types::I64); 2];
+    let writable = declarations
+        .declare_function(
+            "mech_compact_writable_scalar_backing",
+            Linkage::Import,
+            &writable_signature,
+        )
+        .unwrap()
+        .0;
     let root = declarations.declare_anonymous_function(&internal).unwrap();
     let helper = declarations.declare_anonymous_function(&internal).unwrap();
     let mut entry = facts(32, 7, &[helper, helper, helper]);
@@ -449,6 +460,37 @@ fn composition_uses_builder_context_for_each_physical_helper_call() {
         (result.work, result.stack, result.code),
         (7 + 3 * (2 + 512), 48, 96)
     );
+
+    for (layout, valid) in [
+        (Some(5), true),
+        (Some(17), false),
+        (Some(4), false),
+        (None, false),
+    ] {
+        let mut mixed = entry.clone();
+        mixed.blocks[0].calls[0] =
+            Call::from_literals(writable, proof.operation(8).unwrap().bits(), |index| {
+                (index == 6).then_some(layout).flatten()
+            });
+        let result = collect(mixed, shared.clone());
+        if valid {
+            assert_eq!(
+                result.unwrap().builder_copies,
+                BTreeMap::from([(0, 2), (1, 1)])
+            );
+        } else {
+            assert!(
+                matches!(
+                    result,
+                    Err(Error::InvalidPlan {
+                        reason: "unsupported native import or missing append provenance",
+                        ..
+                    })
+                ),
+                "layout {layout:?}"
+            );
+        }
+    }
 
     let mut missing = entry.clone();
     missing.cycles.pop();

@@ -516,7 +516,7 @@ fn composed_contract_checks_tables_and_bounds_without_allocating() {
         (176, 1),
         (184, 1),
         (192, 7),
-        (200, 1),
+        (200, 9),
         (216, 2),
         (176 + 64 * 3, 1),
         (184 + 64 * 3, 3),
@@ -576,4 +576,41 @@ fn composed_work_distinguishes_activation_from_builder_capacity() {
         512 * (1 + 9 + 1 + 12),
         None,
     );
+}
+
+#[test]
+fn composed_work_rejects_each_overflowing_term() {
+    let m = u64::MAX;
+    let allowance = 512 * (1 + 6 + 2 + 4);
+    for (obligation, extents, sizes_and_copies) in [
+        ("visit sum", [m - 1, 2], [(5, 0), (5, 0)]),
+        ("builder byte length", [0, m / 8 + 1], [(5, 0), (8, 1)]),
+        ("builder copies", [2, 0], [(5, m), (5, 0)]),
+        ("copy sum", [1, 1], [(5, m / 2 + 1), (5, m / 2 + 1)]),
+        ("twice the round count", [m / 2, 0], [(5, 0), (5, 0)]),
+        ("rounds times copies", [1, 0], [(5, m / 2), (5, 0)]),
+        ("static work times visits", [m / 16, 0], [(5, 0), (5, 0)]),
+        ("total work", [1, 0], [(5, m / 4 - 3), (5, 0)]),
+    ] {
+        let [a, b] = extents;
+        let [(first_kind, first_copies), (second_kind, second_copies)] = sizes_and_copies;
+        let bytes = composition_record(
+            &[range(0, 0, a), range(0, 1, b)],
+            &[
+                [0, 0, first_kind, first_copies],
+                [1, 1, second_kind, second_copies],
+            ],
+            0,
+            allowance,
+        );
+        let contract = CompactContract::parse(&bytes).unwrap();
+        let (result, probe) = measured(|| {
+            contract
+                .composition_work()
+                .unwrap()
+                .required(contract.fixed_work(), &[CompactInput::u64(0)])
+        });
+        assert_eq!(result, None, "{obligation}");
+        assert_eq!(probe.attempts, 0, "{obligation}");
+    }
 }

@@ -547,6 +547,16 @@ walk(input<[u64]>, count<u64>)
             &["checked collection composition excludes enclosing Tail and other iteration loops"][..],
         ),
         (
+            "ambiguous finished row",
+            r#"data := input<[u16]>
+first := [x + 1u16 | x <- data]
+second := [x + 2u16 | x <- data]
+chosen := (marker<bool>? | true => first | false => second)
+[x + chosen[1u64] | x <- data]
+"#,
+            &["checked collection extent has different reaching origins"][..],
+        ),
+        (
             "child row result",
             "[[x + y | y <- auxiliary<[u16]>] | x <- input<[u16]>]\n",
             &[
