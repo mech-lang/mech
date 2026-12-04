@@ -1,0 +1,213 @@
+{
+  "eligible_for_timing": true,
+  "shape_inputs_sha256": "3c6e4d1ea9b3485f0842eab2ac379d078f97779431792fd3bbfe295d60a092c8",
+  "shape_order": [
+    "rows",
+    "inner",
+    "columns"
+  ],
+  "stage_dimensions": [
+    [
+      16,
+      20,
+      18
+    ],
+    [
+      18,
+      24,
+      22
+    ],
+    [
+      16,
+      18,
+      22
+    ]
+  ],
+  "reached_complete_tile_terms": [
+    320,
+    480,
+    360
+  ],
+  "measured_objects": {
+    "A": {
+      "original": {
+        "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c",
+        "disassembly_sha256": "2f227ab9547e30c29131cacf0b80b8a50dc27f5537b02782d190e4a7729953ae",
+        "code_bytes": 3536,
+        "stack_bytes": 8240,
+        "symbol": "mech_compact_f64_products",
+        "reduction_loops": [
+          {
+            "loop_entry": "0x17c4",
+            "backedge": "0x18b0",
+            "instructions": 38,
+            "loads": 6,
+            "broadcasts": 4,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 0,
+            "ordered_adds": 8
+          },
+          {
+            "loop_entry": "0x1c0c",
+            "backedge": "0x1cf8",
+            "instructions": 38,
+            "loads": 6,
+            "broadcasts": 4,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 0,
+            "ordered_adds": 8
+          },
+          {
+            "loop_entry": "0x2054",
+            "backedge": "0x2140",
+            "instructions": 38,
+            "loads": 6,
+            "broadcasts": 4,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 0,
+            "ordered_adds": 8
+          }
+        ]
+      },
+      "decoded": {
+        "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c",
+        "disassembly_sha256": "93b04f426d345b2451f0fbb5f9660ed9886e7ebb531236e5bd10f5fdb06d861c",
+        "code_bytes": 3536,
+        "stack_bytes": 8240,
+        "symbol": "mech_compact_f64_products",
+        "reduction_loops": [
+          {
+            "loop_entry": "0x17c4",
+            "backedge": "0x18b0",
+            "instructions": 38,
+            "loads": 6,
+            "broadcasts": 4,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 0,
+            "ordered_adds": 8
+          },
+          {
+            "loop_entry": "0x1c0c",
+            "backedge": "0x1cf8",
+            "instructions": 38,
+            "loads": 6,
+            "broadcasts": 4,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 0,
+            "ordered_adds": 8
+          },
+          {
+            "loop_entry": "0x2054",
+            "backedge": "0x2140",
+            "instructions": 38,
+            "loads": 6,
+            "broadcasts": 4,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 0,
+            "ordered_adds": 8
+          }
+        ]
+      }
+    },
+    "B": {
+      "original": {
+        "object_sha256": "8f53e540ef7b09de831b3f63f2e8450c1b81621ca3696c6ea16464ae8e0bdf4b",
+        "disassembly_sha256": "92e68ff8ffaa8d10c7b6012d3597bde40b66c48c4187a005d51fa4f1c14de252",
+        "code_bytes": 4972,
+        "stack_bytes": 9312,
+        "symbol": "mech_compact_f64_products",
+        "reduction_loops": [
+          {
+            "loop_entry": "0x1770",
+            "backedge": "0x17cc",
+            "instructions": 24,
+            "loads": 4,
+            "broadcasts": 0,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 8,
+            "ordered_adds": 8
+          },
+          {
+            "loop_entry": "0x1d80",
+            "backedge": "0x1ddc",
+            "instructions": 24,
+            "loads": 4,
+            "broadcasts": 0,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 8,
+            "ordered_adds": 8
+          },
+          {
+            "loop_entry": "0x2390",
+            "backedge": "0x23ec",
+            "instructions": 24,
+            "loads": 4,
+            "broadcasts": 0,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 8,
+            "ordered_adds": 8
+          }
+        ]
+      },
+      "decoded": {
+        "object_sha256": "8f53e540ef7b09de831b3f63f2e8450c1b81621ca3696c6ea16464ae8e0bdf4b",
+        "disassembly_sha256": "fc39564ae821ced96908c11abea4db8a4f95e0dbb26ff7f0f0d7bb1daa1fa3dd",
+        "code_bytes": 4972,
+        "stack_bytes": 9312,
+        "symbol": "mech_compact_f64_products",
+        "reduction_loops": [
+          {
+            "loop_entry": "0x1770",
+            "backedge": "0x17cc",
+            "instructions": 24,
+            "loads": 4,
+            "broadcasts": 0,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 8,
+            "ordered_adds": 8
+          },
+          {
+            "loop_entry": "0x1d80",
+            "backedge": "0x1ddc",
+            "instructions": 24,
+            "loads": 4,
+            "broadcasts": 0,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 8,
+            "ordered_adds": 8
+          },
+          {
+            "loop_entry": "0x2390",
+            "backedge": "0x23ec",
+            "instructions": 24,
+            "loads": 4,
+            "broadcasts": 0,
+            "vector_multiplies": 8,
+            "by_element_multiplies": 8,
+            "ordered_adds": 8
+          }
+        ]
+      }
+    }
+  },
+  "dynamically_reached_body_work": {
+    "A": {
+      "instructions": 44080,
+      "loads": 6960,
+      "broadcasts": 4640,
+      "by_element_multiplies": 0
+    },
+    "B": {
+      "instructions": 27840,
+      "loads": 4640,
+      "broadcasts": 0,
+      "by_element_multiplies": 9280,
+      "packing_left_loads": 496,
+      "packing_stores": 496
+    }
+  },
+  "qualification": {
+    "2mm_ordinary_objects_and_executables_identical": true
+  },
+  "caveat": "Counts follow actual instructions and the fixed control geometry. Packing and output interleaving are outside the collision-free tile body. Other tile fringes still use the previous reduction."
+}

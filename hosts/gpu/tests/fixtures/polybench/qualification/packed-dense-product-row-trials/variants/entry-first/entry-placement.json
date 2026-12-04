@@ -1,0 +1,22 @@
+{
+  "original": {
+    "numeric_instruction_words": 1504,
+    "numeric_bytes_identical": true,
+    "symbol_offsets": {
+      "_mech_compact_closed_v2": 0,
+      "_mech_compact_closed_dynamic": 1408,
+      "_mech_compact_f64_products": 6400,
+      "_mech_compact_f64_into_v1": 12416
+    }
+  },
+  "decoded": {
+    "numeric_instruction_words": 1504,
+    "numeric_bytes_identical": true,
+    "symbol_offsets": {
+      "_mech_compact_closed_v2": 0,
+      "_mech_compact_closed_dynamic": 1408,
+      "_mech_compact_f64_products": 6400,
+      "_mech_compact_f64_into_v1": 12416
+    }
+  }
+}
