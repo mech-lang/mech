@@ -1,0 +1,66 @@
+{
+  "page_bytes": 16384,
+  "alignment_bytes": 4096,
+  "cases": {
+    "original": {
+      "natural": {
+        "arithmetic_sha256": "75dca6121514af2ed4a1c6bda99419bbe3b2732c8b188d8b913196ccec2a9157",
+        "bytes": 3432,
+        "boundaries": {
+          "entry": {
+            "function_address": "0x10003bb00",
+            "one_executable_page": false
+          },
+          "whole": {
+            "function_address": "0x10003c780",
+            "one_executable_page": true
+          }
+        }
+      },
+      "aligned": {
+        "arithmetic_sha256": "75dca6121514af2ed4a1c6bda99419bbe3b2732c8b188d8b913196ccec2a9157",
+        "bytes": 3432,
+        "boundaries": {
+          "entry": {
+            "function_address": "0x10003b000",
+            "one_executable_page": true
+          },
+          "whole": {
+            "function_address": "0x10003c000",
+            "one_executable_page": true
+          }
+        }
+      }
+    },
+    "decoded": {
+      "natural": {
+        "arithmetic_sha256": "75dca6121514af2ed4a1c6bda99419bbe3b2732c8b188d8b913196ccec2a9157",
+        "bytes": 3432,
+        "boundaries": {
+          "entry": {
+            "function_address": "0x10003bb00",
+            "one_executable_page": false
+          },
+          "whole": {
+            "function_address": "0x10003c780",
+            "one_executable_page": true
+          }
+        }
+      },
+      "aligned": {
+        "arithmetic_sha256": "75dca6121514af2ed4a1c6bda99419bbe3b2732c8b188d8b913196ccec2a9157",
+        "bytes": 3432,
+        "boundaries": {
+          "entry": {
+            "function_address": "0x10003b000",
+            "one_executable_page": true
+          },
+          "whole": {
+            "function_address": "0x10003c000",
+            "one_executable_page": true
+          }
+        }
+      }
+    }
+  }
+}

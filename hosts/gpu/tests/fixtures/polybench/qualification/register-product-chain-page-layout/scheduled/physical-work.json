@@ -1,0 +1,100 @@
+{
+  "A-original": {
+    "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+    "trace_sha256": "62a95ec093780685c259eeb762aadd4938e06ee86c2df8023d7b1c3d01bbe4d1",
+    "output_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+    "arithmetic": {
+      "code_bytes": 1956,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products"
+    },
+    "reached": {
+      "cmp": 1928,
+      "dup.2d": 2,
+      "mul": 2496,
+      "data loads": 1848,
+      "data stores": 336,
+      "mov.16b": 336,
+      "fmul.2d": 6960,
+      "fadd.2d": 6816,
+      "ld1r.2d": 6624
+    }
+  },
+  "A-decoded": {
+    "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+    "trace_sha256": "4701733712cd7df9e0a01d2870e9e0e0f5dd53fde0c10ae88887b6c072ca6d90",
+    "output_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+    "arithmetic": {
+      "code_bytes": 1956,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products"
+    },
+    "reached": {
+      "cmp": 1928,
+      "dup.2d": 2,
+      "mul": 2496,
+      "data loads": 1848,
+      "data stores": 336,
+      "mov.16b": 336,
+      "fmul.2d": 6960,
+      "fadd.2d": 6816,
+      "ld1r.2d": 6624
+    }
+  },
+  "B-original": {
+    "object_sha256": "f58e23bfeed79447b8d650dcee8868ea805929b189f89334112adbd72b2d5d0d",
+    "trace_sha256": "c5c46ca5fe7aa2c3dbe1656e1f26e7be291fadbb729b8bd627b29723f4433c3e",
+    "output_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+    "arithmetic": {
+      "code_bytes": 3580,
+      "stack_bytes": 224,
+      "symbol": "mech_compact_f64_products_register_rows"
+    },
+    "reached": {
+      "frame stores": 9,
+      "cmp": 1737,
+      "dup.2d": 2,
+      "mov.16b": 0,
+      "data loads": 3504,
+      "fmul.2d": 3504,
+      "uzp1.2d": 168,
+      "fmul by element": 3456,
+      "fadd.2d": 6816,
+      "uzp2.2d": 168,
+      "data stores": 192,
+      "mul": 3248,
+      "ld1r.2d": 3168,
+      "frame loads": 344,
+      "repeated frame loads": 336,
+      "madd": 184
+    }
+  },
+  "B-decoded": {
+    "object_sha256": "f58e23bfeed79447b8d650dcee8868ea805929b189f89334112adbd72b2d5d0d",
+    "trace_sha256": "6683acc6496d133c20f819e3336501ea79d6c1a651909c2dffc67cc8396d2533",
+    "output_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+    "arithmetic": {
+      "code_bytes": 3580,
+      "stack_bytes": 224,
+      "symbol": "mech_compact_f64_products_register_rows"
+    },
+    "reached": {
+      "frame stores": 9,
+      "cmp": 1737,
+      "dup.2d": 2,
+      "mov.16b": 0,
+      "data loads": 3504,
+      "fmul.2d": 3504,
+      "uzp1.2d": 168,
+      "fmul by element": 3456,
+      "fadd.2d": 6816,
+      "uzp2.2d": 168,
+      "data stores": 192,
+      "mul": 3248,
+      "ld1r.2d": 3168,
+      "frame loads": 344,
+      "repeated frame loads": 336,
+      "madd": 184
+    }
+  }
+}

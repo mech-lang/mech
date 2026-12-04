@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "scheduled-register-product-chain",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-product-chain/physical-work.json",
+      "sha256": "99f92851bbbd1bfd36525a5cb14ba721b5b530fa46a80880e1ede539a153a1a5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-product-chain/edge-candidate/qualification.json",
+      "sha256": "c4292eb63ac96da5abcca965be35825acf304f4ac45da4f9852ffc0830f19a57"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-product-chain/paired-right-intent.md",
+      "sha256": "2970926611cedfbf2fadafcac1fa1064f7328f38c929a216b60672ab36653232"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-product-chain/measured.patch",
+      "sha256": "f3b44148901195ad6b981066f200ff7a92ffb2dc7d87b387a492976e958abe1e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-product-chain/focused-scope.json",
+      "sha256": "afe7584274b4104a4c27064278171f7c21c8b3251ffd29856daea9b908aa612a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-product-chain/strict-profile.json",
+      "sha256": "0c945e565882a64b84b39a1aabbc68cda4c55399b8b7e15b8ec3956ebcb43cc2"
+    }
+  ],
+  "hypothesis": "Forward each pair of finished producer dots directly into a register-resident pair of result rows. The graph proof admits a sole-use intermediate, immutable inputs, and a scalar producer epilogue. The runtime picks complete narrow SIMD shapes after the existing source storage admission. Each pair's ordered updates stay with its weight loads so earlier output sums can remain live.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
