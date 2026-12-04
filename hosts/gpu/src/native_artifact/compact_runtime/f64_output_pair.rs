@@ -57,6 +57,29 @@ impl SecondaryOwners {
         true
     }
 
+    pub(super) fn slots(&self) -> usize {
+        if self.inline_owner().is_some() {
+            return 1;
+        }
+        self.as_ref().map_or(0, OwnerRegistry::slots)
+    }
+
+    pub(super) fn next_slot(&self) -> usize {
+        if self.inline_owner().is_some() {
+            return 2;
+        }
+        self.as_ref().map_or(1, OwnerRegistry::next_slot)
+    }
+
+    pub(super) fn iter(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self)
+    }
+
+    pub(super) fn owners(&self) -> impl Iterator<Item = *mut Owner> + '_ {
+        self.inline_owner().into_iter()
+            .chain(self.as_ref().into_iter().flat_map(OwnerRegistry::owners))
+    }
+
     pub(super) fn as_ref(&self) -> Option<&OwnerRegistry> {
         // SAFETY: an untagged pointer is owned by this slot until it is dropped.
         self.boxed().map(|pointer| unsafe { pointer.as_ref() })
@@ -87,6 +110,27 @@ impl Drop for SecondaryOwners {
         if let Some(table) = self.boxed() {
             // SAFETY: this is the unique owner of an untagged boxed registry.
             unsafe { drop(Box::from_raw(table.as_ptr())) };
+        }
+    }
+}
+
+impl Heap<'_> {
+    pub(super) fn owner_at(&self, slot: usize) -> Option<*mut Owner> {
+        if let Some(registry) = self.workspace() {
+            return registry.get(slot);
+        }
+        match slot {
+            0 => Some(self.first_owner),
+            1 => self.registry.inline_owner().or_else(|| self.registry.as_ref()?.get(slot)),
+            _ => self.registry.as_ref()?.get(slot),
+        }
+    }
+
+    pub(super) fn remove_slot(&mut self, slot: usize) {
+        if slot == 0 {
+            self.first_owner = ptr::null_mut();
+        } else if slot != 1 || !self.registry.remove_inline() {
+            self.registry.as_mut().expect("registered secondary slot").remove(slot);
         }
     }
 }

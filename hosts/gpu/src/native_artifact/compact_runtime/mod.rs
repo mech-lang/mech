@@ -73,9 +73,7 @@ mod owner_storage;
 mod small_scratch;
 mod workspace;
 mod workspace_plan;
-#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
-use f64_output_pair::SecondaryOwners;
-use owner_registry::OwnerRegistry;
+use owner_registry::{OwnerRegistry, SecondaryOwners};
 pub use owner_registry::WorkspaceSlot;
 pub use owner_storage::OwnerStorage;
 pub use workspace::{Workspace, WorkspaceRequirements};
@@ -91,10 +89,7 @@ pub struct Heap<'storage> {
     // embedded in retained compact Objects. Its lifetime is the exclusive loan.
     storage: Option<NonNull<()>>,
     owner_loan: PhantomData<&'storage mut OwnerStorage>,
-    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
     registry: SecondaryOwners,
-    #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
-    registry: Option<Box<OwnerRegistry>>,
     pub counters: Counters,
     pub scratch_audit: ScratchAudit,
     pub scratch_poison: Option<u32>,
@@ -163,7 +158,7 @@ impl<'storage> Heap<'storage> {
         // SAFETY: the Heap owns the only active mutable borrow of this context.
         self.workspace_ptr().map(|mut p| unsafe { p.as_mut() })
     }
-
+    #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
     fn owner_at(&self, slot: usize) -> Option<*mut Owner> {
         if let Some(registry) = self.workspace() {
             return registry.get(slot);
@@ -171,10 +166,6 @@ impl<'storage> Heap<'storage> {
         if slot == 0 {
             Some(self.first_owner)
         } else {
-            #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
-            if slot == 1 && let Some(owner) = self.registry.inline_owner() {
-                return Some(owner);
-            }
             self.registry.as_ref()?.get(slot)
         }
     }
@@ -193,23 +184,11 @@ impl<'storage> Heap<'storage> {
     fn registry(&mut self) -> &mut OwnerRegistry {
         self.registry.get_or_insert_with(Box::default)
     }
-
-    fn next_secondary_slot(&self) -> usize {
-        #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
-        if self.registry.inline_owner().is_some() {
-            return 2;
-        }
-        self.registry.as_ref().map_or(1, |registry| registry.next_slot())
-    }
-
+    #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
     fn remove_slot(&mut self, slot: usize) {
         if slot == 0 {
             self.first_owner = ptr::null_mut();
         } else {
-            #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
-            if slot == 1 && self.registry.remove_inline() {
-                return;
-            }
             self.registry
                 .as_mut()
                 .expect("registered secondary slot")
@@ -240,20 +219,12 @@ impl<'storage> Heap<'storage> {
                     .expect("owned diagnostic backing cleanup");
             }
         }
-        #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
-        if let Some(owner) = self.registry.inline_owner() {
-            // SAFETY: the tagged slot holds the exact registered second owner.
-            unsafe {
-                (*owner).references = 0;
-                self.release(owner).expect("owned paired backing cleanup");
-            }
-        }
         let slots = if self.counters.live_payload_bytes == 0 {
             0
         } else {
-            self.registry
-                .as_ref()
-                .map_or(0, |registry| registry.slots())
+            #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
+            { self.registry.as_ref().map_or(0, |registry| registry.slots()) }
+            #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))] { self.registry.slots() }
         };
         for slot in 1..=slots {
             if let Some(owner) = self.owner_at(slot).filter(|owner| !owner.is_null()) {
@@ -370,7 +341,9 @@ impl<'storage> Heap<'storage> {
             let vacant = if self.first_owner.is_null() {
                 0
             } else {
-                self.next_secondary_slot()
+                #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
+                { self.registry.as_ref().map_or(1, |registry| registry.next_slot()) }
+                #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))] { self.registry.next_slot() }
             };
             // SAFETY: this heap exclusively borrows the storage, and vacant is
             // exactly the unoccupied slot that register consumes next.
@@ -1465,14 +1438,7 @@ struct Completed {
 impl Heap<'_> {
     fn adopt(&mut self, other: &mut Heap<'static>) {
         debug_assert!(other.storage.is_none(), "workers use owned descriptors");
-        #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
         let secondary = other.registry.iter().flat_map(|registry| registry.owners());
-        #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
-        let secondary = other
-            .registry
-            .inline_owner()
-            .into_iter()
-            .chain(other.registry.as_ref().into_iter().flat_map(OwnerRegistry::owners));
         for owner in std::iter::once(other.first_owner).chain(secondary) {
             if owner.is_null() {
                 continue;

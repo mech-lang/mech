@@ -198,3 +198,8 @@ impl WorkspaceRegistry {
         Ok(())
     }
 }
+
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
+pub(super) use super::f64_output_pair::SecondaryOwners;
+#[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
+pub(super) type SecondaryOwners = Option<Box<OwnerRegistry>>;
