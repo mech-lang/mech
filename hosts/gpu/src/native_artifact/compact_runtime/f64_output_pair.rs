@@ -1,15 +1,95 @@
 //! An allocation shared by two independently registered terminal F64 results.
-use super::{ALLOCATION, Heap, INVALID, Owner, View};
+use super::{ALLOCATION, Heap, INVALID, Owner, OwnerRegistry, View};
 use std::{
     alloc::{Layout, alloc, dealloc},
     mem::{align_of, size_of},
-    ptr,
+    num::NonZeroUsize,
+    ptr::{self, NonNull},
     sync::atomic::{AtomicU8, Ordering, fence},
 };
 
 const ALIGNMENT: usize = 16;
 const FIRST: usize = ALIGNMENT | 1;
 const SECOND: usize = ALIGNMENT | 2;
+
+/// A secondary slot can borrow the second descriptor in an output pair.
+/// Additional owners expand into the ordinary registry without moving it.
+/// An untagged pointer owns a boxed registry. Slot one remains slot one
+/// through both representations.
+#[derive(Default)]
+#[repr(transparent)]
+pub(super) struct SecondaryOwners(Option<NonNull<()>>);
+
+impl SecondaryOwners {
+    const INLINE: usize = 1;
+
+    pub(super) fn is_none(&self) -> bool {
+        self.0.is_none()
+    }
+
+    fn boxed(&self) -> Option<NonNull<OwnerRegistry>> {
+        self.0
+            .filter(|pointer| pointer.addr().get() & Self::INLINE == 0)
+            .map(NonNull::cast)
+    }
+
+    pub(super) fn inline_owner(&self) -> Option<*mut Owner> {
+        let tagged = self.0.filter(|pointer| pointer.addr().get() & Self::INLINE != 0)?;
+        Some(
+            tagged
+                .map_addr(|address| NonZeroUsize::new(address.get() & !Self::INLINE).unwrap())
+                .cast::<Owner>()
+                .as_ptr(),
+        )
+    }
+
+    fn set_inline(&mut self, owner: NonNull<Owner>) {
+        const { assert!(align_of::<Owner>() > 1 && align_of::<OwnerRegistry>() > 1) };
+        debug_assert!(self.is_none());
+        self.0 = Some(owner.cast().map_addr(|address| address | Self::INLINE));
+    }
+
+    pub(super) fn remove_inline(&mut self) -> bool {
+        if self.inline_owner().is_none() {
+            return false;
+        }
+        self.0 = None;
+        true
+    }
+
+    pub(super) fn as_ref(&self) -> Option<&OwnerRegistry> {
+        // SAFETY: an untagged pointer is owned by this slot until it is dropped.
+        self.boxed().map(|pointer| unsafe { pointer.as_ref() })
+    }
+
+    pub(super) fn as_mut(&mut self) -> Option<&mut OwnerRegistry> {
+        // SAFETY: the exclusive slot borrow also covers the live registry.
+        self.boxed().map(|mut pointer| unsafe { pointer.as_mut() })
+    }
+
+    pub(super) fn get_or_insert_with(
+        &mut self,
+        create: impl FnOnce() -> Box<OwnerRegistry>,
+    ) -> &mut OwnerRegistry {
+        if self.boxed().is_none() {
+            let mut registry = create();
+            if let Some(owner) = self.inline_owner() {
+                assert_eq!(registry.insert(owner), 1);
+            }
+            self.0 = NonNull::new(Box::into_raw(registry)).map(NonNull::cast);
+        }
+        self.as_mut().expect("registered secondary table")
+    }
+}
+
+impl Drop for SecondaryOwners {
+    fn drop(&mut self) {
+        if let Some(table) = self.boxed() {
+            // SAFETY: this is the unique owner of an untagged boxed registry.
+            unsafe { drop(Box::from_raw(table.as_ptr())) };
+        }
+    }
+}
 
 #[repr(C, align(16))]
 pub(super) struct OutputPair {
@@ -61,14 +141,27 @@ impl OutputPair {
             })
         };
 
-        // The descriptors remain independent registry tokens. Each follows
-        // the ordinary publication and retention rules for its logical view.
+        let first = unsafe { ptr::addr_of_mut!((*block).owners).cast::<Owner>() };
+        let second = unsafe { first.add(1) };
+        // A fresh heap can track both disjoint descriptors without a separate
+        // registry allocation. A populated heap uses ordinary registration.
+        if heap.first_owner.is_null() && heap.registry.is_none() {
+            heap.first_owner = first;
+            unsafe {
+                (*second).slot = 1;
+                heap.registry.set_inline(NonNull::new_unchecked(second));
+            }
+        } else {
+            unsafe {
+                heap.register(first);
+                heap.register(second);
+            }
+        }
+        let records = [first, second];
         Ok([0, 1].map(|i| {
-            let owner = unsafe { ptr::addr_of_mut!((*block).owners).cast::<Owner>().add(i) };
-            unsafe { heap.register(owner) };
             heap.account_allocation(bytes[i], false);
             let len = lengths[i] as u64;
-            [data[i] as u64, len, len, len, 1, owner as u64]
+            [data[i] as u64, len, len, len, 1, records[i] as u64]
         }))
     }
 
@@ -170,6 +263,8 @@ mod tests {
                     };
                 }
             }
+            assert!(heap.registry.as_ref().is_none());
+            assert_eq!(heap.registry.inline_owner(), Some(views[1][5] as *mut Owner));
             assert_eq!(heap.counters.payload_requests, 2);
             assert_eq!(heap.counters.live_payload_bytes, 80);
             let owner = views[released][5] as *mut Owner;
@@ -195,6 +290,39 @@ mod tests {
             assert_eq!(heap.counters.live_payload_bytes, 0);
             assert_ne!(replacement[0], 0);
         }
+    }
+
+    #[test]
+    fn registering_another_owner_preserves_the_inline_token() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let [_, view] = OutputPair::allocate(&mut heap, [3, 7]).unwrap();
+        let second = view[5] as *mut Owner;
+        let additional = heap.allocate(4, 8, 8, true).unwrap();
+        let additional = additional[5] as *mut Owner;
+        assert_eq!(heap.owner_at(1), Some(second));
+        assert_eq!(heap.owner_at(2), Some(additional));
+        assert!(heap.registry.inline_owner().is_none());
+        assert_eq!(heap.counters.live_payload_bytes, 112);
+        unsafe { heap.release(second).unwrap() };
+        assert_eq!(heap.counters.live_payload_bytes, 56);
+        heap.discard_private();
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+    }
+
+    #[test]
+    fn adopting_a_pair_transfers_both_slots() {
+        let mut worker = Heap::new();
+        let views = OutputPair::allocate(&mut worker, [3, 7]).unwrap();
+        let mut parent = Heap::new();
+        parent.adopt(&mut worker);
+        drop(worker);
+        for view in views {
+            let owner = view[5] as *mut Owner;
+            assert_eq!(parent.owner_at(unsafe { (*owner).slot }), Some(owner));
+            unsafe { parent.release(owner).unwrap() };
+        }
+        assert_eq!(parent.counters.live_payload_bytes, 0);
     }
 
     #[test]
