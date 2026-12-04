@@ -12,6 +12,21 @@ const ALIGNMENT: usize = 16;
 const FIRST: usize = ALIGNMENT | 1;
 const SECOND: usize = ALIGNMENT | 2;
 
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+const INLINE_BYTES: usize = 1024;
+
+/// An uninitialized, stable reservation in the ordinary owner storage.
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+#[repr(C, align(16))]
+pub(super) struct InlineStorage(std::mem::MaybeUninit<[u8; INLINE_BYTES]>);
+
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+impl InlineStorage {
+    pub(super) const fn new() -> Self {
+        Self(std::mem::MaybeUninit::uninit())
+    }
+}
+
 /// A secondary slot can borrow the second descriptor in an output pair.
 /// Additional owners expand into the ordinary registry without moving it.
 /// An untagged pointer owns a boxed registry. Slot one remains slot one
@@ -143,7 +158,28 @@ pub(super) struct OutputPair {
 }
 
 impl OutputPair {
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+    fn inline_block(heap: &mut Heap<'_>, bytes: usize) -> Option<*mut Self> {
+        if bytes > INLINE_BYTES || !heap.first_owner.is_null() || !heap.registry.is_none() {
+            return None;
+        }
+        let storage = heap.owner_storage()?.cast::<super::OwnerStorage>();
+        // SAFETY: the exclusive loan covers the entire storage object. A fresh
+        // registry has no live view into its aligned inline reservation.
+        Some(unsafe { ptr::addr_of_mut!((*storage.as_ptr()).inline_pair).cast::<Self>() })
+    }
+
+    #[inline(always)]
     fn allocate(heap: &mut Heap<'_>, lengths: [usize; 2]) -> Result<[View; 2], u64> {
+        Self::allocate_with_inline(heap, lengths, false)
+    }
+
+    #[inline(always)]
+    fn allocate_with_inline(
+        heap: &mut Heap<'_>,
+        lengths: [usize; 2],
+        _prefer_inline: bool,
+    ) -> Result<[View; 2], u64> {
         if heap.workspace().is_some() || lengths.contains(&0) {
             return Err(INVALID);
         }
@@ -161,9 +197,16 @@ impl OutputPair {
             .ok_or(INVALID)?;
         let layout =
             Layout::from_size_align(allocated_bytes, align_of::<Self>()).map_err(|_| INVALID)?;
-        // SAFETY: The nonempty layout covers both descriptors and their two
-        // disjoint F64 payloads. Each payload is aligned by construction.
-        let block = unsafe { alloc(layout) }.cast::<Self>();
+        #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+        let inline = _prefer_inline
+            .then(|| Self::inline_block(heap, allocated_bytes))
+            .flatten();
+        #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair")))]
+        let inline: Option<*mut Self> = None;
+
+        // SAFETY: Each backing covers both descriptors and the two disjoint,
+        // aligned payload spans established above.
+        let block = inline.unwrap_or_else(|| unsafe { alloc(layout) }.cast::<Self>());
         if block.is_null() {
             return Err(ALLOCATION);
         }
@@ -180,7 +223,7 @@ impl OutputPair {
         unsafe {
             block.write(Self {
                 owners,
-                allocated_bytes,
+                allocated_bytes: if inline.is_some() { 0 } else { allocated_bytes },
                 live: AtomicU8::new(2),
             })
         };
@@ -216,6 +259,12 @@ impl OutputPair {
         let block = unsafe { owner.sub(side).cast::<Self>() };
         let allocated_bytes = unsafe { (*block).allocated_bytes };
         unsafe { owner.drop_in_place() };
+        // The registry alone governs reuse of inline storage. It has no
+        // independently allocated backing to retire.
+        #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+        if allocated_bytes == 0 {
+            return;
+        }
         if unsafe { (*block).live.fetch_sub(1, Ordering::Release) } == 1 {
             fence(Ordering::Acquire);
             let layout = Layout::from_size_align(allocated_bytes, align_of::<Self>())
@@ -273,12 +322,83 @@ pub unsafe extern "C" fn mech_compact_allocate_f64_output_pair(
     }
 }
 
+/// Allocate a terminal pair, using the current heap's automatic owner
+/// storage when both result spans fit and the registry is empty and unexpanded.
+///
+/// # Safety
+/// The context is the current exclusive heap. The four output words are
+/// writable and disjoint from the heap and its retained inputs.
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_inline_f64_output_pair(
+    context: *mut Heap<'_>,
+    first: usize,
+    second: usize,
+    backing: *mut [u64; 4],
+) -> u64 {
+    if context.is_null() || backing.is_null() {
+        return INVALID;
+    }
+    match OutputPair::allocate_with_inline(unsafe { &mut *context }, [first, second], true) {
+        Ok([a, b]) => {
+            unsafe { backing.write([a[0], a[5], b[0], b[5]]) };
+            0
+        }
+        Err(status) => status,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::native_artifact::compact_runtime::{
         OwnerStorage, mech_compact_exclusive_f64, mech_compact_release_owner,
     };
+
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+    #[test]
+    fn inline_backing_stays_live_until_both_registered_views_retire() {
+        for released in [0, 1] {
+            let mut storage = OwnerStorage::default();
+            let inline = ptr::addr_of_mut!(storage.inline_pair).addr();
+            let mut heap = Heap::with_owner_storage(&mut storage);
+            let initial = OutputPair::allocate_with_inline(&mut heap, [3, 5], true).unwrap();
+            assert_eq!(initial[0][5] as usize, inline);
+            heap.discard_private();
+
+            let pair = OutputPair::allocate_with_inline(&mut heap, [3, 5], true).unwrap();
+            assert_eq!(pair[0][5] as usize, inline);
+            assert_eq!(heap.counters.live_payload_bytes, 64);
+            for (i, view) in pair.iter().enumerate() {
+                assert_eq!(view[0] as usize % ALIGNMENT, 0);
+                unsafe {
+                    (view[0] as *mut u64).write(100 + i as u64);
+                    (*(view[5] as *mut Owner)).references = 1;
+                }
+            }
+
+            let mut moved = heap;
+            let first = pair[released][5] as *mut Owner;
+            let remaining = pair[1 - released];
+            assert_eq!(unsafe { mech_compact_release_owner(&mut moved, first) }, 0);
+            let other = OutputPair::allocate_with_inline(&mut moved, [3, 5], true).unwrap();
+            assert_ne!(other[0][5] as usize, inline);
+            assert_eq!(unsafe { (remaining[0] as *const u64).read() }, 100 + (1 - released) as u64);
+            moved.discard_private();
+            assert_eq!(moved.counters.live_payload_bytes, 0);
+
+            let wide = OutputPair::allocate_with_inline(&mut moved, [128, 1], true).unwrap();
+            assert_ne!(wide[0][5] as usize, inline);
+            moved.discard_private();
+
+            drop(moved);
+            let mut fresh = Heap::with_owner_storage(&mut storage);
+            let retry = OutputPair::allocate_with_inline(&mut fresh, [3, 5], true).unwrap();
+            assert_eq!(retry[0][5] as usize, inline);
+            fresh.discard_private();
+            assert_eq!(fresh.counters.live_payload_bytes, 0);
+        }
+    }
 
     #[test]
     fn paired_results_retain_independent_views_across_release_and_reuse() {

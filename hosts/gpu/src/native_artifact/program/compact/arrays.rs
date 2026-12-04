@@ -514,7 +514,7 @@ impl Arrays {
         sites: [usize; 2],
         error: Block,
     ) -> Result<[[Value; 6]; 2], NativeCompileError> {
-        let alloc = declare_import(module, "mech_compact_allocate_f64_output_pair", 4, 1)?;
+        let alloc = declare_import(module, "mech_compact_allocate_inline_f64_output_pair", 4, 1)?;
         let alloc = module.declare_func_in_func(alloc, b.func);
         for site in sites {
             self.source(site);

@@ -28,9 +28,15 @@ def compact_runtime_flags(obj):
     imports = subprocess.check_output(["nm", "-u", obj], text=True).splitlines()
     symbols = {row.split()[-1].lstrip("_") for row in imports if row.strip()}
     pair = ["--cfg", 'feature="compact-native-paired-outputs"']
-    if "mech_compact_allocate_f64_output_group" in symbols:
-        return [*pair, "--cfg", 'feature="compact-native-grouped-outputs"']
-    return pair if "mech_compact_allocate_f64_output_pair" in symbols else []
+    grouped = "mech_compact_allocate_f64_output_group" in symbols
+    inline = "mech_compact_allocate_inline_f64_output_pair" in symbols
+    if not (grouped or inline or "mech_compact_allocate_f64_output_pair" in symbols):
+        return []
+    if grouped:
+        pair.extend(["--cfg", 'feature="compact-native-grouped-outputs"'])
+    if inline:
+        pair.extend(["--cfg", 'feature="compact-native-inline-pair"'])
+    return pair
 
 
 def compact_runtime_link(command, obj):

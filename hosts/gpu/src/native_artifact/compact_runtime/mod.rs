@@ -106,7 +106,7 @@ impl<'storage> Heap<'storage> {
     /// owner token exposed to generated code keep their existing representation.
     pub fn with_owner_storage(storage: &'storage mut OwnerStorage) -> Self {
         let mut heap = Self::default();
-        heap.storage = Some(NonNull::from(&mut storage.records).cast());
+        heap.storage = Some(NonNull::from(storage).cast());
         heap
     }
 

@@ -237,7 +237,7 @@ impl Plan {
             "fields":self.fields.iter().map(|field| json!({"product":field.product,
                 "bias":field.bias.map(|bias|bias.site),"output_offset":field.packet_offset})).collect::<Vec<_>>(),
             "schedule":"one matrix traversal, ordered forward and transposed products, two private output banks",
-            "output_backing":"one aligned allocation with independent output owners"})
+            "output_backing":"one aligned backing with independent output owners and automatic inline placement when eligible"})
     }
 
     /// An eligible call returns directly. No input is written. The ordinary
