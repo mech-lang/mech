@@ -12,7 +12,7 @@ Original and decoded comparisons preserved the outputs, error origins, and alloc
 | Packing input vector loads | 0 | 160 |
 | Packing input vector stores | 0 | 160 |
 
-The selected layout packs the first borrowed input. The counter trace sees one conversion loop and no reload or repack of the private intermediate. Repacking its 16 × 18 row-major equivalent would require 144 vector loads and 144 stores. The final visible result is row-major.
+The selected layout packs the first borrowed input. The counter trace sees one conversion loop. The final product loads the private intermediate in the layout its producer wrote. Converting its 16 × 18 row-major equivalent would require 144 vector loads and 144 stores. The final visible result is row-major. The packed arithmetic function is 2,636 bytes. The 3,536-byte row-major function is also emitted for other admitted layouts.
 
 | Trial | Boundary | Previous Mech/C | Trial Mech/C | Speedup | 95% interval |
 |---|---|---:|---:|---:|---:|
