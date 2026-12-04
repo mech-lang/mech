@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "full-width-product-rows",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/physical-work.json",
+      "sha256": "290c3523c361e8b1a636ba62a28bd8c76312d300219af8149e7c33edb661507a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/focused-scope.json",
+      "sha256": "6ec90ce3a98672bc3051c800abf585b3c328b29445ddd226bb64fdc56d4ef8ce"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/intent.md",
+      "sha256": "5778bde92d36edae989c57f593c4ab57460511777e73551db542838814298ad6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/edge-B/qualification.json",
+      "sha256": "5c745b9f648c0527631b270f180a4ef8e33f37994cf280b27c445336969e2113"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/measured.patch",
+      "sha256": "d4220065dcb1e9f3d96910ad510b0f9c90133484bf2f6d9900dc226505340585"
+    }
+  ],
+  "hypothesis": "For a private right producer consumed by a packed product, keep each full output row in adjacent-column SIMD registers when its width fits. Load and broadcast the left coefficient only once per term for the entire result row. Preserve the exact term order, zero seed, loads within checked spans, and fallback for other shapes.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
