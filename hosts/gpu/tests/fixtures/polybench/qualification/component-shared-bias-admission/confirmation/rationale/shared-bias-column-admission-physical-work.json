@@ -1,0 +1,90 @@
+{
+  "baseline/bicg/original": {
+    "object": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+    "stdout": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+    "entry_to_reservation_bytes": 616,
+    "counts": {
+      "dimension multiplies": 3,
+      "dimension overflow multiplies": 3,
+      "comparisons": 30
+    },
+    "trace": "261d1d30f86d8df655918f5e781179dbdefca68e1279d64eb9980749d708502c"
+  },
+  "baseline/bicg/decoded": {
+    "object": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+    "stdout": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+    "entry_to_reservation_bytes": 616,
+    "counts": {
+      "dimension multiplies": 3,
+      "dimension overflow multiplies": 3,
+      "comparisons": 30
+    },
+    "trace": "6470e282b09a62a491adda069bc6a27086283bde20898a2734feece322aa8681"
+  },
+  "baseline/mvt/original": {
+    "object": "0f41c4ca4984cf4b2f61a91b4315449d46738ba7704afa014d9b18034807f2bc",
+    "stdout": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+    "entry_to_reservation_bytes": 1092,
+    "counts": {
+      "dimension multiplies": 5,
+      "dimension overflow multiplies": 5,
+      "comparisons": 52
+    },
+    "trace": "ef56fcea483d123c98ba0a86e1f8448e85ca937b5635df41dc3552f36168808a"
+  },
+  "baseline/mvt/decoded": {
+    "object": "0f41c4ca4984cf4b2f61a91b4315449d46738ba7704afa014d9b18034807f2bc",
+    "stdout": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+    "entry_to_reservation_bytes": 1092,
+    "counts": {
+      "dimension multiplies": 5,
+      "dimension overflow multiplies": 5,
+      "comparisons": 52
+    },
+    "trace": "59398e939109caf8974395b4d1bc6c9a6879bd73d98a08abb34352e13b2e3360"
+  },
+  "candidate/bicg/original": {
+    "object": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+    "stdout": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+    "entry_to_reservation_bytes": 616,
+    "counts": {
+      "dimension multiplies": 3,
+      "dimension overflow multiplies": 3,
+      "comparisons": 30
+    },
+    "trace": "b79019c7c2a2c77264b258eef248ef63d3eff9621b1d7949373e1b5e98d8d1b0"
+  },
+  "candidate/bicg/decoded": {
+    "object": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+    "stdout": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+    "entry_to_reservation_bytes": 616,
+    "counts": {
+      "dimension multiplies": 3,
+      "dimension overflow multiplies": 3,
+      "comparisons": 30
+    },
+    "trace": "945a1f7e61178ec8da37416a586e613451d6ffe48f068acae0d8e3527e87b3ee"
+  },
+  "candidate/mvt/original": {
+    "object": "a11913e17498e92aa48839a0236165c96ff10d2089172e74807ee0e4a74a43a1",
+    "stdout": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+    "entry_to_reservation_bytes": 820,
+    "counts": {
+      "dimension multiplies": 1,
+      "dimension overflow multiplies": 1,
+      "comparisons": 20
+    },
+    "trace": "e8b7df5ace4e7bd69dd85d6980ca9c4b94d9e836f632aec22968d32a744da6b9"
+  },
+  "candidate/mvt/decoded": {
+    "object": "a11913e17498e92aa48839a0236165c96ff10d2089172e74807ee0e4a74a43a1",
+    "stdout": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+    "entry_to_reservation_bytes": 820,
+    "counts": {
+      "dimension multiplies": 1,
+      "dimension overflow multiplies": 1,
+      "comparisons": 20
+    },
+    "trace": "0c63cccb91ccf2969147a81ae1f84481ccf205e7e151cee5addeb2c8683a54bf"
+  }
+}
