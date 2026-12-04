@@ -1,0 +1,106 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "def030829b3cfc73bab7868b963f55439341e983384e8e50ea6253851c1e5d42",
+      "trace_sha256": "94bc0ab706a9453826a8a1968cb5e9f1122a99117e442b8eae2d56ec437896f2",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 8,
+        "bank vector loads": 8400,
+        "stack scalar loads": 8,
+        "bank scalar loads": 1800,
+        "fmul": 1200,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "stack vector stores": 270,
+        "stack vector loads": 255,
+        "fsub": 300,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "code_bytes": 4864,
+      "stack_bytes": 720
+    },
+    "decoded": {
+      "object_sha256": "def030829b3cfc73bab7868b963f55439341e983384e8e50ea6253851c1e5d42",
+      "trace_sha256": "6f2fbaa307236913aaa60e4855afae6f902a7e661d30090893229e7da1661d03",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 8,
+        "bank vector loads": 8400,
+        "stack scalar loads": 8,
+        "bank scalar loads": 1800,
+        "fmul": 1200,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "stack vector stores": 270,
+        "stack vector loads": 255,
+        "fsub": 300,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "code_bytes": 4864,
+      "stack_bytes": 720
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "98ab2f8b04ea3b95b9cccb3e37ecf22dfa1da4860d3468b9dafe27e6b4359b86",
+      "trace_sha256": "d92901ea8ff0d86c1d1848b139d4ef9368a79cb7217eba5913854d3431c12932",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 8,
+        "bank vector loads": 8400,
+        "stack scalar loads": 8,
+        "bank scalar loads": 1220,
+        "fmul": 1200,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "stack vector stores": 330,
+        "stack vector loads": 507,
+        "fsub": 300,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "code_bytes": 7488,
+      "stack_bytes": 752
+    },
+    "decoded": {
+      "object_sha256": "98ab2f8b04ea3b95b9cccb3e37ecf22dfa1da4860d3468b9dafe27e6b4359b86",
+      "trace_sha256": "8a1cf3387c2bd73bd13fc87a84762bf05a45df88d46f1b7ab925a2bd94798931",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 8,
+        "bank vector loads": 8400,
+        "stack scalar loads": 8,
+        "bank scalar loads": 1220,
+        "fmul": 1200,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "stack vector stores": 330,
+        "stack vector loads": 507,
+        "fsub": 300,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "code_bytes": 7488,
+      "stack_bytes": 752
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-projection-next-square",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-projection-next-square/physical-work.json",
+      "sha256": "d460951997c79d37efc439c1679974a6c2dfa1b2b07cafb1103e5dd1070201fd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-projection-next-square/replay/receipt.json",
+      "sha256": "ff7f8dc594bba13dae26275b54c88bc4ac1bd1937faca8510f32bf3766cb597c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-projection-next-square/intent.md",
+      "sha256": "7fb706d703bc8a54353f3c819e6392cae2bf5ad4b74720e8efaacbf728860cf4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-projection-next-square/measured.patch",
+      "sha256": "28f48dfff62ac2c74d680dfd74497468cbb5db58ee657deda28e40a80c8cf359"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-projection-next-square/full-scope.json",
+      "sha256": "8845965e7d94d7421f510a59c7918cd24b2394d6f5a1804f03f24d4bf68cf065"
+    }
+  ],
+  "hypothesis": "Preserve the first tile's forwarded square and ordered arithmetic while sharing the ordered projection body with the later tiles. Only the residual stores of the leading tile accumulate the square. Keep all widths, unchanged source checks and original replay. Check that both versions remove 580 bank loads and estimate native phase size and stack traffic before matched optimization-only timing.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

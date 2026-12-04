@@ -1,0 +1,7 @@
+{
+  "matched_kernel_sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+  "symbol": "_kernel_gramschmidt",
+  "vector_stack_access_instructions": 0,
+  "stack_frame_bytes": 176,
+  "projected_width": 2
+}
