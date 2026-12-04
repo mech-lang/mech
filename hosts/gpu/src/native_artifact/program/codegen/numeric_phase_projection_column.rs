@@ -224,6 +224,9 @@ impl ProjectionColumn {
         let column0 = b.ins().iadd_imm(column, -1);
         let offset = b.ins().imul_imm(column0, 8);
         let output_column = b.ins().iadd(output, offset);
+        if cfg!(target_arch = "aarch64") && (self.division.rows - 1) * self.columns < 4096 {
+            b.func.preserve_value_placement(output_column);
+        }
         let stride = self.columns * 8;
         let flags = MemFlags::new();
         let mut factors = Vec::<Value>::new();

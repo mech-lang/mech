@@ -140,14 +140,23 @@ impl AdmittedProjection {
         rollback: Block,
     ) {
         let a_column = Self::advance(b, self.a, column);
-        if GROUPS > 1 {
-            // The tile shares one column base across every fixed stride.
-            b.func.preserve_value_placement(a_column);
-        }
         let write_column = self
             .a_output
             .map(|dst| Self::advance(b, dst, column))
             .unwrap_or(a_column);
+        let access_bytes = if vector { 16 } else { 8 };
+        let row_bytes = self.columns * 8;
+        let last_offset = (self.rows - 1) * row_bytes + (GROUPS as u64 - 1) * access_bytes;
+        let fixed_offsets = cfg!(target_arch = "aarch64")
+            && factors.packed
+            && row_bytes % access_bytes == 0
+            && last_offset < 4096 * access_bytes;
+        if GROUPS > 1 || fixed_offsets {
+            b.func.preserve_value_placement(a_column);
+        }
+        if fixed_offsets && self.a_output.is_some() {
+            b.func.preserve_value_placement(write_column);
+        }
         let old_bits = journal.map(|j| Self::advance(b, j.bits, column));
         let upper = Self::advance(b, r_row, column);
         let kind = if vector { types::F64X2 } else { types::F64 };
@@ -156,11 +165,11 @@ impl AdmittedProjection {
         let mut sums = [zero; GROUPS];
         let lanes = if vector { 2 } else { 1 };
         let displacements: [i32; GROUPS] = std::array::from_fn(|group| 8 * group as i32 * lanes);
-        // The by-element SIMD multiply needs its scalar factor on the right.
-        // The packed route only reaches this loop with private banks and a
-        // terminal residual scan. A nonfinite dot or product leaves a
-        // nonfinite residual. Source replay determines the original bits.
-        let scalar_on_right = vector && factors.packed;
+        // By-element multiplication consumes its factor on the right.
+        // Packed factors are used in the private deferred-residual route.
+        // Any nonfinite dot or product leaves a nonfinite residual that
+        // replays the source with its original operand order.
+        let scalar_on_right = factors.packed;
         let factors: Vec<_> = (0..self.rows as usize)
             .map(|row| factors.row(b, row, vector))
             .collect();

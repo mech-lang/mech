@@ -4416,6 +4416,30 @@ fn test_aarch64_binemit() {
     ));
 
     insns.push((
+        Inst::FpuMulElem {
+            rd: writable_vreg(0),
+            rn: vreg(1),
+            rm: vreg(31),
+            size: ScalarSize::Size64,
+            idx: 1,
+        },
+        "2098DF5F",
+        "fmul d0, d1, v31.d[1]",
+    ));
+
+    insns.push((
+        Inst::FpuMulElem {
+            rd: writable_vreg(8),
+            rn: vreg(11),
+            rm: vreg(24),
+            size: ScalarSize::Size32,
+            idx: 2,
+        },
+        "6899985F",
+        "fmul s8, s11, v24.s[2]",
+    ));
+
+    insns.push((
         Inst::VecRRRMod {
             alu_op: VecALUModOp::Fmla,
             rd: writable_vreg(2),

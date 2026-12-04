@@ -91,6 +91,9 @@ impl ColumnDivision {
         require(b, fits, miss);
         let offset = b.ins().imul_imm(selected, 8);
         let input = b.ins().iadd(input, offset);
+        if cfg!(target_arch = "aarch64") && columns > 1 && (self.rows - 1) * columns < 4096 {
+            b.func.preserve_value_placement(input);
+        }
         let flags = MemFlags::new();
         let divisor = b.ins().bitcast(types::F64, flags, divisor);
         let packed_divisor = b.ins().splat(types::F64X2, divisor);

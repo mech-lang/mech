@@ -728,6 +728,14 @@
         (size VectorSize)
         (idx u8))
 
+       ;; Scalar floating multiplication by one register lane.
+       (FpuMulElem
+        (rd WritableReg)
+        (rn Reg)
+        (rm Reg)
+        (size ScalarSize)
+        (idx u8))
+
        ;; Vector two register miscellaneous instruction.
        (VecMisc
         (op VecMisc2)
@@ -2200,6 +2208,12 @@
 (rule (vec_fmla_elem op src1 src2 src3 size idx)
       (let ((dst WritableReg (temp_writable_reg $I8X16))
             (_1 Unit (emit (MInst.VecFmlaElem op dst src1 src2 src3 size idx))))
+        dst))
+
+(decl fpu_mul_elem (Reg Reg ScalarSize u8) Reg)
+(rule (fpu_mul_elem x vector size idx)
+      (let ((dst WritableReg (temp_writable_reg $F64))
+            (_ Unit (emit (MInst.FpuMulElem dst x vector size idx))))
         dst))
 
 (decl vec_fmul_elem (Reg Reg VectorSize u8) Reg)
@@ -3961,6 +3975,15 @@
       (amode ty (stack_addr _ slot offset1) offset2)
       (AMode.SlotOffset
        (abi_stackslot_offset_into_slot_region slot offset1 offset2)))
+
+;; A placed base serves a group of loads or stores. Use the row offset
+;; directly when it fits instead of rebuilding the base for each access.
+(decl pure partial placed_address (Value) Unit)
+(extern constructor placed_address placed_address)
+(rule 4 (amode ty base offset)
+      (if-let _ (placed_address base))
+      (if-let scaled (uimm12_scaled_from_i64 offset ty))
+      (AMode.UnsignedOffset base scaled))
 
 (decl amode_no_more_iconst (Type Value i32) AMode)
 ;; Base case: move the `offset` into a register and add it to `val` via the

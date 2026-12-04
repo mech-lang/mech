@@ -931,6 +931,12 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
         CondBrKind::Cond(*cond)
     }
 
+    fn placed_address(&mut self, value: Value) -> Option<Unit> {
+        let function = self.lower_ctx.f;
+        let inst = function.dfg.value_def(value).inst()?;
+        function.source_placed_insts.contains(&inst).then_some(())
+    }
+
     fn fmul_scalar_register(&mut self, value: Value) -> Option<Unit> {
         use crate::ir::ValueDef;
         let dfg = &self.lower_ctx.f.dfg;

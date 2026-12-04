@@ -449,6 +449,16 @@
 (rule -1 (lower (has_type ty @ (multi_lane _ _) (fmul _ rn rm)))
       (vec_rrr (VecALUOp.Fmul) rn rm (vector_size ty)))
 
+(decl pure partial scalar_mul_by_element_size (Type Type) ScalarSize)
+(rule (scalar_mul_by_element_size $F32 (multi_lane 32 2)) (ScalarSize.Size32))
+(rule (scalar_mul_by_element_size $F32 (multi_lane 32 4)) (ScalarSize.Size32))
+(rule (scalar_mul_by_element_size $F64 (multi_lane 64 2)) (ScalarSize.Size64))
+
+(rule 2 (lower (has_type ty
+          (fmul _ x (extractlane _ vector @ (value_type source) (u8_from_uimm8 idx)))))
+      (if-let size (scalar_mul_by_element_size ty source))
+      (fpu_mul_elem x vector size idx))
+
 (rule (lower (has_type (ty_scalar_float ty) (fmul _ rn rm)))
       (fpu_rrr (FPUOp2.Mul) rn rm (scalar_size ty)))
 

@@ -2907,6 +2907,16 @@ impl Inst {
                 };
                 sink.put4(enc_vec_float_elem(op, rd, rn, rm, size, idx));
             }
+            &Inst::FpuMulElem { rd, rn, rm, size, idx } => {
+                let vector = match size {
+                    ScalarSize::Size32 => VectorSize::Size32x4,
+                    ScalarSize::Size64 => VectorSize::Size64x2,
+                    _ => unreachable!(),
+                };
+                // Scalar by-element FMUL uses the 128-bit vector lane
+                // encoding with bit 28 set.
+                sink.put4(enc_vec_float_elem(0b1001, rd, rn, rm, vector, idx) | (1 << 28));
+            }
             &Inst::VecFmulElem {
                 rd,
                 rn,

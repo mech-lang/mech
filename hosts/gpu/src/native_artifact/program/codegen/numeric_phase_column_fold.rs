@@ -114,6 +114,13 @@ impl ColumnSquare {
         let bank = words.read(b, shadow + proof.view(self.array));
         let offset = b.ins().imul_imm(column, 8);
         let base = b.ins().iadd(bank, offset);
+        if cfg!(target_arch = "aarch64")
+            && matches!(self.column, Column::Capture(_))
+            && self.rows > 1
+            && (self.rows - 1) * self.columns < 4096
+        {
+            b.func.preserve_value_placement(base);
+        }
         let flags = MemFlags::new();
         let mut sum = b.ins().f64const(0.0);
         for row in 0..self.rows {
