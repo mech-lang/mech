@@ -771,7 +771,28 @@ pub unsafe extern "C" fn mech_compact_free(context: *mut Heap, owner: *mut Owner
     if context.is_null() {
         return INVALID;
     }
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+    {
+        let heap = unsafe { &mut *context };
+        if let Some(owner) = NonNull::new(owner)
+            && unsafe { f64_output_pair::release_inline(heap, owner) }
+        {
+            return 0;
+        }
+        unsafe { release_final_owner(heap, owner) }
+    }
+    #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair")))]
     match unsafe { (&mut *context).release(owner) } {
+        Ok(()) => 0,
+        Err(status) => status,
+    }
+}
+
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+#[cold]
+#[inline(never)]
+unsafe extern "C" fn release_final_owner(heap: &mut Heap<'_>, owner: *mut Owner) -> u64 {
+    match unsafe { heap.release(owner) } {
         Ok(()) => 0,
         Err(status) => status,
     }
