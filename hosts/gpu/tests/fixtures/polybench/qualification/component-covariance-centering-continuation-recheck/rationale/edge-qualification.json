@@ -1,0 +1,258 @@
+{
+  "sole-use-gram": {
+    "original": {
+      "fused_centering": true,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "two_fewer_allocations": 8,
+          "output_sha256": "6469267c912fea5f40f88af145e855d54497bd3383b0c02c4ed20d93d1311a83"
+        },
+        "bounded": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "49c9aab9ac2003a556f6c7e3cd6ed0a2edb0955e7fc9d95a0428fc3955c200f8"
+        },
+        "record-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "e840c895b98952eb71a1003352650301965cdc67984b31a054fa1dc32b33b793"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "899c45bc966abf8bf7c552ff355e57a8d61ca73a603a217793624a2e3ffd1dba"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "faf341e49493a7f625c14f6c0540d2065c03371a14608b76abc59495e1455cc7"
+        }
+      },
+      "object_sha256": "7c3d9ec70f95f5de5565c71b3c8b948ab4dd4f64ec730d07398f8a5e2af05b24"
+    },
+    "decoded": {
+      "fused_centering": true,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "two_fewer_allocations": 8,
+          "output_sha256": "6469267c912fea5f40f88af145e855d54497bd3383b0c02c4ed20d93d1311a83"
+        },
+        "bounded": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "49c9aab9ac2003a556f6c7e3cd6ed0a2edb0955e7fc9d95a0428fc3955c200f8"
+        },
+        "record-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "e840c895b98952eb71a1003352650301965cdc67984b31a054fa1dc32b33b793"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "899c45bc966abf8bf7c552ff355e57a8d61ca73a603a217793624a2e3ffd1dba"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "faf341e49493a7f625c14f6c0540d2065c03371a14608b76abc59495e1455cc7"
+        }
+      },
+      "object_sha256": "7c3d9ec70f95f5de5565c71b3c8b948ab4dd4f64ec730d07398f8a5e2af05b24"
+    }
+  },
+  "held-coefficient": {
+    "original": {
+      "fused_centering": false,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "3c7a19b48168d0d742926908c626aeb86abf04b5594605175d22c5b1967d4195"
+        },
+        "bounded": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "9e9881783e33fe4d669a1456dbe9e8c2791f6348c32b77e41ba522071f711f13"
+        },
+        "record-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "359f72255802b6a590602f092c2d54627cb051a41dfc041513d93a86882bd607"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "ef566aeb8b1459302a298594e2fc39a734fd5f2c2d35c52f25a5ca65e31dce49"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "094ab2486435d0bb0b6c895039c77d30f2c79e6e7c7aeb30018d568eb7f9d2b7"
+        }
+      },
+      "object_sha256": "5932627629d581c871736383542330a73a88e801e87e037c976829cedd4de9d1"
+    },
+    "decoded": {
+      "fused_centering": false,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "3c7a19b48168d0d742926908c626aeb86abf04b5594605175d22c5b1967d4195"
+        },
+        "bounded": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "9e9881783e33fe4d669a1456dbe9e8c2791f6348c32b77e41ba522071f711f13"
+        },
+        "record-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "359f72255802b6a590602f092c2d54627cb051a41dfc041513d93a86882bd607"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "ef566aeb8b1459302a298594e2fc39a734fd5f2c2d35c52f25a5ca65e31dce49"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "094ab2486435d0bb0b6c895039c77d30f2c79e6e7c7aeb30018d568eb7f9d2b7"
+        }
+      },
+      "object_sha256": "5932627629d581c871736383542330a73a88e801e87e037c976829cedd4de9d1"
+    }
+  },
+  "distinct-input": {
+    "original": {
+      "fused_centering": false,
+      "checks": {
+        "system": {
+          "checks": 12,
+          "two_fewer_allocations": 0,
+          "output_sha256": "e46ae44e52438c370b077cb13043a0c05dd3ae791aa58b058beba8281a87ffb5"
+        },
+        "bounded": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "5998c4b9aaa5467830ca7cad10d0121122b4a943cf806f7d06b034b196d893e1"
+        },
+        "record-denied": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "d6fffe5ce155353c8fbd8960a6cd16f27f0d3258991b8437de0f702ca5c64c43"
+        },
+        "byte-denied": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "4c27ccd750a175d98767a6b8fd9cc7178a4a96f2d90dbbb5406c0b428782a567"
+        },
+        "empty-heap": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "2804fc29a00d15721327b9883c9889200752b9a926149bf933ec502c2dd2e656"
+        }
+      },
+      "object_sha256": "a383887dd22c4f64c80241a065d5642f16d15bb08db7fde953fadd15b2044fa1"
+    },
+    "decoded": {
+      "fused_centering": false,
+      "checks": {
+        "system": {
+          "checks": 12,
+          "two_fewer_allocations": 0,
+          "output_sha256": "e46ae44e52438c370b077cb13043a0c05dd3ae791aa58b058beba8281a87ffb5"
+        },
+        "bounded": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "5998c4b9aaa5467830ca7cad10d0121122b4a943cf806f7d06b034b196d893e1"
+        },
+        "record-denied": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "d6fffe5ce155353c8fbd8960a6cd16f27f0d3258991b8437de0f702ca5c64c43"
+        },
+        "byte-denied": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "4c27ccd750a175d98767a6b8fd9cc7178a4a96f2d90dbbb5406c0b428782a567"
+        },
+        "empty-heap": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "2804fc29a00d15721327b9883c9889200752b9a926149bf933ec502c2dd2e656"
+        }
+      },
+      "object_sha256": "a383887dd22c4f64c80241a065d5642f16d15bb08db7fde953fadd15b2044fa1"
+    }
+  },
+  "terminal-transpose": {
+    "original": {
+      "fused_centering": true,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "8547d58ac0b866e5b72a697b6f449cb97ae4982b9e6576c6e502c26a25ebc3a4"
+        },
+        "bounded": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "7a11a78e426486cb44093ddf93d80abe8a16c3c4b9540fe94a1be26536984964"
+        },
+        "record-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "aee95d1e7486b9671158fc474af2aa529b102f28f30cff61a99038a67238bb74"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "12425d3ebfdb4e078192c5e47dc39f039c30e6ad96ef9995eb58f4f101228b57"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "3359d19422309a7f87f00eacf66dcce7a7fc4b3c47775cbc63a557d4ca31ac44"
+        }
+      },
+      "object_sha256": "baa415436cc171849759076b232eb8cf8d9096e57fe45964f746d1c285fd6e60"
+    },
+    "decoded": {
+      "fused_centering": true,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "two_fewer_allocations": 0,
+          "output_sha256": "8547d58ac0b866e5b72a697b6f449cb97ae4982b9e6576c6e502c26a25ebc3a4"
+        },
+        "bounded": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "7a11a78e426486cb44093ddf93d80abe8a16c3c4b9540fe94a1be26536984964"
+        },
+        "record-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "aee95d1e7486b9671158fc474af2aa529b102f28f30cff61a99038a67238bb74"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "12425d3ebfdb4e078192c5e47dc39f039c30e6ad96ef9995eb58f4f101228b57"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "two_fewer_allocations": 0,
+          "output_sha256": "3359d19422309a7f87f00eacf66dcce7a7fc4b3c47775cbc63a557d4ca31ac44"
+        }
+      },
+      "object_sha256": "baa415436cc171849759076b232eb8cf8d9096e57fe45964f746d1c285fd6e60"
+    }
+  }
+}

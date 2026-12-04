@@ -835,7 +835,7 @@ fn define_entry<M: Module>(
             let phase_destinations = phases.iter().flat_map(|phase| phase.destinations())
                 .collect::<BTreeSet<_>>();
             super::numeric_matrices::reductions::Reduction::derive_all(
-                prepared, actions, layout, &owner_flow, &division_reuses, |site| {
+                prepared, actions, layout, &owner_flow, &division_reuses, &product_views, |site| {
                     owns_source(site) && cfg_reachable[site] && !product_views.contains_key(&site)
                         && !phase_destinations.contains(&site)
                         && phases.iter().all(|phase| !phase.covers_source(plan, site))

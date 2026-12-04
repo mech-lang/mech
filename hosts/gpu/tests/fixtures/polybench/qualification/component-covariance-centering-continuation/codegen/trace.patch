@@ -1,0 +1,30 @@
+--- a/hosts/gpu/src/native_artifact/program/compact/ordered_reductions.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/ordered_reductions.rs
+@@ -54,6 +54,27 @@
+             let Some(recipe) = prepared.metadata().numeric_binary.epilogue(start) else {
+                 continue;
+             };
++            if std::env::var_os("MECH_TRACE_REDUCTION_RESUME").is_some() {
++                let resume = recipe.resume as usize;
++                let can_own_steps = recipe.steps.iter().all(|step| {
++                    let site = step.site() as usize;
++                    !claimed.contains(&site) && site_available(site)
++                });
++                let proposed = can_own_steps.then(|| Self::derive(
++                    prepared, recipe, layout, owners, actions, |site| {
++                        !claimed.contains(&site) && site_available(site)
++                    },
++                )).flatten().map(|sum| sum.summary());
++                let continuation = match actions.get(resume) {
++                    Some(Recipe::Numeric { operation, .. }) => format!("{:?}", operation.kernel),
++                    _ => String::from("other"),
++                };
++                eprintln!(
++                    "ordered reduction candidate entry={start} resume={resume} next={continuation} steps_owned={can_own_steps}                      resume_ownable={} resume_emitted={} proposed={proposed:?}",
++                    site_available(resume),
++                    continuation_available(resume),
++                );
++            }
+             if !site_available(recipe.resume as usize)
+                 || !recipe.steps.iter().all(|step| {
+                     let site = step.site() as usize;

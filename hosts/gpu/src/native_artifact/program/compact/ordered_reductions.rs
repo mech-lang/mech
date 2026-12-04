@@ -1,7 +1,7 @@
 //! Compact adapter for source-closed ordered sums and their pointwise consumers.
 //! The same expression and sum emitter serves the resident compiler.
 use super::{
-    Arrays, Kernel, Layout, Operation, OwnerFlow, PreparedNativeProgram, Recipe, View, Words,
+    Arrays, Kernel, Layout, Operation, OwnerFlow, PreparedNativeProgram, ProductView, Recipe, View, Words,
     arrays, cell_count,
 };
 use crate::native_artifact::{
@@ -22,7 +22,7 @@ use crate::native_artifact::{
 use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::Module;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 #[path = "ordered_reduction_tail.rs"]
 mod tail;
 #[path = "ordered_reduction_normalization.rs"]
@@ -45,6 +45,7 @@ impl<'a> Reduction<'a> {
         layout: &Layout,
         owners: &OwnerFlow,
         division_reuses: &[Option<(usize, usize, bool)>],
+        product_views: &BTreeMap<usize, ProductView>,
         site_available: impl Fn(usize) -> bool,
         continuation_available: impl Fn(usize) -> bool,
     ) -> Vec<Self> {
@@ -54,7 +55,13 @@ impl<'a> Reduction<'a> {
             let Some(recipe) = prepared.metadata().numeric_binary.epilogue(start) else {
                 continue;
             };
-            if !site_available(recipe.resume as usize)
+            let resume = recipe.resume as usize;
+            // The reduction owns its steps. A borrowed transpose remains
+            // the emitted successor and consumes the published result.
+            let can_resume = site_available(resume)
+                || (product_views.get(&resume) == Some(&ProductView::BorrowedTranspose)
+                    && continuation_available(resume));
+            if !can_resume
                 || !recipe.steps.iter().all(|step| {
                     let site = step.site() as usize;
                     !claimed.contains(&site) && site_available(site)

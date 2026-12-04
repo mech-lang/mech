@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain centering fusion when the next emitted block is a separately admitted borrowed transpose. The reduction owns its original operations and publishes the same carrier to the transpose. Covariance removes two temporary allocations with the original 812 F64 divisions. The other 29 program Objects and workers match at both timing boundaries.",
+  "scope": [
+    "covariance"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/compiler",
+      "sha256": "af591f4616d2868736e3c32fcdca1141d1ec866916ed02a8d67a16b463b6edd6"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/compiler",
+      "sha256": "769e1ac42f760af280344274622495a72fd940d74b5db6006773b3efdc151b2b"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/intent.json",
+    "sha256": "ec330bf2b18a7ea986891d4659b2f0af668ae7c4924991644b359b650c33dba4"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/plan.json",
+    "sha256": "e04f0744305098f9652514e3c0d1943ac593c75b5ec76561827ccf9a9c014f7a"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/screen-whole/result.json",
+        "sha256": "5a86916dc9e8a4561d5f38be2fc5ad41b4971cda9b8c534526bb1594e49b5dc9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/screen-whole/observations.jsonl",
+        "sha256": "a1c53b27cd060430623d024c9fa033961b70fa109ec8dd85ba9f7e46319b3d46"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/screen-entry/result.json",
+        "sha256": "cf338da76f80411c2acc0dcfcb1a3466a83ee4dc68ed8bc42ca310d83b2d3b37"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/screen-entry/observations.jsonl",
+        "sha256": "975b395bcfc74813da88844084a7df685217db1e3bbd64220eeab9cc2022aca2"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/confirm-whole/result.json",
+        "sha256": "c871e71d4d6e6cb44b9e42d18d41587abebce65332ae7282dd2b55d34485341a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/confirm-whole/observations.jsonl",
+        "sha256": "79a68a82339b15e6e6a6a1b85b2b5bad2eb97e8deb03b4bbf17a6f2ca8b0c69b"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/confirm-entry/result.json",
+        "sha256": "c0f5fa60e934c2ee9351d0105983ad4423d20cef379356952bdb9d03ed30e830"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/studies/covariance-centering-continuation/confirm-entry/observations.jsonl",
+        "sha256": "df5ca553c15383e28ef5c82a5ca110f7d8d58428a3d893184c4fde903401c0a0"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/covariance-centering-continuation-physical.json",
+      "sha256": "af060e82eea8f8e7e3044ec675c04fdff42b6d1dd45c1caac45fe38e4e8f8d50"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/covariance-centering-continuation-pooled-confirmations.json",
+      "sha256": "815d8bdab8c11f93dbb0f767ce8168974ef159b010f4a042f8de9e336635ea9a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/trace.json",
+      "sha256": "e7688658e19a1c8cb34c56c8976b8f410e5a2638a98e70c8f759e35d781341a9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/edge/qualification.json",
+      "sha256": "816cdba4dfa0c12934acf2b15a47f26dfb68484ebd332b9a871d553da836653e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/full-scope.json",
+      "sha256": "4ea104bc1228ff7f359025491be221c67caa1beb4b41b14f7dc59bf2e8254b45"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/measured-source.patch.gz",
+      "sha256": "877b42e4f47147c89bb5fc5601a9008aa78e5b9ee61e914922749df1709d8351"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/compiler.sha256",
+      "sha256": "45bd0016f80857df2cbb37927b452ea3230062090d0e433bee372bb8ba18d613"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
