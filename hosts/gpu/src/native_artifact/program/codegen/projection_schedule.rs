@@ -328,7 +328,7 @@ impl AdmittedProjection {
         rollback: Block,
         factors: Option<&FixedFactors>,
     ) -> Vec<LoopBound> {
-        debug_assert!(self.rows > 0 && self.a_output.is_none());
+        debug_assert!(self.rows > 0);
         debug_assert!(factors.is_none() || self.use_fixed_rows());
         self.emit_with_journal(b, rollback, None, false, factors, |_, _, _| {})
     }

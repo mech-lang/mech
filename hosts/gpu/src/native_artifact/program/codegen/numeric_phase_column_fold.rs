@@ -85,6 +85,14 @@ impl ColumnSquare {
         })
     }
 
+    pub(in crate::native_artifact::program::codegen) fn reads_column(
+        &self,
+        array: usize,
+        pivot: u32,
+    ) -> bool {
+        self.array == array && matches!(self.column, Column::Capture(value) if value == pivot)
+    }
+
     pub(in crate::native_artifact::program::codegen) fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,

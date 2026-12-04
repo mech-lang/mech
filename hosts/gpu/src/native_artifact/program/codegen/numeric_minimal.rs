@@ -312,6 +312,10 @@ impl<'a> Boundary<'a> {
         self
     }
 
+    pub(super) fn capture_count(&self) -> usize {
+        self.captures.len()
+    }
+
     pub fn words(
         &self,
         b: &mut FunctionBuilder<'_>,

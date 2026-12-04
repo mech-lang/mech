@@ -29,7 +29,7 @@ pub(in crate::native_artifact::program::codegen) struct ProjectionColumn {
     data: usize,
     upper: usize,
     normalized: usize,
-    output: usize,
+    pub(in crate::native_artifact::program::codegen) output: usize,
     normalized_is_left: bool,
 }
 
@@ -199,6 +199,7 @@ impl ProjectionColumn {
         shadow: usize,
         proof: &Proof,
         miss: Block,
+        seed_residual: bool,
     ) {
         // Only the admitted shadow phase can call this emitter. Its entry
         // establishes each bank's span and exclusivity before any pivot.
@@ -208,7 +209,14 @@ impl ProjectionColumn {
                 shadow + proof.map_bank(array).expect("private projection bank"),
             )
         };
-        let input = bank(b, self.data);
+        let destination = bank(b, self.data);
+        let input = if seed_residual {
+            // The first pivot can read the original data while writing the
+            // destination bank. Later pivots read that same destination.
+            words.read(b, shadow + proof.view(self.data))
+        } else {
+            destination
+        };
         let output = bank(b, self.output);
         let upper = bank(b, self.upper);
         let column = words.read(b, self.division.column as usize);
@@ -249,7 +257,7 @@ impl ProjectionColumn {
         let schedule = AdmittedProjection {
             q: bank(b, self.normalized),
             a: input,
-            a_output: None,
+            a_output: seed_residual.then_some(destination),
             r: upper,
             pivot: column,
             norm,
@@ -261,7 +269,7 @@ impl ProjectionColumn {
 
         let initialized = b.ins().iconst(types::I64, 1);
         for (array, pointer) in [
-            (self.data, input),
+            (self.data, destination),
             (self.upper, upper),
             (self.output, output),
         ] {

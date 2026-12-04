@@ -5,10 +5,11 @@ use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::codegen::common::{aggregates, terminators, word_access::SsaWords};
 use crate::native_artifact::codegen::control::plan::CodePlan;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
-use crate::native_artifact::compiler::{backend, primitive};
+use crate::native_artifact::compiler::{backend, offset, primitive};
 use crate::native_artifact::program::compact::PrivatePhase;
 use crate::native_artifact::program::prepare::{
     numeric_maps::dots::CellValue,
+    numeric_phase::complete_columns::CompleteColumns,
     readonly_numeric::{Operation, Proof},
     tail::{OVERHEAD, Region},
 };
@@ -82,6 +83,8 @@ pub(in crate::native_artifact) struct Report {
     pub reflected_maps: Vec<(usize, u32, u64)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub direct_private_maps: Vec<(usize, usize, u64, &'static str)>,
+    #[serde(skip)]
+    pub complete_columns: Option<CompleteColumns>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deferred_projection_residual: Option<(usize, u64)>,
     pub typed_stores: Vec<(usize, u8)>,
@@ -340,6 +343,51 @@ pub(in crate::native_artifact) fn emit(
         &read_packs,
         false && controls.enabled(OptimizationPass::ChildFunding),
     );
+    let projection_column = shadow_phase
+        .filter(|_| {
+            versions.is_empty()
+                && deferred_projection.is_some()
+                && private_bank_views.is_some()
+                && controls.enabled(OptimizationPass::AffineMapCells)
+                && controls.enabled(OptimizationPass::MaskedMatrixMaps)
+        })
+        .and_then(|phase| phase.projection.as_ref())
+        .and_then(|group| super::numeric_phase_maps::projection_column::ProjectionColumn::derive(
+            &program.metadata().plan, proof, group, region.tail.header() as usize,
+        ));
+    let complete_columns = (|| {
+        let (column, phase) = projection_column.as_ref().zip(shadow_phase)?;
+        let group = phase.projection.as_ref()?;
+        let banks = private_bank_views.as_ref()?;
+        let plan = &program.metadata().plan;
+        // The selected phase reads A through its current view. Its only fold
+        // on A must use that view, and every other read of A must belong to
+        // the exact projection writer being fused.
+        if !controls.enabled(OptimizationPass::OrderedMapDots)
+            || proof.actions.iter().any(|(site, action)| match action {
+                Operation::Reduce { fold } if fold.arrays.contains(&group.data) => {
+                    !super::numeric_phase_reductions::column_fold::ColumnSquare::derive(
+                        plan, proof, fold, banks,
+                    ).is_some_and(|fold| fold.reads_column(group.data, group.pivot))
+                }
+                Operation::Map { replacement } if replacement.arrays.contains(&group.data) => {
+                    ![column.divide, group.producer, group.column_update].contains(site)
+                }
+                _ => false,
+            })
+        {
+            return None;
+        }
+        CompleteColumns::derive(
+            &facts, &program.metadata().buffer_frames, &program.metadata().scalar_aggregates,
+            &region.tail, proof, group, column.copy, column.output, phase.terminal,
+        )
+    })();
+    if let Some(coverage) = complete_columns {
+        let at = native.entry.len() + native.capture_count();
+        let initial_residual = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
+        words.write(b, shadow + proof.view(coverage.residual), initial_residual);
+    }
     let checks = versions
         .iter()
         .map(|v| (v.initialize, v.queries(proof)))
@@ -436,6 +484,7 @@ pub(in crate::native_artifact) fn emit(
         store_observers: BTreeSet::new(),
         reflected_maps: Vec::new(),
         direct_private_maps: Vec::new(),
+        complete_columns,
         deferred_projection_residual: deferred_projection.map(|(bank, _)| (bank.array, bank.elements)),
         typed_stores: Vec::new(),
         first_change_boundaries: Vec::new(),
@@ -460,18 +509,6 @@ pub(in crate::native_artifact) fn emit(
     // Both bodies share the same admitted SSA homes and loan. A guard is
     // evaluated afresh only at the canonical initialize edge. Each version's
     // latch returns to its own header; exits rejoin the existing parent.
-    let projection_column = shadow_phase
-        .filter(|_| {
-            versions.is_empty()
-                && deferred_projection.is_some()
-                && private_bank_views.is_some()
-                && controls.enabled(OptimizationPass::AffineMapCells)
-                && controls.enabled(OptimizationPass::MaskedMatrixMaps)
-        })
-        .and_then(|phase| phase.projection.as_ref())
-        .and_then(|group| super::numeric_phase_maps::projection_column::ProjectionColumn::derive(
-            &program.metadata().plan, proof, group, region.tail.header() as usize,
-        ));
     let emitted_sites = proof.sites.iter().map(|&site| (None, site)).chain(
         versions
             .iter()
@@ -752,7 +789,7 @@ pub(in crate::native_artifact) fn emit(
                                 b.def_var(updated, any);
                             }
                             if let Some(column) = &projection_column {
-                                column.emit(b, &words, shadow, proof, bailout);
+                                column.emit(b, &words, shadow, proof, bailout, complete_columns.is_some());
                             } else {
                                 super::numeric_phase_maps::emit_projection_consumers(
                                     b,

@@ -297,6 +297,7 @@ pub(super) struct Phase {
     summary: serde_json::Value,
     observe: bool,
     private: Option<PrivatePhase>,
+    projection_seed: Option<shadow_phase::ProjectionSeed>,
     relative_error_origins: bool,
     histogram: Option<function::Histogram>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
@@ -824,6 +825,7 @@ impl Phase {
         let staged = shadow.map(|shadow| {
             shadow.stage(
                 module, b, words, storage, &self.arrays, shadow_replay.unwrap(), fallback, error,
+                self.projection_seed.as_ref(),
             )
         }).transpose()?;
         if staged.is_some() {
@@ -851,6 +853,9 @@ impl Phase {
                 b.ins()
                     .stack_store(capacity, input, offset(self.inputs.len() + writable + at)?);
             }
+        }
+        if let Some(source) = staged.as_ref().and_then(|stage| stage.initial_residual) {
+            b.ins().stack_store(source, input, offset(self.inputs.len())?);
         }
         let prior = self
             .output_owners
@@ -2182,6 +2187,28 @@ pub(super) fn define<M: Module>(
         } else {
             None
         };
+        let projection_seed = if let Some(coverage) = general.as_ref().and_then(|body| body.complete_columns) {
+            let entry = tagged.as_ref().ok_or_else(|| backend("projection seed requires a tagged entry"))?;
+            let counter = entry.fields.get(coverage.counter_field).map(|word| word.0);
+            let limit = layout.slot(coverage.limit);
+            let complete = counter.filter(|slot| {
+                entry.ordinal == coverage.tag && inputs.contains(slot) && inputs.contains(&limit)
+            }).map(|counter| (counter, limit, coverage.columns));
+            if vector.is_some() || no_growth.is_some() || packed_input.is_some() || !compact_packet {
+                return Err(backend("projection seed requires one shadow phase packet"));
+            }
+            Some(shadow_phase::ProjectionSeed {
+                residual: coverage.residual,
+                orthogonal: coverage.orthogonal,
+                complete,
+            })
+        } else {
+            None
+        };
+        if let Some(seed) = &projection_seed {
+            summary["projection_seed"] = serde_json::json!(seed);
+        }
+        let input_words = input_words + usize::from(projection_seed.is_some());
         let seeded = general.and_then(|body| body.seeded);
         let (inputs, input_words) = if let Some(words) = packed_input {
             // Only the selected vector body can read this layout. Geometry
@@ -2290,6 +2317,7 @@ pub(super) fn define<M: Module>(
             summary,
             observe,
             private,
+            projection_seed,
             relative_error_origins,
             histogram,
             seeded,

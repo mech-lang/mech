@@ -19,6 +19,13 @@ pub(in crate::native_artifact) struct Bank {
     origin: usize,
 }
 
+#[derive(serde::Serialize)]
+pub(super) struct ProjectionSeed {
+    pub residual: usize,
+    pub orthogonal: usize,
+    pub complete: Option<(usize, usize, u64)>,
+}
+
 pub(in crate::native_artifact) struct ShadowPhase {
     pub terminal: usize,
     pub banks: Vec<Bank>,
@@ -268,10 +275,19 @@ impl ShadowPhase {
         replayed: Variable,
         fallback: Block,
         error: Block,
+        seed: Option<&ProjectionSeed>,
     ) -> Result<Staged, NativeCompileError> {
+        let complete = seed.and_then(|seed| seed.complete).map(|(counter, limit, columns)| {
+            let counter = words.read(b, counter);
+            let limit = words.read(b, limit);
+            let first = b.ins().icmp_imm(IntCC::Equal, counter, 1);
+            let all_columns = b.ins().icmp_imm(IntCC::Equal, limit, columns as i64);
+            b.ins().band(first, all_columns)
+        });
         let mut staged = Staged {
             views: BTreeMap::new(),
             owners: Vec::new(),
+            initial_residual: None,
         };
         let banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
         let mut group = banks.clone();
@@ -295,7 +311,7 @@ impl ShadowPhase {
             for ((bank, len), [data, owner]) in group.into_iter().zip(lengths).zip(backing) {
                 let base = arrays[bank.array].0;
                 let old = words.read(b, base);
-                staged.initialize(b, storage, bank, base, old, [data, len, owner]);
+                staged.initialize(b, storage, bank, base, old, [data, len, owner], seed, complete);
             }
             return Ok(staged);
         }
@@ -315,7 +331,7 @@ impl ShadowPhase {
             b.switch_to_block(denied);
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
-            staged.initialize(b, storage, bank, base, old, [new[0], len, new[5]]);
+            staged.initialize(b, storage, bank, base, old, [new[0], len, new[5]], seed, complete);
         }
         Ok(staged)
     }
@@ -324,6 +340,7 @@ impl ShadowPhase {
 pub(super) struct Staged {
     views: BTreeMap<usize, Value>,
     owners: Vec<Value>,
+    pub initial_residual: Option<Value>,
 }
 
 impl Staged {
@@ -335,10 +352,46 @@ impl Staged {
         base: usize,
         previous: Value,
         [data, len, owner]: [Value; 3],
+        seed: Option<&ProjectionSeed>,
+        complete: Option<Value>,
     ) {
         let [rows, cols] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
         let bytes = b.ins().iconst(types::I64, (bank.elements * 8) as i64);
-        storage.copy(b, data, previous, bytes);
+        let residual = seed.is_some_and(|seed| seed.residual == bank.array);
+        let orthogonal = seed.is_some_and(|seed| seed.orthogonal == bank.array);
+        let initial = if let Some(complete) = complete.filter(|_| residual || orthogonal) {
+            let overwritten = b.create_block();
+            let copy = b.create_block();
+            let ready = b.create_block();
+            if residual {
+                b.append_block_param(ready, types::I64);
+            }
+            b.ins().brif(complete, overwritten, &[], copy, &[]);
+            b.switch_to_block(copy);
+            storage.copy(b, data, previous, bytes);
+            if residual {
+                b.ins().jump(ready, &[data.into()]);
+            } else {
+                b.ins().jump(ready, &[]);
+            }
+            b.switch_to_block(overwritten);
+            if residual {
+                // The first projection writes every trailing cell. Its first
+                // column is preserved as raw bits, even when a later pivot fails.
+                copy_first_column(b, storage, data, previous, bank);
+                b.ins().jump(ready, &[previous.into()]);
+            } else {
+                b.ins().jump(ready, &[]);
+            }
+            b.switch_to_block(ready);
+            if residual { b.block_params(ready)[0] } else { data }
+        } else {
+            storage.copy(b, data, previous, bytes);
+            data
+        };
+        if residual {
+            self.initial_residual = Some(initial);
+        }
         self.owners.push(owner);
         self.views.extend((base..base + 6).zip([data, len, len, rows, cols, owner]));
     }
@@ -365,6 +418,34 @@ impl Staged {
         b.def_var(replayed, yes);
         b.ins().jump(fallback, &[]);
     }
+}
+
+fn copy_first_column(
+    b: &mut FunctionBuilder<'_>,
+    storage: &Arrays,
+    output: Value,
+    input: Value,
+    bank: Bank,
+) {
+    let step = (bank.shape[1] * 8) as i64;
+    let zero = b.ins().iconst(types::I64, 0);
+    let loop_ = b.create_block();
+    let done = b.create_block();
+    b.append_block_param(loop_, types::I64);
+    b.ins().jump(loop_, &[zero.into()]);
+    b.switch_to_block(loop_);
+    let offset = b.block_params(loop_)[0];
+    let source = b.ins().iadd(input, offset);
+    let destination = b.ins().iadd(output, offset);
+    let value = b.ins().load(types::I64, MemFlags::new(), source, 0);
+    b.ins().store(MemFlags::new(), value, destination, 0);
+    let next = b.ins().iadd_imm(offset, step);
+    let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, (bank.elements * 8) as i64);
+    b.ins().brif(more, loop_, &[next.into()], done, &[]);
+    b.switch_to_block(done);
+    storage.work(b, super::super::arrays::work_events::COPY, |b| {
+        b.ins().iconst(types::I64, (bank.shape[0] * 8) as i64)
+    });
 }
 
 fn require(b: &mut FunctionBuilder<'_>, condition: Value, fallback: Block) {

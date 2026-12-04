@@ -41,6 +41,7 @@ pub(super) enum Histogram {
 
 pub(super) struct Compiled {
     pub function: FuncId,
+    pub complete_columns: Option<crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns>,
     pub summary: serde_json::Value,
     pub code: Vec<u8>,
     pub composed: Option<Composed>,
@@ -63,6 +64,7 @@ pub(super) struct Prepared {
 }
 struct Details {
     function: FuncId,
+    complete_columns: Option<crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns>,
     entry_bounds: Vec<(usize, u64, bool)>,
     entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
     entry_halfwords: Vec<usize>,
@@ -371,6 +373,7 @@ impl Details {
         }
         Ok(Compiled {
             function: self.function,
+            complete_columns: self.complete_columns,
             summary,
             code: compiled.buffer.data().to_vec(),
             composed: self.composed,
@@ -2911,6 +2914,7 @@ fn finish_preparation(
         context,
         details: Details {
             function,
+            complete_columns: report.complete_columns,
             entry_bounds,
             entry_spans,
             entry_halfwords,
