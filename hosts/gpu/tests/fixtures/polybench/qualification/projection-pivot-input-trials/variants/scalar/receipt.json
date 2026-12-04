@@ -1,0 +1,1670 @@
+{
+  "A/original/ordinary": {
+    "exact_object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+    "stdout_sha256": "7259449871ea39e87622b8c4731eb1a5ced1a763a828b9498998f59afd5a03e0",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-2": [
+        "0",
+        "0"
+      ],
+      "pivots-3": [
+        "0",
+        "0"
+      ],
+      "pivots-14": [
+        "0",
+        "0"
+      ],
+      "pivots-15": [
+        "0",
+        "0"
+      ],
+      "pivots-16": [
+        "0",
+        "0"
+      ],
+      "pivots-19": [
+        "0",
+        "0"
+      ],
+      "pivots-20": [
+        "0",
+        "0"
+      ],
+      "pivots-21": [
+        "0",
+        "0"
+      ],
+      "pivots-28": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "overwritten-q": [
+        "0",
+        "0"
+      ],
+      "partial-q": [
+        "0",
+        "0"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-2": [
+        "0",
+        "0"
+      ],
+      "deny-3": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "14db5c52f5e447444930d82f9899c19ba858bcddf91b774148c9292b183f9a57"
+  },
+  "A/original/bounded": {
+    "exact_object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+    "stdout_sha256": "423a26fb93ca219b3483e111eb5a7139d9b0e120772341d69db6768effc10381",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-2": [
+        "0",
+        "0"
+      ],
+      "pivots-3": [
+        "0",
+        "0"
+      ],
+      "pivots-14": [
+        "0",
+        "0"
+      ],
+      "pivots-15": [
+        "0",
+        "0"
+      ],
+      "pivots-16": [
+        "0",
+        "0"
+      ],
+      "pivots-19": [
+        "0",
+        "0"
+      ],
+      "pivots-20": [
+        "0",
+        "0"
+      ],
+      "pivots-21": [
+        "0",
+        "0"
+      ],
+      "pivots-28": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "overwritten-q": [
+        "0",
+        "0"
+      ],
+      "partial-q": [
+        "0",
+        "0"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "42e16917f768dbe30052f19ee8a6d77efa6357efa74a8c0d88044b12d4a2a847"
+  },
+  "A/original/denied": {
+    "exact_object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+    "stdout_sha256": "21ad20b8241b6bde433ecb55458411f6d4c3d04c39e133aaad7cbb6d08319200",
+    "case_status": {
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "signed-zero": [
+        "103426",
+        "45"
+      ],
+      "subnormal-square": [
+        "103426",
+        "45"
+      ],
+      "pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "square-overflow": [
+        "103426",
+        "45"
+      ],
+      "nan-in-inherited-q": [
+        "103426",
+        "45"
+      ],
+      "coefficient-overflow": [
+        "103426",
+        "45"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-2": [
+        "103426",
+        "45"
+      ],
+      "pivots-3": [
+        "103426",
+        "45"
+      ],
+      "pivots-14": [
+        "103426",
+        "45"
+      ],
+      "pivots-15": [
+        "103426",
+        "45"
+      ],
+      "pivots-16": [
+        "103426",
+        "45"
+      ],
+      "pivots-19": [
+        "103426",
+        "45"
+      ],
+      "pivots-20": [
+        "103426",
+        "45"
+      ],
+      "pivots-21": [
+        "103426",
+        "45"
+      ],
+      "pivots-28": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "overwritten-q": [
+        "103426",
+        "45"
+      ],
+      "partial-q": [
+        "103426",
+        "45"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "cebd66d47b2c6bd35b760971c7dcb2ec8b2265da7b23dd331e79a122eb4e1c41"
+  },
+  "A/decoded/ordinary": {
+    "exact_object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+    "stdout_sha256": "7259449871ea39e87622b8c4731eb1a5ced1a763a828b9498998f59afd5a03e0",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-2": [
+        "0",
+        "0"
+      ],
+      "pivots-3": [
+        "0",
+        "0"
+      ],
+      "pivots-14": [
+        "0",
+        "0"
+      ],
+      "pivots-15": [
+        "0",
+        "0"
+      ],
+      "pivots-16": [
+        "0",
+        "0"
+      ],
+      "pivots-19": [
+        "0",
+        "0"
+      ],
+      "pivots-20": [
+        "0",
+        "0"
+      ],
+      "pivots-21": [
+        "0",
+        "0"
+      ],
+      "pivots-28": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "overwritten-q": [
+        "0",
+        "0"
+      ],
+      "partial-q": [
+        "0",
+        "0"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-2": [
+        "0",
+        "0"
+      ],
+      "deny-3": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "14db5c52f5e447444930d82f9899c19ba858bcddf91b774148c9292b183f9a57"
+  },
+  "A/decoded/bounded": {
+    "exact_object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+    "stdout_sha256": "423a26fb93ca219b3483e111eb5a7139d9b0e120772341d69db6768effc10381",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-2": [
+        "0",
+        "0"
+      ],
+      "pivots-3": [
+        "0",
+        "0"
+      ],
+      "pivots-14": [
+        "0",
+        "0"
+      ],
+      "pivots-15": [
+        "0",
+        "0"
+      ],
+      "pivots-16": [
+        "0",
+        "0"
+      ],
+      "pivots-19": [
+        "0",
+        "0"
+      ],
+      "pivots-20": [
+        "0",
+        "0"
+      ],
+      "pivots-21": [
+        "0",
+        "0"
+      ],
+      "pivots-28": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "overwritten-q": [
+        "0",
+        "0"
+      ],
+      "partial-q": [
+        "0",
+        "0"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "42e16917f768dbe30052f19ee8a6d77efa6357efa74a8c0d88044b12d4a2a847"
+  },
+  "A/decoded/denied": {
+    "exact_object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+    "stdout_sha256": "21ad20b8241b6bde433ecb55458411f6d4c3d04c39e133aaad7cbb6d08319200",
+    "case_status": {
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "signed-zero": [
+        "103426",
+        "45"
+      ],
+      "subnormal-square": [
+        "103426",
+        "45"
+      ],
+      "pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "square-overflow": [
+        "103426",
+        "45"
+      ],
+      "nan-in-inherited-q": [
+        "103426",
+        "45"
+      ],
+      "coefficient-overflow": [
+        "103426",
+        "45"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-2": [
+        "103426",
+        "45"
+      ],
+      "pivots-3": [
+        "103426",
+        "45"
+      ],
+      "pivots-14": [
+        "103426",
+        "45"
+      ],
+      "pivots-15": [
+        "103426",
+        "45"
+      ],
+      "pivots-16": [
+        "103426",
+        "45"
+      ],
+      "pivots-19": [
+        "103426",
+        "45"
+      ],
+      "pivots-20": [
+        "103426",
+        "45"
+      ],
+      "pivots-21": [
+        "103426",
+        "45"
+      ],
+      "pivots-28": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "overwritten-q": [
+        "103426",
+        "45"
+      ],
+      "partial-q": [
+        "103426",
+        "45"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "cebd66d47b2c6bd35b760971c7dcb2ec8b2265da7b23dd331e79a122eb4e1c41"
+  },
+  "B/original/ordinary": {
+    "exact_object_sha256": "4025454a840ebc52a1b53d2aba9c5ad737bfa819aca33c2504662f7b1a6c97c7",
+    "stdout_sha256": "7259449871ea39e87622b8c4731eb1a5ced1a763a828b9498998f59afd5a03e0",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-2": [
+        "0",
+        "0"
+      ],
+      "pivots-3": [
+        "0",
+        "0"
+      ],
+      "pivots-14": [
+        "0",
+        "0"
+      ],
+      "pivots-15": [
+        "0",
+        "0"
+      ],
+      "pivots-16": [
+        "0",
+        "0"
+      ],
+      "pivots-19": [
+        "0",
+        "0"
+      ],
+      "pivots-20": [
+        "0",
+        "0"
+      ],
+      "pivots-21": [
+        "0",
+        "0"
+      ],
+      "pivots-28": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "overwritten-q": [
+        "0",
+        "0"
+      ],
+      "partial-q": [
+        "0",
+        "0"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-2": [
+        "0",
+        "0"
+      ],
+      "deny-3": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "14db5c52f5e447444930d82f9899c19ba858bcddf91b774148c9292b183f9a57"
+  },
+  "B/original/bounded": {
+    "exact_object_sha256": "4025454a840ebc52a1b53d2aba9c5ad737bfa819aca33c2504662f7b1a6c97c7",
+    "stdout_sha256": "423a26fb93ca219b3483e111eb5a7139d9b0e120772341d69db6768effc10381",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-2": [
+        "0",
+        "0"
+      ],
+      "pivots-3": [
+        "0",
+        "0"
+      ],
+      "pivots-14": [
+        "0",
+        "0"
+      ],
+      "pivots-15": [
+        "0",
+        "0"
+      ],
+      "pivots-16": [
+        "0",
+        "0"
+      ],
+      "pivots-19": [
+        "0",
+        "0"
+      ],
+      "pivots-20": [
+        "0",
+        "0"
+      ],
+      "pivots-21": [
+        "0",
+        "0"
+      ],
+      "pivots-28": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "overwritten-q": [
+        "0",
+        "0"
+      ],
+      "partial-q": [
+        "0",
+        "0"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "42e16917f768dbe30052f19ee8a6d77efa6357efa74a8c0d88044b12d4a2a847"
+  },
+  "B/original/denied": {
+    "exact_object_sha256": "4025454a840ebc52a1b53d2aba9c5ad737bfa819aca33c2504662f7b1a6c97c7",
+    "stdout_sha256": "21ad20b8241b6bde433ecb55458411f6d4c3d04c39e133aaad7cbb6d08319200",
+    "case_status": {
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "signed-zero": [
+        "103426",
+        "45"
+      ],
+      "subnormal-square": [
+        "103426",
+        "45"
+      ],
+      "pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "square-overflow": [
+        "103426",
+        "45"
+      ],
+      "nan-in-inherited-q": [
+        "103426",
+        "45"
+      ],
+      "coefficient-overflow": [
+        "103426",
+        "45"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-2": [
+        "103426",
+        "45"
+      ],
+      "pivots-3": [
+        "103426",
+        "45"
+      ],
+      "pivots-14": [
+        "103426",
+        "45"
+      ],
+      "pivots-15": [
+        "103426",
+        "45"
+      ],
+      "pivots-16": [
+        "103426",
+        "45"
+      ],
+      "pivots-19": [
+        "103426",
+        "45"
+      ],
+      "pivots-20": [
+        "103426",
+        "45"
+      ],
+      "pivots-21": [
+        "103426",
+        "45"
+      ],
+      "pivots-28": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "overwritten-q": [
+        "103426",
+        "45"
+      ],
+      "partial-q": [
+        "103426",
+        "45"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "cebd66d47b2c6bd35b760971c7dcb2ec8b2265da7b23dd331e79a122eb4e1c41"
+  },
+  "B/decoded/ordinary": {
+    "exact_object_sha256": "4025454a840ebc52a1b53d2aba9c5ad737bfa819aca33c2504662f7b1a6c97c7",
+    "stdout_sha256": "7259449871ea39e87622b8c4731eb1a5ced1a763a828b9498998f59afd5a03e0",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-2": [
+        "0",
+        "0"
+      ],
+      "pivots-3": [
+        "0",
+        "0"
+      ],
+      "pivots-14": [
+        "0",
+        "0"
+      ],
+      "pivots-15": [
+        "0",
+        "0"
+      ],
+      "pivots-16": [
+        "0",
+        "0"
+      ],
+      "pivots-19": [
+        "0",
+        "0"
+      ],
+      "pivots-20": [
+        "0",
+        "0"
+      ],
+      "pivots-21": [
+        "0",
+        "0"
+      ],
+      "pivots-28": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "overwritten-q": [
+        "0",
+        "0"
+      ],
+      "partial-q": [
+        "0",
+        "0"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-2": [
+        "0",
+        "0"
+      ],
+      "deny-3": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "14db5c52f5e447444930d82f9899c19ba858bcddf91b774148c9292b183f9a57"
+  },
+  "B/decoded/bounded": {
+    "exact_object_sha256": "4025454a840ebc52a1b53d2aba9c5ad737bfa819aca33c2504662f7b1a6c97c7",
+    "stdout_sha256": "423a26fb93ca219b3483e111eb5a7139d9b0e120772341d69db6768effc10381",
+    "case_status": {
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow": [
+        "0",
+        "0"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-2": [
+        "0",
+        "0"
+      ],
+      "pivots-3": [
+        "0",
+        "0"
+      ],
+      "pivots-14": [
+        "0",
+        "0"
+      ],
+      "pivots-15": [
+        "0",
+        "0"
+      ],
+      "pivots-16": [
+        "0",
+        "0"
+      ],
+      "pivots-19": [
+        "0",
+        "0"
+      ],
+      "pivots-20": [
+        "0",
+        "0"
+      ],
+      "pivots-21": [
+        "0",
+        "0"
+      ],
+      "pivots-28": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "overwritten-q": [
+        "0",
+        "0"
+      ],
+      "partial-q": [
+        "0",
+        "0"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "42e16917f768dbe30052f19ee8a6d77efa6357efa74a8c0d88044b12d4a2a847"
+  },
+  "B/decoded/denied": {
+    "exact_object_sha256": "4025454a840ebc52a1b53d2aba9c5ad737bfa819aca33c2504662f7b1a6c97c7",
+    "stdout_sha256": "21ad20b8241b6bde433ecb55458411f6d4c3d04c39e133aaad7cbb6d08319200",
+    "case_status": {
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "signed-zero": [
+        "103426",
+        "45"
+      ],
+      "subnormal-square": [
+        "103426",
+        "45"
+      ],
+      "pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "square-overflow": [
+        "103426",
+        "45"
+      ],
+      "nan-in-inherited-q": [
+        "103426",
+        "45"
+      ],
+      "coefficient-overflow": [
+        "103426",
+        "45"
+      ],
+      "coefficient-overflow-next-pivot": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-2": [
+        "103426",
+        "45"
+      ],
+      "pivots-3": [
+        "103426",
+        "45"
+      ],
+      "pivots-14": [
+        "103426",
+        "45"
+      ],
+      "pivots-15": [
+        "103426",
+        "45"
+      ],
+      "pivots-16": [
+        "103426",
+        "45"
+      ],
+      "pivots-19": [
+        "103426",
+        "45"
+      ],
+      "pivots-20": [
+        "103426",
+        "45"
+      ],
+      "pivots-21": [
+        "103426",
+        "45"
+      ],
+      "pivots-28": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "overwritten-q": [
+        "103426",
+        "45"
+      ],
+      "partial-q": [
+        "103426",
+        "45"
+      ],
+      "empty-q": [
+        "0",
+        "0"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "cebd66d47b2c6bd35b760971c7dcb2ec8b2265da7b23dd331e79a122eb4e1c41"
+  }
+}
