@@ -18,7 +18,7 @@ pub(super) fn encoding(inputs: &[[u64; 7]], output: [u64; 7], appends: u64) -> V
     b.extend(1u64.to_le_bytes());
     b.extend(target);
     b.extend(crate::native_artifact::compact_runtime::invocation_abi::fingerprint(target, 1));
-    let width = |v: u64| if v == 5 { 6 } else { 1 };
+    let width = |v: u64| if (5..=8).contains(&v) { 6 } else { 1 };
     for v in [
         1,
         1,
@@ -287,6 +287,107 @@ fn collection_preflight_validates_later_arguments_before_extent_work() {
         assert_eq!((backing.attempts, meter.used(), m.used_bytes()), (0, 0, 0));
         assert!(matches!(
             previous,
+            Some(CompactOutput::Scalar(NativeScalarValue::U64(91)))
+        ));
+    }
+    assert_eq!(ENTERED.with(Cell::get), 0);
+}
+
+#[test]
+fn typed_later_arguments_precede_extent_overflow_and_publication() {
+    use crate::native_artifact::compact_runtime::backing_probe::measured;
+    use CompactInvocationError as E;
+    let row = |tag, offset, min, max| [tag, offset, 1, 1, min, max, 0];
+    let p = stub(
+        super::collection_tests::v5(
+            &[
+                [2, 0, 0, 0, 0, 0, 0],
+                row(7, 1, 0, 4),
+                row(6, 7, 1, 4),
+                row(8, 13, 0, 4),
+            ],
+            row(7, 0, 0, u64::MAX),
+            [2, 0, 0, 1, 0, u64::MAX],
+        ),
+        invalid_bool,
+    );
+    let account = ManagedMemoryBudget::new(8 * 1024 * 1024);
+    let mut work = NativeWorkMeter::new(1).unwrap();
+    let mut out = Some(CompactOutput::Scalar(NativeScalarValue::U64(91)));
+    ENTERED.with(|n| n.set(0));
+    let good = [
+        CompactInput::u64(u64::MAX),
+        CompactInput::u32_row(&[7]),
+        CompactInput::u16_row(&[3]),
+        CompactInput::u64_row(&[1]),
+    ];
+    for (i, arg, expected) in [
+        (
+            2,
+            CompactInput::u32_row(&[3]),
+            E::ArgumentKind {
+                index: 2,
+                expected: CompactPortKind::U16Row,
+            },
+        ),
+        (
+            2,
+            CompactInput::u16_row(&[]),
+            E::ArgumentShape {
+                index: 2,
+                columns: 0,
+            },
+        ),
+        (
+            3,
+            CompactInput::u64(1),
+            E::ArgumentKind {
+                index: 3,
+                expected: CompactPortKind::U64Row,
+            },
+        ),
+        (
+            0,
+            CompactInput::u64_row(&[1]),
+            E::ArgumentKind {
+                index: 0,
+                expected: CompactPortKind::U64,
+            },
+        ),
+    ] {
+        let mut args = good;
+        args[i] = arg;
+        let (result, backing) =
+            measured(|| p.invoke_into(&args, &mut work, &account, Default::default(), &mut out));
+        assert_eq!(result, Err(expected));
+        assert_eq!(
+            (backing.attempts, work.used(), account.used_bytes()),
+            (0, 0, 0)
+        );
+        assert!(matches!(
+            out,
+            Some(CompactOutput::Scalar(NativeScalarValue::U64(91)))
+        ));
+    }
+    for (args, expected) in [
+        (
+            &good[..3],
+            E::ArgumentCount {
+                expected: 4,
+                actual: 3,
+            },
+        ),
+        (&good[..], E::ResourceOverflow),
+    ] {
+        let (result, backing) =
+            measured(|| p.invoke_into(args, &mut work, &account, Default::default(), &mut out));
+        assert_eq!(result, Err(expected));
+        assert_eq!(
+            (backing.attempts, work.used(), account.used_bytes()),
+            (0, 0, 0)
+        );
+        assert!(matches!(
+            out,
             Some(CompactOutput::Scalar(NativeScalarValue::U64(91)))
         ));
     }

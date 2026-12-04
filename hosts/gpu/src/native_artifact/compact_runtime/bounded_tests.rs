@@ -576,3 +576,134 @@ fn bounded_parallel_refuses_before_workers_or_output_and_cannot_adopt() {
     assert_eq!(diagnostic.counters.live_payload_bytes, 1);
     assert_eq!(budget.used_bytes(), before);
 }
+
+macro_rules! typed_transfer_cases {
+    ($test:ident, $element:ty, $take:ident) => {
+        #[test]
+        fn $test() {
+            let budget = ManagedMemoryBudget::new(64 * 1024);
+            let width = size_of::<$element>();
+            let alignment = align_of::<$element>();
+            let values = [<$element>::MAX - 17, <$element>::MAX - 29];
+            let ((result, allocated_empty, canonical_empty), backing) = measured(|| {
+                let mut storage = OwnerStorage::default();
+                let mut heap =
+                    Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+                // Keep the first registration occupied so the result can use
+                // a secondary descriptor and its separate capacity claim.
+                let _private = heap.allocate(4, 1, 1, false).unwrap();
+                let canonical = heap.allocate(0, width, alignment, false).unwrap();
+                let empty = heap.allocate(5, width, alignment, false).unwrap();
+                let mut view = heap.allocate(8, width, alignment, false).unwrap();
+                // SAFETY: the two descriptors and the nonempty backing are live.
+                // The allocation has exactly this element layout and sufficient space.
+                unsafe {
+                    ptr::copy_nonoverlapping(
+                        values.as_ptr(),
+                        view[0] as *mut $element,
+                        values.len(),
+                    );
+                    (*(view[5] as *mut Owner)).references = 1;
+                    (*(empty[5] as *mut Owner)).references = 1;
+                }
+                view[1] = values.len() as u64;
+                view[4] = view[1];
+                let before = budget.used_bytes();
+                // These descriptors and pointers remain genuine and live for
+                // every validation call. Restore changes before checking results.
+                let token = view[5] as *mut Owner;
+                for dimension in [0, 1, 2] {
+                    let bad_view = match dimension {
+                        0 => [
+                            values.as_ptr() as u64,
+                            view[1],
+                            view[2],
+                            1,
+                            view[4],
+                            view[5],
+                        ],
+                        1 => [view[0], view[1], view[2] + 1, 1, view[4], view[5]],
+                        _ => [view[0], view[1], view[2], 2, view[4], view[5]],
+                    };
+                    assert!(matches!(unsafe { heap.$take(bad_view) }, Err(INVALID)));
+                }
+                let mut bad_columns = view;
+                bad_columns[4] += 1;
+                assert!(matches!(unsafe { heap.$take(bad_columns) }, Err(INVALID)));
+                let mut bad_length = view;
+                bad_length[1] = view[2] + 1;
+                bad_length[4] = bad_length[1];
+                assert!(matches!(unsafe { heap.$take(bad_length) }, Err(INVALID)));
+                let borrowed = [values.as_ptr() as u64, 2, 2, 1, 2, 0];
+                assert!(matches!(unsafe { heap.$take(borrowed) }, Err(INVALID)));
+                {
+                    let mut separate = OwnerStorage::default();
+                    let mut other =
+                        Heap::try_with_owner_storage_and_budget(&mut separate, &budget).unwrap();
+                    assert!(matches!(unsafe { other.$take(view) }, Err(INVALID)));
+                }
+                for (stride, layout, references) in [
+                    (width + 1, alignment, 1),
+                    (width, alignment * 2, 1),
+                    (width, alignment | Owner::MAPPED, 1),
+                    (width, alignment, 2),
+                ] {
+                    // SAFETY: the real descriptor remains registered and its
+                    // original layout is restored before any owner destruction.
+                    let refused = unsafe {
+                        (*token).stride = stride;
+                        (*token).alignment_and_mapping = layout;
+                        (*token).references = references;
+                        let refused = heap.$take(view);
+                        (*token).stride = width;
+                        (*token).alignment_and_mapping = alignment;
+                        (*token).references = 1;
+                        refused
+                    };
+                    assert!(matches!(refused, Err(INVALID)));
+                    assert_eq!(budget.used_bytes(), before);
+                }
+                heap.counters = Counters::default();
+                // SAFETY: all three views belong to this live heap and any
+                // initialized prefix has the matching scalar element type.
+                let rows = unsafe {
+                    (
+                        heap.$take(view).unwrap(),
+                        heap.$take(empty).unwrap(),
+                        heap.$take(canonical).unwrap(),
+                    )
+                };
+                heap.counters = Counters::default();
+                rows
+            });
+            assert_eq!(result.as_slice(), values);
+            assert_eq!((result.len(), result.capacity()), (2, 8));
+            assert!(allocated_empty.is_empty() && canonical_empty.is_empty());
+            assert_eq!(
+                (allocated_empty.capacity(), canonical_empty.capacity()),
+                (5, 0)
+            );
+            assert_eq!(backing.allocated - backing.freed, 13 * width);
+            assert_eq!(budget.used_bytes(), (13 * width) as u64);
+            let (_, freed) = measured(|| drop((result, allocated_empty, canonical_empty)));
+            assert_eq!(freed.freed, 13 * width);
+            assert_eq!(budget.used_bytes(), 0);
+        }
+    };
+}
+
+typed_transfer_cases!(
+    u16_typed_transfer_retains_exact_backing,
+    u16,
+    take_u16_owned
+);
+typed_transfer_cases!(
+    u32_typed_transfer_retains_exact_backing,
+    u32,
+    take_u32_owned
+);
+typed_transfer_cases!(
+    u64_typed_transfer_retains_exact_backing,
+    u64,
+    take_u64_owned
+);

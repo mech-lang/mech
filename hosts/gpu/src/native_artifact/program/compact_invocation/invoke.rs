@@ -54,7 +54,7 @@ impl LinkedCompactProgram {
                     .map_or(0, |index| inputs[index].payload[1]);
                 bound.required(c.fixed_work(), length, prefix)
             }
-            4 => {
+            4 | 5 => {
                 let bound = c.collection_work().expect("validated collection work");
                 bound.required(c.fixed_work(), bound.extent.visits(inputs))
             }
@@ -106,7 +106,7 @@ impl LinkedCompactProgram {
             CompactPortKind::I64 => NativeScalarKind::I64,
             CompactPortKind::U64 => NativeScalarKind::U64,
             CompactPortKind::F64 => NativeScalarKind::F64,
-            CompactPortKind::U8 => return Err(Error::InvalidResult),
+            _ => return Err(Error::InvalidResult),
         };
         NativeScalarValue::from_bits(kind, word)
             .map(CompactOutput::Scalar)
@@ -141,15 +141,29 @@ impl LinkedCompactProgram {
             .map_err(|_| Error::SetupAllocation)?;
         work.bind_memory_budget(memory)?;
         self.enter((&mut heap as *mut Heap).cast(), inputs, &mut words)?;
-        let result = if let Some(shape) = self.contract.output().shape {
+        let port = self.contract.output();
+        let result = if let Some(shape) = port.shape {
             if !shape.accepts(words[3], words[4]) || words[1] != words[4] {
                 return Err(Error::InvalidResult);
             }
-            // SAFETY: the bound object produced this final view in this live exclusive heap.
-            // Transfer checks its current unique owner and geometry before reading byte storage.
-            CompactOutput::Bytes(
-                unsafe { heap.take_u8_owned(words) }.map_err(|_| Error::InvalidResult)?,
-            )
+            // SAFETY: the bound object produced this view in this live exclusive heap.
+            // The validated output kind selects the backing layout checked in transfer.
+            unsafe {
+                match port.kind {
+                    CompactPortKind::U8 => heap.take_u8_owned(words).map(CompactOutput::Bytes),
+                    CompactPortKind::U16Row => {
+                        heap.take_u16_owned(words).map(CompactOutput::U16Row)
+                    }
+                    CompactPortKind::U32Row => {
+                        heap.take_u32_owned(words).map(CompactOutput::U32Row)
+                    }
+                    CompactPortKind::U64Row => {
+                        heap.take_u64_owned(words).map(CompactOutput::U64Row)
+                    }
+                    _ => return Err(Error::InvalidResult),
+                }
+            }
+            .map_err(|_| Error::InvalidResult)?
         } else {
             self.scalar(words[0])?
         };

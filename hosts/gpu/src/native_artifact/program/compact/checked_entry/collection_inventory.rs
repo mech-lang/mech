@@ -1,16 +1,14 @@
 //! Canonical collection obligations at each proof layer.
 use super::{
     super::{layout::Layout, recipes::Recipe},
-    admission, collection, extent,
+    admission::{self, LayoutDomain},
+    collection, extent,
 };
 use crate::native_artifact::program::prepare::collection_progress::CollectionProgress;
-use mech_engine::{
-    ComprehensionKind,
-    native_artifact::{
-        NativeCollectionLoop, NativeCollectionResult as ResultKind,
-        NativeCollectionSource as Source, NativeIterationAction as Action,
-        NativeProgramArtifactPlan as Plan, NativeProgramFacts as Facts, NativeScalarKind,
-    },
+use mech_engine::native_artifact::{
+    NativeCollectionLoop, NativeCollectionResult as ResultKind, NativeCollectionSource as Source,
+    NativeIterationAction as Action, NativeProgramArtifactPlan as Plan,
+    NativeProgramFacts as Facts, NativeScalarKind,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -37,7 +35,9 @@ impl Body {
         self.sites += 1;
         let result = recipe
             .map_err(|_| "canonical recipe has no compact implementation")
-            .and_then(|recipe| collection::body_operation(plan, site, recipe));
+            .and_then(|recipe| {
+                collection::body_operation(plan, site, recipe, LayoutDomain::UnsignedRows)
+            });
         if let Err(reason) = result {
             let entry = self.obligations.entry(reason).or_insert_with(|| {
                 (0, json!({"site":site, "source":block.origin(), "action":super::inventory::operation_label(block.action())}))
@@ -84,46 +84,84 @@ pub(super) fn inspect(
         Err(error) => unresolved(plan, error),
     };
     let entry = match (cursor, layout) {
-        (Ok(cursor), Some(layout)) => match extent::resolve(facts, layout, cursor) {
-            Ok(extent) => {
-                let [
-                    domain,
-                    first_tag,
-                    first_value,
-                    second_tag,
-                    second_value,
-                    maximum,
-                ] = extent.words();
-                let atom = |tag, payload| match tag {
-                    0 => json!({"literal":payload}),
-                    1 => json!({"public_u64_port":payload}),
-                    2 => json!({"public_u8_length_port":payload}),
-                    _ => unreachable!("checked atom vocabulary"),
-                };
-                json!({"status":"established", "domain":domain,
+        (Ok(cursor), Some(layout)) => {
+            match extent::resolve(facts, layout, cursor, LayoutDomain::UnsignedRows) {
+                Ok(extent) => {
+                    let [
+                        domain,
+                        first_tag,
+                        first_value,
+                        second_tag,
+                        second_value,
+                        maximum,
+                    ] = extent.words();
+                    let atom = |tag, payload| match tag {
+                        0 => json!({"literal":payload}),
+                        1 => json!({"public_u64_port":payload}),
+                        2 => {
+                            let body = plan.inputs()[payload as usize].ty().definition().body();
+                            let kind = LayoutDomain::UnsignedRows
+                                .row(body)
+                                .expect("proved row atom");
+                            if kind == crate::native_artifact::CompactPortKind::U8 {
+                                json!({"public_u8_length_port":payload})
+                            } else {
+                                json!({"public_row_length_port":payload,"row_kind":format!("{kind:?}"),
+                                "element_bytes":kind.element_bytes()})
+                            }
+                        }
+                        _ => unreachable!("checked atom vocabulary"),
+                    };
+                    json!({"status":"established", "domain":domain,
                     "first":atom(first_tag, first_value), "second":atom(second_tag, second_value),
                     "range_maximum":maximum})
+                }
+                Err(error) => unresolved(plan, error),
             }
-            Err(error) => unresolved(plan, error),
-        },
+        }
         (Err(_), _) => json!({"status":"not assessed","dependency":"local cursor progression"}),
         (_, None) => json!({"status":"not assessed","dependency":"shared layout derivation"}),
     };
     let site = &plan.blocks()[builder.push() as usize];
-    let (yield_schema, yields_byte) = if let Action::CollectionPush { value, .. } = site.action() {
+    let (yield_schema, yielded) = if let Action::CollectionPush { value, .. } = site.action() {
         let ty = &plan.values()[value.get() as usize];
-        (
-            Some(ty.definition()),
-            ty.scalar_kind() == Some(NativeScalarKind::U8),
-        )
+        (Some(ty.definition()), ty.scalar_kind())
     } else {
-        (None, false)
+        (None, None)
     };
     let output = plan.values()[builder.output().get() as usize].definition();
-    let byte_builder = yields_byte
-        && admission::port(output).is_ok_and(|p| p.admits_byte_row())
-        && builder.kind() == ComprehensionKind::Matrix
-        && matches!(builder.result(), ResultKind::Materialized);
+    let materialized = matches!(builder.result(), ResultKind::Materialized);
+    let typed = collection::builder_element(builder.kind(), materialized, output, yielded);
+    let yields_byte = yielded == Some(NativeScalarKind::U8);
+    let byte_builder = yields_byte && typed.is_ok();
+    let row = |body| LayoutDomain::UnsignedRows.row(body);
+    let result = row(output.body());
+    let (source_kind, source_bytes) = match generator.source() {
+        Source::Value(value) => {
+            let kind = row(plan.values()[value.get() as usize].definition().body());
+            (
+                kind.and_then(admission::element),
+                kind.and_then(|k| k.element_bytes()),
+            )
+        }
+        Source::U64Range(_) => (Some(NativeScalarKind::U64), Some(8)),
+    };
+    let unsigned = yielded.filter(|kind| {
+        matches!(
+            kind,
+            NativeScalarKind::U8
+                | NativeScalarKind::U16
+                | NativeScalarKind::U32
+                | NativeScalarKind::U64
+        )
+    });
+    let element_bytes = match unsigned {
+        Some(NativeScalarKind::U8) => Some(1),
+        Some(NativeScalarKind::U16) => Some(2),
+        Some(NativeScalarKind::U32) => Some(4),
+        Some(NativeScalarKind::U64) => Some(8),
+        _ => None,
+    };
     let body_analysis = match (layout, body) {
         (None, _) => json!({"status":"not assessed","dependency":"shared layout derivation"}),
         (Some(_), None) => json!({"status":"assessed","sites":0,"obligations":{}}),
@@ -136,12 +174,18 @@ pub(super) fn inspect(
         || builder.generators().len() != 1;
     json!({
         "symbolic_extent":symbolic, "local_cursor":local, "entry_extent":entry,
+        "source_element_kind":source_kind.map(|k| format!("{k:?}")),
+        "source_element_bytes":source_bytes,
         "body":body_analysis, "yield":{"push":builder.push(),"source":site.origin(),
-            "schema":yield_schema,"u8_scalar":yields_byte,"result_schema":output,"byte_builder":byte_builder},
+            "schema":yield_schema,"u8_scalar":yields_byte,"result_schema":output,"byte_builder":byte_builder,
+            "unsigned_scalar_kind":unsigned.map(|k| format!("{k:?}")),"element_bytes":element_bytes,
+            "result_element_kind":result.and_then(admission::element).map(|kind| format!("{kind:?}")),
+            "result_element_bytes":result.and_then(|kind| kind.element_bytes()),
+            "typed_builder":typed.is_ok(),"obligation":typed.err()},
         "ownership":{"begin":builder.begin(),"finish":builder.finish(),"collection":generator.collection(),
             "parent_collection":builder.parent_collection(),"strategy":format!("{:?}",builder.kind()),
             "generators":builder.generators(),"materialized":matches!(builder.result(),ResultKind::Materialized),
-            "status":"not assessed","dependency":"one private U8 builder with exact finish-to-publication identity"},
+            "status":"not assessed","dependency":"one private unsigned row builder with exact finish-to-publication identity"},
         "composition":if nested {
             json!({"status":"unresolved","dependency":"bound repeated activations and compose the enclosing loops"})
         } else {

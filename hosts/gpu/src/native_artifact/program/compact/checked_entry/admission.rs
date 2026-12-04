@@ -13,6 +13,7 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive as Op, NativeIterationAction as Action,
     NativeIterationTerminator as Term, NativeMatchAction as Scalar,
     NativeMatchTerminator as Branch, NativeMatchValue, NativeProgramArtifactPlan as Plan,
+    NativeScalarKind,
 };
 use std::collections::{BTreeSet, VecDeque};
 
@@ -29,7 +30,7 @@ pub(super) enum SourceLoop {
 }
 impl Admission {
     pub fn uses_heap(&self) -> bool {
-        self.output.kind == Kind::U8 || !self.append_sites.is_empty()
+        self.output.kind.element_bytes().is_some() || !self.append_sites.is_empty()
     }
 }
 
@@ -51,16 +52,66 @@ fn dimension(schema: &Schema, d: &D) -> Option<(u64, u64)> {
         _ => None,
     }
 }
-pub(super) fn bytes(body: &Body) -> bool {
-    matches!(body,Body::Matrix{element,dimensions} if **element==Body::UnsignedInteger(I::W8) && dimensions.len()==2)
+/// Shared scalar and transport recipes have an explicit row vocabulary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LayoutDomain {
+    Bytes,
+    UnsignedRows,
 }
+
+impl LayoutDomain {
+    pub fn row(self, body: &Body) -> Option<Kind> {
+        let Body::Matrix {
+            element,
+            dimensions,
+        } = body
+        else {
+            return None;
+        };
+        if dimensions.len() != 2 {
+            return None;
+        }
+        Some(match (self, element.as_ref()) {
+            (_, Body::UnsignedInteger(I::W8)) => Kind::U8,
+            (Self::UnsignedRows, Body::UnsignedInteger(I::W16)) => Kind::U16Row,
+            (Self::UnsignedRows, Body::UnsignedInteger(I::W32)) => Kind::U32Row,
+            (Self::UnsignedRows, Body::UnsignedInteger(I::W64)) => Kind::U64Row,
+            _ => return None,
+        })
+    }
+}
+
+pub(super) fn element(kind: Kind) -> Option<NativeScalarKind> {
+    Some(match kind {
+        Kind::U8 => NativeScalarKind::U8,
+        Kind::U16Row => NativeScalarKind::U16,
+        Kind::U32Row => NativeScalarKind::U32,
+        Kind::U64Row => NativeScalarKind::U64,
+        _ => return None,
+    })
+}
+
+pub(super) fn bytes(body: &Body) -> bool {
+    LayoutDomain::Bytes.row(body).is_some()
+}
+
 pub(super) fn port(schema: &Schema) -> Result<CompactPort, NativeCompileError> {
+    port_in(schema, LayoutDomain::Bytes)
+}
+
+pub(super) fn port_in(
+    schema: &Schema,
+    domain: LayoutDomain,
+) -> Result<CompactPort, NativeCompileError> {
     let (kind, shape) = match schema.body() {
         Body::Bool => (Kind::Bool, None),
         Body::UnsignedInteger(I::W64) => (Kind::U64, None),
         Body::SignedInteger(I::W64) => (Kind::I64, None),
         Body::FloatingPoint(FloatWidth::W64) => (Kind::F64, None),
-        body @ Body::Matrix { dimensions, .. } if bytes(body) => {
+        body @ Body::Matrix { dimensions, .. } => {
+            let kind = domain
+                .row(body)
+                .ok_or_else(|| invalid("unsupported checked compact public port type"))?;
             let bounds = |d: &D| {
                 dimension(schema, d).ok_or_else(|| invalid("unsupported compact port dimension"))
             };
@@ -69,7 +120,7 @@ pub(super) fn port(schema: &Schema) -> Result<CompactPort, NativeCompileError> {
             let equal_extents =
                 matches!((&dimensions[0],&dimensions[1]),(D::Parameter(a),D::Parameter(b)) if a==b);
             (
-                Kind::U8,
+                kind,
                 Some(CompactShape {
                     row_min,
                     row_max,
@@ -111,30 +162,54 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
             "checked compact invocation requires one public output",
         ));
     };
+    let facts = plan.facts();
+    let generator = plan
+        .iterations()
+        .iter()
+        .enumerate()
+        .find_map(|(id, loop_)| {
+            (matches!(
+                loop_,
+                mech_engine::native_artifact::NativeControlLoop::Collection(_)
+            ) && facts.is_reachable(loop_.as_ref().header()) == Ok(true))
+            .then_some(id as u32)
+        });
+    let signature = if generator.is_some() {
+        LayoutDomain::UnsignedRows
+    } else {
+        LayoutDomain::Bytes
+    };
     let mut result = Admission {
         inputs: plan
             .inputs()
             .iter()
-            .map(|p| port(p.ty().definition()))
+            .map(|p| port_in(p.ty().definition(), signature))
             .collect::<Result<_, _>>()?,
-        output: port(result.ty().definition())?,
+        output: port_in(result.ty().definition(), signature)?,
         cycle: None,
         append_sites: BTreeSet::new(),
     };
-    let facts = plan.facts();
-    if let Some((id, _)) = plan.iterations().iter().enumerate().find(|(_, loop_)| {
-        matches!(
-            loop_,
-            mech_engine::native_artifact::NativeControlLoop::Collection(_)
-        ) && facts.is_reachable(loop_.as_ref().header()) == Ok(true)
-    }) {
-        let source = collection::structure(&facts, id as u32)?;
-        if !result.output.admits_byte_row() {
+    if let Some(id) = generator {
+        let source = collection::structure(&facts, id)?;
+        if !result.output.admits_row() || result.output.kind != source.element {
             return Err(invalid(
-                "checked byte collection requires a public byte row result",
+                "checked collection requires the builder's public row kind",
             ));
         }
-        result.cycle = Some(SourceLoop::Collection(source));
+        let wider = result
+            .inputs
+            .iter()
+            .chain([&result.output])
+            .any(|p| p.kind.is_wider_row());
+        if wider
+            && result
+                .inputs
+                .iter()
+                .any(|p| p.shape.is_some() && !p.admits_row())
+        {
+            return Err(invalid("checked collection inputs must admit row geometry"));
+        }
+        result.cycle = Some(SourceLoop::Collection(source.for_signature(wider)));
         return Ok((result, Flow::derive(plan)?));
     }
     // Reject unadmitted control at its source, before generic layout preparation.

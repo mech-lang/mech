@@ -263,6 +263,7 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
     let mut loop_gaps = BTreeMap::new();
     let mut nested = 0;
     let mut collection_layers = BTreeMap::<&str, BTreeMap<String, u64>>::new();
+    let mut collection_builders = BTreeMap::new();
     for (id, l) in plan.iterations().iter().enumerate() {
         let common = l.as_ref();
         let h = common.header() as usize;
@@ -332,6 +333,27 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
                 .or_default()
                 .entry(result.into())
                 .or_insert(0) += 1;
+            let y = &report["yield"];
+            let builder = report["ownership"]["strategy"]
+                .as_str()
+                .expect("collection strategy");
+            let kind = y["unsigned_scalar_kind"].as_str().unwrap_or("other");
+            let bytes = y["element_bytes"].as_u64();
+            let key = format!("{builder} {kind}");
+            let measured = collection_builders.entry(key).or_insert_with(|| {
+                (0u64, json!({"strategy":builder,"kind":kind,"element_bytes":bytes,"typed_builder":y["typed_builder"]}))
+            });
+            measured.0 += 1;
+            let status = if y["typed_builder"] == true {
+                "eligible layout and yield"
+            } else {
+                "requires another builder or layout"
+            };
+            *collection_layers
+                .entry("typed_builder")
+                .or_default()
+                .entry(status.into())
+                .or_insert(0) += 1;
             Some(report)
         } else {
             None
@@ -341,6 +363,13 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
             "backedges":[[common.latch(),h]], "origin":common.origin(), "canonical_values":l, "proof":proof, "collection_analysis":collection
         }));
     }
+    let collection_builders: BTreeMap<_, _> = collection_builders
+        .into_iter()
+        .map(|(key, (count, mut facts))| {
+            facts["count"] = count.into();
+            (key, facts)
+        })
+        .collect();
     let cycles: Vec<_> = scc
         .iter()
         .filter(|c| c.len() > 1 || edges[c[0]].contains(&c[0]))
@@ -350,7 +379,7 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         "total_values":plan.values().len(),
         "recipe_analysis":match &layout { Ok(_) => json!({"status":"assessed"}), Err(e) => json!({"status":"not assessed","dependency":e.to_string()}) },
         "reachable_value_layouts":value_layouts,"reachable_values":values.len(),"total_operations":total_operations,"reachable_operations":operation_counts,"layout_and_action_counts":layout_counts,"unsupported_action_families":families,
-        "total_loops":plan.iterations().len(),"reachable_loops":loops.len(),"loops":loops,"nested_loops":nested,"loop_bound_families":loop_gaps,"collection_proof_layers":collection_layers,
+        "total_loops":plan.iterations().len(),"reachable_loops":loops.len(),"loops":loops,"nested_loops":nested,"loop_bound_families":loop_gaps,"collection_proof_layers":collection_layers,"collection_builders":collection_builders,
         "ownership":{"public_inputs":ports,"buffer_transition_sites":buffer_transitions,"unsupported_transition_families":unsupported_transitions,
             "whole_program_lineage":"not assessed","dependency":"checked layouts, one certified loop and consistent destination ownership are required for whole-program lineage"},
         "work_resources":{"status":"not assessed","dependency":"source extent and accumulator lineage must be certified before collecting selected code"},

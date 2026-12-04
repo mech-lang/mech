@@ -15,13 +15,7 @@ fn facts(frame: u64, instructions: u64, calls: &[FuncId]) -> FunctionFacts {
         blocks: vec![BlockFacts {
             calls: calls
                 .iter()
-                .map(|&callee| Call {
-                    callee,
-                    source: u32::MAX,
-                    nonzeroing_u8: false,
-                    zero_capacity: false,
-                    no_span: false,
-                })
+                .map(|&callee| Call::from_literals(callee, u32::MAX, |_| None))
                 .collect(),
             successors: vec![],
         }],
@@ -231,7 +225,7 @@ fn only_admitted_copy_and_seed_sites_authorize_the_corresponding_imports() {
         let mut f = facts(16, 1, &[target]);
         let call = &mut f.blocks[0].calls[0];
         call.source = source;
-        call.nonzeroing_u8 = true;
+        call.nonzeroing_width = Some(1);
         call.zero_capacity = zero;
         let r = compose(
             root,
@@ -244,5 +238,142 @@ fn only_admitted_copy_and_seed_sites_authorize_the_corresponding_imports() {
             None,
         );
         assert_eq!(r.is_ok(), ok, "source={source:x} target={target:?}");
+    }
+}
+
+#[test]
+fn typed_builder_requires_exact_selected_helper_geometry() {
+    use super::super::provenance::{LoopDomain, PREFIX};
+    let cc = CallConv::SystemV;
+    let mut decl = ModuleDeclarations::default();
+    let root = decl
+        .declare_anonymous_function(&ir::Signature::new(cc))
+        .unwrap();
+    let mut declare = |name, params, returns| {
+        let mut signature = ir::Signature::new(cc);
+        signature.params = vec![AbiParam::new(types::I64); params];
+        signature.returns = vec![AbiParam::new(types::I64); returns];
+        decl.declare_function(name, Linkage::Import, &signature)
+            .unwrap()
+            .0
+    };
+    let scalar = declare("mech_compact_writable_scalar", 8, 1);
+    let backing = declare("mech_compact_writable_scalar_backing", 7, 2);
+    let writable = declare("mech_compact_writable", 7, 1);
+    let allocate = declare("mech_compact_allocate", 6, 1);
+    let allocate_backing = declare("mech_compact_allocate_backing", 5, 2);
+    let shortcut = declare("mech_compact_finish_byte_appends", 7, 1);
+    let copy = declare("memmove", 3, 1);
+    let unknown = declare("unexpected_copy_helper", 3, 1);
+    let proof = LoopSites::new(
+        5,
+        1,
+        6,
+        LoopDomain::MaterializedCollection {
+            typed_width: Some(4),
+        },
+        BTreeSet::new(),
+        BTreeSet::from([3]),
+        8,
+    )
+    .unwrap();
+    let site = PREFIX | 3;
+    let plain = &[None, None, Some(1), None, Some(4), Some(4), None];
+    let packed = &[None, None, None, None, None, None, Some(9)];
+    let direct = &[None, None, Some(4), Some(4), Some(0), None, None];
+    for (target, source, args, count) in [
+        (writable, site, plain, Some(1)),
+        (
+            writable,
+            site,
+            &[None, None, Some(0), None, Some(4), Some(4), None],
+            None,
+        ),
+        (
+            writable,
+            site,
+            &[None, None, Some(1), None, Some(2), Some(4), None],
+            None,
+        ),
+        (
+            writable,
+            site,
+            &[None, None, Some(1), None, Some(4), None, None],
+            None,
+        ),
+        (writable, 3, plain, None),
+        (scalar, site, packed, Some(1)),
+        (
+            scalar,
+            site,
+            &[None, None, None, None, None, None, Some(8)],
+            None,
+        ),
+        (
+            scalar,
+            site,
+            &[None, None, None, None, None, None, None],
+            None,
+        ),
+        (backing, site, packed, Some(1)),
+        (
+            backing,
+            site,
+            &[None, None, None, None, None, None, Some(17)],
+            None,
+        ),
+        (allocate, site, direct, Some(0)),
+        (allocate_backing, site, direct, Some(0)),
+        (
+            allocate,
+            site,
+            &[None, None, Some(4), Some(4), Some(1), None, None],
+            None,
+        ),
+        (
+            allocate,
+            site,
+            &[None, None, Some(1), Some(1), Some(0), None, None],
+            None,
+        ),
+        (
+            allocate_backing,
+            site,
+            &[None, None, None, Some(4), Some(0), None, None],
+            None,
+        ),
+        (allocate, 2, direct, None),
+        (
+            shortcut,
+            site,
+            &[None, None, None, None, None, None, Some(0)],
+            None,
+        ),
+        (copy, site, &[None; 7], Some(1)),
+        (unknown, site, &[None; 7], None),
+    ] {
+        let mut f = facts(16, 1, &[target]);
+        f.cycle = Some(selected_loop::Cycle {
+            id: 5,
+            header: ir::Block::from_u32(1),
+            latch: ir::Block::from_u32(2),
+        });
+        f.blocks[0].calls[0] =
+            Call::from_literals(target, source, |i| args.get(i).copied().flatten());
+        let r = compose(
+            root,
+            &BTreeMap::from([(root, Ok(f))]),
+            &decl,
+            &proof.mutations,
+            Some(&proof),
+            &BTreeMap::from([(root, 8)]),
+            cc,
+            None,
+        );
+        assert_eq!(
+            r.ok().map(|totals| (totals.prefixes, totals.spans)),
+            count.map(|copies| (copies, 0)),
+            "{target:?} {args:?} {source:x}"
+        );
     }
 }

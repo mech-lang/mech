@@ -122,8 +122,12 @@ fn full_encoder_canonical_admission_inventory() {
             mech_engine::encode_program_artifact_bytecode_v1(&pair[1]).unwrap()
         );
         let baseline = json!({
-            "tested_compiler":"11837c774edbcb7a59f1b43c5044281200707001",
-            "tested_tree":"59b24265bce441bdb64b83a7fc303d2302c39034",
+            "tested_compiler":"19dd8c16c9a2621d8c27d03fc9f8e4fad4aa7266",
+            "tested_tree":"b8c815ab6578f7a79ff41bc078e885967d2cff79",
+            "collection_occurrences":125,"local_cursor_proofs":125,
+            "resolved_entry_extents":108,"nested_collection_obligations":107,
+            "collection_builders":{"Matrix U8":20,"Matrix U16":1,"Matrix U32":71,
+                "Matrix U64":29,"MatrixPreserveShape U16":4},
             "reachable_blocks":45_109,"reachable_values":25_172,
             "reachable_loops":484,"nested_loops":456
         });

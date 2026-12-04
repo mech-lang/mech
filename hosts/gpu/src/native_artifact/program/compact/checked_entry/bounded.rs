@@ -1,6 +1,6 @@
 use super::super::{flow::Flow, layout::Layout, recipes::Recipe};
 use super::{
-    admission::bytes,
+    admission::{LayoutDomain, bytes, element},
     provenance::{LoopDomain, LoopSites},
 };
 use crate::native_artifact::{
@@ -29,11 +29,15 @@ pub(super) fn refuse(plan: &Plan, site: usize, reason: &'static str) -> NativeCo
     }
 }
 pub(super) fn supported_layout(b: &Body) -> bool {
+    supports(b, LayoutDomain::Bytes)
+}
+
+fn supports(b: &Body, domain: LayoutDomain) -> bool {
     match b {
-        Body::Tuple(items) => items.iter().all(supported_layout),
-        Body::Record(fields) => fields.iter().all(|f| supported_layout(&f.schema)),
+        Body::Tuple(items) => items.iter().all(|item| supports(item, domain)),
+        Body::Record(fields) => fields.iter().all(|f| supports(&f.schema, domain)),
         other => {
-            bytes(other)
+            domain.row(other).is_some()
                 || matches!(
                     other,
                     Body::Bool
@@ -63,6 +67,16 @@ pub(super) fn classify(
     site: usize,
     action: &Recipe,
 ) -> Result<Operation, &'static str> {
+    classify_in(plan, site, action, LayoutDomain::Bytes)
+}
+
+pub(super) fn classify_in(
+    plan: &Plan,
+    site: usize,
+    action: &Recipe,
+    domain: LayoutDomain,
+) -> Result<Operation, &'static str> {
+    let supported_layout = |body| supports(body, domain);
     let b = &plan.blocks()[site];
     let body = |v: V| plan.values()[v.get() as usize].definition().body();
     let u8_ = Body::UnsignedInteger(I::W8);
@@ -127,7 +141,7 @@ pub(super) fn classify(
             Operation::Transport
         }
         (_, Recipe::Length { source, output })
-            if bytes(body(*source)) && body(*output) == &u64_ =>
+            if domain.row(body(*source)).is_some() && body(*output) == &u64_ =>
         {
             Operation::Length
         }
@@ -138,9 +152,13 @@ pub(super) fn classify(
                 index,
                 output,
             },
-        ) if bytes(body(*source))
-            && matches!(body(*index), Body::Index | Body::UnsignedInteger(I::W64))
-            && body(*output) == &u8_ =>
+        ) if matches!(body(*index), Body::Index | Body::UnsignedInteger(I::W64))
+            && domain
+                .row(body(*source))
+                .and_then(element)
+                .is_some_and(|kind| {
+                    plan.values()[output.get() as usize].scalar_kind() == Some(kind)
+                }) =>
         {
             Operation::Read
         }

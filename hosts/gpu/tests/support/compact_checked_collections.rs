@@ -50,7 +50,7 @@ const PROGRAMS: &[(&str, &str)] = &[
 ];
 const SIZES: [usize; 8] = [0, 1, 4, 5, 64, 65, 257, 4097];
 
-fn limits(artifact: &ProgramArtifact) -> NativeCompileLimits {
+pub(super) fn limits(artifact: &ProgramArtifact) -> NativeCompileLimits {
     NativeCompileLimits {
         max_nodes: 131_072,
         max_inputs: artifact.inputs().len() as u64,
@@ -60,7 +60,7 @@ fn limits(artifact: &ProgramArtifact) -> NativeCompileLimits {
     }
 }
 
-fn emit(
+pub(super) fn emit(
     artifact: &ProgramArtifact,
     name: &str,
     report: Option<&mut NativeCompilationReport>,
@@ -75,14 +75,14 @@ fn emit(
     )
 }
 
-fn names(a: &ProgramArtifact) -> Vec<String> {
+pub(super) fn names(a: &ProgramArtifact) -> Vec<String> {
     a.inputs()
         .iter()
         .map(|p| mech_engine::decode_source_input_name(&p.name).unwrap_or_else(|| p.name.clone()))
         .collect()
 }
 
-fn prepared(name: &str, source: &str) -> [ProgramArtifact; 2] {
+pub(super) fn prepared(name: &str, source: &str) -> [ProgramArtifact; 2] {
     let pair = artifacts(source).0;
     if name != "permuted" {
         return pair;
@@ -306,6 +306,20 @@ fn origins(name: &str, a: &ProgramArtifact, constants: &mut String) -> serde_jso
     serde_json::json!(report)
 }
 
+fn check_outputs(host: &Host, form: &str, cases: &[Case]) {
+    for (i, case) in cases.iter().enumerate() {
+        let bytes = fs::read(host.project().join(format!("case-{i}.out"))).unwrap();
+        assert_eq!(bytes, case.expected, "{}/{i}", case.name);
+        println!(
+            "collection-output form={form} case={i} program={} bytes={} input_sha256={} output_sha256={}",
+            case.name,
+            bytes.len(),
+            digest(&case.input),
+            digest(&bytes)
+        );
+    }
+}
+
 #[test]
 fn linked_byte_maps_filters_and_ranges() {
     let cases = cases();
@@ -341,6 +355,28 @@ fn linked_byte_maps_filters_and_ranges() {
         .collect();
     for (i, case) in cases.iter().enumerate() {
         fs::write(host.project().join(format!("case-{i}.input")), &case.input).unwrap();
+    }
+    let parent = std::env::var_os("MECH_TEST_COMPACT_PARENT_COLLECTION_OBJECTS").map(PathBuf::from);
+    if let Some(parent) = &parent {
+        for form in ["source", "bytecode"] {
+            let dir = parent.join(form);
+            super::compact_linked_host::check_retained(
+                &dir,
+                names_list
+                    .iter()
+                    .flat_map(|name| ["o", "mbc", "json"].map(|ext| format!("{name}.{ext}")))
+                    .chain(["origins-and-roles.rs".to_owned()]),
+            );
+            let constants = fs::read_to_string(dir.join("origins-and-roles.rs")).unwrap();
+            host.write_driver_with_constants(driver, &constants);
+            for name in &names_list {
+                let filename = format!("{name}.o");
+                fs::copy(dir.join(&filename), host.project().join(&filename)).unwrap();
+            }
+            let label = format!("parent-{form}");
+            host.run(&label);
+            check_outputs(&host, &label, &cases);
+        }
     }
     let mut original = BTreeMap::new();
     let prepared: Vec<_> = PROGRAMS
@@ -413,34 +449,40 @@ fn linked_byte_maps_filters_and_ranges() {
             } else {
                 assert_eq!(original[name], (raw.to_vec(), facts.clone()));
             }
+            let metadata = serde_json::to_vec_pretty(&facts).unwrap();
+            if let Some(parent) = &parent {
+                let dir = parent.join(form);
+                assert_eq!(raw, fs::read(dir.join(format!("{name}.o"))).unwrap());
+                assert_eq!(bytecode, fs::read(dir.join(format!("{name}.mbc"))).unwrap());
+                assert_eq!(
+                    metadata,
+                    fs::read(dir.join(format!("{name}.json"))).unwrap()
+                );
+                println!(
+                    "v4-compatible form={form} witness={name} object={}",
+                    digest(raw)
+                );
+            }
             println!("collection-object form={form} {facts}");
             fs::write(host.project().join(format!("{name}.o")), raw).unwrap();
             if let Some(dir) = &export {
                 fs::write(dir.join(format!("{name}.o")), raw).unwrap();
                 fs::write(dir.join(format!("{name}.mbc")), bytecode).unwrap();
-                fs::write(
-                    dir.join(format!("{name}.json")),
-                    serde_json::to_vec_pretty(&facts).unwrap(),
-                )
-                .unwrap();
+                fs::write(dir.join(format!("{name}.json")), metadata).unwrap();
             }
+        }
+        if let Some(parent) = &parent {
+            assert_eq!(
+                constants,
+                fs::read_to_string(parent.join(form).join("origins-and-roles.rs")).unwrap()
+            );
         }
         host.write_driver_with_constants(driver, &constants);
         if let Some(dir) = &export {
             fs::write(dir.join("origins-and-roles.rs"), constants).unwrap();
         }
         host.run(form);
-        for (i, case) in cases.iter().enumerate() {
-            let bytes = fs::read(host.project().join(format!("case-{i}.out"))).unwrap();
-            assert_eq!(bytes, case.expected, "{}/{i}", case.name);
-            println!(
-                "collection-output form={form} case={i} program={} bytes={} input_sha256={} output_sha256={}",
-                case.name,
-                bytes.len(),
-                digest(&case.input),
-                digest(&bytes)
-            );
-        }
+        check_outputs(&host, form, &cases);
     }
 }
 
@@ -463,14 +505,14 @@ fn refusals_preserve_the_specific_missing_obligation() {
             "+> sequence\ndata := sequence/append(input<[u8]>, 1u8)\n[value | value <- data]\n",
         ),
         (
-            "wider input",
+            "signed row input",
             "unsupported checked compact public port type",
-            "[7u8 | * <- input<[u16]>]\n",
+            "[7u8 | * <- input<[i64]>]\n",
         ),
         (
-            "wider result",
+            "F64 row result",
             "unsupported checked compact public port type",
-            "[i | i <- 0u64..=count<u64>]\n",
+            "[7.0 | i <- 0u64..=count<u64>]\n",
         ),
         (
             "stepped range",

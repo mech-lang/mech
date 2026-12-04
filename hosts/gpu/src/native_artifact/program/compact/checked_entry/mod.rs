@@ -192,6 +192,9 @@ impl CheckedDefinition {
         let (magic, policy) = match loop_plan {
             Some(CheckedLoop::Tail(b)) if b.prefix_port.is_some() => (contract::MAGIC_V3, 3),
             Some(CheckedLoop::Tail(_)) => (contract::MAGIC_V2, 2),
+            Some(CheckedLoop::Collection(c)) if c.sites.typed_width().is_some() => {
+                (contract::MAGIC_V5, 5)
+            }
             Some(CheckedLoop::Collection(_)) => (contract::MAGIC_V4, 4),
             None => (contract::MAGIC, contract::WORK_POLICY),
         };
@@ -263,6 +266,25 @@ impl CheckedDefinition {
                     "push":builder.push(), "finish":builder.finish(),
                     "extent":extent, "F":r.work, "Cp":r.prefixes, "Cs":r.spans,
                 });
+                if let Some(width) = collection.sites.typed_width() {
+                    use crate::native_artifact::program::compact_invocation::collection_work::Extent;
+                    let (source, source_bytes) = match collection.extent {
+                        Extent::Row(port) => {
+                            let kind = a.inputs[port].kind;
+                            (
+                                format!("{kind:?}"),
+                                kind.element_bytes().expect("certified row"),
+                            )
+                        }
+                        Extent::Range { .. } => ("U64 range".into(), 8),
+                    };
+                    let facts = &mut report["collection_progress"];
+                    facts["source_element_kind"] = source.into();
+                    facts["source_element_bytes"] = source_bytes.into();
+                    facts["result_element_kind"] =
+                        format!("{:?}", collection.source.element).into();
+                    facts["result_element_bytes"] = width.into();
+                }
             }
         }
         for &CompactPort {

@@ -43,9 +43,29 @@ struct BlockFacts {
 struct Call {
     callee: FuncId,
     source: u32,
-    nonzeroing_u8: bool,
+    nonzeroing_width: Option<i64>,
+    consuming_width: Option<i64>,
+    packed_layout: Option<i64>,
     zero_capacity: bool,
     no_span: bool,
+}
+
+impl Call {
+    fn from_literals(callee: FuncId, source: u32, literal: impl Fn(usize) -> Option<i64>) -> Self {
+        let geometry = |stride, align| literal(stride).filter(|&s| literal(align) == Some(s));
+        Self {
+            callee,
+            source,
+            // Allocate/backing take heap, capacity, stride, alignment, zero.
+            nonzeroing_width: geometry(2, 3).filter(|_| literal(4) == Some(0)),
+            // Writable takes the source packet before consume and minimum.
+            consuming_width: geometry(4, 5).filter(|_| literal(2) == Some(1)),
+            // Packed scalar writable helpers share the layout word.
+            packed_layout: literal(6),
+            zero_capacity: literal(1) == Some(0),
+            no_span: literal(6) == Some(0),
+        }
+    }
 }
 
 // Only the emitter of one admitted U8 append may attach this mark. Ordinary
@@ -117,16 +137,7 @@ pub(in crate::native_artifact) fn summarize(
                         .ok_or_else(|| invalid("unknown generated callable"))?;
                     let args = f.dfg.inst_args(inst);
                     let constant = |i: usize| args.get(i).and_then(|v| literal(f, *v));
-                    // Common allocate/backing ABI: heap, capacity, stride, align, zero, [out].
-                    let nonzeroing_u8 =
-                        constant(2) == Some(1) && constant(3) == Some(1) && constant(4) == Some(0);
-                    calls.push(Call {
-                        callee,
-                        source: f.srcloc(inst).bits(),
-                        nonzeroing_u8,
-                        zero_capacity: constant(1) == Some(0),
-                        no_span: constant(6) == Some(0),
-                    });
+                    calls.push(Call::from_literals(callee, f.srcloc(inst).bits(), constant));
                     targets.insert(callee);
                 }
                 InstructionData::FuncAddr { .. } => {
@@ -246,8 +257,15 @@ pub(in crate::native_artifact::program::compact) fn compose(
                         Origin::None
                     };
                     let append = origin == Origin::Prefix;
-                    let allocate = call.nonzeroing_u8
+                    let width = self
+                        .bounded
+                        .and_then(LoopSites::typed_width)
+                        .map(|w| w as i64);
+                    let allocate = call.nonzeroing_width == Some(width.unwrap_or(1))
                         && (append || origin == Origin::Seed && call.zero_capacity);
+                    let writable = append && width.is_none_or(|w| call.consuming_width == Some(w));
+                    let scalar =
+                        append && width.is_none_or(|w| call.packed_layout == Some((w << 1) | 1));
                     let decl = self.decl.get_function_decl(call.callee);
                     if decl.linkage == Linkage::Import {
                         let name = decl.name.as_deref().unwrap_or("");
@@ -257,10 +275,12 @@ pub(in crate::native_artifact::program::compact) fn compose(
                             "mech_compact_release_four" if !self.sites.is_empty() => (5, 1, 0),
                             "mech_compact_allocate" if allocate => (6, 1, 0),
                             "mech_compact_allocate_backing" if allocate => (5, 2, 0),
-                            "mech_compact_writable" if append => (7, 1, 1),
-                            "mech_compact_writable_scalar" if append => (8, 1, 1),
-                            "mech_compact_writable_scalar_backing" if append => (7, 2, 1),
-                            "mech_compact_finish_byte_appends" if append && call.no_span => {
+                            "mech_compact_writable" if writable => (7, 1, 1),
+                            "mech_compact_writable_scalar" if scalar => (8, 1, 1),
+                            "mech_compact_writable_scalar_backing" if scalar => (7, 2, 1),
+                            "mech_compact_finish_byte_appends"
+                                if width.is_none() && append && call.no_span =>
+                            {
                                 (7, 1, 1)
                             }
                             "memcpy" | "memmove" if append || origin == Origin::Span => (3, 1, 1),
