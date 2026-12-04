@@ -1,0 +1,52 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inline-projection-output-group",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/intent.md",
+      "sha256": "319186693d2bb452107c02def52141132f0dd2bd0508ae3e4b7baba8ac4ffffa"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/measured.patch",
+      "sha256": "e1bf446c3d292e1d5a43c98620de1011d3bcf52f618e667b41ec34ef3053206f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/focused-scope.json",
+      "sha256": "43490e80afcd8761b3a5f64d9fa9d93307f2d2e7f5b89bc24f30a8cd13189a44"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/focused-baseline-relinks.json",
+      "sha256": "1c35d7eb1341d893f4735f3e5986b2520f9ff577cde4651d0d999220b84153c4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/physical-work.json",
+      "sha256": "c2aef6aa2580606f16b53db3c2678f283bbef1235244269d9bfff1e7e631c1a2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/runtime-tests.log",
+      "sha256": "84313947524136c31619c00d67a369c24f2aa0365220410b714e220de974b5a7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/allocation-baseline.json",
+      "sha256": "6a8d5c9ef07318849ae9d9f29fba6ba832a6441e09c28c54b87dc80e830f230c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/allocation-candidate.json",
+      "sha256": "925a14aeb7bfbc3f9b1b1e986b26cc3ebda039025b36e426168613d3532f2f33"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/gram-replay/receipt.json",
+      "sha256": "40ce5d528cbe693a2f7626635ce44fcfb54d57ae96711073de71e99a36a6bdb3"
+    }
+  ],
+  "hypothesis": "Place a private recurrence's three terminal F64 banks in the automatic owner reservation when the checked spans fit and the borrowed inputs are disjoint. Keep the same three independent lifetimes and logical reservations. Return the first contiguous owner in a register so the caller can load the three backing pointers from their records. Keep the regular grouped allocation and original checked replay for ineligible storage. On the recorded Gram\u2013Schmidt inputs this removes one 16,960-byte physical allocation and its free. It leaves the numerical body and both clocks unchanged.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

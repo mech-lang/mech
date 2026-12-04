@@ -1,0 +1,98 @@
+{
+  "original": {
+    "previous": {
+      "object": "77d1dca6e1c0ec3fc274e1535d33edb03a198777802aadee13ab4082e3608aa1",
+      "phases": {
+        "mech_compact_numeric_5": {
+          "bytes": 3308,
+          "stack": 576,
+          "sha256": "059b93ba7aaaed655996b1da25f8d4acd4137e02f4f5bf43c1f615e509110dfa"
+        }
+      },
+      "wrapper_bytes": 43628,
+      "wrapper_stack": 30560
+    },
+    "candidate": {
+      "object": "438367865a2431666110e5c5df3bbdf096e01d82ff1c1cd86a6818b86d7d91aa",
+      "phases": {
+        "mech_compact_numeric_5": {
+          "bytes": 3308,
+          "stack": 576,
+          "sha256": "059b93ba7aaaed655996b1da25f8d4acd4137e02f4f5bf43c1f615e509110dfa"
+        }
+      },
+      "wrapper_bytes": 43628,
+      "wrapper_stack": 30576
+    },
+    "physical": [
+      [
+        [
+          1,
+          16960
+        ],
+        [
+          1,
+          16960
+        ]
+      ],
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ]
+  },
+  "decoded": {
+    "previous": {
+      "object": "77d1dca6e1c0ec3fc274e1535d33edb03a198777802aadee13ab4082e3608aa1",
+      "phases": {
+        "mech_compact_numeric_5": {
+          "bytes": 3308,
+          "stack": 576,
+          "sha256": "059b93ba7aaaed655996b1da25f8d4acd4137e02f4f5bf43c1f615e509110dfa"
+        }
+      },
+      "wrapper_bytes": 43628,
+      "wrapper_stack": 30560
+    },
+    "candidate": {
+      "object": "438367865a2431666110e5c5df3bbdf096e01d82ff1c1cd86a6818b86d7d91aa",
+      "phases": {
+        "mech_compact_numeric_5": {
+          "bytes": 3308,
+          "stack": 576,
+          "sha256": "059b93ba7aaaed655996b1da25f8d4acd4137e02f4f5bf43c1f615e509110dfa"
+        }
+      },
+      "wrapper_bytes": 43628,
+      "wrapper_stack": 30576
+    },
+    "physical": [
+      [
+        [
+          1,
+          16960
+        ],
+        [
+          1,
+          16960
+        ]
+      ],
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ]
+  }
+}
