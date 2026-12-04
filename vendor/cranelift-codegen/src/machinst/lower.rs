@@ -9,7 +9,7 @@ use crate::entity::SecondaryMap;
 use crate::inst_predicates::{has_lowering_side_effect, is_constant_64bit};
 use crate::ir::{
     ArgumentPurpose, Block, BlockArg, Constant, ConstantData, DataFlowGraph, ExternalName,
-    Function, GlobalValue, GlobalValueData, Immediate, Inst, InstructionData, MemFlags,
+    Function, GlobalValue, GlobalValueData, Immediate, Inst, InstructionData, MemFlags, Opcode,
     RelSourceLoc, SigRef, Signature, Type, Value, ValueDef, ValueLabelAssignments, ValueLabelStart,
 };
 use crate::machinst::valueregs::InvalidSentinel;
@@ -1370,16 +1370,20 @@ fn compute_use_states(
 /// prevents propagating `Multiple`-used results of the `inst` here to the
 /// operands of the instruction.
 ///
-/// Currently this is defined as multi-result instructions. That means that
-/// lowerings are never allowed to look through a multi-result instruction to
-/// generate patterns. Note that this isn't possible in ISLE today anyway so
-/// this isn't currently much of a loss.
-///
-/// The main purpose of this function is to prevent the operands of a
-/// multi-result instruction from being forcibly considered `Multiple`-used
-/// regardless of circumstances.
+/// Multi-result instructions and explicitly placed load broadcasts have a
+/// shared machine definition. The broadcast's result can be reused without
+/// counting its scalar load as a separate access for every consumer.
 fn is_value_use_root(f: &Function, inst: Inst) -> bool {
-    f.dfg.inst_results(inst).len() > 1
+    if f.dfg.inst_results(inst).len() > 1 {
+        return true;
+    }
+    matches!(
+        &f.dfg.insts[inst],
+        InstructionData::Unary { opcode: Opcode::Splat, arg }
+            if f.source_placed_insts.contains(&inst)
+                && f.dfg.value_def(*arg).inst()
+                    .is_some_and(|load| f.dfg.insts[load].opcode() == Opcode::Load)
+    )
 }
 
 /// Function-level queries.

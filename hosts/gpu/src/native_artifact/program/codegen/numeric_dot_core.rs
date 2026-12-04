@@ -325,13 +325,19 @@ impl RowTile {
                 })
                 .collect();
         }
+        let wide_row_pair = self.height > 1 && self.packs > 2;
         let mut left_row = lhs;
         let factors = (0..self.height)
             .map(|row| {
                 if row > 0 {
                     left_row = b.ins().iadd(left_row, self.row_pitch);
                 }
-                self.left.load_at(b, left_row, self.vector)
+                let factor = self.left.load_at(b, left_row, self.vector);
+                if wide_row_pair {
+                    // The same replicated load serves every adjacent column pair.
+                    b.func.preserve_value_placement(factor);
+                }
+                factor
             })
             .collect::<Vec<_>>();
         let mut sums = Vec::with_capacity(self.height * self.packs);
@@ -341,6 +347,11 @@ impl RowTile {
             for (&left_term, &sum) in factors.iter().zip(group) {
                 let term = f64_arithmetic(b, NativeScalarOp::F64Mul, left_term, right_term);
                 let sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
+                if wide_row_pair {
+                    // Keep each RHS vector live for its immediate updates.
+                    // Lifting all RHS loads ahead of all sums spills the tile.
+                    b.func.preserve_value_placement(sum);
+                }
                 sums.push(sum);
             }
         }
@@ -365,7 +376,7 @@ fn emit_address_tile(
     debug_assert!(!stream_rows || packs == 1);
     debug_assert!((1..=MAX_FULL_ROW_PAIRS).contains(&packs));
     debug_assert!(packs == 1 || (right.vector && vector));
-    debug_assert!(packs <= 2 || height == 1);
+    debug_assert!(height * packs <= 24);
     let kind = if vector { types::F64X2 } else { types::F64 };
     let zero = b.ins().f64const(0.0);
     let identity = if vector {

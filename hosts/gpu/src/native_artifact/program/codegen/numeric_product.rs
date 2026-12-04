@@ -13,7 +13,9 @@ pub(in crate::native_artifact::program) mod packed_rows;
 #[path = "numeric_product_rows.rs"]
 mod rows;
 
-pub(in crate::native_artifact::program) use rows::{PRODUCT_TILE_ROWS, row_bands};
+pub(in crate::native_artifact::program) use rows::{
+    MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, emit_paired_full_width, row_bands,
+};
 
 /// Both the inputs and destination start at the first row of this band.
 pub(in crate::native_artifact::program) fn emit_epilogue_row_band(

@@ -144,6 +144,49 @@ impl<'a> Schedule<'a> {
             let eligible = b.ins().band(admitted, within_frame);
             b.ins().brif(eligible, fast, &[], ordinary, &[]);
             b.switch_to_block(fast);
+            let producer_fits = b.ins().icmp_imm(
+                IntCC::UnsignedLessThanOrEqual, producer_columns, numeric_product::MAX_PAIRED_COLUMNS,
+            );
+            let consumer_fits = b.ins().icmp_imm(
+                IntCC::UnsignedLessThanOrEqual, columns, numeric_product::MAX_PAIRED_COLUMNS,
+            );
+            let use_full_pairs = b.ins().band(producer_fits, consumer_fits);
+            let full_pairs = b.create_block();
+            let packed = b.create_block();
+            b.ins().brif(use_full_pairs, full_pairs, &[], packed, &[]);
+            b.switch_to_block(full_pairs);
+            let row_pair = b.create_block();
+            b.append_block_param(row_pair, types::I64);
+            let zero = b.ins().iconst(types::I64, 0);
+            b.ins().jump(row_pair, &[zero.into()]);
+            b.switch_to_block(row_pair);
+            let row = b.block_params(row_pair)[0];
+            let from = row_offset(b, row, producer_inner);
+            let pair_input = b.ins().iadd(input, from);
+            let produced = b.create_block();
+            let producer = CompactProductCell {
+                ops: &self.producer.epilogue.ops, inputs: &leaves, transposed_left: false,
+            };
+            numeric_product::emit_paired_full_width(
+                b, pair_input, coefficients, tile, producer_columns, producer_inner,
+                &producer, produced, packed,
+            );
+            b.switch_to_block(produced);
+            let bias = self.consumer.rebased_leaves(b, row, columns, &leaves);
+            let consumer = CompactProductCell {
+                ops: &self.consumer.epilogue.ops, inputs: &bias, transposed_left: false,
+            };
+            let to = row_offset(b, row, columns);
+            let destination = b.ins().iadd(output, to);
+            let written = b.create_block();
+            numeric_product::emit_paired_full_width(
+                b, tile, right, destination, columns, inner, &consumer, written, packed,
+            );
+            b.switch_to_block(written);
+            let next = b.ins().iadd_imm(row, 2);
+            let more = b.ins().icmp(IntCC::UnsignedLessThan, next, rows);
+            b.ins().brif(more, row_pair, &[next.into()], done, &[]);
+            b.switch_to_block(packed);
 
             let zero = b.ins().iconst(types::I64, 0);
             let packed_size = b.ins().imul_imm(producer_inner, (8 * PRODUCT_TILE_ROWS) as i64);
