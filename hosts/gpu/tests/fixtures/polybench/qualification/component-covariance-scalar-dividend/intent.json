@@ -1,0 +1,33 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "covariance-scalar-dividend",
+  "optimization_cases": [
+    "correlation",
+    "covariance"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-scalar-dividend/covariance-scalar-dividend-intent.md",
+      "sha256": "7b6fe52a6499fa7f2fc2fb2956ec741a600d209f991e3f654bc38f13c5b95c02"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-scalar-dividend/covariance-scalar-dividend-physical.json",
+      "sha256": "52258997cea906ffbb3044ae45f74e4820a1fabbf852a6af7d132da335b72375"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-scalar-dividend/edge/qualification.json",
+      "sha256": "05da3e29028267ae3f795219e4c8a39f21634e5d35ab1bd58c192c8f05543749"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-scalar-dividend/full-scope.json",
+      "sha256": "9689aac951d08144b44b6d975c69c4c447194d664391f4733d5808d81c456602"
+    }
+  ],
+  "hypothesis": "Reuse an exclusive private F64 dividend at its last use when the divisor is an unboxed scalar. The divisor cannot overlap the dividend or expand it. Keep the checked owner and capacity checks, the existing ordered pointwise kernel, and the original source allocations on bounded heaps.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

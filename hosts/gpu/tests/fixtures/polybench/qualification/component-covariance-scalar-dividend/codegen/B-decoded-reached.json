@@ -1,0 +1,85 @@
+{
+  "object_sha256": "b873a502482aec89de1e4e7017e3e84c58ec670f2736e9d604fd1f78737e0d4d",
+  "unmodified_worker_sha256": "a8e96ad5738d1ff80250361e218a3da94aca3eeadc69c2b783985526f30746fe",
+  "instrumented_worker_sha256": "0ff5f49de430d36bfe2bbaed5c3eed6d634febd05e3694e3b9f399ecf0c2b569",
+  "full_output_sha256": "8910f5d19b6041ae2661304cd793bf3af6d01dd9f31e614b61fd6500d604fd20",
+  "both_calls_match_uninstrumented_stdout": true,
+  "untouched_text_outside_sites": true,
+  "consecutive_identical_calls": 2,
+  "timings": 0,
+  "sites": [
+    {
+      "object_offset": 848,
+      "group": "fdiv",
+      "word": 509876752,
+      "op": "fdiv",
+      "args": "d16, d16, d4",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 880,
+      "group": "fdiv.2d",
+      "word": 1852178035,
+      "op": "fdiv.2d",
+      "args": "v19, v19, v5",
+      "hits_two_calls": 28,
+      "hits_per_call": 14
+    },
+    {
+      "object_offset": 5304,
+      "group": "fdiv",
+      "word": 509614146,
+      "op": "fdiv",
+      "args": "d2, d2, d0",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 5336,
+      "group": "fdiv.2d",
+      "word": 1851915330,
+      "op": "fdiv.2d",
+      "args": "v2, v2, v1",
+      "hits_two_calls": 784,
+      "hits_per_call": 392
+    },
+    {
+      "object_offset": 5664,
+      "group": "fdiv",
+      "word": 509614146,
+      "op": "fdiv",
+      "args": "d2, d2, d0",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 5700,
+      "group": "fdiv.2d",
+      "word": 1851915330,
+      "op": "fdiv.2d",
+      "args": "v2, v2, v1",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 6800,
+      "group": "fdiv",
+      "word": 511056664,
+      "op": "fdiv",
+      "args": "d24, d24, d22",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    },
+    {
+      "object_offset": 6852,
+      "group": "fdiv.2d",
+      "word": 1853357914,
+      "op": "fdiv.2d",
+      "args": "v26, v26, v23",
+      "hits_two_calls": 0,
+      "hits_per_call": 0
+    }
+  ],
+  "matrix_scratch_store_offsets": []
+}

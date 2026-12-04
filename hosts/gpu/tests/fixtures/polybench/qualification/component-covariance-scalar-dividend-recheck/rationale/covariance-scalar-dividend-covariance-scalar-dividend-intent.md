@@ -1,0 +1,1 @@
+Reuse an exclusive private F64 dividend at its last use when the divisor is an unboxed scalar. The divisor cannot overlap the dividend or expand it. Keep the checked owner and capacity checks, the existing ordered pointwise kernel, and the original source allocations on bounded heaps.
