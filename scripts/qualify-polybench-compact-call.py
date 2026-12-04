@@ -24,6 +24,19 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def compact_runtime_flags(obj):
+    imports = subprocess.check_output(["nm", "-u", obj], text=True).splitlines()
+    required = any(
+        row.split() and row.split()[-1].lstrip("_") == "mech_compact_allocate_f64_output_pair"
+        for row in imports
+    )
+    return ["--cfg", 'feature="compact-native-paired-outputs"'] if required else []
+
+
+def compact_runtime_link(command, obj):
+    return [command[0], *compact_runtime_flags(obj), *command[1:]]
+
+
 def word(value):
     return struct.unpack(">Q", struct.pack(">d", value))[0]
 
@@ -142,6 +155,7 @@ def build_and_check(driver, case, shapes, folder, form, measured):
     shutil.copytree(RUNTIME, folder / "compact_runtime")
     cmd = ["rustc", "--edition=2024", "-C", "opt-level=3", "-C", "panic=abort", "-C",
            "link-arg=entry.o", "main.rs", "-o", "worker"]
+    cmd = compact_runtime_link(cmd, obj)
     subprocess.run(cmd, cwd=folder, check=True)
     binary = folder / "worker"
     run = subprocess.run([binary, "sample" if measured else "check"], cwd=folder, env=env,

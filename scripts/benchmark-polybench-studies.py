@@ -86,6 +86,7 @@ def declare(args, sources):
 def bind_cases(args, sources, names):
     pair = {k: read(p) for k, p in (("A", args.a), ("B", args.b))}
     shared = runpy.run_path(str(sources["runner"]))
+    validation = runpy.run_path(str(sources["validation"]))
     for arm in pair.values():
         require(
             arm["schema"] == "mech.polybench.candidate-arm.v1" and arm["unscored"],
@@ -141,8 +142,15 @@ def bind_cases(args, sources, names):
         changed = []
         for form in FORMS:
             a, b = baseline[form], candidate[form]
-            for k in ("source_sha256", "runtime_sha256", "packets_sha256", "link"):
+            for k in ("source_sha256", "runtime_sha256", "packets_sha256"):
                 require(a[k] == b[k], f"{name}: mismatched {k}")
+            ordinary_links = []
+            for record in (a, b):
+                flags = validation["compact_runtime_flags"](verify(record["object"]))
+                command = record["link"]
+                require(command[1 : 1 + len(flags)] == flags, f"{name}: runtime import flags differ")
+                ordinary_links.append([command[0], *command[1 + len(flags) :]])
+            require(ordinary_links[0] == ordinary_links[1], f"{name}: mismatched base link")
             require(
                 a["qualified"]["actual"]["liveout_sha256"]
                 == b["qualified"]["actual"]["liveout_sha256"],

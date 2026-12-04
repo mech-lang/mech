@@ -504,6 +504,35 @@ impl Arrays {
         Ok(self.result(b, geometry, self.forward_view_geometry.then_some(capacity)))
     }
 
+    /// Terminal F64 fields keep distinct descriptors and disjoint spans in
+    /// one allocation. Each field keeps the source request in work telemetry.
+    pub(super) fn allocate_f64_output_pair<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        lengths: [Value; 2],
+        sites: [usize; 2],
+        error: Block,
+    ) -> Result<[[Value; 6]; 2], NativeCompileError> {
+        let alloc = declare_import(module, "mech_compact_allocate_f64_output_pair", 4, 1)?;
+        let alloc = module.declare_func_in_func(alloc, b.func);
+        for site in sites {
+            self.source(site);
+            self.observe_backing(b);
+        }
+        let out = b.ins().stack_addr(types::I64, self.result, 0);
+        let call = b.ins().call(alloc, &[self.heap, lengths[0], lengths[1], out]);
+        let status = b.inst_results(call)[0];
+        success(b, status, error);
+        let columns = b.ins().iconst(types::I64, 1);
+        Ok([0, 1].map(|i| {
+            let length = lengths[i];
+            let data = b.ins().stack_load(types::I64, self.result, (i * 16) as i32);
+            let owner = b.ins().stack_load(types::I64, self.result, (i * 16 + 8) as i32);
+            [data, length, length, length, columns, owner]
+        }))
+    }
+
     /// The source is dead on the collection's successful continuation, and
     /// the total pointwise traversal reads a word before writing its result
     /// to the same position. Preserve the original allocation geometry.

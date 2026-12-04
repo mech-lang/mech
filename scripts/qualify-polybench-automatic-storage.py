@@ -219,6 +219,7 @@ def main():
                 if kind == 'probe':
                     cmd += ['--cfg','allocation_probe']
                 cmd += ['main.rs','-o',stem]
+                cmd = helper.compact_runtime_link(cmd,obj)
                 run(cmd,folder,folder/(stem+'-link.stdout'),folder/(stem+'-link.stderr'))
                 rec[stem+'_sha256'] = digest(binary)
                 rec[stem+'_link'] = cmd

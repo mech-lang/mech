@@ -400,7 +400,7 @@ impl<'storage> Heap<'storage> {
             self.counters.live_payload_bytes -= bytes as u64;
             return Ok(());
         }
-        let layout = Layout::from_size_align(bytes, record.alignment()).map_err(|_| INVALID)?;
+        let Some(layout) = (unsafe { self.release_layout(owner, bytes) })? else { return Ok(()) };
         let slot = record.slot;
         let data = record.data;
         if record.stride == 4 && record.capacity == CACHE_WORDS && record.is_mapped() {
@@ -1761,6 +1761,34 @@ mod parallel_tests {
             assert_eq!(status.status, INVALID);
             assert_eq!(parent.parallel_batches, 0);
             assert_eq!(parent.counters.payload_requests, 0);
+        }
+    }
+}
+
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
+mod f64_output_pair;
+
+impl Heap<'_> {
+    #[inline(always)]
+    unsafe fn release_layout(
+        &mut self,
+        owner: *mut Owner,
+        bytes: usize,
+    ) -> Result<Option<Layout>, u64> {
+        // SAFETY: release has validated the current zero-reference owner.
+        let alignment = unsafe { (*owner).alignment() };
+        match Layout::from_size_align(bytes, alignment) {
+            Ok(layout) => Ok(Some(layout)),
+            Err(_) => {
+                #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
+                {
+                    // SAFETY: the paired release validates its layout tag.
+                    unsafe { f64_output_pair::release(self, owner, bytes) }?;
+                    Ok(None)
+                }
+                #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
+                Err(INVALID)
+            }
         }
     }
 }

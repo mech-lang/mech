@@ -232,11 +232,21 @@ impl Plan {
         }
     }
 
+    fn pairs_biased_results(&self) -> bool {
+        // The shared backing is qualified for results with two fused bias
+        // epilogues. Plain products keep their own output allocation path.
+        self.fields.iter().all(|field| field.bias.is_some())
+    }
+
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> Json {
-        json!({"matrix":self.matrix.get(), "forward_field":self.forward,
+        let mut info = json!({"matrix":self.matrix.get(), "forward_field":self.forward,
             "fields":self.fields.iter().map(|field| json!({"product":field.product,
                 "bias":field.bias.map(|bias|bias.site),"output_offset":field.packet_offset})).collect::<Vec<_>>(),
-            "schedule":"one matrix traversal, ordered forward and transposed products, two private output banks"})
+            "schedule":"one matrix traversal, ordered forward and transposed products, two private output banks"});
+        if self.pairs_biased_results() {
+            info["output_backing"] = json!("one aligned allocation with independent output owners");
+        }
+        info
     }
 
     /// An eligible call returns directly. No input is written. The ordinary
@@ -313,26 +323,43 @@ impl Plan {
             }
         }
 
-        let second_denied = b.create_block();
-        b.append_block_param(second_denied, types::I64);
-        b.set_cold_block(second_denied);
-        // Each result is a complete private F64 column, written in pairs
-        // where its geometry permits. Align the final backing to a full SIMD
-        // vector. This uses the system allocator for escaped buffers rather
-        // than putting them in the invocation's temporary numeric slab.
-        let result_alignment = size_of::<[f64; 2]>();
-        let mut results = Vec::with_capacity(2);
-        for (i, f) in self.fields.iter().enumerate() {
-            arrays.source(f.product);
-            let element = layout.ty(f.result.get()).element()?;
-            let error = if i == 0 { rejected } else { second_denied };
-            let mut result =
-                arrays.allocate_aligned(b, lengths[i], element, result_alignment, false, error)?;
-            result[1] = lengths[i];
-            result[3] = lengths[i];
-            result[4] = one;
-            results.push(result);
-        }
+        let mut second_denied = None;
+        let results = if self.pairs_biased_results() {
+            for field in &self.fields {
+                let element = layout.ty(field.result.get()).element()?;
+                if element.packed_bytes != Some(8) || element.packed_align != 8 {
+                    return Err(crate::native_artifact::compiler::backend(
+                        "shared product lost its F64 result layout",
+                    ));
+                }
+            }
+            let sites = std::array::from_fn(|index| self.fields[index].product);
+            let pair = arrays.allocate_f64_output_pair(module, b, lengths, sites, rejected)?;
+            Vec::from(pair.map(Vec::from))
+        } else {
+            let failure = b.create_block();
+            second_denied = Some(failure);
+            b.append_block_param(failure, types::I64);
+            b.set_cold_block(failure);
+            // Each result is a complete private F64 column, written in pairs
+            // where its geometry permits. Align the final backing to a full SIMD
+            // vector. This uses the system allocator for escaped buffers rather
+            // than putting them in the invocation's temporary numeric slab.
+            let result_alignment = size_of::<[f64; 2]>();
+            let mut results = Vec::with_capacity(2);
+            for (i, f) in self.fields.iter().enumerate() {
+                arrays.source(f.product);
+                let element = layout.ty(f.result.get()).element()?;
+                let error = if i == 0 { rejected } else { failure };
+                let mut result =
+                    arrays.allocate_aligned(b, lengths[i], element, result_alignment, false, error)?;
+                result[1] = lengths[i];
+                result[3] = lengths[i];
+                result[4] = one;
+                results.push(result);
+            }
+            results
+        };
         let factors = [self.forward, reverse].map(|i| views[&self.fields[i].factor.get()].data);
         let destinations = [self.forward, reverse].map(|i| results[i][0]);
         shared_matvec::ordered_pair(b, matrix.data, factors, destinations, rows, columns, true);
@@ -380,18 +407,20 @@ impl Plan {
         }
         b.ins().return_(&[zero, zero]);
 
-        // The second reservation can fail after the first system bank is
-        // registered but before any arithmetic or observable publication.
-        // Bounded arenas never enter this path and keep their reservation cursor.
-        b.switch_to_block(second_denied);
-        let impossible = b.create_block();
-        b.append_block_param(impossible, types::I64);
-        arrays.free_private(b, results[0][5], impossible);
-        b.ins().jump(ordinary, &[]);
-        b.switch_to_block(impossible);
-        let status = b.block_params(impossible)[0];
-        let site = b.ins().iconst(types::I64, self.fields[0].product as i64);
-        b.ins().return_(&[status, site]);
+        if let Some(second_denied) = second_denied {
+            // The second reservation can fail after the first system bank is
+            // registered but before any arithmetic or observable publication.
+            // Bounded arenas never enter this path and keep their reservation cursor.
+            b.switch_to_block(second_denied);
+            let impossible = b.create_block();
+            b.append_block_param(impossible, types::I64);
+            arrays.free_private(b, results[0][5], impossible);
+            b.ins().jump(ordinary, &[]);
+            b.switch_to_block(impossible);
+            let status = b.block_params(impossible)[0];
+            let site = b.ins().iconst(types::I64, self.fields[0].product as i64);
+            b.ins().return_(&[status, site]);
+        }
         b.switch_to_block(rejected);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);

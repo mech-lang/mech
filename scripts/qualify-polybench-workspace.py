@@ -201,6 +201,7 @@ def form(root, template, driver, case, shapes, folder, code, worker_form, env):
                    "--cfg","workspace_graph","-C","link-arg=entry.o","main.rs","-o",label]
         if probe:
             command.extend(["--cfg","allocation_probe"])
+        command = code.compact_runtime_link(command, obj)
         run_logged(command,folder,"build-"+label,env)
         measurements = {}
         for adapter in ("system","workspace"):
@@ -232,6 +233,9 @@ def compare_denials(result, folder, reference, code, env):
     historical = reference / "entry.o"
     shutil.copyfile(historical, folder / "reference.o")
     command = list(result["workers"]["probe"]["command"])
+    flags = code.compact_runtime_flags(folder / "entry.o")
+    assert command[1:1+len(flags)] == flags
+    command = code.compact_runtime_link([command[0], *command[1+len(flags):]], historical)
     command[command.index("link-arg=entry.o")] = "link-arg=reference.o"
     command[command.index("-o") + 1] = "reference-probe"
     run_logged(command, folder, "build-reference", env)

@@ -144,12 +144,13 @@ def build_whole(work, refs, key, validator):
         copy(source/f, folder/f)
     # The relative link remains valid after publishing the completed directory.
     (folder/"compact_runtime").symlink_to(os.path.relpath(work/"host"/RUNTIME, folder), target_is_directory=True)
-    run(LINK, folder, "link")
+    link = validator.compact_runtime_link(LINK, folder/"entry.o")
+    run(link, folder, "link")
     run([folder/"worker", "whole", "check"], folder, "checks")
     checks = validator.validation((folder/"checks.stdout").read_text(), old["qualified"]["actual"]["cells"], False)
     write(folder/"qualification.json", {"arm":arm, "case":name, "form":form, "object_sha256":sha(folder/"entry.o"),
           "runtime_tree_sha256":old["runtime_sha256"], "protocol_packet_sha256":sha(folder/"packets.rs"),
-          "link":LINK, "stdout_sha256":sha(folder/"checks.stdout"), "worker_sha256":sha(folder/"worker"),
+          "link":link, "stdout_sha256":sha(folder/"checks.stdout"), "worker_sha256":sha(folder/"worker"),
           "checks":checks, "calls_timed":0})
 
 
@@ -211,7 +212,7 @@ def manifest(args, work, state, validator, recheck_calls=False, *, qualification
                 folder=work/"whole"/arm/name/form
                 proof=folder/"qualification.json"
                 q=read(proof);binary=folder/"worker"
-                require(q["link"]==LINK and sha(binary)==q["worker_sha256"] and q["calls_timed"]==0 and
+                require(q["link"]==validator.compact_runtime_link(LINK, folder/"entry.o") and sha(binary)==q["worker_sha256"] and q["calls_timed"]==0 and
                         sha(folder/"entry.o")==q["object_sha256"]==old["object"]["sha256"] and
                         sha(folder/"packets.rs")==q["protocol_packet_sha256"]==old["packets_sha256"] and
                         sha(folder/"main.rs")==host["files"][str(WORKER)] and sha(folder/"automatic.rs")==host["files"][str(AUTOMATIC)] and

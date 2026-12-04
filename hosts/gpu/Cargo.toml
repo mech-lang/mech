@@ -15,6 +15,8 @@ early-region-planning = ["canonical-native-program"]
 early-region-emission = ["early-region-planning"]
 construction-census = ["canonical-native-program", "cranelift-codegen/construction-census"]
 default = []
+# Standalone compact links request this ABI when the Object imports it.
+compact-native-paired-outputs = []
 canonical-native-runtime = ["mech-engine/native-artifact", "mech-engine/integer_bits"]
 canonical-native = ["canonical-native-runtime", "aot", "dep:toml_edit"]
 canonical-native-program-runtime = ["dep:hashbrown", "canonical-native-runtime", "mech-engine/pure_text", "mech-engine/map_ops", "mech-engine/sequence_buffers", "mech-engine/convert", "dep:grapheme", "dep:miniz_oxide"]
