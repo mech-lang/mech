@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Two fresh confirmations support the compiled-entry gain. Complete-call impact is inconclusive.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/compiler",
+      "sha256": "e305dbf012c7a310d5ea4225212fad5843ce15a5dc7d5af7b927a033c777e946"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/placement-compiler",
+      "sha256": "795a99a026f04e7b7cd33658a674f68dec6590dd02b7a1af56080e84cdf4d693"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/intent.json",
+    "sha256": "856d5896277ec00488fc3351fcdce9aefbf96a0e5228ecb05c381f590e100a41"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/plan.json",
+    "sha256": "57d8720705729384c8090ba5b70d548a9d4459e1a5b2da11b11dcdea29b91f5e"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/screen-whole/result.json",
+        "sha256": "795540d569972eed3ecea5ee5b6bb27df0350ad6c5b0b5473cdc88305ea413b3"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/screen-whole/observations.jsonl",
+        "sha256": "a84e0525030e63a6b384d7df80b1b390649c49711c94634946a915e9301e7054"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/screen-entry/result.json",
+        "sha256": "1588fe8d02e817ee01dc50aada76da416819604cf5e34d45c6b46b6f60831611"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/screen-entry/observations.jsonl",
+        "sha256": "4dd4d0d4729c566fca9608f2fd4b09bdd333e906dd6864c8848b63e894a63532"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/confirm-whole/result.json",
+        "sha256": "0b50b4763d7a50a8dea0c4c2efec7f1290f90b94e4df7c794c40a2a3956815df"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/confirm-whole/observations.jsonl",
+        "sha256": "0f81df008f8b58cd14458bb4292bb39363f1d6ae0819641ff09f69a2a0c9eb6c"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/confirm-entry/result.json",
+        "sha256": "0b3682a8415856df20c239a12d182f1ace23b822d45fa15b9b81ebe3ed5ebb0f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns/confirm-entry/observations.jsonl",
+        "sha256": "fc6745d971d24e8874815d2155a897823a5eb9118c16739df81fa2993d85d7f5"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/packed-projection-four-columns-pooled-confirmations.json",
+      "sha256": "50ad6a1c72c97b53e2f0590fa0515cea5229f9925ce7565dc8c0440073124329"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/physical-work.json",
+      "sha256": "d5f00d289ebb7626a5ddc8e7bd5e6c8456ff9ad4bce3a2708cf4ac94d2ff20db"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/placement-replay/receipt.json",
+      "sha256": "432f189e4507ebedd85949dbe3e135492fdc5d20c98e4b0c77ac1686672bd1ef"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
