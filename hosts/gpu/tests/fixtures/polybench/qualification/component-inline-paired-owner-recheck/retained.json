@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain inline ownership for the second paired output on a fresh heap. MVT complete calls improved across two matched confirmations. The complete-call and compiled-entry links for every other program match the previous release byte for byte.",
+  "scope": [
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/selected/compiler",
+      "sha256": "3aa5f30c27038d7f0ae39bf33b1eb6d045fe2e9f439b90d0d2eb2168b802bacd"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/selected/compiler",
+      "sha256": "3aa5f30c27038d7f0ae39bf33b1eb6d045fe2e9f439b90d0d2eb2168b802bacd"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/intent.json",
+    "sha256": "50dfcda880b424bab0663f01869d4c980dd2d30811ad0b3f8fa8f50143646446"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/plan.json",
+    "sha256": "526d5d85971f54991321b9feb52c41ec2542860725661e3495dce88629a39026"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/screen-whole/result.json",
+        "sha256": "935e9e57151d7cdfd39dadf6db7e20abbc203308f59ae9d1842b29491fd84beb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/screen-whole/observations.jsonl",
+        "sha256": "e9632e977268f277ca79d2e250632926b1fb8ee4313d5187607aadcfdea2f2e2"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/screen-entry/result.json",
+        "sha256": "3d34cb9aa327a679199987569eb82d2262947bd604f2c85680b250b05c57f4bc"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/screen-entry/observations.jsonl",
+        "sha256": "307be05e4b4defc09c1a8d6f48e6351be4339749527cb094f06dac14d006c51e"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/confirm-whole/result.json",
+        "sha256": "90bfac63824c28609b20734fac2fb44c810d41ea74d95137feb8b330cbbcbf16"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/confirm-whole/observations.jsonl",
+        "sha256": "5c2241395e9a9703081d040006f13dba8d8593fd2d9467b28399cbf1b492a5aa"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/confirm-entry/result.json",
+        "sha256": "1bd194ddc1cb8634803f6178302c132f03b94670fae558725c32ec4cd469a753"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/studies/inline-paired-owner-recheck/confirm-entry/observations.jsonl",
+        "sha256": "f1651144ccff7b40df953da2f06f77abd5b9c5436648fd2ca41e685a42d58f20"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/inline-paired-owner-physical.json",
+      "sha256": "a9c701810a7344cfe4d85d168349fb53c4cdfe5621ad0575129e94af97504749"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/edge-candidate/qualification.json",
+      "sha256": "cfea9d90794381d2e032df474fef69133479e6c4a4b8e102f92501c50b8da2ae"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/denial.json",
+      "sha256": "d098803c1a833edc689d03336d912fd5b48dc08a3932b37fd2bf8e9474d463d2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/full-scope.json",
+      "sha256": "ebd61e22afd7993ae1026e8c768ac2472a57cb57fabe6316c5e2bd8badfdd9c7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/inline-paired-owner-pooled-confirmations.json",
+      "sha256": "bce811b1574ad8494bfb1c9945039a75608e5cbc97c10af4edef3c8d6d79fcad"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/measured-source.patch",
+      "sha256": "dbbb1f29dcc0a5c50d5eefb41debf685512a188ff04cc01234612c0a30d0621d"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

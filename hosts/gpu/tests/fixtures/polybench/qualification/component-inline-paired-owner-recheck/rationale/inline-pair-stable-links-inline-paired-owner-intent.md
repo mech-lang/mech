@@ -1,0 +1,1 @@
+Reuse the secondary registry word for the second descriptor in a fresh paired F64 output. The two independently releasable owners share an existing backing allocation. Remove the separate owner table allocation and release while preserving slot identity, cleanup and ordered arithmetic. The affected Object and the 29 ordinary runtime links should remain identical.
