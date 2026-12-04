@@ -1,0 +1,1 @@
+For an ordered product of two independent private products, compute the right producer once. Produce each four-row left band next to its final consumer. Hold only one packed left band live. Keep each ordered dot and the checked source-order admission unchanged.

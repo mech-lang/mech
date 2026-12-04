@@ -1,0 +1,86 @@
+{
+  "A": {
+    "original": {
+      "arithmetic": {
+        "code_bytes": 2636,
+        "stack_bytes": 8256,
+        "symbol": "mech_compact_f64_products_packed"
+      },
+      "object": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+      "reached": {
+        "integer sub": 726,
+        "integer mul": 1696,
+        "integer add": 7515,
+        "numeric load": 7184,
+        "matrix store": 678,
+        "integer cmp": 1043,
+        "product": 10800,
+        "addition": 10800,
+        "integer madd": 35
+      },
+      "distinct_written_stack_8byte_cells": 764
+    },
+    "decoded": {
+      "arithmetic": {
+        "code_bytes": 2636,
+        "stack_bytes": 8256,
+        "symbol": "mech_compact_f64_products_packed"
+      },
+      "object": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+      "reached": {
+        "integer sub": 726,
+        "integer mul": 1696,
+        "integer add": 7515,
+        "numeric load": 7184,
+        "matrix store": 678,
+        "integer cmp": 1043,
+        "product": 10800,
+        "addition": 10800,
+        "integer madd": 35
+      },
+      "distinct_written_stack_8byte_cells": 764
+    }
+  },
+  "B": {
+    "original": {
+      "arithmetic": {
+        "code_bytes": 2620,
+        "stack_bytes": 8288,
+        "symbol": "mech_compact_f64_products_packed"
+      },
+      "object": "921c504f21404a62ecd2d09d3309a6cbec8abe77f31cece70c97d64a2cb04b2a",
+      "reached": {
+        "integer sub": 729,
+        "integer cmp": 1039,
+        "integer add": 7509,
+        "integer mul": 1688,
+        "numeric load": 7184,
+        "matrix store": 678,
+        "product": 10800,
+        "addition": 10800,
+        "integer madd": 35
+      },
+      "distinct_written_stack_8byte_cells": 548
+    },
+    "decoded": {
+      "arithmetic": {
+        "code_bytes": 2620,
+        "stack_bytes": 8288,
+        "symbol": "mech_compact_f64_products_packed"
+      },
+      "object": "921c504f21404a62ecd2d09d3309a6cbec8abe77f31cece70c97d64a2cb04b2a",
+      "reached": {
+        "integer sub": 729,
+        "integer cmp": 1039,
+        "integer add": 7509,
+        "integer mul": 1688,
+        "numeric load": 7184,
+        "matrix store": 678,
+        "product": 10800,
+        "addition": 10800,
+        "integer madd": 35
+      },
+      "distinct_written_stack_8byte_cells": 548
+    }
+  }
+}
