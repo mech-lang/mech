@@ -1,0 +1,42 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "owned-product-result-backing",
+  "optimization_cases": [
+    "2mm",
+    "3mm",
+    "atax"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/owned-product-result-backing/physical-work.json",
+      "sha256": "a48014b158ce34c0665355af1c7f014ef5f6050d8bffae240d3d4cc921430f65"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/owned-product-result-backing/focused-scope.json",
+      "sha256": "7cded0fb6fbfc70b660c0dde1e792068d3c808b4f7b9ec221d5f32206e2b33fe"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-chain-common-entry-cost/result.json",
+      "sha256": "bfffe62bd76d9a457be35b9bc30451e2d1a5c1fad74053a2fa684c9d12f09fad"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/owned-product-result-backing/edge-candidate/qualification.json",
+      "sha256": "68ab903d153ad644a99628b428e34509555c23eb1f00c8fa70c13d8dbf84e66d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/owned-product-result-backing/measured.patch",
+      "sha256": "1bdf3b00e4baddfd6e47a71676ee3778d96d186b74c6ebb82bfb334a075cda31"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/owned-product-result-backing/intent.md",
+      "sha256": "049091e22ac437715e455f188368a08146171567d5bedb59c234b3a80679ecbb"
+    }
+  ],
+  "hypothesis": "Reserve the single terminal F64 result through the established vacant owner record. Return the live data address and counted owner in registers, with geometry supplied by the checked product plan. Retain the source-order refusal path.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

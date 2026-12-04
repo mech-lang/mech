@@ -1,0 +1,76 @@
+{
+  "whole": {
+    "2mm": {
+      "A": {
+        "_mech_compact_f64_products": "000000010003c600",
+        "_mech_compact_closed_v2": "000000010003d580"
+      },
+      "B": {
+        "_mech_compact_allocate_owned_f64_result": "0000000100003e48",
+        "_mech_compact_f64_products": "000000010003c580",
+        "_mech_compact_closed_v2": "000000010003d500"
+      }
+    },
+    "3mm": {
+      "A": {
+        "_mech_compact_f64_products": "000000010003ba00",
+        "_mech_compact_f64_products_packed": "000000010003c800",
+        "_mech_compact_closed_v2": "000000010003d280"
+      },
+      "B": {
+        "_mech_compact_allocate_owned_f64_result": "0000000100003bc8",
+        "_mech_compact_f64_products": "000000010003ba80",
+        "_mech_compact_f64_products_packed": "000000010003c880",
+        "_mech_compact_closed_v2": "000000010003d300"
+      }
+    },
+    "atax": {
+      "A": {
+        "_mech_compact_f64_products": "0000000100039200",
+        "_mech_compact_closed_v2": "0000000100039e00"
+      },
+      "B": {
+        "_mech_compact_allocate_owned_f64_result": "0000000100001cc8",
+        "_mech_compact_f64_products": "0000000100039200",
+        "_mech_compact_closed_v2": "0000000100039e00"
+      }
+    }
+  },
+  "entry": {
+    "2mm": {
+      "A": {
+        "_mech_compact_f64_products": "000000010003b980",
+        "_mech_compact_closed_v2": "000000010003c900"
+      },
+      "B": {
+        "_mech_compact_allocate_owned_f64_result": "00000001000040c8",
+        "_mech_compact_f64_products": "000000010003b900",
+        "_mech_compact_closed_v2": "000000010003c880"
+      }
+    },
+    "3mm": {
+      "A": {
+        "_mech_compact_f64_products": "000000010003b000",
+        "_mech_compact_f64_products_packed": "000000010003be00",
+        "_mech_compact_closed_v2": "000000010003c880"
+      },
+      "B": {
+        "_mech_compact_allocate_owned_f64_result": "0000000100004048",
+        "_mech_compact_f64_products": "000000010003b080",
+        "_mech_compact_f64_products_packed": "000000010003be80",
+        "_mech_compact_closed_v2": "000000010003c900"
+      }
+    },
+    "atax": {
+      "A": {
+        "_mech_compact_f64_products": "0000000100038900",
+        "_mech_compact_closed_v2": "0000000100039500"
+      },
+      "B": {
+        "_mech_compact_allocate_owned_f64_result": "0000000100002048",
+        "_mech_compact_f64_products": "0000000100038900",
+        "_mech_compact_closed_v2": "0000000100039500"
+      }
+    }
+  }
+}
