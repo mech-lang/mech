@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "bounded-reflected-continuation",
+  "optimization_cases": [
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-recurring-bounds/physical-work.json",
+      "sha256": "a91a3109b94d387a8e07f5c2ed26b5315bac80c3c56a41f7e0eab2bf0bad2f4c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-recurring-bounds/bounded-reflected-continuation-intent.md",
+      "sha256": "c345f9f38029b4f7df02dee252f1ab82db2db92d985b298f6a16cc8eb5ab6779"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-recurring-bounds/edge-candidate/receipt.json",
+      "sha256": "194a4a458294cdecf2cdfd297404821000345383f9b9c1649961ad25fcbe04ec"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/durbin-recurring-bounds/measured-source.patch",
+      "sha256": "048591326de7925a06c801336fcec727e12592101e074e1f14878a07b57ea42b"
+    }
+  ],
+  "hypothesis": "Compose the admitted post-write tags and the checked prefix range with the subsequent scalar read, paired update, and counter increment. Preserve explicit loop termination and the original cold fold.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

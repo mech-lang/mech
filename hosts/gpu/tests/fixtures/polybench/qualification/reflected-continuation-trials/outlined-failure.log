@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/private/tmp/mech-polybench-optimization/durbin-recurring-bounds/qualify-reflections.py", line 92, in <module>
+    qualify(args.driver.resolve(),args.out.resolve(),args.baseline.resolve() if args.baseline else None)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/mech-polybench-optimization/durbin-recurring-bounds/qualify-reflections.py", line 75, in qualify
+    assert prior==worker.stdout,(form,policy,
+           ^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('original', 'system', [('storage nan 1 320 0 320', 'storage nan 6 1920 0 640'), ('storage infinity 1 320 0 320', 'storage infinity 7 2240 0 640')])
