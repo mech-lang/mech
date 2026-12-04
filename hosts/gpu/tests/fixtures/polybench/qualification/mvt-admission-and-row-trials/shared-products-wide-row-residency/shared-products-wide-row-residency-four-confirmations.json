@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 1.0537261435357594,
+        "new_ratio": 1.3179598810376116,
+        "speedup_percent": -20.04869353791139,
+        "interval95_percent": [
+          -23.917373987771228,
+          -16.227275459326542
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.0537261435357594,
+        "new_ratio": 1.3179598810376116,
+        "speedup_percent": -20.04869353791139,
+        "interval95_percent": [
+          -23.917373987771228,
+          -16.227275459326542
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-products-wide-row-residency",
+      "shared-products-wide-row-residency-recheck",
+      "shared-products-wide-row-residency-confirm-three",
+      "shared-products-wide-row-residency-confirm-four"
+    ],
+    "observation_sha256": [
+      "793fa3ceeb037b5fa298c9c11d3038d5f5aada90e2d2ce1ecbdf72ca6ce3df78",
+      "2c846c7bd390c69a6dcd8d627a747307b664e76c9041cef4a9b2d7ccfa9c2e66",
+      "a4e6f99a3eabc61d668aa170d60ca79b480bb035114893e9d8106933900c6af5",
+      "215b42e7c0016a81166bcb773ea6f710a36bec2c37ef38fd3b40927f16f23988"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 0.8415678971167418,
+        "new_ratio": 0.946052103510658,
+        "speedup_percent": -11.0442338224492,
+        "interval95_percent": [
+          -18.76997473576736,
+          -5.674051190043484
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8415678971167418,
+        "new_ratio": 0.946052103510658,
+        "speedup_percent": -11.0442338224492,
+        "interval95_percent": [
+          -18.76997473576736,
+          -5.674051190043484
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-products-wide-row-residency",
+      "shared-products-wide-row-residency-recheck",
+      "shared-products-wide-row-residency-confirm-three",
+      "shared-products-wide-row-residency-confirm-four"
+    ],
+    "observation_sha256": [
+      "4add3cffafd0b60878b20f716aaa6179b1902661fda0c4cc285049965fd2b08b",
+      "f1bec872ead7555d454a647503dd0499353ba1be9a9f147d2b742349d41ff57b",
+      "53a18bff9274cbbfe0416b5bcdad775040eb470f11a5872113822cd13995878c",
+      "04054e6df1d2d9b8b6a35fac41ad5921a4fd2e119ef7a5a4a3cf88e8ee802a61"
+    ]
+  }
+}

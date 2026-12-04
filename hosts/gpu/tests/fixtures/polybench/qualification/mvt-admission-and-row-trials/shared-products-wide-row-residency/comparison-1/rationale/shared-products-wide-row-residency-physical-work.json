@@ -1,0 +1,126 @@
+{
+  "baseline": {
+    "original": {
+      "object_sha256": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 4232
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 2,
+        "mul": 5,
+        "cmp": 70,
+        "stack_integer_loads": 13,
+        "madd": 3,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 1040,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 140,
+        "stack_scalar_loads": 2
+      },
+      "admission": {
+        "instructions_before_allocator": 195,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "9e1fcbdce76ea7c54a8739550e2cd93f49e5489af9c1e7adb8d2a427cd6ee7dc"
+    },
+    "decoded": {
+      "object_sha256": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 4232
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 2,
+        "mul": 5,
+        "cmp": 70,
+        "stack_integer_loads": 13,
+        "madd": 3,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 1040,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 140,
+        "stack_scalar_loads": 2
+      },
+      "admission": {
+        "instructions_before_allocator": 195,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "1653cdaf3dc4d98fbaa8ee33d415f4e1daa7d725c9d9338c9af9424bdbfa01b3"
+    }
+  },
+  "candidate": {
+    "original": {
+      "object_sha256": "c44e4c4db69c1fdd38c91dcb03eb68a49b347e8fa2ab60b9fc12df29a6653005",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 5864
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 5,
+        "mul": 6,
+        "cmp": 69,
+        "stack_integer_loads": 13,
+        "madd": 0,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 960,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 100,
+        "stack_scalar_loads": 5
+      },
+      "admission": {
+        "instructions_before_allocator": 197,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "733625ce5ec06bf1ffe23bd58c8234617950f2f29a8042a9fac3dfc7c28a4178"
+    },
+    "decoded": {
+      "object_sha256": "c44e4c4db69c1fdd38c91dcb03eb68a49b347e8fa2ab60b9fc12df29a6653005",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 5864
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 5,
+        "mul": 6,
+        "cmp": 69,
+        "stack_integer_loads": 13,
+        "madd": 0,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 960,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 100,
+        "stack_scalar_loads": 5
+      },
+      "admission": {
+        "instructions_before_allocator": 197,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "9363ae535bdcbbcdd09b34b6ca4f6d73f54e9c79f7c9f4055a94331442022659"
+    }
+  }
+}

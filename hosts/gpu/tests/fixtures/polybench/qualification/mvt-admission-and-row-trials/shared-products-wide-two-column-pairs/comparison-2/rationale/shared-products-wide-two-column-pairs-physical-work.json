@@ -1,0 +1,126 @@
+{
+  "baseline": {
+    "original": {
+      "object_sha256": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 4232
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 2,
+        "mul": 5,
+        "cmp": 70,
+        "stack_integer_loads": 13,
+        "madd": 3,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 1040,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 140,
+        "stack_scalar_loads": 2
+      },
+      "admission": {
+        "instructions_before_allocator": 195,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "9e1fcbdce76ea7c54a8739550e2cd93f49e5489af9c1e7adb8d2a427cd6ee7dc"
+    },
+    "decoded": {
+      "object_sha256": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 4232
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 2,
+        "mul": 5,
+        "cmp": 70,
+        "stack_integer_loads": 13,
+        "madd": 3,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 1040,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 140,
+        "stack_scalar_loads": 2
+      },
+      "admission": {
+        "instructions_before_allocator": 195,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "1653cdaf3dc4d98fbaa8ee33d415f4e1daa7d725c9d9338c9af9424bdbfa01b3"
+    }
+  },
+  "candidate": {
+    "original": {
+      "object_sha256": "d99f1fa91e4b012115d086ef89a222374edfe3b2dd05a642820babb67e1a2030",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 6896
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 7,
+        "mul": 6,
+        "cmp": 69,
+        "stack_integer_loads": 13,
+        "madd": 0,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 960,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 100,
+        "stack_scalar_loads": 7
+      },
+      "admission": {
+        "instructions_before_allocator": 198,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "56caa63808b7e4a7f0cc90053d56239fffb138177ff1b450b30157e55ba401fd"
+    },
+    "decoded": {
+      "object_sha256": "d99f1fa91e4b012115d086ef89a222374edfe3b2dd05a642820babb67e1a2030",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 6896
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 7,
+        "mul": 6,
+        "cmp": 69,
+        "stack_integer_loads": 13,
+        "madd": 0,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 960,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 100,
+        "stack_scalar_loads": 7
+      },
+      "admission": {
+        "instructions_before_allocator": 198,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "8a7b773ae558b17856df85edf615d01d4d490683c4258a0762634c1094d3b835"
+    }
+  }
+}

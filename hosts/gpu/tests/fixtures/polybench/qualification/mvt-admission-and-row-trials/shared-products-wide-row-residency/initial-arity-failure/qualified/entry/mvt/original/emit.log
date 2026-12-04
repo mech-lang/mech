@@ -1,0 +1,19 @@
+{"error":"compiler panic","status":"error"}
+compact-stage: canonical lowering
+compact-stage: preparation blocks=9 values=11
+compact-stage: native module
+compact-stage: typed layout
+compact-stage: flow proof
+compact-stage: operation recipes
+compact-stage: source CFG
+compact-stage: source site 0/9
+compact-stage: finalize SSA
+compact-stage: compact values before=2853
+compact-values: retained=1343
+compact-stage: CFG cleanup
+compact-stage: machine code
+compact-stage: machine code complete
+
+thread 'main' (61344502) panicked at hosts/gpu/src/native_artifact/program/codegen/numeric_shared_matvec_rows.rs:320:71:
+called `Result::unwrap()` on an `Err` value: TryFromSliceError(())
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

@@ -1,0 +1,1 @@
+Validate the four related borrowed columns as one preflight using the proved matrix extents, shared unsigned span limits and a replay edge without an unused status. Every descriptor condition still applies before allocation or operand reads. Compare both ordinary MVT boundaries against the exact published compiler and strict C.

@@ -1,0 +1,1 @@
+The ordinary shared product entry has one replay path whose checked source body determines all original errors and allocation origins. Branch to that path without materializing a status on every successful guard. Keep admission, arithmetic, ownership and all failure checks. Measure fresh matched MVT calls at both boundaries against strict C.

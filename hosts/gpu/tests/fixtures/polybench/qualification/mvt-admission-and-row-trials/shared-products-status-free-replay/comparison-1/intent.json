@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-products-status-free-replay",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/physical-work.json",
+      "sha256": "09b76adad8e8ebab5d78979a5e3770d080df3ab1121b8620ac35b280f4209b45"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/edge-baseline/qualification.json",
+      "sha256": "ccd5f3a1204fbe69b7874dfc8175ed11872935c55d6a4f62e1bbd5811f8200b2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/edge-candidate/qualification.json",
+      "sha256": "675c416c715789954bb6bb978c19fa66328afd2368347e19d058ffff1089d40b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/intent.md",
+      "sha256": "76ab09f6122daf1692dac8e9988b7a00e69d5771f1d8f2ab8cb68bcbd52c96e9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/measured.patch",
+      "sha256": "4205dbef04b82edfc788951a34c2bdea4a499284aa155060dc6f291a0b2af6b8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/focused-scope.json",
+      "sha256": "9c181f49e6345971634f7c2559e39d9544e46ece81b620d25d82ec0833ed4698"
+    }
+  ],
+  "hypothesis": "The ordinary shared product entry has one replay path whose checked source body determines all original errors and allocation origins. Branch to that path without materializing a status on every successful guard. Keep admission, arithmetic, ownership and all failure checks. Measure fresh matched MVT calls at both boundaries against strict C.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

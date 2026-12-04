@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 1.0853923356643496,
+        "new_ratio": 1.3481505667061655,
+        "speedup_percent": -19.49027338124356,
+        "interval95_percent": [
+          -22.908445535859144,
+          -13.946809440051865
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.0853923356643496,
+        "new_ratio": 1.3481505667061655,
+        "speedup_percent": -19.49027338124356,
+        "interval95_percent": [
+          -22.908445535859144,
+          -13.946809440051865
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-products-wide-two-column-pairs",
+      "shared-products-wide-two-column-pairs-recheck",
+      "shared-products-wide-two-column-pairs-confirm-three",
+      "shared-products-wide-two-column-pairs-confirm-four"
+    ],
+    "observation_sha256": [
+      "7e41acf5dea16cbe0c084e85605ed4af07f14c7a5858d508027ea2110c0548c2",
+      "4493263f7fd054823349c8f4db2375b8048d187c0338d435f1c8dea05d8e88b4",
+      "343f3fbb34af38683bcfd87e1feb245a8f303c0f9e7d09113d097cfc7aaa0199",
+      "b3f87d320c4d4db02333ffc2957507d54bec3986f38fd75a6eea98ce3fd051b5"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 0.8585954575222345,
+        "new_ratio": 1.0588008817817312,
+        "speedup_percent": -18.90869451511926,
+        "interval95_percent": [
+          -23.475519246157205,
+          -12.52512543198997
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8585954575222345,
+        "new_ratio": 1.0588008817817312,
+        "speedup_percent": -18.90869451511926,
+        "interval95_percent": [
+          -23.475519246157205,
+          -12.52512543198997
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-products-wide-two-column-pairs",
+      "shared-products-wide-two-column-pairs-recheck",
+      "shared-products-wide-two-column-pairs-confirm-three",
+      "shared-products-wide-two-column-pairs-confirm-four"
+    ],
+    "observation_sha256": [
+      "cdfda4efb64b8d4674207e7304b94e391c844df1bcbee68ddb21c3a873e7b916",
+      "b7cfec6fbdfce16340385ba0cb78e526038ff20053aaaa11fe349ede45a729a5",
+      "a0c12758245f9c9ece6fc1c5382ee016489bc4481d7cff3718ac36ac1300e36d",
+      "5b7568e6fe37590632504dbaff22568618b0eaac6f4fa3272c9b99242988e41f"
+    ]
+  }
+}

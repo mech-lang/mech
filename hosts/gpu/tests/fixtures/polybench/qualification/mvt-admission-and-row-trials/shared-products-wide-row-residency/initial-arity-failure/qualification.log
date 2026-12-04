@@ -1,0 +1,27 @@
+Traceback (most recent call last):
+  File "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py", line 211, in <module>
+    main()
+    ~~~~^^
+  File "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py", line 202, in main
+    result[form] = build_and_check(driver, cases[name], shapes[name]["output_shapes"],
+                   ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                   dest / name / form, form, measured)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py", line 156, in build_and_check
+    assert emitted["status"] == "ok"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+Traceback (most recent call last):
+  File "/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/qualify.py", line 5, in <module>
+    arm(HERE / "qualified", HERE / "compiler", ("mvt", "bicg", "gemm", "doitgen"))
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/common.py", line 58, in arm
+    run("qualify-polybench-compact-call.py","--driver",driver,"--out",entry,*flags)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/common.py", line 43, in run
+    subprocess.run([sys.executable, str(TOOLS / script), *map(str,args)], cwd=REPO, check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.8/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['/opt/homebrew/opt/python@3.14/bin/python3.14', '/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py', '--driver', '/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/compiler', '--out', '/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/qualified/entry', '--case', 'mvt', '--case', 'bicg', '--case', 'gemm', '--case', 'doitgen']' returned non-zero exit status 1.

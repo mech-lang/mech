@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-products-wide-two-column-pairs",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-two-column-pairs/physical-work.json",
+      "sha256": "3f47cca643012c4a0596733f26d8dc67fd748bbc32a4d8a70a9815d6607c376a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/edge-baseline/qualification.json",
+      "sha256": "ccd5f3a1204fbe69b7874dfc8175ed11872935c55d6a4f62e1bbd5811f8200b2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-two-column-pairs/edge-candidate/qualification.json",
+      "sha256": "7cf3260e1fd2e64b4058eff9ed2317350eecdd3dd9d9dd533acf8f6193a3b48d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-two-column-pairs/intent.md",
+      "sha256": "b688dd9a1fd339f1f90e3856f54ddfeab6b2aa23f599b1bfbe84f6596b1519a9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-two-column-pairs/measured.patch",
+      "sha256": "b8331fe1e20f9cce8af9c9b8940b4acb13047f3172d49add84ed12356f920e17"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-two-column-pairs/focused-scope.json",
+      "sha256": "d202ba74b3c90a7ad7947550fb5dd25370507c68b23c56c13673f067f66d1667"
+    }
+  ],
+  "hypothesis": "Process two adjacent column pairs within each complete resident row group. This shares the row addresses across both loads and provides two independent reverse accumulators. Each reverse sum keeps its row order and each forward sum takes the four columns in their original order. An incomplete four-column group continues through the existing column tiling. Compare reached address instructions, stack traffic and ordered arithmetic with the published compiler and the single-pair trial, then time the exact workers against fresh C controls if the new schedule removes numerical work.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

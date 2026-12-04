@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-products-column-span-confirm-three",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-column-span/physical-work.json",
+      "sha256": "2d22a58067255a34484bd8e49cc87a0dcb4699307dbdb57520c4cdb222e7dc8b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/edge-baseline/qualification.json",
+      "sha256": "ccd5f3a1204fbe69b7874dfc8175ed11872935c55d6a4f62e1bbd5811f8200b2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-column-span/edge-candidate/qualification.json",
+      "sha256": "370c0dd5d948ca1eb7db36b5450366163ce136913ec2960665f880e5f0ae0f4e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-column-span/intent.md",
+      "sha256": "81747185ca737733729e9b97355541fd873743d76e6ec5f1f3c5df9b444753fb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-column-span/measured.patch",
+      "sha256": "0f35327812040f931f404636faad3b531a303303843d0b514d669dbced2e1cd8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-column-span/focused-scope.json",
+      "sha256": "cc4e408fdfc3fa984fd190feddd2a007ca976c2f72e69b3dd4b766be61f7eef1"
+    }
+  ],
+  "hypothesis": "Reuse the checked nonempty matrix extents to bound each column pointer. For a positive byte span, base + bytes avoids unsigned wrapping exactly when base is less than unsigned -bytes. Compare against the reused limit and check shape and address in the same branch. Keep the full source replay and compare both ordinary MVT boundaries against strict C.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
