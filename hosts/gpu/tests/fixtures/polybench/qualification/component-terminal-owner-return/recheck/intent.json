@@ -1,0 +1,41 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "mvt-terminal-owner-release-recheck",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/physical.json",
+      "sha256": "36c597f0b028bcb862464d89927e3035d57b2d742f484355180856239f4392f2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/edge-candidate/qualification.json",
+      "sha256": "7b4e106901d71a2b8834e6c30204f764e4be7d914f2ed75a0462285ca0bed14f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/runtime-test.log",
+      "sha256": "d8863c443cb6bc68f338afa4b95abb22bd9c0401c18e4914397b18e20f40b14a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/runtime-test-pair.log",
+      "sha256": "07ef90dd26aa77056ce0d587db49a791e31cb82fb71b243136c0035881aa6502"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/intent.md",
+      "sha256": "89f0a6c5773b3c88b7da03b6514ad223cfec58fb296484e6b31a28541bbce5b7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/measured.patch",
+      "sha256": "327a4ac705bd2e64189f183db763afa85946cd257b2fc61e1cb2db286660513b"
+    }
+  ],
+  "hypothesis": "Return the first of two contiguous retained owner records from a terminal F64 pair reservation. Use that reservation to check eligibility for the shared product route. This removes the separate workspace probe and the allocator's temporary output packet. Each result receives its known single reference at reservation.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

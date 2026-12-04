@@ -1,0 +1,74 @@
+{
+  "A-mvt-original": {
+    "object_sha256": "38c788fd3577f10566ab0f9e14638d0cc67ff3cc29f88a780a8abda7b1b263d4",
+    "branches_to_runtime": {
+      "_mech_compact_requires_source_allocations": 1,
+      "_mech_compact_allocate_inline_f64_output_pair": 1,
+      "_mech_compact_allocate_owned_inline_f64_output_pair": 0
+    },
+    "entry_instructions": 3025
+  },
+  "B-mvt-original": {
+    "object_sha256": "0f41c4ca4984cf4b2f61a91b4315449d46738ba7704afa014d9b18034807f2bc",
+    "branches_to_runtime": {
+      "_mech_compact_requires_source_allocations": 0,
+      "_mech_compact_allocate_inline_f64_output_pair": 0,
+      "_mech_compact_allocate_owned_inline_f64_output_pair": 1
+    },
+    "entry_instructions": 3226
+  },
+  "A-bicg-original": {
+    "object_sha256": "0ef9f05ab27b2ed092e1b78457fe03d694991f823a3469847f3b57a03e8e3a97",
+    "branches_to_runtime": {
+      "_mech_compact_requires_source_allocations": 1,
+      "_mech_compact_allocate_inline_f64_output_pair": 1,
+      "_mech_compact_allocate_owned_inline_f64_output_pair": 0
+    },
+    "entry_instructions": 1884
+  },
+  "B-bicg-original": {
+    "object_sha256": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+    "branches_to_runtime": {
+      "_mech_compact_requires_source_allocations": 0,
+      "_mech_compact_allocate_inline_f64_output_pair": 0,
+      "_mech_compact_allocate_owned_inline_f64_output_pair": 1
+    },
+    "entry_instructions": 1924
+  },
+  "A-mvt-decoded": {
+    "object_sha256": "38c788fd3577f10566ab0f9e14638d0cc67ff3cc29f88a780a8abda7b1b263d4",
+    "branches_to_runtime": {
+      "_mech_compact_requires_source_allocations": 1,
+      "_mech_compact_allocate_inline_f64_output_pair": 1,
+      "_mech_compact_allocate_owned_inline_f64_output_pair": 0
+    },
+    "entry_instructions": 3025
+  },
+  "B-mvt-decoded": {
+    "object_sha256": "0f41c4ca4984cf4b2f61a91b4315449d46738ba7704afa014d9b18034807f2bc",
+    "branches_to_runtime": {
+      "_mech_compact_requires_source_allocations": 0,
+      "_mech_compact_allocate_inline_f64_output_pair": 0,
+      "_mech_compact_allocate_owned_inline_f64_output_pair": 1
+    },
+    "entry_instructions": 3226
+  },
+  "A-bicg-decoded": {
+    "object_sha256": "0ef9f05ab27b2ed092e1b78457fe03d694991f823a3469847f3b57a03e8e3a97",
+    "branches_to_runtime": {
+      "_mech_compact_requires_source_allocations": 1,
+      "_mech_compact_allocate_inline_f64_output_pair": 1,
+      "_mech_compact_allocate_owned_inline_f64_output_pair": 0
+    },
+    "entry_instructions": 1884
+  },
+  "B-bicg-decoded": {
+    "object_sha256": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+    "branches_to_runtime": {
+      "_mech_compact_requires_source_allocations": 0,
+      "_mech_compact_allocate_inline_f64_output_pair": 0,
+      "_mech_compact_allocate_owned_inline_f64_output_pair": 1
+    },
+    "entry_instructions": 1924
+  }
+}
