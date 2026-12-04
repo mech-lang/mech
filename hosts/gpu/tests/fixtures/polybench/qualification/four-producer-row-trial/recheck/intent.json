@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "atax-four-producer-rows-recheck",
+  "optimization_cases": [
+    "atax"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/atax-four-producer-rows/atax-four-producer-rows-intent.md",
+      "sha256": "3c3bc838a0c07cfde28443bb75698113fac8c3129456f8ee2358fabd6ba82442"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/atax-four-producer-rows/atax-four-producer-rows-physical.json",
+      "sha256": "b3082e400a257f9c26a33ce49523e48a063ba9465385b33eccf4a943d30f088b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/atax-four-producer-rows/edge/receipt.json",
+      "sha256": "2e99ba12e95a7d61aeb0b7d719aee836e839935f8e7f38f09db6a590e24fe4a6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/atax-four-producer-rows/full-scope.json",
+      "sha256": "00b4dedf3b1a243445449f38ede83f88b95f33946e91e45d02c3db4174a20481"
+    }
+  ],
+  "hypothesis": "After the initial zero-based output update, stream four ordered producer dots together. Share vector loads across the four dots and update each consumer output in original row order. Use the existing paired and single kernels for leftover rows and retain an ordered scalar tail. Measure the reached input loads, result loads and stores, arithmetic counts, stack accesses, and linked scope.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
