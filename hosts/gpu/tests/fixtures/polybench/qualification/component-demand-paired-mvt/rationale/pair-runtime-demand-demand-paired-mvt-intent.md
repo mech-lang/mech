@@ -1,0 +1,1 @@
+Reserve both independently owned terminal matrix-vector results in one aligned allocation. The Object imports its paired-storage release support. Ordinary Objects keep their previously linked executable bytes. Run fresh pairs against strict C only after output, allocation-denial, and unaffected executable checks.

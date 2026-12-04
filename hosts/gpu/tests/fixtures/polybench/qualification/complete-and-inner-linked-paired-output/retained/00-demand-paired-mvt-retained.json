@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the paired backing for shared products with two proved bias epilogues. MVT improved at ordinary compiled entry on both matched confirmations, with a positive complete-call estimate. The final MVT workers match the qualified candidate byte for byte, and all other workers match release.",
+  "scope": [
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/selected/compiler",
+      "sha256": "15a7101535ea8ccf2583d730cde64ffeab17e48fc968ea7d1ded3ef39d49d253"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/compiler",
+      "sha256": "223f86e6bd86d9f2ca8b012dc131d02ce8c21eca34b87020b75e77e23428d332"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/intent.json",
+    "sha256": "1b43e9418aa6afeb6fc4089290e5960af860432317f269ecedc7157349269d7c"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/plan.json",
+    "sha256": "b86592bd7c77ea00be2abcb6adc773130e29467a70dbe1a3fa249ec375a2caa7"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/screen-whole/result.json",
+        "sha256": "436f8f6104b2e53da0bc13c849b5aac683cd5cc02a7eee682c89aa3ed6f8da96"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/screen-whole/observations.jsonl",
+        "sha256": "ad869bb69c0545fdb2c9b12be4de5ad717eb4be011971a78f2d0024b0cf12c53"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/screen-entry/result.json",
+        "sha256": "619eeb4104d1ec6dc8aa42a2f89f670ca7fd7660e94235b0df10f22f60c40a99"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/screen-entry/observations.jsonl",
+        "sha256": "5817556dca27eb1e034940136741f8e67f65bf454b4fe893add70e12dcd20c17"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/confirm-whole/result.json",
+        "sha256": "debf0e95e95f149d51700f96816fc545bc45e0258b1174f8f8da1f97a4ce78b3"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/confirm-whole/observations.jsonl",
+        "sha256": "a9d53bcb50eba4c56b92d45517ee32c51f55e117d2176dfc46b0d15547222e06"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/confirm-entry/result.json",
+        "sha256": "03d8b444fd4deafb179c0e9475df560b9df4745d3c4d966974509659ba77e3fd"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/studies/demand-paired-mvt/confirm-entry/observations.jsonl",
+        "sha256": "168b805d5375304ace2dd0fe9e9ee0a5fd974e96f26ce37e68c80daf99b7c969"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/demand-paired-mvt-pooled-confirmations.json",
+      "sha256": "ebc02c149b08eb17d5096974ae548b92caf3c934613d1f21709682f297ee0adf"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/demand-paired-mvt-physical.json",
+      "sha256": "890b2417b854652c57e356c6e844ab314cb73502e227370c5241e34fe637c091"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/selected/edge/qualification.json",
+      "sha256": "b7ab58d3d51e61aedbf0d969643ef5e6300614c3153b94dd49c6eaa9de50187f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/denial.json",
+      "sha256": "6759783455979da3b74f15506d01057a5225f90fbb9fe546e56a16e428b3f6b3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/full-scope.json",
+      "sha256": "989cdef514d293b75c2cad2372a6292559de3ea987ca6b4a0863ab7326408657"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/selected/measured-source.patch",
+      "sha256": "91864857f5f023bfabf8a98b53704fca7c9f531333a4b0926b3bb5f67f91be71"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

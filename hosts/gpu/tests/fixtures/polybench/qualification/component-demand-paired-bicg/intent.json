@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "demand-paired-bicg",
+  "optimization_cases": [
+    "bicg"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/demand-paired-bicg-intent.md",
+      "sha256": "f3e1244d2ea9b2ba7c38078793fff00f7b1ebb5c6c58ee8cd667768f1af426af"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/demand-paired-bicg-physical.json",
+      "sha256": "90009934627ae13e012b3af40064196277d6d5ea2c94909508093baa725f40e4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pair-runtime-demand/edge-candidate/qualification.json",
+      "sha256": "7ee2f1b76be152e622bd63c7a465ab6e941658d13e13e51e2b0a1b532dcee746"
+    }
+  ],
+  "hypothesis": "Reserve both independently owned terminal matrix-vector results in one aligned allocation. The Object imports its paired-storage release support. Ordinary Objects keep their previously linked executable bytes. Run fresh pairs against strict C only after output, allocation-denial, and unaffected executable checks.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

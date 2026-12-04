@@ -1,0 +1,62 @@
+{
+  "cases": [
+    "mvt"
+  ],
+  "decision": "Retain the shared backing for the pattern with two proved bias epilogues. MVT's compiled entry improved in two matched confirmations. Its complete-call estimate improved with uncertainty spanning zero. Every other compiled and linked worker in the final build matches release.",
+  "retained_for_suite": false,
+  "measured_source": "Exact measured-source.patch against 7a29427d220ff2dbcfdd6a4f4859410a1a8f0af5",
+  "previous_source": "7a29427d220ff2dbcfdd6a4f4859410a1a8f0af5",
+  "physical_compatibility": {
+    "case": "mvt",
+    "eligible_for_timing": true,
+    "measured_source": "f627a9785b45ae547dd008bbb7f7eaab97a276f0578b4eece5e9a77d8cb1ddb3",
+    "physical_allocations": {
+      "A": {
+        "physical_allocation_bytes": [
+          320,
+          272,
+          320,
+          48
+        ],
+        "physical_release_bytes": [
+          320,
+          320,
+          48,
+          272
+        ],
+        "logical": [
+          2,
+          640,
+          640
+        ],
+        "object_sha256": "0c6012becfb06b4abce3fa4749863424efceb6fcd38d2436d8f08a678a2839ae"
+      },
+      "B": {
+        "physical_allocation_bytes": [
+          752,
+          272
+        ],
+        "physical_release_bytes": [
+          752,
+          272
+        ],
+        "logical": [
+          2,
+          640,
+          640
+        ],
+        "object_sha256": "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd"
+      }
+    },
+    "unchanged_full_executables": [
+      "2mm",
+      "doitgen",
+      "gemm"
+    ],
+    "link_scope_sha256": "c7b3a5de3cf31310562a5bedcbc57827f4a19f442d157e42a2aeaf0126a94a08",
+    "denial_checks_sha256": "6759783455979da3b74f15506d01057a5225f90fbb9fe546e56a16e428b3f6b3",
+    "work": "Reduce system allocations and releases from four to two while keeping two independent, aligned result owners."
+  },
+  "matched_component_plan": "0719b6f78f4805b2c8a3c7a94847c122a84917ca461478d3fb3c51bb0109ddde",
+  "physical_evidence_sha256": "890b2417b854652c57e356c6e844ab314cb73502e227370c5241e34fe637c091"
+}
