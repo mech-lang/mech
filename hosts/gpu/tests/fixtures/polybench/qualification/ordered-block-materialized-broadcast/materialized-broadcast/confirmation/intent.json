@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "broadcast-root-ordered-blocks-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/broadcast-root-ordered-blocks/physical-work.json",
+      "sha256": "6270ceae15a384b744b9d9b86cefc3beb9b46cd541f1070e8e72c007907bb2e2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/broadcast-root-ordered-blocks/edge-candidate/qualification.json",
+      "sha256": "75c4905bd22255ef8e9174c66e835dc1e72f1a05206924a18eec63546c95a82b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/broadcast-root-ordered-blocks/paired-right-intent.md",
+      "sha256": "e1b913df2a9ec5b0ac765136a58c368e47e1a0795faf2117b04a2d566616d2fa"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/broadcast-root-ordered-blocks/measured.patch",
+      "sha256": "c52cf12ab5d2f6aeef5a1a48bad93c487331af65e8e32769cefdcbd3be73a49d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/broadcast-root-ordered-blocks/focused-scope.json",
+      "sha256": "9e1c9aca4db79920569255727d5cacf7db914624a8c329408f3ad8db6a0fe465"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/broadcast-root-ordered-blocks/strict-profile.json",
+      "sha256": "0c945e565882a64b84b39a1aabbc68cda4c55399b8b7e15b8ec3956ebcb43cc2"
+    }
+  ],
+  "hypothesis": "Advance four consecutive ordered terms in the reached quartet of bounded product row bands. Materialize each source-placed broadcast as one lowering use to retain load-and-replicate instructions. The products, accumulations, epilogues and source-order results remain intact.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

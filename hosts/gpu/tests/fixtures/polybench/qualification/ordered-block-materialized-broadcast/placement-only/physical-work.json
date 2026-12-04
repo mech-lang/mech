@@ -1,0 +1,71 @@
+{
+  "A-original": {
+    "counts_per_call": {
+      "one_term_bodies": 1704,
+      "four_term_bodies": 0,
+      "products": 6816,
+      "broadcast_loads": 6624,
+      "stack_vector_accesses": 0,
+      "reached_instructions": 37704
+    },
+    "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+    "trace_sha256": "aa24ca8c3e53111568348a450fd6c4b074e9d6a273c3cf36a3f2aca065cb346b",
+    "arithmetic": {
+      "code_bytes": 1956,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products"
+    }
+  },
+  "B-original": {
+    "counts_per_call": {
+      "one_term_bodies": 216,
+      "four_term_bodies": 372,
+      "products": 6816,
+      "broadcast_loads": 672,
+      "stack_vector_accesses": 0,
+      "reached_instructions": 38508
+    },
+    "object_sha256": "f6812ee65fa5d1d7fd0863e47916c798e44ded8400917067f417829292aecacd",
+    "trace_sha256": "44050d6d707698fb2b33cde1ecca9bceccd1944df517ac2757d207c22c9b2fd3",
+    "arithmetic": {
+      "code_bytes": 2756,
+      "stack_bytes": 8272,
+      "symbol": "mech_compact_f64_products"
+    }
+  },
+  "A-decoded": {
+    "counts_per_call": {
+      "one_term_bodies": 1704,
+      "four_term_bodies": 0,
+      "products": 6816,
+      "broadcast_loads": 6624,
+      "stack_vector_accesses": 0,
+      "reached_instructions": 37704
+    },
+    "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+    "trace_sha256": "8be657015824a20627fb5e619c156fcbdbdedc5ac47bdc1c495bd457fa82e43c",
+    "arithmetic": {
+      "code_bytes": 1956,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products"
+    }
+  },
+  "B-decoded": {
+    "counts_per_call": {
+      "one_term_bodies": 216,
+      "four_term_bodies": 372,
+      "products": 6816,
+      "broadcast_loads": 672,
+      "stack_vector_accesses": 0,
+      "reached_instructions": 38508
+    },
+    "object_sha256": "f6812ee65fa5d1d7fd0863e47916c798e44ded8400917067f417829292aecacd",
+    "trace_sha256": "d6850c9bee7708de8c1403d7e202d92610d5fefb95a96d347d867fcb701f5306",
+    "arithmetic": {
+      "code_bytes": 2756,
+      "stack_bytes": 8272,
+      "symbol": "mech_compact_f64_products"
+    }
+  },
+  "eligible_for_timing": false
+}

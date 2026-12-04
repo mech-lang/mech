@@ -1,0 +1,39 @@
+{
+  "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+  "ranges": {
+    "product before scaling": [
+      [
+        1788,
+        1796
+      ],
+      [
+        1864,
+        1956
+      ]
+    ],
+    "product before final add": [
+      [
+        1384,
+        1392
+      ],
+      [
+        1504,
+        1588
+      ]
+    ]
+  },
+  "periods": {
+    "127": {
+      "all entry samples": 1511,
+      "arithmetic samples": 1484,
+      "product before final add": 666,
+      "product before scaling": 658
+    },
+    "223": {
+      "all entry samples": 702,
+      "arithmetic samples": 687,
+      "product before final add": 321,
+      "product before scaling": 295
+    }
+  }
+}
