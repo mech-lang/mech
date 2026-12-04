@@ -1,0 +1,89 @@
+{
+  "optimization": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "atax": 0.8794100636205899,
+        "bicg": 0.9101699487456164,
+        "cholesky": 0.9499117033231658,
+        "correlation": 0.9025828757372382,
+        "covariance": 0.7596657804785417,
+        "deriche": 0.987214720994145,
+        "doitgen": 0.762183521147373,
+        "gemm": 0.8059701492537313,
+        "nussinov": 0.8684819458644998,
+        "seidel-2d": 0.9903012225589192
+      },
+      "current": {
+        "atax": 0.8796992481203006,
+        "bicg": 0.9886700836255732,
+        "cholesky": 0.9633167442607158,
+        "correlation": 0.902481187716087,
+        "covariance": 0.7596657804785417,
+        "deriche": 0.9772459587252273,
+        "doitgen": 0.7989170203424556,
+        "gemm": 0.8407164179104477,
+        "nussinov": 0.8879262408294318,
+        "seidel-2d": 0.9936639720340833
+      }
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "bicg": 0.9453399920379727,
+        "cholesky": 0.8892345734848817,
+        "correlation": 0.9178985182272138,
+        "deriche": 0.973781829200622,
+        "doitgen": 0.7380112629343202,
+        "gemm": 0.9900385636211233,
+        "nussinov": 0.8728477291717169,
+        "seidel-2d": 0.9877419800417072
+      },
+      "current": {
+        "bicg": 0.904238253253713,
+        "cholesky": 0.8860449029676416,
+        "correlation": 0.9325088281434124,
+        "deriche": 0.9759668426394471,
+        "doitgen": 0.7517517148911502,
+        "nussinov": 0.846675760243545,
+        "seidel-2d": 0.9869495734130536
+      }
+    },
+    "direct": {
+      "population": 15,
+      "measured": 5,
+      "previous": {
+        "atax": 0.9643051818047823,
+        "doitgen": 0.6390447303967712,
+        "gemm": 0.6435084340803364
+      },
+      "current": {
+        "atax": 0.9116914115186202,
+        "doitgen": 0.6527123537385906,
+        "gemm": 0.6436272502609273
+      }
+    }
+  },
+  "holdout": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "direct": {
+      "population": 15,
+      "measured": 0,
+      "previous": {},
+      "current": {}
+    }
+  }
+}
