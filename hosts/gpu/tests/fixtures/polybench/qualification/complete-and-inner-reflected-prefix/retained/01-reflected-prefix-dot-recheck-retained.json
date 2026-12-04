@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the checked reflected-prefix dot for its confirmed compiled-entry gain. The pooled complete-call comparison was inconclusive. The source-derived proof works at two additional vector sizes and preserves both multiplication operand orders. All 29 other complete-call and compiled-entry workers match the previous compiler exactly.",
+  "scope": [
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/selected/compiler",
+      "sha256": "e3d0ae6bd77e78c53808dd533626b6b8ebd31375dac5d9c0766928fc18e60f3a"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/compiler",
+      "sha256": "8a36b7c9faf6e20aa186293114ed8004abe6f083f0ce7eb6d0d55c60fbd9eac1"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/intent.json",
+    "sha256": "ec6fbfd9b2697ebd192ef9e9b2596a5c2f9f4c763849ac8e69b25dba46082d61"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/plan.json",
+    "sha256": "644eea4ba0b096b50f36132fc7c6ec3fdb924563cf176ac673d92bd8dd845aac"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/screen-whole/result.json",
+        "sha256": "aa3e27d783cb568c2c541894a8807e607a84b2252328101f87b59130697ed380"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/screen-whole/observations.jsonl",
+        "sha256": "a342c5cfba17ec990586119a36635ef3c388ca14725805d334483177d0f4f3fc"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/screen-entry/result.json",
+        "sha256": "340ff9afd875d0dcf41ad0a48095dd6404216e3554ca7a8897339a46df02bdfa"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/screen-entry/observations.jsonl",
+        "sha256": "54c6b5de82428c9d74ac4c7585a2de14bd9399385352a9e2a292ef68c62cf636"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/confirm-whole/result.json",
+        "sha256": "c486f92abc3bc5a11b942f0e69726a69cfd5b4ad8c7b7e032651738569d36b2b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/confirm-whole/observations.jsonl",
+        "sha256": "63a61cd5d0f87a28efc742a80c4215b52d112f6b0b57ce405ae1fc8d0e33037a"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/confirm-entry/result.json",
+        "sha256": "8d943420b357dca2a36e6ecc85db7301e6f43700986381732a904f7472e9128f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/studies/reflected-prefix-dot-recheck/confirm-entry/observations.jsonl",
+        "sha256": "7e7799f5881bf7e67408302d605d70f2f31fddce512c7e832413fa42fef3bc67"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/reflected-prefix-dot-physical.json",
+      "sha256": "e2a317127c4d5624ec548b8efa072bc1ff3d7fc87894e0b872c8f5d012b309d9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/edge-candidate/receipt.json",
+      "sha256": "e23df615fbf76942fc7a4dfc07488321adefeaa2db33b223937f2849d9ce5446"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/transfer/checks.json",
+      "sha256": "4058fe09351cab7f5a432bb923c5b92265260239e479ea7748bc83520be21f8d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/transfer-cases.tar.gz",
+      "sha256": "bf783abd477c078fe2087c6fcb321f721f946395ca09815753c5afca159c7ba8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/full-scope.json",
+      "sha256": "1638cef0fde5b07e36ec1b88452bbd416d8b7f4217c0466d6b9927e74c12443d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/reflected-prefix-dot-pooled-confirmations.json",
+      "sha256": "1a2e3340af8771522094395c244e82547fe3411296afbf0abb97435b3411edfd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/measured-source.patch.gz",
+      "sha256": "120e7e314e4d473fac9770f26684dfec063a552fe36de20306d4b9f02a6ac1a9"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

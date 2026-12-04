@@ -1,0 +1,719 @@
+{
+  "eligible_for_timing": true,
+  "pivots": 39,
+  "simd_pairs": 380,
+  "scalar_tails": 20,
+  "candidate_bounds_at_phase_entry": true,
+  "eliminated_prefix_setup_instructions": 1326,
+  "instruction_scope": "selected prefix setup before the unchanged paired-loop setup and excluding outer admission",
+  "exact_scored_objects": {
+    "A": {
+      "original": {
+        "object_sha256": "24455d0358f64ccd0f5415843edede598e035b81e6184e74af4a40ebba733e6e",
+        "assembly_sha256": "1a550ec3cdbaefd2bb883a7d7ede7b0f335f860e7bbf8641e5ee71063b2aa0df",
+        "phase_bytes": 2296,
+        "stack_bytes": 832,
+        "instructions_per_prefix_before_pair_setup": 38,
+        "instructions": [
+          [
+            200,
+            [
+              "mov",
+              "x1, #0x1"
+            ]
+          ],
+          [
+            204,
+            [
+              "subs",
+              "x15, x27, x1"
+            ]
+          ],
+          [
+            208,
+            [
+              "cset",
+              "x1, lo"
+            ]
+          ],
+          [
+            212,
+            [
+              "uxtb",
+              "w1, w1"
+            ]
+          ],
+          [
+            216,
+            [
+              "cmp",
+              "w1, #0x0"
+            ]
+          ],
+          [
+            220,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            224,
+            [
+              "cmp",
+              "x15, #0x0"
+            ]
+          ],
+          [
+            228,
+            [
+              "b.eq",
+              "0x7cc"
+            ]
+          ],
+          [
+            232,
+            [
+              "cmp",
+              "x15, #0x28"
+            ]
+          ],
+          [
+            236,
+            [
+              "b.hi",
+              "0x7cc"
+            ]
+          ],
+          [
+            240,
+            [
+              "cmp",
+              "x9, #0x28"
+            ]
+          ],
+          [
+            244,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            248,
+            [
+              "cmp",
+              "x10, #0x28"
+            ]
+          ],
+          [
+            252,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            256,
+            [
+              "cmp",
+              "x11, #0x1"
+            ]
+          ],
+          [
+            260,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            264,
+            [
+              "cmp",
+              "x8, #0x0"
+            ]
+          ],
+          [
+            268,
+            [
+              "b.eq",
+              "0x7cc"
+            ]
+          ],
+          [
+            272,
+            [
+              "mov",
+              "x1, #0x140"
+            ]
+          ],
+          [
+            276,
+            [
+              "adds",
+              "x1, x8, x1"
+            ]
+          ],
+          [
+            280,
+            [
+              "cset",
+              "x1, hs"
+            ]
+          ],
+          [
+            284,
+            [
+              "uxtb",
+              "w1, w1"
+            ]
+          ],
+          [
+            288,
+            [
+              "cmp",
+              "w1, #0x0"
+            ]
+          ],
+          [
+            292,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            296,
+            [
+              "cmp",
+              "x27, #0x0"
+            ]
+          ],
+          [
+            300,
+            [
+              "b.eq",
+              "0x7cc"
+            ]
+          ],
+          [
+            304,
+            [
+              "sub",
+              "x1, x27, #0x2"
+            ]
+          ],
+          [
+            308,
+            [
+              "cmp",
+              "x1, #0x28"
+            ]
+          ],
+          [
+            312,
+            [
+              "b.hs",
+              "0x7cc"
+            ]
+          ],
+          [
+            316,
+            [
+              "cmp",
+              "x27, x15"
+            ]
+          ],
+          [
+            320,
+            [
+              "b.lo",
+              "0x7cc"
+            ]
+          ],
+          [
+            324,
+            [
+              "sub",
+              "x19, x27, x15"
+            ]
+          ],
+          [
+            328,
+            [
+              "sub",
+              "x19, x19, #0x1"
+            ]
+          ],
+          [
+            332,
+            [
+              "cmp",
+              "x19, #0x28"
+            ]
+          ],
+          [
+            336,
+            [
+              "b.hs",
+              "0x7cc"
+            ]
+          ],
+          [
+            340,
+            [
+              "sub",
+              "x19, x15, #0x1"
+            ]
+          ],
+          [
+            344,
+            [
+              "cmp",
+              "x19, #0x28"
+            ]
+          ],
+          [
+            348,
+            [
+              "b.hs",
+              "0x7cc"
+            ]
+          ]
+        ],
+        "body_opcodes": [
+          "ldur",
+          "ldr",
+          "sub",
+          "sub",
+          "add",
+          "ext.16b",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cbnz"
+        ],
+        "prefix_proof": null
+      },
+      "decoded": {
+        "object_sha256": "24455d0358f64ccd0f5415843edede598e035b81e6184e74af4a40ebba733e6e",
+        "assembly_sha256": "814a8f95e5b5c72ead99561a7708fec97ff54b2e5ecf3f6a05c9310676662f64",
+        "phase_bytes": 2296,
+        "stack_bytes": 832,
+        "instructions_per_prefix_before_pair_setup": 38,
+        "instructions": [
+          [
+            200,
+            [
+              "mov",
+              "x1, #0x1"
+            ]
+          ],
+          [
+            204,
+            [
+              "subs",
+              "x15, x27, x1"
+            ]
+          ],
+          [
+            208,
+            [
+              "cset",
+              "x1, lo"
+            ]
+          ],
+          [
+            212,
+            [
+              "uxtb",
+              "w1, w1"
+            ]
+          ],
+          [
+            216,
+            [
+              "cmp",
+              "w1, #0x0"
+            ]
+          ],
+          [
+            220,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            224,
+            [
+              "cmp",
+              "x15, #0x0"
+            ]
+          ],
+          [
+            228,
+            [
+              "b.eq",
+              "0x7cc"
+            ]
+          ],
+          [
+            232,
+            [
+              "cmp",
+              "x15, #0x28"
+            ]
+          ],
+          [
+            236,
+            [
+              "b.hi",
+              "0x7cc"
+            ]
+          ],
+          [
+            240,
+            [
+              "cmp",
+              "x9, #0x28"
+            ]
+          ],
+          [
+            244,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            248,
+            [
+              "cmp",
+              "x10, #0x28"
+            ]
+          ],
+          [
+            252,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            256,
+            [
+              "cmp",
+              "x11, #0x1"
+            ]
+          ],
+          [
+            260,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            264,
+            [
+              "cmp",
+              "x8, #0x0"
+            ]
+          ],
+          [
+            268,
+            [
+              "b.eq",
+              "0x7cc"
+            ]
+          ],
+          [
+            272,
+            [
+              "mov",
+              "x1, #0x140"
+            ]
+          ],
+          [
+            276,
+            [
+              "adds",
+              "x1, x8, x1"
+            ]
+          ],
+          [
+            280,
+            [
+              "cset",
+              "x1, hs"
+            ]
+          ],
+          [
+            284,
+            [
+              "uxtb",
+              "w1, w1"
+            ]
+          ],
+          [
+            288,
+            [
+              "cmp",
+              "w1, #0x0"
+            ]
+          ],
+          [
+            292,
+            [
+              "b.ne",
+              "0x7cc"
+            ]
+          ],
+          [
+            296,
+            [
+              "cmp",
+              "x27, #0x0"
+            ]
+          ],
+          [
+            300,
+            [
+              "b.eq",
+              "0x7cc"
+            ]
+          ],
+          [
+            304,
+            [
+              "sub",
+              "x1, x27, #0x2"
+            ]
+          ],
+          [
+            308,
+            [
+              "cmp",
+              "x1, #0x28"
+            ]
+          ],
+          [
+            312,
+            [
+              "b.hs",
+              "0x7cc"
+            ]
+          ],
+          [
+            316,
+            [
+              "cmp",
+              "x27, x15"
+            ]
+          ],
+          [
+            320,
+            [
+              "b.lo",
+              "0x7cc"
+            ]
+          ],
+          [
+            324,
+            [
+              "sub",
+              "x19, x27, x15"
+            ]
+          ],
+          [
+            328,
+            [
+              "sub",
+              "x19, x19, #0x1"
+            ]
+          ],
+          [
+            332,
+            [
+              "cmp",
+              "x19, #0x28"
+            ]
+          ],
+          [
+            336,
+            [
+              "b.hs",
+              "0x7cc"
+            ]
+          ],
+          [
+            340,
+            [
+              "sub",
+              "x19, x15, #0x1"
+            ]
+          ],
+          [
+            344,
+            [
+              "cmp",
+              "x19, #0x28"
+            ]
+          ],
+          [
+            348,
+            [
+              "b.hs",
+              "0x7cc"
+            ]
+          ]
+        ],
+        "body_opcodes": [
+          "ldur",
+          "ldr",
+          "sub",
+          "sub",
+          "add",
+          "ext.16b",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cbnz"
+        ],
+        "prefix_proof": null
+      }
+    },
+    "B": {
+      "original": {
+        "object_sha256": "ff30ae639be884603cfcc2b7fbe2735908d5ba9764cfd67bab663c77ec0752b5",
+        "assembly_sha256": "515cf7d40b4c5a5488a8ac513f686601eadce324d82966abf23b1317fb0f3709",
+        "phase_bytes": 2160,
+        "stack_bytes": 832,
+        "instructions_per_prefix_before_pair_setup": 4,
+        "instructions": [
+          [
+            200,
+            [
+              "sub",
+              "x19, x0, #0x2"
+            ]
+          ],
+          [
+            204,
+            [
+              "cmp",
+              "x19, #0x28"
+            ]
+          ],
+          [
+            208,
+            [
+              "b.hs",
+              "0x744"
+            ]
+          ],
+          [
+            212,
+            [
+              "sub",
+              "x4, x0, #0x1"
+            ]
+          ]
+        ],
+        "body_opcodes": [
+          "ldur",
+          "ldr",
+          "sub",
+          "sub",
+          "add",
+          "ext.16b",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cbnz"
+        ],
+        "prefix_proof": {
+          "capture": 1,
+          "capture_first": true,
+          "capture_shape": [
+            40,
+            40,
+            1
+          ],
+          "cutoff": 31,
+          "forward": 0,
+          "maximum": 40,
+          "site": 32
+        }
+      },
+      "decoded": {
+        "object_sha256": "ff30ae639be884603cfcc2b7fbe2735908d5ba9764cfd67bab663c77ec0752b5",
+        "assembly_sha256": "4ae55c65cdfca16a2393432853ea162c940e9fdc83315971e6d85dad55ef9987",
+        "phase_bytes": 2160,
+        "stack_bytes": 832,
+        "instructions_per_prefix_before_pair_setup": 4,
+        "instructions": [
+          [
+            200,
+            [
+              "sub",
+              "x19, x0, #0x2"
+            ]
+          ],
+          [
+            204,
+            [
+              "cmp",
+              "x19, #0x28"
+            ]
+          ],
+          [
+            208,
+            [
+              "b.hs",
+              "0x744"
+            ]
+          ],
+          [
+            212,
+            [
+              "sub",
+              "x4, x0, #0x1"
+            ]
+          ]
+        ],
+        "body_opcodes": [
+          "ldur",
+          "ldr",
+          "sub",
+          "sub",
+          "add",
+          "ext.16b",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cbnz"
+        ],
+        "prefix_proof": {
+          "capture": 1,
+          "capture_first": true,
+          "capture_shape": [
+            40,
+            40,
+            1
+          ],
+          "cutoff": 31,
+          "forward": 0,
+          "maximum": 40,
+          "site": 32
+        }
+      }
+    }
+  }
+}
