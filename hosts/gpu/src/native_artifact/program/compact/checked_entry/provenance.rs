@@ -1,7 +1,8 @@
 use super::invalid;
 use crate::native_artifact::NativeCompileError;
+use crate::native_artifact::program::prepare::collection_progress::CollectionProgress;
 use cranelift_codegen::ir::SourceLoc;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const SITE_MASK: u32 = 0x1fff_ffff;
 pub(super) const SPAN: u32 = 0x2000_0000;
@@ -33,6 +34,12 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     domain: LoopDomain,
     pub(super) spans: BTreeSet<u32>,
     pub(super) mutations: BTreeSet<u32>,
+    pub(super) composition: Option<CompositionSites>,
+}
+#[derive(Clone, Debug)]
+pub(super) struct CompositionSites {
+    pub cycles: BTreeMap<u32, (usize, usize, Option<u32>)>,
+    pushes: BTreeMap<u32, (usize, u64)>,
 }
 impl LoopSites {
     pub(super) fn new(
@@ -57,7 +64,55 @@ impl LoopSites {
             domain,
             spans,
             mutations,
+            composition: None,
         })
+    }
+    pub(super) fn composition(
+        cursors: &BTreeMap<u32, (CollectionProgress, Option<u32>, u32)>,
+        pushes: BTreeMap<u32, (usize, u64)>,
+        blocks: usize,
+    ) -> Result<Self, NativeCompileError> {
+        let (&first, &(cursor, _, _)) = cursors
+            .first_key_value()
+            .ok_or_else(|| invalid("missing checked composition loops"))?;
+        if cursors.keys().any(|&id| id > SITE_MASK) {
+            return Err(invalid("bounded compact provenance ID exceeds 29 bits"));
+        }
+        let mut sites = Self::new(
+            first,
+            cursor.header as usize,
+            cursor.latch as usize,
+            LoopDomain::MaterializedCollection { typed_width: None },
+            BTreeSet::new(),
+            pushes.keys().copied().collect(),
+            blocks,
+        )?;
+        sites.composition = Some(CompositionSites {
+            cycles: cursors
+                .iter()
+                .map(|(&id, &(c, p, _))| (id, (c.header as usize, c.latch as usize, p)))
+                .collect(),
+            pushes,
+        });
+        Ok(sites)
+    }
+
+    fn mark(&self, site: usize, target: Option<usize>) -> Option<u32> {
+        if let Some(composition) = &self.composition {
+            return composition
+                .cycles
+                .iter()
+                .find_map(|(&id, &(header, latch, _))| match target {
+                    None if site == header => Some(id),
+                    Some(to) if site == latch && to == header => Some(id),
+                    _ => None,
+                });
+        }
+        match target {
+            None if site == self.header => Some(self.iteration),
+            Some(to) if site == self.latch && to == self.header => Some(self.iteration),
+            _ => None,
+        }
     }
     pub(in crate::native_artifact::program::compact) fn borrows_destination(&self) -> bool {
         self.domain == LoopDomain::BorrowedPrefixTail
@@ -98,20 +153,25 @@ impl LoopSites {
         &self,
         site: usize,
     ) -> Option<SourceLoc> {
-        (site == self.header).then(|| SourceLoc::new(HEADER | self.iteration))
+        self.mark(site, None).map(|id| SourceLoc::new(HEADER | id))
     }
     pub(in crate::native_artifact::program::compact) fn latch(
         &self,
         site: usize,
         target: usize,
     ) -> Option<SourceLoc> {
-        (site == self.latch && target == self.header)
-            .then(|| SourceLoc::new(LATCH | self.iteration))
+        self.mark(site, Some(target))
+            .map(|id| SourceLoc::new(LATCH | id))
     }
     pub(super) fn origin(&self, bits: u32, inherited: Origin) -> Origin {
         let site = bits & SITE_MASK;
         match bits & !SITE_MASK {
-            PREFIX if self.mutations.contains(&site) => Origin::Prefix,
+            PREFIX if self.mutations.contains(&site) => {
+                self.composition.as_ref().map_or(Origin::Prefix, |c| {
+                    let (builder, width) = c.pushes[&site];
+                    Origin::Builder(builder, width)
+                })
+            }
             SPAN if self.spans.contains(&site) => Origin::Span,
             SEED if self.constructor() == Some(site) => Origin::Seed,
             0 => inherited,
@@ -124,6 +184,7 @@ impl LoopSites {
 pub(super) enum Origin {
     None,
     Prefix,
+    Builder(usize, u64),
     Span,
     Seed,
 }

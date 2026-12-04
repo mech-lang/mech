@@ -2,6 +2,7 @@ mod binding;
 #[cfg(test)]
 mod collection_tests;
 pub(in crate::native_artifact::program) mod collection_work;
+pub(in crate::native_artifact::program) mod composition_work;
 pub(in crate::native_artifact::program) mod contract;
 mod invoke;
 #[cfg(test)]

@@ -27,6 +27,7 @@ pub(super) struct Admission {
 pub(super) enum SourceLoop {
     Tail(u32),
     Collection(SingleCollection),
+    Composition,
 }
 impl Admission {
     pub fn uses_heap(&self) -> bool {
@@ -190,6 +191,34 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
         append_sites: BTreeSet::new(),
     };
     if let Some(id) = generator {
+        let reachable_loops = plan
+            .iterations()
+            .iter()
+            .filter(|g| facts.is_reachable(g.as_ref().header()) == Ok(true));
+        if reachable_loops.clone().any(|g| {
+            !matches!(
+                g,
+                mech_engine::native_artifact::NativeControlLoop::Collection(_)
+            )
+        }) {
+            return Err(invalid(
+                "checked collection composition excludes enclosing Tail and other iteration loops",
+            ));
+        }
+        if reachable_loops.take(2).count() == 2 {
+            if !result.output.admits_row()
+                || result
+                    .inputs
+                    .iter()
+                    .any(|p| p.shape.is_some() && !p.admits_row())
+            {
+                return Err(invalid(
+                    "checked composition ports must admit unsigned row geometry",
+                ));
+            }
+            result.cycle = Some(SourceLoop::Composition);
+            return Ok((result, Flow::derive(plan)?));
+        }
         let source = collection::structure(&facts, id)?;
         if !result.output.admits_row() || result.output.kind != source.element {
             return Err(invalid(

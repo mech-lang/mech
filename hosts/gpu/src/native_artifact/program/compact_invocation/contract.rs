@@ -1,6 +1,7 @@
 use super::{
     CompactLinkError,
-    collection_work::{Atom, CollectionWork, Extent},
+    collection_work::CollectionWork,
+    composition_work::{self, CompositionWork},
 };
 use crate::native_artifact::{compact_runtime::invocation_abi, identity::host_target_tag};
 use sha2::{Digest, Sha256};
@@ -10,6 +11,7 @@ pub(crate) const MAGIC_V2: &[u8; 8] = b"MCCTRT02";
 pub(crate) const MAGIC_V3: &[u8; 8] = b"MCCTRT03";
 pub(crate) const MAGIC_V4: &[u8; 8] = b"MCCTRT04";
 pub(crate) const MAGIC_V5: &[u8; 8] = b"MCCTRT05";
+pub(crate) const MAGIC_V6: &[u8; 8] = b"MCCTRT06";
 const COLLECTION_HEADER: usize = 200;
 pub(crate) const DESTINATION_HEADER: usize = 200;
 pub(crate) const ITERATION_HEADER: usize = 184;
@@ -38,7 +40,7 @@ pub enum CompactPortKind {
 }
 
 impl CompactPortKind {
-    fn decode(tag: u64) -> Option<Self> {
+    pub(super) fn decode(tag: u64) -> Option<Self> {
         Some(match tag {
             1 => Self::Bool,
             2 => Self::U64,
@@ -93,7 +95,7 @@ pub struct CompactPort {
     pub shape: Option<CompactShape>,
 }
 
-fn word(bytes: &[u8], at: usize) -> u64 {
+pub(super) fn word(bytes: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
 }
 
@@ -153,6 +155,7 @@ pub(crate) fn digest(bytes: &[u8], version: u64) -> [u8; 32] {
         3 => b"mech.checked-compact.contract.v3\0",
         4 => b"mech.checked-compact.contract.v4\0",
         5 => b"mech.checked-compact.contract.v5\0",
+        6 => b"mech.checked-compact.contract.v6\0",
         _ => unreachable!("validated compact contract version"),
     };
     hash.update(domain);
@@ -178,6 +181,9 @@ impl<'a> CompactContract<'a> {
             (magic, 3, 3) if magic == MAGIC_V3 => DESTINATION_HEADER,
             (magic, 4, 4) if magic == MAGIC_V4 => COLLECTION_HEADER,
             (magic, 5, 5) if magic == MAGIC_V5 => COLLECTION_HEADER,
+            (magic, 6, 6) if magic == MAGIC_V6 => {
+                composition_work::port_offset(bytes).ok_or(E::Contract)?
+            }
             _ => return Err(E::Contract),
         };
         let target = host_target_tag().ok_or(E::Target)?;
@@ -263,6 +269,11 @@ impl<'a> CompactContract<'a> {
                 return Err(E::Contract);
             }
         }
+        if policy == 6 {
+            view.composition_work()
+                .and_then(|work| work.validate(view))
+                .ok_or(E::Contract)?;
+        }
         Ok(view)
     }
     /// Embedded checked-contract format version.
@@ -279,12 +290,13 @@ impl<'a> CompactContract<'a> {
             2 => ITERATION_HEADER,
             3 => DESTINATION_HEADER,
             4 | 5 => COLLECTION_HEADER,
+            6 => composition_work::port_offset(self.bytes).unwrap(),
             _ => unreachable!("validated compact contract version"),
         }
     }
     pub(super) fn iteration_work(self) -> Option<super::iteration_work::IterationWork> {
         let (chunk, outside, growth) = match self.format_version() {
-            1 | 4 | 5 => return None,
+            1 | 4 | 5 | 6 => return None,
             2 => (144, 0, 152),
             3 => (152, word(self.bytes, 160), 168),
             _ => unreachable!("validated compact contract version"),
@@ -305,40 +317,29 @@ impl<'a> CompactContract<'a> {
         if !matches!(version, 4 | 5) {
             return None;
         }
-        let atom = |tag, payload| {
-            if tag == 0 {
-                return Some(Atom::Literal(payload));
-            }
-            let index = usize::try_from(payload).ok()?;
-            let port = self.input(index)?;
-            match tag {
-                1 if port.kind == CompactPortKind::U64 => Some(Atom::Input(index)),
-                2 if port.admits_row() && (version == 5 || port.kind == CompactPortKind::U8) => {
-                    Some(Atom::Length(index))
-                }
-                _ => None,
-            }
-        };
-        let domain = word(self.bytes, 136);
-        let start = atom(word(self.bytes, 144), word(self.bytes, 152))?;
-        let end = atom(word(self.bytes, 160), word(self.bytes, 168))?;
-        let maximum = word(self.bytes, 176);
-        let extent = match (domain, start, end, maximum) {
-            (1, Atom::Length(port), Atom::Literal(0), 0) => Extent::Row(port),
-            (2 | 3, start, end, 1..) => Extent::Range {
-                start,
-                end,
-                inclusive: domain == 3,
-                maximum,
-            },
-            _ => return None,
-        };
+        let extent = composition_work::decode_extent(&self.bytes[136..184], |tag, index| {
+            self.valid_extent_port(tag, index)
+        })?;
         Some(CollectionWork {
             extent,
             pass: word(self.bytes, 184),
             element_bytes: self.output().kind.element_bytes()?,
             prefix_copies: word(self.bytes, 192),
         })
+    }
+    pub(super) fn valid_extent_port(self, tag: u64, index: usize) -> bool {
+        self.input(index).is_some_and(|port| match tag {
+            1 => port.kind == CompactPortKind::U64,
+            2 => {
+                port.admits_row()
+                    && (self.format_version() >= 5 || port.kind == CompactPortKind::U8)
+            }
+            _ => false,
+        })
+    }
+
+    pub(super) fn composition_work(self) -> Option<CompositionWork<'a>> {
+        CompositionWork::read(self.bytes)
     }
     pub fn input_count(self) -> usize {
         word(self.bytes, 80) as usize
@@ -349,7 +350,11 @@ impl<'a> CompactContract<'a> {
             .map(move |r| CompactPort::decode(r, self.format_version()).unwrap())
     }
     pub fn input(self, index: usize) -> Option<CompactPort> {
-        self.inputs().nth(index)
+        if index >= self.input_count() {
+            return None;
+        }
+        let offset = self.header() + index * PORT;
+        CompactPort::decode(&self.bytes[offset..offset + PORT], self.format_version())
     }
     pub fn output(self) -> CompactPort {
         CompactPort::decode(

@@ -1,7 +1,7 @@
 //! Linked typed collections through the runtime-only checked interface.
 use super::{
     compact_checked_collections::{emit, limits, names, prepared},
-    compact_linked_host::{Host, digest},
+    compact_linked_host::{Host, check_retained, digest},
 };
 use mech_engine::{
     ProgramArtifact, encode_program_artifact_bytecode_v1,
@@ -330,6 +330,29 @@ fn linked_unsigned_rows_from_source_and_decoded_bytecode() {
         )
         .unwrap();
     }
+    let parent =
+        std::env::var_os("MECH_TEST_COMPACT_PARENT_TYPED_COLLECTION_OBJECTS").map(PathBuf::from);
+    if let Some(parent) = &parent {
+        for form in ["source", "bytecode"] {
+            let dir = parent.join(form);
+            check_retained(
+                &dir,
+                names_list
+                    .iter()
+                    .flat_map(|name| ["o", "mbc", "json"].map(|ext| format!("{name}.{ext}")))
+                    .chain(["origins-and-roles.rs".to_owned()]),
+            );
+            let constants = fs::read_to_string(dir.join("origins-and-roles.rs")).unwrap();
+            host.write_driver_with_constants(driver, &constants);
+            for name in &names_list {
+                let filename = format!("{name}.o");
+                fs::copy(dir.join(&filename), host.project().join(filename)).unwrap();
+            }
+            let label = format!("parent-{form}");
+            host.run(&label);
+            check_outputs(&host, &label, &programs, &cases);
+        }
+    }
     let prepared: Vec<_> = programs
         .iter()
         .map(|p| prepared(p.name, &p.source))
@@ -437,58 +460,67 @@ fn linked_unsigned_rows_from_source_and_decoded_bytecode() {
                     "{name}"
                 );
             }
+            let metadata = serde_json::to_vec_pretty(&facts).unwrap();
+            if let Some(parent) = &parent {
+                let dir = parent.join(form);
+                assert_eq!(raw, fs::read(dir.join(format!("{name}.o"))).unwrap());
+                assert_eq!(bytecode, fs::read(dir.join(format!("{name}.mbc"))).unwrap());
+                assert_eq!(
+                    metadata,
+                    fs::read(dir.join(format!("{name}.json"))).unwrap()
+                );
+            }
             println!("typed-object form={form} {facts}");
             fs::write(host.project().join(format!("{name}.o")), raw).unwrap();
             if let Some(dir) = &export {
                 fs::write(dir.join(format!("{name}.o")), raw).unwrap();
                 fs::write(dir.join(format!("{name}.mbc")), bytecode).unwrap();
-                fs::write(
-                    dir.join(format!("{name}.json")),
-                    serde_json::to_vec_pretty(&facts).unwrap(),
-                )
-                .unwrap();
+                fs::write(dir.join(format!("{name}.json")), metadata).unwrap();
             }
+        }
+        if let Some(parent) = &parent {
+            assert_eq!(
+                constants,
+                fs::read_to_string(parent.join(form).join("origins-and-roles.rs")).unwrap()
+            );
         }
         host.write_driver_with_constants(driver, &constants);
         if let Some(dir) = &export {
             fs::write(dir.join("origins-and-roles.rs"), constants).unwrap();
         }
         host.run(form);
-        for (index, case) in cases.iter().enumerate() {
-            let actual = fs::read(host.project().join(format!("case-{index}.out"))).unwrap();
-            assert_eq!(
-                actual,
-                words(&case.expected),
-                "{form}/{}/{index}",
-                case.name
-            );
-            let example = programs.iter().find(|p| p.name == case.name).unwrap();
-            println!(
-                "typed-output form={form} case={index} program={} elements={} width={} input_sha256={} output_sha256={}",
-                case.name,
-                case.expected.len(),
-                example.result_width,
-                digest(&words(&case.input)),
-                digest(&actual)
-            );
-        }
+        check_outputs(&host, form, &programs, &cases);
+    }
+}
+
+fn check_outputs(host: &Host, form: &str, programs: &[Example], cases: &[Case]) {
+    for (index, case) in cases.iter().enumerate() {
+        let actual = fs::read(host.project().join(format!("case-{index}.out"))).unwrap();
+        assert_eq!(
+            actual,
+            words(&case.expected),
+            "{form}/{}/{index}",
+            case.name
+        );
+        let example = programs.iter().find(|p| p.name == case.name).unwrap();
+        println!(
+            "typed-output form={form} case={index} program={} elements={} width={} input_sha256={} output_sha256={}",
+            case.name,
+            case.expected.len(),
+            example.result_width,
+            digest(&words(&case.input)),
+            digest(&actual)
+        );
     }
 }
 
 #[test]
-fn refuses_multiple_builders_and_shape_preserving_wider_collections() {
-    let refused = [
-        (
-            "additional builder",
-            "data := input<[u16]>\ninitial := [v + 1u16 | v <- data]\nfirst := initial[1u64]\n[v | v <- data, v != first]\n",
-            "checked byte collection excludes additional or nested loops",
-        ),
-        (
-            "shape-preserving builder",
-            "step(value<u16>) => <u16> := value + 1u16.\nstep(input<[u16]>)\n",
-            "checked collection requires a materialized Matrix comprehension",
-        ),
-    ];
+fn refuses_shape_preserving_wider_collections() {
+    let refused = [(
+        "shape-preserving builder",
+        "step(value<u16>) => <u16> := value + 1u16.\nstep(input<[u16]>)\n",
+        "checked collection requires a materialized Matrix comprehension",
+    )];
     for (obligation, source, reason) in refused {
         for (form, a) in ["source", "bytecode"]
             .into_iter()
