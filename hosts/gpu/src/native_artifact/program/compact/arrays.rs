@@ -284,7 +284,7 @@ impl Arrays {
         let _ = self.work_at(b, self.source_site.get(), kind, amount);
     }
 
-    /// Attribute physical writes inside a private map to its canonical site.
+    /// Select inline backing for updates to small, fixed-shape F64 vectors.
     pub(super) fn inline_small_f64_writes<M: Module>(
         &mut self,
         module: &mut M,
@@ -329,7 +329,7 @@ impl Arrays {
         }
         Ok(())
     }
-
+    /// Attribute physical writes inside a private map to its canonical site.
     pub(in crate::native_artifact) fn map_stores(
         &self, b: &mut FunctionBuilder<'_>, site: usize, cells: i64,
     ) -> Option<Inst> {
