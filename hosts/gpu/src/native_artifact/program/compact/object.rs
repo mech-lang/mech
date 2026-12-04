@@ -67,6 +67,7 @@ impl DirectRuntimeCalls {
                 | "mech_compact_allocate_backing"
                 | "mech_compact_allocate_f64_output_pair"
                 | "mech_compact_allocate_inline_f64_output_pair"
+                | "mech_compact_allocate_owned_inline_f64_output_pair"
                 | "mech_compact_allocate_f64_output_group"
                 | "mech_compact_writable"
                 | "mech_compact_writable_scalar"

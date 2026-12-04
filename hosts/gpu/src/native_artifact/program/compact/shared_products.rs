@@ -255,15 +255,9 @@ impl Plan {
         let rejected = b.create_block();
         b.append_block_param(rejected, types::I64);
         b.set_cold_block(rejected);
-        let mode =
-            arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
-        let query = module.declare_func_in_func(mode, b.func);
-        let call = b.ins().call(query, &[arrays.heap]);
-        let bounded = b.inst_results(call)[0];
-        let inspect = b.create_block();
-        b.ins().brif(bounded, ordinary, &[], inspect, &[]);
-        b.switch_to_block(inspect);
-
+        // Inspecting borrowed descriptors has no side effects. The terminal
+        // reservation rejects a caller-funded workspace before it reserves
+        // any storage, then the ordinary path reports the precise failure.
         let mut views = BTreeMap::new();
         let ports = std::iter::once(self.matrix)
             .chain(self.fields.iter().map(|f| f.factor))
@@ -362,7 +356,6 @@ impl Plan {
             }
         }
         for (field, view) in self.fields.iter().zip(&results) {
-            arrays.retain(b, view[5]);
             for (lane, value) in view.iter().enumerate() {
                 b.ins().store(
                     MemFlags::new(),

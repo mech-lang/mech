@@ -171,7 +171,7 @@ impl OutputPair {
 
     #[inline(always)]
     fn allocate(heap: &mut Heap<'_>, lengths: [usize; 2]) -> Result<[View; 2], u64> {
-        Self::allocate_with_inline(heap, lengths, false)
+        Self::allocate_with_inline(heap, lengths, false, 0)
     }
 
     #[inline(always)]
@@ -179,6 +179,7 @@ impl OutputPair {
         heap: &mut Heap<'_>,
         lengths: [usize; 2],
         _prefer_inline: bool,
+        references: u64,
     ) -> Result<[View; 2], u64> {
         if heap.workspace().is_some() || lengths.contains(&0) {
             return Err(INVALID);
@@ -203,7 +204,6 @@ impl OutputPair {
             .flatten();
         #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair")))]
         let inline: Option<*mut Self> = None;
-
         // SAFETY: Each backing covers both descriptors and the two disjoint,
         // aligned payload spans established above.
         let block = inline.unwrap_or_else(|| unsafe { alloc(layout) }.cast::<Self>());
@@ -213,7 +213,7 @@ impl OutputPair {
         let first = unsafe { block.add(1).cast::<u8>() };
         let data = [first, unsafe { first.add(second_start) }];
         let owners = [0, 1].map(|i| Owner {
-            references: 0,
+            references,
             slot: 0,
             data: data[i],
             capacity: lengths[i],
@@ -339,7 +339,7 @@ pub unsafe extern "C" fn mech_compact_allocate_inline_f64_output_pair(
     if context.is_null() || backing.is_null() {
         return INVALID;
     }
-    match OutputPair::allocate_with_inline(unsafe { &mut *context }, [first, second], true) {
+    match OutputPair::allocate_with_inline(unsafe { &mut *context }, [first, second], true, 0) {
         Ok([a, b]) => {
             unsafe { backing.write([a[0], a[5], b[0], b[5]]) };
             0
@@ -362,11 +362,11 @@ mod tests {
             let mut storage = OwnerStorage::default();
             let inline = ptr::addr_of_mut!(storage.inline_pair).addr();
             let mut heap = Heap::with_owner_storage(&mut storage);
-            let initial = OutputPair::allocate_with_inline(&mut heap, [3, 5], true).unwrap();
+            let initial = OutputPair::allocate_with_inline(&mut heap, [3, 5], true, 0).unwrap();
             assert_eq!(initial[0][5] as usize, inline);
             heap.discard_private();
 
-            let pair = OutputPair::allocate_with_inline(&mut heap, [3, 5], true).unwrap();
+            let pair = OutputPair::allocate_with_inline(&mut heap, [3, 5], true, 0).unwrap();
             assert_eq!(pair[0][5] as usize, inline);
             assert_eq!(heap.counters.live_payload_bytes, 64);
             for (i, view) in pair.iter().enumerate() {
@@ -381,19 +381,19 @@ mod tests {
             let first = pair[released][5] as *mut Owner;
             let remaining = pair[1 - released];
             assert_eq!(unsafe { mech_compact_release_owner(&mut moved, first) }, 0);
-            let other = OutputPair::allocate_with_inline(&mut moved, [3, 5], true).unwrap();
+            let other = OutputPair::allocate_with_inline(&mut moved, [3, 5], true, 0).unwrap();
             assert_ne!(other[0][5] as usize, inline);
             assert_eq!(unsafe { (remaining[0] as *const u64).read() }, 100 + (1 - released) as u64);
             moved.discard_private();
             assert_eq!(moved.counters.live_payload_bytes, 0);
 
-            let wide = OutputPair::allocate_with_inline(&mut moved, [128, 1], true).unwrap();
+            let wide = OutputPair::allocate_with_inline(&mut moved, [128, 1], true, 0).unwrap();
             assert_ne!(wide[0][5] as usize, inline);
             moved.discard_private();
 
             drop(moved);
             let mut fresh = Heap::with_owner_storage(&mut storage);
-            let retry = OutputPair::allocate_with_inline(&mut fresh, [3, 5], true).unwrap();
+            let retry = OutputPair::allocate_with_inline(&mut fresh, [3, 5], true, 0).unwrap();
             assert_eq!(retry[0][5] as usize, inline);
             fresh.discard_private();
             assert_eq!(fresh.counters.live_payload_bytes, 0);
@@ -506,7 +506,59 @@ mod tests {
         assert_eq!(heap.counters.payload_requests, 0);
         assert_eq!(heap.counters.live_payload_bytes, 0);
     }
+
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+    #[test]
+    fn terminal_pair_starts_with_one_reference_per_result() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        for [first, second] in [[3, 5], [128, 5]] {
+            let owners = unsafe {
+                mech_compact_allocate_owned_inline_f64_output_pair(&mut heap, first, second)
+            };
+            assert!(!owners.is_null());
+            let sibling = unsafe { owners.add(1) };
+            assert_eq!(unsafe { [(*owners).references, (*sibling).references] }, [1, 1]);
+            assert_eq!(heap.counters.live_payload_bytes, (first + second) as u64 * 8);
+            let data = unsafe { (*sibling).data.cast::<u64>() };
+            unsafe { data.write(41) };
+            assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owners) }, 0);
+            assert_eq!(unsafe { data.read() }, 41);
+            assert_eq!(heap.counters.live_payload_bytes, second as u64 * 8);
+            assert_eq!(unsafe { mech_compact_release_owner(&mut heap, sibling) }, 0);
+            assert_eq!(heap.counters.live_payload_bytes, 0);
+        }
+        let refused = unsafe {
+            mech_compact_allocate_owned_inline_f64_output_pair(&mut heap, 0, 5)
+        };
+        assert!(refused.is_null());
+        assert_eq!(heap.counters.payload_requests, 4);
+    }
 }
 
 #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
 use {super::OwnerRegistry, std::num::NonZeroUsize};
+
+/// Reserve both final writable spans and their sole published references.
+/// The returned pointer is the first of two contiguous owner records.
+/// A null result leaves the original operation available for source-order replay.
+///
+/// # Safety
+/// The context is the current exclusive heap. On success the native body
+/// initializes both spans completely before publishing either view.
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_owned_inline_f64_output_pair(
+    context: *mut Heap<'_>,
+    first: usize,
+    second: usize,
+) -> *mut Owner {
+    // SAFETY: the caller supplies the current exclusive heap when nonnull.
+    let Some(heap) = (unsafe { context.as_mut() }) else {
+        return ptr::null_mut();
+    };
+    match OutputPair::allocate_with_inline(heap, [first, second], true, 1) {
+        Ok([owner, _]) => owner[5] as *mut Owner,
+        Err(_) => ptr::null_mut(),
+    }
+}

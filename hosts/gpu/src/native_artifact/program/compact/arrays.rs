@@ -11,6 +11,7 @@ use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::{
     NativeCompileError,
+    compact_runtime::Owner,
     compiler::{backend, guard, offset},
 };
 use cranelift_codegen::ir::condcodes::IntCC;
@@ -514,21 +515,25 @@ impl Arrays {
         sites: [usize; 2],
         error: Block,
     ) -> Result<[[Value; 6]; 2], NativeCompileError> {
-        let alloc = declare_import(module, "mech_compact_allocate_inline_f64_output_pair", 4, 1)?;
+        let alloc = declare_import(
+            module, "mech_compact_allocate_owned_inline_f64_output_pair", 3, 1,
+        )?;
         let alloc = module.declare_func_in_func(alloc, b.func);
         for site in sites {
             self.source(site);
             self.observe_backing(b);
         }
-        let out = b.ins().stack_addr(types::I64, self.result, 0);
-        let call = b.ins().call(alloc, &[self.heap, lengths[0], lengths[1], out]);
-        let status = b.inst_results(call)[0];
-        success(b, status, error);
+        let call = b.ins().call(alloc, &[self.heap, lengths[0], lengths[1]]);
+        let first = b.inst_results(call)[0];
+        let allocated = b.ins().icmp_imm(IntCC::NotEqual, first, 0);
+        // The caller replays allocation refusal in its original source order.
+        guard(b, allocated, error, INVALID);
+        let second = b.ins().iadd_imm(first, std::mem::size_of::<Owner>() as i64);
         let columns = b.ins().iconst(types::I64, 1);
-        Ok([0, 1].map(|i| {
+        Ok(std::array::from_fn(|i| {
             let length = lengths[i];
-            let data = b.ins().stack_load(types::I64, self.result, (i * 16) as i32);
-            let owner = b.ins().stack_load(types::I64, self.result, (i * 16 + 8) as i32);
+            let owner = [first, second][i];
+            let data = b.ins().load(types::I64, MemFlags::new(), owner, Owner::DATA_OFFSET);
             [data, length, length, length, columns, owner]
         }))
     }
