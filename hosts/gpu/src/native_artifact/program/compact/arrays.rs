@@ -598,15 +598,37 @@ impl Arrays {
     }
 
     /// Keep three positive result spans and their independent owners in one block.
-    /// The existing array result slot accommodates the six returned words.
     pub(super) fn allocate_f64_output_group<M: Module>(
         &self,
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
         lengths: [Value; 3],
+        inputs: [Value; 3],
         sites: [usize; 3],
         error: Block,
     ) -> Result<[[Value; 2]; 3], NativeCompileError> {
+        if self.work_observer.is_none()
+            && cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
+        {
+            let alloc = declare_import(module, "mech_compact_allocate_inline_f64_output_group", 7, 1)?;
+            let alloc = module.declare_func_in_func(alloc, b.func);
+            let [left, center, right] = lengths;
+            let [left_input, center_input, right_input] = inputs;
+            let call = b.ins().call(
+                alloc,
+                &[self.heap, left, center, right, left_input, center_input, right_input],
+            );
+            let first = b.inst_results(call)[0];
+            let allocated = b.ins().icmp_imm(IntCC::NotEqual, first, 0);
+            guard(b, allocated, error, INVALID);
+            return Ok(std::array::from_fn(|i| {
+                let owner = b.ins().iadd_imm(first, (i * std::mem::size_of::<Owner>()) as i64);
+                let data = b.ins().load(types::I64, MemFlags::new(), owner, Owner::DATA_OFFSET);
+                [data, owner]
+            }));
+        }
+        // Observed entries keep the existing source allocation attribution.
         let alloc = declare_import(module, "mech_compact_allocate_f64_output_group", 5, 1)?;
         let alloc = module.declare_func_in_func(alloc, b.func);
         for site in sites {

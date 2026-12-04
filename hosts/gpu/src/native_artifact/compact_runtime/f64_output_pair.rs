@@ -950,7 +950,9 @@ mod inline_writable_tests {
 }
 
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
-const INLINE_STORAGE_BYTES: usize = if cfg!(feature = "compact-native-inline-wide") {
+pub(super) const INLINE_STORAGE_BYTES: usize = if cfg!(feature = "compact-native-inline-group") {
+    32 * 1024
+} else if cfg!(feature = "compact-native-inline-wide") {
     4 * 1024
 } else {
     INLINE_BYTES

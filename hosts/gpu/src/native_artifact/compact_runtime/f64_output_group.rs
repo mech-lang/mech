@@ -24,6 +24,13 @@ pub(super) fn lane(tag: usize) -> Option<usize> {
 
 impl OutputGroup {
     fn allocate(heap: &mut Heap<'_>, lengths: [usize; 3]) -> Result<[u64; 6], u64> {
+        Self::reserve(heap, lengths, None)
+    }
+
+    #[inline(always)]
+    fn reserve(
+        heap: &mut Heap<'_>, lengths: [usize; 3], inputs: Option<[usize; 3]>,
+    ) -> Result<[u64; 6], u64> {
         if heap.workspace().is_some()
             || !heap.first_owner.is_null()
             || !heap.registry.is_none()
@@ -46,8 +53,13 @@ impl OutputGroup {
         }
         let layout =
             Layout::from_size_align(allocated_bytes, align_of::<Self>()).map_err(|_| INVALID)?;
+        #[cfg(feature = "compact-native-inline-group")]
+        let inline = inputs.and_then(|inputs| Self::inline_block(heap, inputs, bytes, allocated_bytes));
+        #[cfg(not(feature = "compact-native-inline-group"))]
+        let inline: Option<NonNull<Self>> = { let _ = inputs; None };
         // SAFETY: the checked layout covers the header and each disjoint extent.
-        let block = NonNull::new(unsafe { alloc(layout) }.cast::<Self>()).ok_or(ALLOCATION)?;
+        let block = inline.or_else(|| NonNull::new(unsafe { alloc(layout) }.cast::<Self>()))
+            .ok_or(ALLOCATION)?;
         let data = offsets.map(|offset| unsafe { block.cast::<u8>().as_ptr().add(offset) });
         let owners = std::array::from_fn(|slot| Owner {
             references: 0,
@@ -61,7 +73,7 @@ impl OutputGroup {
         unsafe {
             block.as_ptr().write(Self {
                 owners,
-                allocated_bytes,
+                allocated_bytes: if inline.is_some() { 0 } else { allocated_bytes },
                 live: AtomicU8::new(3),
             })
         };
@@ -93,6 +105,12 @@ pub(super) unsafe fn retire(heap: &mut Heap<'_>, owner: *mut Owner, lane: usize,
     let block = unsafe { owner.sub(lane).cast::<OutputGroup>() };
     let allocated_bytes = unsafe { (*block).allocated_bytes };
     unsafe { owner.drop_in_place() };
+    #[cfg(feature = "compact-native-inline-group")]
+    if allocated_bytes == 0 {
+        // The exclusive loan owns this backing. An occupied registry slot
+        // keeps it from being reused while any returned view is still live.
+        return;
+    }
     if unsafe { (*block).live.fetch_sub(1, Ordering::Release) } == 1 {
         fence(Ordering::Acquire);
         let layout = Layout::from_size_align(allocated_bytes, align_of::<OutputGroup>())
@@ -369,5 +387,115 @@ mod tests {
         assert_eq!(heap.first_owner, owned[5] as *mut Owner);
         assert_eq!(heap.counters.payload_requests, 1);
         heap.discard_private();
+    }
+}
+
+#[cfg(feature = "compact-native-inline-group")]
+impl OutputGroup {
+    fn inline_block(
+        heap: &Heap<'_>, inputs: [usize; 3], bytes: [usize; 3], size: usize,
+    ) -> Option<NonNull<Self>> {
+        if size > super::f64_output_pair::INLINE_STORAGE_BYTES {
+            return None;
+        }
+        let storage = heap.owner_storage()?.cast::<super::OwnerStorage>();
+        let start = storage.addr().get();
+        let end = start.checked_add(size_of::<super::OwnerStorage>())?;
+        let disjoint = inputs.into_iter().zip(bytes).all(|(data, extent)| {
+            data.checked_add(extent).is_some_and(|limit| limit <= start || end <= data)
+        });
+        if !disjoint {
+            return None;
+        }
+        // SAFETY: reserve checked that all owner slots are vacant. The live
+        // loan covers this aligned, uninitialized span and all of its header.
+        Some(unsafe {
+            NonNull::new_unchecked(ptr::addr_of_mut!((*storage.as_ptr()).inline_pair).cast::<Self>())
+        })
+    }
+}
+
+/// Reserve three staged F64 results and return the first owner record.
+/// The next two records belong to the same reservation. A null result leaves
+/// the original source state available for replay.
+/// # Safety
+/// The heap is exclusive. Each input address denotes its full initialized
+/// F64 span. The caller initializes the output spans before publication.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_inline_f64_output_group(
+    heap: *mut Heap<'_>, left: usize, center: usize, right: usize,
+    left_input: usize, center_input: usize, right_input: usize,
+) -> *mut Owner {
+    let Some(heap) = (unsafe { heap.as_mut() }) else {
+        return ptr::null_mut();
+    };
+    OutputGroup::reserve(heap, [left, center, right], Some([left_input, center_input, right_input]))
+        .map_or(ptr::null_mut(), |words| words[1] as *mut Owner)
+}
+
+#[cfg(all(test, feature = "compact-native-inline-group"))]
+mod inline_tests {
+    use super::*;
+    use crate::native_artifact::compact_runtime::{OwnerStorage, mech_compact_release_owner};
+
+    #[test]
+    fn inline_group_survives_all_release_orders_and_reuses_the_loan() {
+        let inputs = [[0u64; 7], [1; 7], [2; 7]];
+        let pointers = inputs.each_ref().map(|input| input.as_ptr() as usize);
+        let mut storage = OwnerStorage::default();
+        let payload = ptr::addr_of_mut!(storage.inline_pair).cast::<Owner>();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            let first = unsafe {
+                mech_compact_allocate_inline_f64_output_group(
+                    &mut heap, 7, 7, 7, pointers[0], pointers[1], pointers[2],
+                )
+            };
+            assert_eq!(first, payload);
+            let owners: [*mut Owner; 3] = std::array::from_fn(|i| unsafe { first.add(i) });
+            for (i, &owner) in owners.iter().enumerate() {
+                assert_eq!(heap.owner_at(i), Some(owner));
+                unsafe {
+                    (*owner).references = 1;
+                    (*owner).data.write_bytes(i as u8 + 1, 7 * 8);
+                }
+            }
+            assert_eq!(heap.counters.live_payload_bytes, 168);
+            let mut live = [true; 3];
+            for (n, i) in order.into_iter().enumerate() {
+                assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owners[i]) }, 0);
+                live[i] = false;
+                assert_eq!(heap.counters.live_payload_bytes, ((2 - n) * 56) as u64);
+                if n != 2 {
+                    assert_eq!(OutputGroup::reserve(&mut heap, [7; 3], Some(pointers)), Err(INVALID));
+                }
+                for (i, &owner) in owners.iter().enumerate().filter(|(i, _)| live[*i]) {
+                    let data = unsafe { std::slice::from_raw_parts((*owner).data, 7 * 8) };
+                    assert!(data.iter().all(|&byte| byte == i as u8 + 1));
+                }
+            }
+            assert!(heap.first_owner.is_null() && heap.registry.is_none());
+        }
+    }
+
+    #[test]
+    fn overlap_and_insufficient_capacity_use_the_regular_group() {
+        let mut storage = OwnerStorage::default();
+        let payload = ptr::addr_of_mut!(storage.inline_pair).cast::<Owner>();
+        let borrowed = payload.cast::<u64>();
+        let other = [0u64; 1536];
+        let other = other.as_ptr() as usize;
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        unsafe { borrowed.write(0x7ff8_0000_0000_0123) };
+        for (lengths, inputs) in [
+            ([1; 3], [borrowed as usize, other, other]),
+            ([1536; 3], [other; 3]),
+        ] {
+            let view = OutputGroup::reserve(&mut heap, lengths, Some(inputs)).unwrap();
+            assert_ne!(view[1], payload as u64);
+            assert_eq!(unsafe { borrowed.read() }, 0x7ff8_0000_0000_0123);
+            heap.discard_private();
+            assert_eq!(heap.counters.live_payload_bytes, 0);
+        }
     }
 }

@@ -302,11 +302,12 @@ impl ShadowPhase {
         {
             let group = [first, second, third];
             let lengths = group.map(|bank| b.ins().iconst(types::I64, bank.elements as i64));
+            let inputs = group.map(|bank| words.read(b, arrays[bank.array].0));
             let denied = b.create_block();
             b.append_block_param(denied, types::I64);
             b.set_cold_block(denied);
             let backing = storage.allocate_f64_output_group(
-                module, b, lengths, group.map(|bank| bank.origin), denied,
+                module, b, lengths, inputs, group.map(|bank| bank.origin), denied,
             )?;
             let success = b.current_block().expect("allocated group");
             b.switch_to_block(denied);
@@ -314,9 +315,10 @@ impl ShadowPhase {
             // identical original inputs on an empty-heap or allocation refusal.
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
-            for ((bank, len), [data, owner]) in group.into_iter().zip(lengths).zip(backing) {
+            for (((bank, len), old), [data, owner]) in
+                group.into_iter().zip(lengths).zip(inputs).zip(backing)
+            {
                 let base = arrays[bank.array].0;
-                let old = words.read(b, base);
                 staged.initialize(b, storage, bank, base, old, [data, len, owner], seed, complete);
             }
             return Ok(staged);
