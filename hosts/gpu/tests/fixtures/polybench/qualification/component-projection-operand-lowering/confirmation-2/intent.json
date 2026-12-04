@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "admitted-projection-operand-lowering-recheck",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/physical-work.json",
+      "sha256": "3015a8c096e13994f7d97059f1ee6d633269fd845e6d92005d55fff2e985db90"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/replay/receipt.json",
+      "sha256": "97feb33d9bd9a91c3399ccfa43d566eb7e9d4b5f2636aced3b63f7c6322197d1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/intent.md",
+      "sha256": "2acc48bba1dc34175f6a99777e2537a99bf72cf0cd8afb0aa4d69c66022874c7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/measured.patch",
+      "sha256": "2b3bdcd29ccfcdd840325bb6526d39dd1f2dea2077f44c3af2bed89e3ab2bb52"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/full-scope.json",
+      "sha256": "0fe860a80cfbd3f8e1c2ea0fc9996dff78e70a98475a063e938d9281ab08b81c"
+    }
+  ],
+  "hypothesis": "Keep the private projection's selected column base available to the AArch64 addressing matcher. Select direct row offsets where the shared base and offsets fit. Multiply the odd tail by its packed factor lanes directly and end the lifetime of the unpacked normalization stores. Retain operand order in instruction selection and let the private phase replay any nonfinite state from its original source. Compare reached address arithmetic, vector stack traffic, and both timing boundaries on separately timed strict C controls.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

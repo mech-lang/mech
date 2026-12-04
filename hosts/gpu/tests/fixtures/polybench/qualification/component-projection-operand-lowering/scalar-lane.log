@@ -1,0 +1,1 @@
+Verified 600 exact multiplies across F64 and F32 lanes, including nonfinite operands.
