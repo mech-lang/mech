@@ -1,0 +1,1 @@
+Keep only an exact pair of row-major intermediate rows live in the admitted two-product epilogue chain. The full-width SIMD producer feeds the consumer immediately. Share the outer row loop across all width choices and retain placed RHS updates within each term. Preserve all arithmetic, source capacity checks, exact errors, and output publication.

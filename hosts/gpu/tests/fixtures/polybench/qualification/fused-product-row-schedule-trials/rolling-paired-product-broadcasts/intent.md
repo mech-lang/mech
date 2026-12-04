@@ -1,0 +1,1 @@
+Keep each reused left coefficient broadcast at its load in the rolling output-row pair. The previous schedule emits a scalar load and a separate duplication for every coefficient. Use the existing AArch64 load-replicate lowering where possible while retaining RHS update placement, operand order, and the two-row private intermediate.

@@ -1,0 +1,1 @@
+Treat an explicitly placed load broadcast as a lowering root. There is one scalar access even when multiple operations consume the resulting vector. Reuse the existing combined load-and-replicate instruction without changing memory order or the numerical loop. The rolling private row-pair product provides shaped and exact failure witnesses.

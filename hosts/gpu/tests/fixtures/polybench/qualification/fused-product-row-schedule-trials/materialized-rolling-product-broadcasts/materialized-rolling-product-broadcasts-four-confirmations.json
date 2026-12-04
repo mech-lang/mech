@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.2410399839828181,
+        "new_ratio": 1.1227861127204117,
+        "speedup_percent": 10.532181501237826,
+        "interval95_percent": [
+          3.196081697495301,
+          17.556939354175793
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2410399839828181,
+        "new_ratio": 1.1227861127204117,
+        "speedup_percent": 10.532181501237826,
+        "interval95_percent": [
+          3.196081697495301,
+          17.556939354175793
+        ]
+      }
+    },
+    "campaigns": [
+      "materialized-rolling-product-broadcasts",
+      "materialized-rolling-product-broadcasts-recheck",
+      "materialized-rolling-product-broadcasts-confirm-three",
+      "materialized-rolling-product-broadcasts-confirm-four"
+    ],
+    "observation_sha256": [
+      "c277a346d05c1d1a66ed0ca5f49d6427d3166aaa1e0652d509c77422bdf61166",
+      "1459056e9ebe39576d9cf7e046525b81ec058c4f3e0089bebf3aa51c37c11e8a",
+      "cefa099f021e0d2f66549607eea9b7588525c28c07b3fa12efb38c1ee442ed0d",
+      "92d93187bfeed36ad9438805253778e2607d878ee32a086671df5cdfac4c5c5e"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.958512597100789,
+        "new_ratio": 1.9300402755267763,
+        "speedup_percent": 1.475219037397646,
+        "interval95_percent": [
+          -2.019079037169591,
+          6.047969770796824
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.958512597100789,
+        "new_ratio": 1.9300402755267763,
+        "speedup_percent": 1.475219037397646,
+        "interval95_percent": [
+          -2.019079037169591,
+          6.047969770796824
+        ]
+      }
+    },
+    "campaigns": [
+      "materialized-rolling-product-broadcasts",
+      "materialized-rolling-product-broadcasts-recheck",
+      "materialized-rolling-product-broadcasts-confirm-three",
+      "materialized-rolling-product-broadcasts-confirm-four"
+    ],
+    "observation_sha256": [
+      "64d1088c2437cfe7f204615ce273be698397317b43b0d4ebdd663aeeaaefda33",
+      "baaa51c110ff9f4d2bc8098ffa15d6bda1e257310027f922b23fc1227d37633b",
+      "2bada0c563c63df0e999d3b9f241fb7ac801221dc10f0349ba1d2afbae4788f4",
+      "9c4fc432f723723d61e3d37c058f5310dcef328cad1932a0135d3425a7df0fa6"
+    ]
+  }
+}

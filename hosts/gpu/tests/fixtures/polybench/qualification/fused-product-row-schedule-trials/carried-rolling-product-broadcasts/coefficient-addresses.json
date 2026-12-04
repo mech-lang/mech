@@ -1,0 +1,70 @@
+{
+  "previous": [
+    {
+      "pc": "0x2c38",
+      "load": "{ v29 }, [x28]",
+      "prior_mnemonic": "b",
+      "prior_operands": "0x2d08 <_mech_compact_f64_products+0x1188>",
+      "visits": 176,
+      "requires_previous_add": false
+    },
+    {
+      "pc": "0x2c40",
+      "load": "{ v30 }, [x0]",
+      "prior_mnemonic": "add",
+      "prior_operands": "x0, x28, x7, lsl #3",
+      "visits": 176,
+      "requires_previous_add": true
+    },
+    {
+      "pc": "0x33bc",
+      "load": "{ v11 }, [x23]",
+      "prior_mnemonic": "b",
+      "prior_operands": "0x34c8 <_mech_compact_f64_products+0x1948>",
+      "visits": 144,
+      "requires_previous_add": false
+    },
+    {
+      "pc": "0x33c4",
+      "load": "{ v12 }, [x0]",
+      "prior_mnemonic": "add",
+      "prior_operands": "x0, x23, x9, lsl #3",
+      "visits": 144,
+      "requires_previous_add": true
+    }
+  ],
+  "carried": [
+    {
+      "pc": "0x2c54",
+      "load": "{ v30 }, [x22]",
+      "prior_mnemonic": "b",
+      "prior_operands": "0x2d24 <_mech_compact_f64_products+0x11a4>",
+      "visits": 176,
+      "requires_previous_add": false
+    },
+    {
+      "pc": "0x2c58",
+      "load": "{ v29 }, [x23]",
+      "prior_mnemonic": "ld1r.2d",
+      "prior_operands": "{ v30 }, [x22]",
+      "visits": 176,
+      "requires_previous_add": false
+    },
+    {
+      "pc": "0x33e8",
+      "load": "{ v12 }, [x25]",
+      "prior_mnemonic": "b",
+      "prior_operands": "0x34f4 <_mech_compact_f64_products+0x1974>",
+      "visits": 144,
+      "requires_previous_add": false
+    },
+    {
+      "pc": "0x33ec",
+      "load": "{ v11 }, [x22]",
+      "prior_mnemonic": "ld1r.2d",
+      "prior_operands": "{ v12 }, [x25]",
+      "visits": 144,
+      "requires_previous_add": false
+    }
+  ]
+}
