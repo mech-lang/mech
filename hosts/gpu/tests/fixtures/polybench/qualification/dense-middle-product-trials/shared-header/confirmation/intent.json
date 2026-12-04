@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "carried-middle-loop-header-recheck",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-loop-header/physical-work.json",
+      "sha256": "954465112f85b2853ce9d6f86f6e45540ee542542b69647489acb1deece74664"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-loop-header/edge-candidate/qualification.json",
+      "sha256": "fecce24491c577216d80bbec0034f9a352fa04923bc8efb0156fc738c3b13d06"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-loop-header/paired-right-intent.md",
+      "sha256": "d4d62f540ac48fb3a4f21349f917da93c18088ccd3b62c8866661cad18e335fd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-loop-header/measured.patch",
+      "sha256": "7f7f5d5af7067d54699a9f0ff326d4dcf4d474e32ad8927e4336af270036e55a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-loop-header/focused-scope.json",
+      "sha256": "6aebae4e23e25b2b26e23cdeb4a5e741d9ac0120cd1e7dfaead9b8a356763113"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-loop-header/strict-profile.json",
+      "sha256": "d5db107140413ae11474895559b449c5155bf5e792ce3c5b3b363d1582a3ea6c"
+    }
+  ],
+  "hypothesis": "Carry source addresses through a shared reduction header in the dense middle product. Materialize each left broadcast once after the right loads. The private right operand stays row-major.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

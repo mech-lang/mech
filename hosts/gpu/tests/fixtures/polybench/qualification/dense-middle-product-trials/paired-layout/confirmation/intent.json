@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "paired-right-product-continuation-recheck",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-right-product-continuation/physical-work.json",
+      "sha256": "96cd9f01c60790b55cc6b72df47088973a5f9be6c7b3e3d00c73a6b3feda0d31"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-right-product-continuation/edge-candidate/qualification.json",
+      "sha256": "fb22a0e1f05f29bd87d6f09749b9aa73715a3856246f65deb8821aaa1a545563"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-right-product-continuation/paired-right-intent.md",
+      "sha256": "2c2b755e8c3b7f6034caa61e3cdd3f88c51abd8abb8e4d9e6c6e37d218314315"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-right-product-continuation/measured.patch",
+      "sha256": "584ae073e73421b5cb4bb63e2d415c5f4188af6406c54ff98fab3096b5079c48"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-right-product-continuation/focused-scope.json",
+      "sha256": "8e760be2e7c4f4f611dd103a8e5cb51c52742dc639aea05d65d740c482f1f1f0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-right-product-continuation/strict-profile.json",
+      "sha256": "d5db107140413ae11474895559b449c5155bf5e792ce3c5b3b363d1582a3ea6c"
+    }
+  ],
+  "hypothesis": "The middle product writes adjacent reduction rows directly into the final product's paired layout. Both kernels process two ordered terms at a time, preserving the original multiply operands.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
