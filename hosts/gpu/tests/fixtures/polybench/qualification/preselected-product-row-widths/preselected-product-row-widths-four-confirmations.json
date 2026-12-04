@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.1323482865756256,
+        "new_ratio": 1.2779317050782832,
+        "speedup_percent": -11.392112577231938,
+        "interval95_percent": [
+          -15.053542046060976,
+          -7.9115266520999095
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1323482865756256,
+        "new_ratio": 1.2779317050782832,
+        "speedup_percent": -11.392112577231938,
+        "interval95_percent": [
+          -15.053542046060976,
+          -7.9115266520999095
+        ]
+      }
+    },
+    "campaigns": [
+      "preselected-product-row-widths",
+      "preselected-product-row-widths-recheck",
+      "preselected-product-row-widths-confirm-three",
+      "preselected-product-row-widths-confirm-four"
+    ],
+    "observation_sha256": [
+      "2fdc6a8c37441d4dd6cd2d56dc63188f6fcb4b18e280e84d134cc9ad3648a91b",
+      "1710e72862b335928063e2d458b3719631994d3cc5df6d9f04d7ba69dbb4b7c1",
+      "da5951676581ebdb1982162a19d85bd09171d5096375f776a89e7be11154a067",
+      "f98ff96d242b2fb34036725a007147c1efd4b2efad9d43f3a704ec0ee333eff4"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.8847348574831364,
+        "new_ratio": 1.9097005830128957,
+        "speedup_percent": -1.307310986435961,
+        "interval95_percent": [
+          -5.239803389262021,
+          2.6746804206235764
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.8847348574831364,
+        "new_ratio": 1.9097005830128957,
+        "speedup_percent": -1.307310986435961,
+        "interval95_percent": [
+          -5.239803389262021,
+          2.6746804206235764
+        ]
+      }
+    },
+    "campaigns": [
+      "preselected-product-row-widths",
+      "preselected-product-row-widths-recheck",
+      "preselected-product-row-widths-confirm-three",
+      "preselected-product-row-widths-confirm-four"
+    ],
+    "observation_sha256": [
+      "65d5a0c79495faa1ba87c25cbd5eac3729f434ac2904d190a4063c46013fef47",
+      "aa065f9656991a9db18b14d1aa4b6845d7f1457a830809cc8dfba5a36328efc8",
+      "bb9011b1fdced71e9f0617bfeb159d9e3abe0a4278ddf6be4ceeb4e826e68499",
+      "37d087a589c80041bce96b12f7f170ce6302c9c7ed6f5954093985aa7959aa0a"
+    ]
+  }
+}

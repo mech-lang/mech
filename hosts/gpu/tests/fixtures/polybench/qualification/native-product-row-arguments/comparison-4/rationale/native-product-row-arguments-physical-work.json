@@ -1,0 +1,178 @@
+{
+  "A": {
+    "original": {
+      "object": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "trace": "c27ab3256c400324cd3717254093c8e096bcd13f3d9638164053f3f582564795",
+      "liveout": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "ordinary_entry": {
+        "code_bytes": 1920,
+        "stack_bytes": 352,
+        "symbol": "mech_compact_closed_v2"
+      },
+      "direct_entry": {
+        "code_bytes": 2260,
+        "stack_bytes": 208,
+        "symbol": "mech_compact_f64_into_v1"
+      },
+      "counts": {
+        "argument loads": 10,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 640,
+        "argument stores": 12
+      },
+      "stores": {
+        "22216": 96,
+        "22224": 104,
+        "22228": 112,
+        "22232": 120,
+        "22240": 128,
+        "22248": 136,
+        "22256": 144,
+        "22260": 152,
+        "22268": 160,
+        "22276": 168,
+        "22280": 176,
+        "22284": 184
+      },
+      "loads": {
+        "7092": 0,
+        "7096": 8,
+        "7100": 16,
+        "7104": 24,
+        "7108": 32,
+        "7112": 40,
+        "7116": 56,
+        "7120": 64,
+        "7124": 80,
+        "7128": 88
+      }
+    },
+    "decoded": {
+      "object": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "trace": "54acdc4867ac8f5d4242c27d7734329018886964d0881f714a73505687cd1b74",
+      "liveout": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "ordinary_entry": {
+        "code_bytes": 1920,
+        "stack_bytes": 352,
+        "symbol": "mech_compact_closed_v2"
+      },
+      "direct_entry": {
+        "code_bytes": 2260,
+        "stack_bytes": 208,
+        "symbol": "mech_compact_f64_into_v1"
+      },
+      "counts": {
+        "argument loads": 10,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 640,
+        "argument stores": 12
+      },
+      "stores": {
+        "22216": 96,
+        "22224": 104,
+        "22228": 112,
+        "22232": 120,
+        "22240": 128,
+        "22248": 136,
+        "22256": 144,
+        "22260": 152,
+        "22268": 160,
+        "22276": 168,
+        "22280": 176,
+        "22284": 184
+      },
+      "loads": {
+        "7092": 0,
+        "7096": 8,
+        "7100": 16,
+        "7104": 24,
+        "7108": 32,
+        "7112": 40,
+        "7116": 56,
+        "7120": 64,
+        "7124": 80,
+        "7128": 88
+      }
+    }
+  },
+  "B": {
+    "original": {
+      "object": "d685e6ebe4f94316b27dff389e162c92465209798a3eabe64b56bae3a4a927f2",
+      "trace": "67347ebd9d4ac5a84e1cecacee4be5c7668ef3a8808b61e8d03bf87be709eac3",
+      "liveout": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8368,
+        "symbol": "mech_compact_f64_products"
+      },
+      "ordinary_entry": {
+        "code_bytes": 1872,
+        "stack_bytes": 256,
+        "symbol": "mech_compact_closed_v2"
+      },
+      "direct_entry": {
+        "code_bytes": 2308,
+        "stack_bytes": 128,
+        "symbol": "mech_compact_f64_into_v1"
+      },
+      "counts": {
+        "argument loads": 1,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 640,
+        "argument stores": 1
+      },
+      "stores": {
+        "22212": 0
+      },
+      "loads": {
+        "7096": 8368
+      }
+    },
+    "decoded": {
+      "object": "d685e6ebe4f94316b27dff389e162c92465209798a3eabe64b56bae3a4a927f2",
+      "trace": "135c922f1346f737d4cc25b296ed1b4f985733c2f9ff53db40e5d37918d88aed",
+      "liveout": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8368,
+        "symbol": "mech_compact_f64_products"
+      },
+      "ordinary_entry": {
+        "code_bytes": 1872,
+        "stack_bytes": 256,
+        "symbol": "mech_compact_closed_v2"
+      },
+      "direct_entry": {
+        "code_bytes": 2308,
+        "stack_bytes": 128,
+        "symbol": "mech_compact_f64_into_v1"
+      },
+      "counts": {
+        "argument loads": 1,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 640,
+        "argument stores": 1
+      },
+      "stores": {
+        "22212": 0
+      },
+      "loads": {
+        "7096": 8368
+      }
+    }
+  }
+}

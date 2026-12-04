@@ -1,0 +1,44 @@
+{
+  "2mm": {
+    "original": {
+      "object_sha256": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "checks": {
+        "system": {
+          "stdout_sha256": "6d50fae038f4b806bc37d6257150f915b2d2c728213f6cad109d62925f680616",
+          "calls": 210,
+          "valid": 208
+        },
+        "bounded": {
+          "stdout_sha256": "eba9ca4c31ae2082156ed7886143a1aff7d3411d862152a52e1a29963c30e309",
+          "calls": 210,
+          "valid": 208
+        },
+        "deny": {
+          "stdout_sha256": "a76ca6b195aceca50bdc2e2a0170bd5d6cc3fb16692e0af1ee6f4d7f5d558bfd",
+          "calls": 210,
+          "valid": 2
+        }
+      }
+    },
+    "decoded": {
+      "object_sha256": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "checks": {
+        "system": {
+          "stdout_sha256": "6d50fae038f4b806bc37d6257150f915b2d2c728213f6cad109d62925f680616",
+          "calls": 210,
+          "valid": 208
+        },
+        "bounded": {
+          "stdout_sha256": "eba9ca4c31ae2082156ed7886143a1aff7d3411d862152a52e1a29963c30e309",
+          "calls": 210,
+          "valid": 208
+        },
+        "deny": {
+          "stdout_sha256": "a76ca6b195aceca50bdc2e2a0170bd5d6cc3fb16692e0af1ee6f4d7f5d558bfd",
+          "calls": 210,
+          "valid": 2
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/native-product-row-arguments/archived-crossover/plan.json",
+    "sha256": "77063c0f18703c89d3d831976cbaf68aea73c3c6e929829ef7a197eb4065628e"
+  },
+  "runner": {
+    "path": "/private/tmp/mech-polybench-optimization/native-product-row-arguments/competitor.py",
+    "sha256": "5642048007957fe40f6914bfc34225e76789ff89e759ac9f09a2a6a9de79159a"
+  }
+}
