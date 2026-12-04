@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "packed-right-producer-recheck",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-right-producer/physical-work.json",
+      "sha256": "587922c1c08bc6262efbcaf891aa310a40aac706a0e81e7dae964054d7c69877"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-right-producer/edge-candidate/qualification.json",
+      "sha256": "78d3d149edd99a28fd0ae9031769f277265fde0192172ce897847c58981e376d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-right-producer/packed-bands-intent.md",
+      "sha256": "f33f0ebec386ca2ed5fd0485d70a11dc01f223930c8b832d0f82f68ae3fdeb6d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-right-producer/measured.patch",
+      "sha256": "51be83ecfbdd8415cae42523ccd670008613decc9e7795915a20d62fbdf02e83"
+    }
+  ],
+  "hypothesis": "Pack complete four-row bands when producing the private right operand of the final product. The consumer still reads the normal dense right operand. The original schedule computes the remaining rows.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

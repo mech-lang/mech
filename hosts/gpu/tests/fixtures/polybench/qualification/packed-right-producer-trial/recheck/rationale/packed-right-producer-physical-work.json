@@ -1,0 +1,98 @@
+{
+  "A-original": {
+    "arm": "baseline",
+    "form": "original",
+    "object_sha256": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+    "arithmetic": {
+      "code_bytes": 2636,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products_packed"
+    },
+    "counter_sha256": "4ddcaaac251dffc647b74bdfb8cb7b298da000606af97d3f8f96f3a2326371b2",
+    "reached": {
+      "packing loop visits": 40,
+      "packing vector loads": 160,
+      "packing vector stores": 160,
+      "packing instructions": 880,
+      "dup.2d": 1920,
+      "fmul by element": 6048,
+      "reduction body instructions": 41136,
+      "reduction products": 10800,
+      "fadd.2d": 10800,
+      "ld1r.2d": 912,
+      "fmul.2d": 4752
+    }
+  },
+  "A-decoded": {
+    "arm": "baseline",
+    "form": "decoded",
+    "object_sha256": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+    "arithmetic": {
+      "code_bytes": 2636,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products_packed"
+    },
+    "counter_sha256": "4bb9e7866870ddc6fbbf33c4c7e2b07fe3cdf86d1716f5a12f6071730183676b",
+    "reached": {
+      "packing loop visits": 40,
+      "packing vector loads": 160,
+      "packing vector stores": 160,
+      "packing instructions": 880,
+      "dup.2d": 1920,
+      "fmul by element": 6048,
+      "reduction body instructions": 41136,
+      "reduction products": 10800,
+      "fadd.2d": 10800,
+      "ld1r.2d": 912,
+      "fmul.2d": 4752
+    }
+  },
+  "B-original": {
+    "arm": "packed",
+    "form": "original",
+    "object_sha256": "82f9cb5ed890139c6eda699fff6e529045067c84af216bb180ff9c398259b98a",
+    "arithmetic": {
+      "code_bytes": 3684,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products_packed"
+    },
+    "counter_sha256": "e4598355d00070a6e1322cf394fac3d28e349a83afde44cfb3ca4b601bf94e85",
+    "reached": {
+      "packing loop visits": 88,
+      "packing vector loads": 352,
+      "packing vector stores": 352,
+      "packing instructions": 1888,
+      "dup.2d": 0,
+      "fmul by element": 10272,
+      "reduction body instructions": 34032,
+      "reduction products": 10800,
+      "fadd.2d": 10800,
+      "ld1r.2d": 528,
+      "fmul.2d": 528
+    }
+  },
+  "B-decoded": {
+    "arm": "packed",
+    "form": "decoded",
+    "object_sha256": "82f9cb5ed890139c6eda699fff6e529045067c84af216bb180ff9c398259b98a",
+    "arithmetic": {
+      "code_bytes": 3684,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products_packed"
+    },
+    "counter_sha256": "4af9eaa645aa6e1ed84743dd54bd43904c430c59d786075d16ea3cc7f881ea17",
+    "reached": {
+      "packing loop visits": 88,
+      "packing vector loads": 352,
+      "packing vector stores": 352,
+      "packing instructions": 1888,
+      "dup.2d": 0,
+      "fmul by element": 10272,
+      "reduction body instructions": 34032,
+      "reduction products": 10800,
+      "fadd.2d": 10800,
+      "ld1r.2d": 528,
+      "fmul.2d": 528
+    }
+  }
+}
