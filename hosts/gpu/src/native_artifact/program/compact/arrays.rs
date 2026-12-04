@@ -29,6 +29,7 @@ pub(in crate::native_artifact) struct Arrays {
     allocate: FuncRef,
     writable: FuncRef,
     writable_scalar: Option<FuncRef>,
+    inline_f64_writable: Option<(FuncRef, Vec<bool>)>,
     free: FuncRef,
     release_groups: Option<[FuncRef; 2]>,
     memmove: FuncRef,
@@ -284,6 +285,51 @@ impl Arrays {
     }
 
     /// Attribute physical writes inside a private map to its canonical site.
+    pub(super) fn inline_small_f64_writes<M: Module>(
+        &mut self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+        recipes: &[Recipe],
+    ) -> Result<(), NativeCompileError> {
+        use mech_core::{DimensionExpr, FloatWidth, SchemaBody};
+        if !cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            || module.isa().default_call_conv() != cranelift_codegen::isa::CallConv::AppleAarch64
+        {
+            return Ok(());
+        }
+        let sites: Vec<_> = recipes.iter().map(|recipe| {
+            let Recipe::Buffer {
+                operation: P::MatrixCellReplace | P::MatrixIndexedReplace,
+                operands,
+                ..
+            } = recipe else {
+                return false;
+            };
+            let Some(source) = operands.first() else {
+                return false;
+            };
+            let SchemaBody::Matrix { element, dimensions } =
+                plan.values()[source.get() as usize].definition().body()
+            else {
+                return false;
+            };
+            let [DimensionExpr::Constant(rows), DimensionExpr::Constant(cols)] = dimensions.as_ref()
+            else {
+                return false;
+            };
+            let maximum = crate::native_artifact::compact_runtime::INLINE_F64_CELLS as u64;
+            matches!(element.as_ref(), SchemaBody::FloatingPoint(FloatWidth::W64))
+                && (*rows == 1 || *cols == 1)
+                && rows.checked_mul(*cols).is_some_and(|count| (1..=maximum).contains(&count))
+        }).collect();
+        if sites.iter().any(|&site| site) {
+            let function = declare_import(module, "mech_compact_writable_inline_f64", 6, 2)?;
+            self.inline_f64_writable = Some((module.declare_func_in_func(function, b.func), sites));
+        }
+        Ok(())
+    }
+
     pub(in crate::native_artifact) fn map_stores(
         &self, b: &mut FunctionBuilder<'_>, site: usize, cells: i64,
     ) -> Option<Inst> {
@@ -325,6 +371,7 @@ impl Arrays {
             allocate,
             writable: module.declare_func_in_func(imports.writable, b.func),
             writable_scalar,
+            inline_f64_writable: None,
             free: module.declare_func_in_func(imports.free, b.func),
             release_groups,
             memmove: module.declare_func_in_func(imports.memmove, b.func),
@@ -633,7 +680,7 @@ impl Arrays {
         element: &Type,
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
-        self.writable_backing(b, view, consume, minimum, element, error, None)
+        self.writable_backing(b, view, consume, minimum, element, error, None, None)
     }
 
     fn writable_backing(
@@ -645,6 +692,7 @@ impl Arrays {
         element: &Type,
         error: Block,
         indexed: Option<IndexedStore>,
+        inline: Option<FuncRef>,
     ) -> Result<Vec<Value>, NativeCompileError> {
         let source_block = b.current_block().unwrap();
         let done = b.create_block();
@@ -705,6 +753,10 @@ impl Arrays {
                     store.value,
                 ],
             )
+        } else if let Some(inline) = inline {
+            debug_assert_eq!(minimum, view[2]);
+            let consume = b.ins().iconst(types::I64, i64::from(consume));
+            b.ins().call(inline, &[self.heap, view[0], view[1], view[2], view[5], consume])
         } else if let Some(scalar) = scalar {
             let layout = b
                 .ins()
@@ -738,7 +790,10 @@ impl Arrays {
         // and a valid source has length at most capacity.
         let capacity = (self.forward_view_geometry && (minimum == view[1] || minimum == view[2]))
             .then_some(view[2]);
-        let result = if self.register_backing && scalar.is_some() {
+        let result = if inline.is_some() {
+            let (data, owner) = backing_result(b, call, error);
+            vec![data, view[1], view[2], view[3], view[4], owner]
+        } else if self.register_backing && scalar.is_some() {
             let (data, owner) = backing_result(b, call, error);
             let capacity = capacity.unwrap_or_else(|| b.ins().umax(view[2], minimum));
             if let Some(growth) = &self.capacity_growth
@@ -1200,8 +1255,12 @@ impl Arrays {
                     .as_ref()
                     .filter(|_| consume)
                     .and_then(|stores| stores.store(element, bytes, &values, done));
-                let out =
-                    self.writable_backing(b, &view, consume, view[2], element, error, indexed)?;
+                let inline = self.inline_f64_writable.as_ref().and_then(|(import, sites)| {
+                    (indexed.is_none() && sites.get(site) == Some(&true)).then_some(*import)
+                });
+                let out = self.writable_backing(
+                    b, &view, consume, view[2], element, error, indexed, inline,
+                )?;
                 // A shared fallback stores after acquiring its backing and
                 // jumps to the original result. Only the inline reuse reaches
                 // this store when the fallback has been shared.

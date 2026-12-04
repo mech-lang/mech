@@ -982,6 +982,9 @@ fn define_entry<M: Module>(
             let arrays = if memory {
                 let heap = b.block_params(entry)[0];
                 let mut arrays = Arrays::new(compiler_inputs, module, &mut b, heap, observe)?;
+                if outline_allowed && !partitioned {
+                    arrays.inline_small_f64_writes(module, &mut b, plan, actions)?;
+                }
                 if outline_allowed
                     && let Some(strategy) =
                         compiler_inputs.var_os("MECH_COMPACT_PACK_LE_SCALAR_STORES")

@@ -1826,3 +1826,6 @@ impl Heap<'_> {
 impl Owner {
     pub(crate) const DATA_OFFSET: i32 = std::mem::offset_of!(Self, data) as i32;
 }
+
+/// Number of F64 cells in the inline payload of an automatic heap.
+pub const INLINE_F64_CELLS: usize = 128;

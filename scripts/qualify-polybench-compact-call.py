@@ -29,7 +29,8 @@ def compact_runtime_flags(obj):
     symbols = {row.split()[-1].lstrip("_") for row in imports if row.strip()}
     pair = ["--cfg", 'feature="compact-native-paired-outputs"']
     grouped = "mech_compact_allocate_f64_output_group" in symbols
-    single = "mech_compact_allocate_owned_inline_f64_output" in symbols
+    single = bool(symbols & {"mech_compact_allocate_owned_inline_f64_output",
+                             "mech_compact_writable_inline_f64"})
     inline = single or bool(symbols & {"mech_compact_allocate_inline_f64_output_pair",
                              "mech_compact_allocate_owned_inline_f64_output_pair"})
     if not (grouped or inline or "mech_compact_allocate_f64_output_pair" in symbols):

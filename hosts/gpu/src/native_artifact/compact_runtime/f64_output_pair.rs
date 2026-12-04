@@ -13,7 +13,7 @@ const FIRST: usize = ALIGNMENT | 1;
 const SECOND: usize = ALIGNMENT | 2;
 
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
-const INLINE_BYTES: usize = 1024;
+const INLINE_BYTES: usize = super::INLINE_F64_CELLS * size_of::<f64>();
 
 /// An uninitialized, stable reservation in the ordinary owner storage.
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
@@ -851,4 +851,117 @@ pub(super) unsafe fn release_inline(heap: &mut Heap<'_>, owner: NonNull<Owner>) 
     heap.counters.live_payload_bytes -= record.capacity as u64 * size_of::<f64>() as u64;
     unsafe { owner.as_ptr().drop_in_place() };
     true
+}
+
+/// Copy a borrowed fixed F64 view into inline backing when the reservation fits.
+/// The returned owner has no references until the ordinary source write commits.
+/// # Safety
+/// The heap is exclusive, and the view and any recorded owner belong to this
+/// invocation. The consume flag requires last-use proof for an owned input.
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_writable_inline_f64(
+    context: *mut Heap<'_>,
+    data: u64,
+    length: usize,
+    capacity: usize,
+    owner: u64,
+    consume: u64,
+) -> super::BackingResult {
+    let Some(heap) = (unsafe { context.as_mut() }) else {
+        return Err(INVALID).into();
+    };
+    let source = [data, length as u64, capacity as u64, 0, 0, owner];
+    if owner == 0 && length <= capacity
+        && (1..=super::INLINE_F64_CELLS).contains(&capacity)
+        && let Some(result) = copy_borrowed_inline(heap, data as usize, length, capacity)
+    {
+        return result;
+    }
+    heap.writable(source, consume != 0, capacity, size_of::<f64>(), align_of::<f64>()).into()
+}
+
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+))]
+#[inline(always)]
+fn copy_borrowed_inline(
+    heap: &mut Heap<'_>,
+    source: usize,
+    length: usize,
+    capacity: usize,
+) -> Option<super::BackingResult> {
+    let payload = OutputPair::inline_block(heap, capacity * size_of::<f64>())?;
+    let copied = length * size_of::<f64>();
+    if copied != 0 {
+        // Decline before either the owner record or the inline payload could
+        // overwrite an input address supplied by the caller.
+        let storage = heap.owner_storage()?.addr().get();
+        let storage_end = storage.checked_add(size_of::<super::OwnerStorage>())?;
+        let source_end = source.checked_add(copied)?;
+        if !(source_end <= storage || source >= storage_end) {
+            return None;
+        }
+    }
+    // SAFETY: this exclusive heap's checked inline reservation is still empty.
+    let result = unsafe { mech_compact_allocate_owned_inline_f64_output(heap, capacity) };
+    if result.data == 0 {
+        return None;
+    }
+    let owner = NonNull::new(result.owner_or_status as *mut Owner)?;
+    debug_assert_eq!(result.data, payload as u64);
+    if copied != 0 {
+        // SAFETY: the source prefix is initialized and was checked disjoint
+        // from this reservation. Its capacity is at least the copied length.
+        unsafe { ptr::copy_nonoverlapping(source as *const u8, result.data as *mut u8, copied) };
+    }
+    // SAFETY: this backing hasn't been published. The cell write establishes
+    // the source reference at its normal commit point.
+    unsafe { (*owner.as_ptr()).references = 0 };
+    heap.counters.initialized_bytes_copied += copied as u64;
+    Some(result)
+}
+
+#[cfg(all(
+    test,
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+))]
+mod inline_writable_tests {
+    use super::*;
+    use crate::native_artifact::compact_runtime::OwnerStorage;
+
+    #[test]
+    fn inline_f64_copy_preserves_the_borrow_and_original_release_contract() {
+        let mut storage = OwnerStorage::default();
+        let inline = ptr::addr_of_mut!(storage.inline_pair).cast::<u64>();
+        let values = [1u64, 0x8000_0000_0000_0000, 0x7ff8_0000_0000_004e];
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let copied = unsafe {
+            mech_compact_writable_inline_f64(&mut heap, values.as_ptr() as u64, 3, 5, 0, 1)
+        };
+        assert_eq!(copied.data, inline as u64);
+        assert_eq!(unsafe { std::slice::from_raw_parts(inline, 3) }, values);
+        let owner = copied.owner_or_status as *mut Owner;
+        assert_eq!(unsafe { (*owner).references }, 0);
+        assert_eq!(heap.counters.initialized_bytes_copied, 24);
+        assert_eq!(heap.counters.live_payload_bytes, 40);
+        assert_eq!(unsafe { heap.release(owner) }, Ok(()));
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+
+        // A borrow that intersects storage falls back and retains every word.
+        let copied = unsafe {
+            mech_compact_writable_inline_f64(&mut heap, inline as u64, 3, 3, 0, 0)
+        };
+        assert_ne!(copied.data, inline as u64);
+        assert_eq!(unsafe { std::slice::from_raw_parts(copied.data as *const u64, 3) }, values);
+        assert_eq!(unsafe { std::slice::from_raw_parts(inline, 3) }, values);
+        assert_eq!(heap.counters.initialized_bytes_copied, 48);
+        assert_eq!(unsafe { heap.release(copied.owner_or_status as *mut Owner) }, Ok(()));
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+    }
 }
