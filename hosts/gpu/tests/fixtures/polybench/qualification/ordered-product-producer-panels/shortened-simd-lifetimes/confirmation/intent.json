@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "placed-scalar-register-product-chain-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-scalar-register-product-chain/physical-work.json",
+      "sha256": "4598cc7e6a317f4b2d075b086356e4db697ef7b014b877de7d7e4d36aa0713bc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-scalar-register-product-chain/edge-candidate/qualification.json",
+      "sha256": "464894effa7315b7bcf464793ecd221979bac2afd4f9a37e587423e502551210"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-scalar-register-product-chain/paired-right-intent.md",
+      "sha256": "f8bd623bcaf1936d6a05955b63f69b51e72673ec42585382200bbb6908a3f102"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-scalar-register-product-chain/measured.patch",
+      "sha256": "86aa547193296fb1463a60af8a10378ae28d17f97585ff2371112e25c5c1c400"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-scalar-register-product-chain/focused-scope.json",
+      "sha256": "006b9d0c141e0bb55b3313848a591ce7a77a093ccd38ba848f276507b4db9b09"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-scalar-register-product-chain/strict-profile.json",
+      "sha256": "0c945e565882a64b84b39a1aabbc68cda4c55399b8b7e15b8ec3956ebcb43cc2"
+    }
+  ],
+  "hypothesis": "Share the two producer row coefficients across four independent ordered dots. Hold the register-resident sums as adjacent column pairs and update one producer term at a time. Materialize scalar epilogue vectors at use and retire each producer weight before loading the next. Preserve strict arithmetic and source storage admission. Size the function alignment to keep the short arithmetic body inside one page.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

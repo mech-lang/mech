@@ -1,0 +1,1 @@
+Share the two producer row coefficients across four independent ordered dots. Hold the register-resident sums as adjacent column pairs and update one producer term at a time. Eliminate both sets of row-interleaving shuffles. Preserve strict arithmetic and source storage admission. Size the function alignment to keep the short arithmetic body inside one page.

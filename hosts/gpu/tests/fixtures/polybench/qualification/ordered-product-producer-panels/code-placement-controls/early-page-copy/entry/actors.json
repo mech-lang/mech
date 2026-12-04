@@ -1,0 +1,81 @@
+{
+  "production": {
+    "A": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/full/entry/2mm/original/worker",
+        "sample"
+      ],
+      "sha256": "9438396c4c0069464a967797ed55feee8aa81080fade9c3d31343f67cdd45303",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+        "max_absolute_error": 1.4210854715202004e-14
+      }
+    },
+    "B": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/ordered-column-register-product-chain/qualified/entry/2mm/original/worker",
+        "sample"
+      ],
+      "sha256": "97ec18d7231a77ddc923601ea9a1f3230d88231854df24ae5197981e75269a3b",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+        "max_absolute_error": 1.4210854715202004e-14
+      }
+    },
+    "C": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+        "1"
+      ],
+      "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+        "max_absolute_error": 0.0
+      }
+    }
+  },
+  "copies": {
+    "same_slot": {
+      "sha256": "50dde8890d2d990070fa6b669c013f5f0b523d337ebad9ef74a8924e0bdd51c2",
+      "target": "0x10003e000",
+      "page_offset": 8192
+    },
+    "early_slot": {
+      "sha256": "04bb1e9344270cb9c3b0149425dd56355e3a05b1282cf382d3c761de2d9b213e",
+      "target": "0x10003c400",
+      "page_offset": 1024
+    }
+  },
+  "branch": "0x10003fed8",
+  "page_bytes": 16384,
+  "body_bytes": 6124,
+  "body_sha256": "23eedbaf1af18088e55caaf4deb4bcd70f81a6551d07f2286713a35e60c118e7",
+  "only_text_difference": "one branch to a byte-identical body"
+}

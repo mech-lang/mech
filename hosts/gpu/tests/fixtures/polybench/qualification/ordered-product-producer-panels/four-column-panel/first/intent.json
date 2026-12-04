@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "grouped-register-product-chain",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-register-product-chain/physical-work.json",
+      "sha256": "487105da11f24ba3a3a8d3b1cec105681d2ecb00d2ab73cac8953db7a5db9d3e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-register-product-chain/edge-candidate/qualification.json",
+      "sha256": "7cb20562a079bd4c5b105e8c5d8be7470c0a8734d44eb4c8d7e3f77ff901e76f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-register-product-chain/paired-right-intent.md",
+      "sha256": "5c2e7bd571cd67c7c3ac10630fd2bd11194791f3a6182edf7bb46135b11e6384"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-register-product-chain/measured.patch",
+      "sha256": "6c45482a9c8bcf9cd8f8d1accc9cb3d20d80734c8e090e3fe555e62387bcee27"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-register-product-chain/focused-scope.json",
+      "sha256": "75ec5530ba2eba34032dbee8e5cf8b22e63e1c5e44e5ddff9f3bd175e01f7ac4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-register-product-chain/strict-profile.json",
+      "sha256": "0c945e565882a64b84b39a1aabbc68cda4c55399b8b7e15b8ec3956ebcb43cc2"
+    }
+  ],
+  "hypothesis": "Share the two producer row coefficients across four independent ordered dots. Pass completed producer dots in unchanged reduction order to the register-resident output sums, with a two-column remainder. Preserve strict arithmetic and source storage admission. Size the function alignment to keep the short arithmetic body inside one page.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

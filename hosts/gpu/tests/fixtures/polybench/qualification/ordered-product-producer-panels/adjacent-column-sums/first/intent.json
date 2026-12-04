@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "ordered-column-register-product-chain",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/ordered-column-register-product-chain/physical-work.json",
+      "sha256": "f87bdc9787ccfb1acb8af8fb8ca16b7f91ba6545ae20d73a208487824215b53a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/ordered-column-register-product-chain/edge-candidate/qualification.json",
+      "sha256": "72974d7cb684031051713597ab60423bc2a7e095257164b370713d7a2c6ae33e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/ordered-column-register-product-chain/paired-right-intent.md",
+      "sha256": "83a338dc8ad13ca2541f545e3eb15f7cca1684aec350a050784ef035a98fb49d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/ordered-column-register-product-chain/measured.patch",
+      "sha256": "75742ffa0879a6bdff8a5a26acbdc3b8cee7e77dc3a52b9fe772a136714d38f7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/ordered-column-register-product-chain/focused-scope.json",
+      "sha256": "4379285daa1159b4ce45c30152d98e01cd2f549686d3ca5080b6f0b3e25889e7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/ordered-column-register-product-chain/strict-profile.json",
+      "sha256": "0c945e565882a64b84b39a1aabbc68cda4c55399b8b7e15b8ec3956ebcb43cc2"
+    }
+  ],
+  "hypothesis": "Share the two producer row coefficients across four independent ordered dots. Hold the register-resident sums as adjacent column pairs and update one producer term at a time. Eliminate both sets of row-interleaving shuffles. Preserve strict arithmetic and source storage admission. Size the function alignment to keep the short arithmetic body inside one page.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
