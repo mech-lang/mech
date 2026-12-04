@@ -1,0 +1,1 @@
+Emit the private packed dot as a bounded straight-line suffix. The checked runtime inner extent selects one entry, then each term uses a fixed packed-left displacement and the original source-ordered accumulation.
