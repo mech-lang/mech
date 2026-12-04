@@ -1,0 +1,29 @@
+{
+  "optimization": {
+    "previous": [
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "doitgen",
+      "gemm",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "current": [
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "gemm",
+      "nussinov",
+      "seidel-2d"
+    ]
+  },
+  "holdout": {
+    "previous": [],
+    "current": []
+  }
+}

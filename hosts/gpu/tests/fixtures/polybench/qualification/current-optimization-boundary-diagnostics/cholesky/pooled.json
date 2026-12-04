@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "cholesky": {
+        "previous_ratio": 0.9175239312210502,
+        "new_ratio": 0.9339585759105962,
+        "speedup_percent": -1.7596759763699787,
+        "interval95_percent": [
+          -4.961653866066329,
+          0.5933580158195229
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9175239312210502,
+        "new_ratio": 0.9339585759105962,
+        "speedup_percent": -1.7596759763699787,
+        "interval95_percent": [
+          -4.961653866066329,
+          0.5933580158195229
+        ]
+      }
+    },
+    "campaigns": [
+      "cholesky-current-crossover",
+      "cholesky-current-crossover-recheck",
+      "cholesky-current-crossover-confirm-three",
+      "cholesky-current-crossover-confirm-four"
+    ],
+    "observation_sha256": [
+      "2228649786eeac199ead8370ce1e1d49b1dec3af76c7ea9d35f851f5e911326b",
+      "43f23173478cb61f5428fddd332f0f9bea0df0733f05ab96ac196cce1e80c50e",
+      "053c30e9b0dcf3063488518959310e901bb3e5d28bda10d6c24ea2cec174d274",
+      "c629f281610d64aca1f31d9a5c1b8d8d00f32ab265fdf26f3c0964ebe113449d"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "cholesky": {
+        "previous_ratio": 0.8319739518279468,
+        "new_ratio": 0.8516818545196279,
+        "speedup_percent": -2.3139981892413175,
+        "interval95_percent": [
+          -4.326493586318614,
+          1.5049511681499927
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8319739518279468,
+        "new_ratio": 0.8516818545196279,
+        "speedup_percent": -2.3139981892413175,
+        "interval95_percent": [
+          -4.326493586318614,
+          1.5049511681499927
+        ]
+      }
+    },
+    "campaigns": [
+      "cholesky-current-crossover",
+      "cholesky-current-crossover-recheck",
+      "cholesky-current-crossover-confirm-three",
+      "cholesky-current-crossover-confirm-four"
+    ],
+    "observation_sha256": [
+      "e65a132c9149e5dd94abc621682d8da30da28413b96a5ea79e796e42b6ebdd13",
+      "277626a4ab6ad2cb76737940e19bfc87d8f5160bc7113555413baef89735c2a9",
+      "b54fb1fd846203548bd3bd2d5701e99dde7723c379fec288285595512bdcbfd2",
+      "24e76e369d8949a46338a9a178d26104bae4df124b1b96cfc3ad1b2a18922f88"
+    ]
+  }
+}
