@@ -385,8 +385,6 @@ impl AdmittedProjection {
         let mut loops = Vec::new();
         let head = b.create_block();
         let body = b.create_block();
-        let remainder = b.create_block();
-        let tail = b.create_block();
         let done = b.create_block();
         let loaded_factors;
         let factors = if self.use_fixed_rows() {
@@ -410,6 +408,32 @@ impl AdmittedProjection {
         } else {
             None
         };
+        // Process an odd leading column separately on even-stride banks.
+        // The remaining pairs start on even columns, so aligned bank
+        // bases give aligned vector accesses throughout the rectangle.
+        let aligned = factors.filter(|factors| {
+            cfg!(target_arch = "aarch64")
+                && factors.packed
+                && !check_tile
+                && journal.is_none()
+                && self.columns > 4
+                && self.columns % 2 == 0
+        });
+        let start = if let Some(factors) = aligned {
+            let scalar = b.create_block();
+            let aligned_start = b.create_block();
+            b.append_block_param(aligned_start, types::I64);
+            let odd = b.ins().band_imm(self.pivot, 1);
+            b.ins().brif(odd, scalar, &[], aligned_start, &[self.pivot.into()]);
+            b.switch_to_block(scalar);
+            self.fixed_group::<1>(b, self.pivot, r_row, false, factors, None, false, rollback);
+            let next = b.ins().iadd_imm(self.pivot, 1);
+            b.ins().jump(aligned_start, &[next.into()]);
+            b.switch_to_block(aligned_start);
+            b.block_params(aligned_start)[0]
+        } else {
+            self.pivot
+        };
         b.append_block_param(head, types::I64);
         // The enclosing private phase can replay every reached column together.
         // Two SIMD sums share the packed factors, with the two-column
@@ -424,7 +448,7 @@ impl AdmittedProjection {
             let wide_head = b.create_block();
             let wide_body = b.create_block();
             b.append_block_param(wide_head, types::I64);
-            b.ins().jump(wide_head, &[self.pivot.into()]);
+            b.ins().jump(wide_head, &[start.into()]);
             b.switch_to_block(wide_head);
             let column = b.block_params(wide_head)[0];
             let fits = b.ins().icmp_imm(
@@ -444,13 +468,14 @@ impl AdmittedProjection {
                 maximum: self.columns / 4,
             });
         } else {
-            b.ins().jump(head, &[self.pivot.into()]);
+            b.ins().jump(head, &[start.into()]);
         }
         b.switch_to_block(head);
         let column = b.block_params(head)[0];
         let pair = b
             .ins()
             .icmp_imm(IntCC::UnsignedLessThan, column, (self.columns - 1) as i64);
+        let remainder = if aligned.is_some() { done } else { b.create_block() };
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
         if let Some(factors) = factors {
@@ -461,18 +486,21 @@ impl AdmittedProjection {
         let next = b.ins().iadd_imm(column, 2);
         let latch = b.current_block().unwrap();
         b.ins().jump(head, &[next.into()]);
-        b.switch_to_block(remainder);
-        let odd = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, column, self.columns as i64);
-        b.ins().brif(odd, tail, &[], done, &[]);
-        b.switch_to_block(tail);
-        if let Some(factors) = factors {
-            self.fixed_group::<1>(b, column, r_row, false, factors, journal, check_tile, rollback);
-        } else {
-            self.group(b, column, r_row, false, check_tile, rollback, &mut loops);
+        if aligned.is_none() {
+            let tail = b.create_block();
+            b.switch_to_block(remainder);
+            let odd = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThan, column, self.columns as i64);
+            b.ins().brif(odd, tail, &[], done, &[]);
+            b.switch_to_block(tail);
+            if let Some(factors) = factors {
+                self.fixed_group::<1>(b, column, r_row, false, factors, journal, check_tile, rollback);
+            } else {
+                self.group(b, column, r_row, false, check_tile, rollback, &mut loops);
+            }
+            b.ins().jump(done, &[]);
         }
-        b.ins().jump(done, &[]);
         b.switch_to_block(done);
         loops.push(LoopBound {
             header: head,
