@@ -857,6 +857,10 @@ impl Phase {
         if let Some(source) = staged.as_ref().and_then(|stage| stage.initial_residual) {
             b.ins().stack_store(source, input, offset(self.inputs.len())?);
         }
+        if let Some(covered) = staged.as_ref().and_then(|stage| stage.residual_coverage) {
+            let word = b.ins().uextend(types::I64, covered);
+            b.ins().stack_store(word, input, offset(self.inputs.len() + 1)?);
+        }
         let prior = self
             .output_owners
             .iter()
@@ -2201,6 +2205,7 @@ pub(super) fn define<M: Module>(
                 residual: coverage.residual,
                 orthogonal: coverage.orthogonal,
                 complete,
+                validates_residual: coverage.validates_residual,
             })
         } else {
             None
@@ -2208,7 +2213,9 @@ pub(super) fn define<M: Module>(
         if let Some(seed) = &projection_seed {
             summary["projection_seed"] = serde_json::json!(seed);
         }
-        let input_words = input_words + usize::from(projection_seed.is_some());
+        let input_words = input_words + projection_seed.as_ref().map_or(0, |seed| {
+            1 + usize::from(seed.validates_residual)
+        });
         let seeded = general.and_then(|body| body.seeded);
         let (inputs, input_words) = if let Some(words) = packed_input {
             // Only the selected vector body can read this layout. Geometry

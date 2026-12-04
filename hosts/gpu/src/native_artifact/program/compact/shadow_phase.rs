@@ -24,6 +24,7 @@ pub(super) struct ProjectionSeed {
     pub residual: usize,
     pub orthogonal: usize,
     pub complete: Option<(usize, usize, u64)>,
+    pub validates_residual: bool,
 }
 
 pub(in crate::native_artifact) struct ShadowPhase {
@@ -284,10 +285,13 @@ impl ShadowPhase {
             let all_columns = b.ins().icmp_imm(IntCC::Equal, limit, columns as i64);
             b.ins().band(first, all_columns)
         });
+        let residual_coverage = seed.filter(|seed| seed.validates_residual)
+            .map(|_| complete.unwrap_or_else(|| b.ins().iconst(types::I8, 0)));
         let mut staged = Staged {
             views: BTreeMap::new(),
             owners: Vec::new(),
             initial_residual: None,
+            residual_coverage,
         };
         let banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
         let mut group = banks.clone();
@@ -341,6 +345,7 @@ pub(super) struct Staged {
     views: BTreeMap<usize, Value>,
     owners: Vec<Value>,
     pub initial_residual: Option<Value>,
+    pub residual_coverage: Option<Value>,
 }
 
 impl Staged {

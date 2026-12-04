@@ -363,24 +363,36 @@ pub(in crate::native_artifact) fn emit(
         // The selected phase reads A through its current view. Its only fold
         // on A must use that view, and every other read of A must belong to
         // the exact projection writer being fused.
-        if !controls.enabled(OptimizationPass::OrderedMapDots)
-            || proof.actions.iter().any(|(site, action)| match action {
-                Operation::Reduce { fold } if fold.arrays.contains(&group.data) => {
-                    !super::numeric_phase_reductions::column_fold::ColumnSquare::derive(
-                        plan, proof, fold, banks,
-                    ).is_some_and(|fold| fold.reads_column(group.data, group.pivot))
-                }
-                Operation::Map { replacement } if replacement.arrays.contains(&group.data) => {
-                    ![column.divide, group.producer, group.column_update].contains(site)
-                }
-                _ => false,
-            })
-        {
+        if !controls.enabled(OptimizationPass::OrderedMapDots) {
             return None;
         }
+        let mut residual_folds = Vec::new();
+        for (site, action) in &proof.actions {
+            match action {
+                Operation::Reduce { fold } if fold.arrays.contains(&group.data) => {
+                    let square = super::numeric_phase_reductions::column_fold::ColumnSquare::derive(
+                        plan, proof, fold, banks,
+                    )?;
+                    if !square.reads_column(group.data, group.pivot) {
+                        return None;
+                    }
+                    residual_folds.push(*site);
+                }
+                Operation::Map { replacement } if replacement.arrays.contains(&group.data) => {
+                    if ![column.divide, group.producer, group.column_update].contains(site) {
+                        return None;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let residual_fold = match residual_folds.as_slice() {
+            [site] => Some(*site),
+            _ => None,
+        };
         CompleteColumns::derive(
             &facts, &program.metadata().buffer_frames, &program.metadata().scalar_aggregates,
-            &region.tail, proof, group, column.copy, column.output, phase.terminal,
+            &region.tail, proof, group, column.copy, column.output, phase.terminal, residual_fold,
         )
     })();
     if let Some(coverage) = complete_columns {
@@ -587,7 +599,18 @@ pub(in crate::native_artifact) fn emit(
                 let check = b.create_block();
                 let publish = b.create_block();
                 let updated = b.use_var(updated);
-                b.ins().brif(updated, check, &[], publish, &[]);
+                let needs_validation = if complete_columns.is_some_and(|proof| proof.validates_residual) {
+                    // The caller admits the first pivot and the complete limit
+                    // before setting this immutable packet word. Any failed
+                    // column check has already left this unpublished phase.
+                    let at = native.entry.len() + native.capture_count() + 1;
+                    let complete = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
+                    let partial = b.ins().icmp_imm(IntCC::Equal, complete, 0);
+                    b.ins().band(updated, partial)
+                } else {
+                    updated
+                };
+                b.ins().brif(needs_validation, check, &[], publish, &[]);
                 b.switch_to_block(check);
                 let home = proof.map_bank(bank.array).expect("staged residual bank");
                 let base = words.read(b, shadow + home);

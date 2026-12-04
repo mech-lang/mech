@@ -19,6 +19,7 @@ pub(in crate::native_artifact) struct CompleteColumns {
     pub limit: u32,
     pub tag: u32,
     pub columns: u64,
+    pub validates_residual: bool,
 }
 
 impl CompleteColumns {
@@ -32,6 +33,7 @@ impl CompleteColumns {
         copy: usize,
         bank: usize,
         terminal: usize,
+        residual_fold: Option<usize>,
     ) -> Option<Self> {
         let plan = facts.plan();
         let carrier_field = |array: usize| match proof.arrays.get(array)?.storage {
@@ -142,6 +144,24 @@ impl CompleteColumns {
         {
             return None;
         }
+        // An ordered sum of squares can finish finite only if every reached
+        // cell was finite. The writer only replaces columns after this pivot,
+        // so the checked column stays finite through the terminal export.
+        let validates_residual = residual_fold.is_some_and(|fold| {
+            reaches(fold, None, true)
+                && !reaches(fold, None, false)
+                && !reaches(writer, Some((fold, usize::MAX)), true)
+                && !proof.actions.iter().any(|(site, action)| match action {
+                    Operation::Map { replacement } => {
+                        replacement.target == group.data && *site != writer
+                    }
+                    Operation::Write { array, .. }
+                    | Operation::CellWrite { array, .. }
+                    | Operation::Append { array, .. }
+                    | Operation::AppendLeBytes { array, .. } => *array == group.data,
+                    _ => false,
+                })
+        });
         Some(Self {
             orthogonal: bank,
             residual: group.data,
@@ -149,6 +169,7 @@ impl CompleteColumns {
             limit: limit.get(),
             tag,
             columns: group.columns,
+            validates_residual,
         })
     }
 }
