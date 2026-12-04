@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "double-row-product-bands-confirm-three",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/double-row-product-bands/physical-work.json",
+      "sha256": "7802e702378ff3ef81f90bca829a1cd317694ff5ad553e0887bc342b16862aa5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/edge-candidate/qualification.json",
+      "sha256": "fb1205bbee62beea6a048741bfb96da84a5e10aaa23aaeb7caceeae9b3853dfd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/double-row-product-bands/edge-candidate/qualification.json",
+      "sha256": "877371661dbee46e932add99415c8c041bcda4ec96692237c8f288dbf2330257"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/double-row-product-bands/intent.md",
+      "sha256": "d9a72a1624faf5ae2bca7167afd0e7c709b69026819346b33cb41e81c98fc8a2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/double-row-product-bands/measured.patch",
+      "sha256": "00ad8e3edd36af844fdbd9664add4256a6028cdf78d1c94a4f1efa248984507a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/double-row-product-bands/focused-scope.json",
+      "sha256": "e03ea1567187d8635056511320606a48492296383f73f1cd463916c8cbcfe377"
+    }
+  ],
+  "hypothesis": "Test whether packing eight rows in each of two ordered products with pointwise epilogues reduces the number of coefficient loads and band transitions. Admit only nonempty divisible row counts with complete even column tiles and validated scratch capacity. Use two-column fringes for the wider row bands and retain the original four-row and generic schedules where the wider band does not apply. Every output preserves the original multiplication operand order and serial accumulation from positive zero. Measure the unchanged 2mm source's complete call and compiled entry against the current compiler and freshly timed strict C controls.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

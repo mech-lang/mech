@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.2191921821133127,
+        "new_ratio": 1.2637897952163886,
+        "speedup_percent": -3.5288790328806052,
+        "interval95_percent": [
+          -11.346833474465079,
+          4.115236189544458
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2191921821133127,
+        "new_ratio": 1.2637897952163886,
+        "speedup_percent": -3.5288790328806052,
+        "interval95_percent": [
+          -11.346833474465079,
+          4.115236189544458
+        ]
+      }
+    },
+    "campaigns": [
+      "paired-packed-product-terms",
+      "paired-packed-product-terms-recheck",
+      "paired-packed-product-terms-confirm-three",
+      "paired-packed-product-terms-confirm-four"
+    ],
+    "observation_sha256": [
+      "09ee9c599d5f3f197c9531cc583234210271378936d65653a922381f54be6f92",
+      "040105b408bca11960a13a04271649d7e27e5ab6f1487e745c2a2bf39d5e0849",
+      "413d158c69a1f43702478cfafdf3a65c180638b73062f14a4aee256b88929b26",
+      "a2e6ca09bd1c8663f40047b50fe252254e9238823144cfda96a0d248a75344b1"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 2.0028317528865034,
+        "new_ratio": 2.0329024497879953,
+        "speedup_percent": -1.4792001900842733,
+        "interval95_percent": [
+          -4.6510657378250775,
+          1.9453704798926497
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 2.0028317528865034,
+        "new_ratio": 2.0329024497879953,
+        "speedup_percent": -1.4792001900842733,
+        "interval95_percent": [
+          -4.6510657378250775,
+          1.9453704798926497
+        ]
+      }
+    },
+    "campaigns": [
+      "paired-packed-product-terms",
+      "paired-packed-product-terms-recheck",
+      "paired-packed-product-terms-confirm-three",
+      "paired-packed-product-terms-confirm-four"
+    ],
+    "observation_sha256": [
+      "1cfd06455f88d7f720ade097467ef5cab64cca90463200f5545c97bb467314c0",
+      "542615211ddb723983f57243b96035e454e8a29a590b55f9ad7e53206b2465e3",
+      "efd54186711fed6722bc5c4333cc465ee96bcc64024eaef14d58bb544d83b7d1",
+      "da694e110c20f621afb734bd056d9e11ad7b12345256c34bfed09e577150caa5"
+    ]
+  }
+}

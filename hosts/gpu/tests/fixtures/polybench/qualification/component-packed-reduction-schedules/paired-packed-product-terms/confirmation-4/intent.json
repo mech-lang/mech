@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "paired-packed-product-terms-confirm-four",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-packed-product-terms/physical-work.json",
+      "sha256": "12eb995461d9c5327ec95d4a3cb03f7dc7f237a53a09d742f26610bbba73cc5c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/edge-candidate/qualification.json",
+      "sha256": "fb1205bbee62beea6a048741bfb96da84a5e10aaa23aaeb7caceeae9b3853dfd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-packed-product-terms/edge-candidate/qualification.json",
+      "sha256": "14c9ee2d682d61262afa28cbf34a8fad0c1a4bbf2db40127b85122b39e78d481"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-packed-product-terms/intent.md",
+      "sha256": "b8d16baf49b4c3396771a7851cb8550f0b4df6381a9712c854330f14b12f6317"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-packed-product-terms/measured.patch",
+      "sha256": "6e613c2d466df171bad8a120a6be342972bfd010bd575c32e9458629fe205b1d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-packed-product-terms/focused-scope.json",
+      "sha256": "dd2823055ae2bfe46cb74b7ee90679a85f1a745fdda1454e1a1e6761e6aa62c1"
+    }
+  ],
+  "hypothesis": "Process two consecutive reduction terms per loop iteration in eligible, four-row packed product chains. This uses the next packed input cells by immediate offset and advances the term cursor once per pair. The original scalar epilogues, positive-zero seeding and independently rounded ordered additions are preserved. A singleton remainder executes one original term and no extra input reads. The ordinary packed route for products without the proved epilogue chain keeps its existing loop. Time the unchanged 2mm source against the current compiler and freshly timed strict C controls at both ordinary boundaries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
