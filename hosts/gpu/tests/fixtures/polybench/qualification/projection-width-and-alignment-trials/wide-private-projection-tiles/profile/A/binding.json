@@ -1,0 +1,205 @@
+{
+  "published_plan": "d116cd536000d3f44561de0f5750aebe071c12f7453f45d025e4adf23ffc9f8d",
+  "measured_boundary_actors": {
+    "whole": {
+      "A": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/full-width-product-rows/full/arm/whole/arm/gramschmidt/original/worker",
+          "whole"
+        ],
+        "sha256": "c8a3b9be9174e571447908138c64c26a11be697b4976a616bd3903ad4a67584b",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+          "max_absolute_error": 0.0
+        }
+      },
+      "B": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/wide-private-projection-tiles/qualified/arm/whole/arm/gramschmidt/original/worker",
+          "whole"
+        ],
+        "sha256": "b56796290bc858159271e687f0f15067121431ca4df4111ae94e6835d9e14302",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+          "max_absolute_error": 0.0
+        }
+      },
+      "C": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/strict-complete",
+          "whole"
+        ],
+        "sha256": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+          "max_absolute_error": 0.0
+        }
+      }
+    },
+    "entry": {
+      "A": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/full-width-product-rows/full/entry/gramschmidt/original/worker",
+          "sample"
+        ],
+        "sha256": "5d8d94daaed8683457733d7ddfa58850df0c6aff97fdbd484c0d7642534f4714",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+          "max_absolute_error": 0.0
+        }
+      },
+      "B": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/wide-private-projection-tiles/qualified/entry/gramschmidt/original/worker",
+          "sample"
+        ],
+        "sha256": "a5fc2d05f95878aea2ec77b661869643dda17eecff8b41e7d22c3786a077d93a",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+          "max_absolute_error": 0.0
+        }
+      },
+      "C": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/gramschmidt",
+          "1"
+        ],
+        "sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+          "max_absolute_error": 0.0
+        }
+      }
+    }
+  },
+  "compact_object": "928c0b4f1d7c490968835d1a46da2797427e1e670b44efd54b422b9994d215dc",
+  "strict_c_executable": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+  "strict_c_kernel": "0976a0ef7a5d78df1c36c984dbc35b1887fd8a0095adf14439268dfb399e3445",
+  "regions": {
+    "compact": [
+      [
+        "mech_compact_numeric_5",
+        4295189760,
+        3532
+      ],
+      [
+        "entry",
+        4295193344,
+        43628
+      ]
+    ],
+    "strict": [
+      [
+        "C",
+        4295182616,
+        2664
+      ]
+    ]
+  },
+  "diagnostic_executables": {
+    "compact": "e09db8337473d1d9c5365849fff440a4ffc327ea9d23f3988794fbe0cf65481f",
+    "strict": "fe94adf6afa14b4123f12ec42a8cf083f0e93f3c274664f6feec89a557aa5c53"
+  }
+}

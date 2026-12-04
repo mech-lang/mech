@@ -1,0 +1,109 @@
+{
+  "selected_workers": {
+    "whole": {
+      "B": "c8a3b9be9174e571447908138c64c26a11be697b4976a616bd3903ad4a67584b",
+      "C": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6"
+    },
+    "entry": {
+      "B": "5d8d94daaed8683457733d7ddfa58850df0c6aff97fdbd484c0d7642534f4714",
+      "C": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53"
+    }
+  },
+  "profile_sections_in_bytes": {
+    "compact": [
+      [
+        1072,
+        "phase setup and normalization"
+      ],
+      [
+        1096,
+        "dispatch"
+      ],
+      [
+        1672,
+        "scalar tail"
+      ],
+      [
+        1708,
+        "end of pivot"
+      ],
+      [
+        2296,
+        "two-column loop"
+      ],
+      [
+        2804,
+        "four-column dot"
+      ],
+      [
+        3452,
+        "four-column update"
+      ],
+      [
+        3532,
+        "phase finish"
+      ]
+    ],
+    "strict": [
+      [
+        996,
+        "normalization and dispatch"
+      ],
+      [
+        1728,
+        "two-column loop"
+      ],
+      [
+        2628,
+        "scalar tail"
+      ],
+      [
+        2664,
+        "end"
+      ]
+    ]
+  },
+  "counts": {
+    "compact-127": {
+      "entry": 68,
+      "outside": 10,
+      "four-column dot": 397,
+      "four-column update": 857,
+      "two-column loop": 78,
+      "scalar tail": 118,
+      "end of pivot": 5,
+      "phase setup and normalization": 281,
+      "dispatch": 59
+    },
+    "compact-223": {
+      "entry": 46,
+      "four-column dot": 236,
+      "four-column update": 463,
+      "two-column loop": 46,
+      "scalar tail": 78,
+      "end of pivot": 8,
+      "phase setup and normalization": 165,
+      "dispatch": 28,
+      "outside": 7
+    },
+    "strict-127": {
+      "two-column loop": 6075,
+      "normalization and dispatch": 975,
+      "end": 3,
+      "scalar tail": 644,
+      "outside": 3
+    },
+    "strict-223": {
+      "two-column loop": 3413,
+      "scalar tail": 359,
+      "normalization and dispatch": 598,
+      "outside": 1,
+      "end": 2
+    }
+  },
+  "full_tile_counts_by_width": {
+    "4": 98,
+    "8": 42
+  },
+  "wide_fringe_4": 14
+}
