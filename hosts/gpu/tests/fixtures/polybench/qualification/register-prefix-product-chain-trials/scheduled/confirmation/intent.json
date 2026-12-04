@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "scheduled-register-prefix-chain-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-prefix-chain/physical-work.json",
+      "sha256": "af48dd4f063fec9a053ef1fc2ad9bda84f06929aa8c9c6748cfe56d5cea5c9a6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-prefix-chain/edge-candidate/qualification.json",
+      "sha256": "619f0a3b012365e3c7abc042e8cdfbef06517c6532e5e86a17db0f685d3ecda2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-prefix-chain/focused-scope.json",
+      "sha256": "06d635411ab8a1fe8ded40f12abad6a4089e5d114d4280d79b663a443d236a35"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-prefix-chain/intent.md",
+      "sha256": "b7698fa64f03409562d4cf351fe08fba33e340579422196b54261c4cad70689d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-prefix-chain/measured.patch",
+      "sha256": "bd8eda12271b1d3402f128962cf9053d42d553681e8c0f04cb9f26e099f97de0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/scheduled-register-prefix-chain/strict-comparison.json",
+      "sha256": "c5e276383b0f4765f9716266f4a8911c7b3afd6d1efdfb6f643b313e99bf1580"
+    }
+  ],
+  "hypothesis": "Keep the 16 source-ordered prefix sums at their definition to bound right-row live ranges. Load the immutable right tail before the left broadcast to retain combined replicate loads.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,4 @@
+3mm mech 127 1748 {'_malloc_zone_malloc': 1, 'ordinary_entry': 9, '_xzm_xzone_malloc_tiny': 5, 'xzm_malloc': 2, 'packed_arithmetic': 1729, '_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate': 2}
+3mm strict 127 1759 {'arithmetic': 1758, 'profile_stage': 1}
+3mm strict 223 887 {'arithmetic': 886, 'profile_stage': 1}
+3mm mech 223 830 {'ordinary_entry': 3, 'mech_compact_allocate': 1, '_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate': 2, '_xzm_xzone_malloc_tiny': 1, '_malloc_zone_malloc': 2, 'packed_arithmetic': 821}
