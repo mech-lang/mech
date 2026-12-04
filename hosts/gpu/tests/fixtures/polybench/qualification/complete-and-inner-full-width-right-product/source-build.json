@@ -1,0 +1,129 @@
+{
+  "source_commit": "8fe00f6064901bb076696c1bf9c51b7094954eeb",
+  "compiler_sha256": "c7c9f8e7c4f9ac712401dc86c3a052b3f36fb5bbff68ffa96508048f07cef635",
+  "prior_source": "ebef6f546fc553a4675a81f4ec802306227d1a41",
+  "build_argv": [
+    "cargo",
+    "rustc",
+    "--locked",
+    "--offline",
+    "--release",
+    "-p",
+    "mech-gpu",
+    "--features",
+    "canonical-native-program",
+    "--example",
+    "polybench_qualification",
+    "--",
+    "-Cstrip=none",
+    "-Clink-arg=-fuse-ld=/opt/homebrew/bin/ld64.lld",
+    "-Clink-arg=-Wl,-x,-S"
+  ],
+  "build_environment": {
+    "CARGO_TARGET_DIR": "/private/tmp/mech-polybench-pr1000-target",
+    "RUSTFLAGS": "-D warnings"
+  },
+  "build_log_sha256": "94d127b5feb7431d6529d069707802b7c736f7e573d6de4bf49c02486c7134df",
+  "build_transcript": "   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 1m 07s\n",
+  "accepted_training_component_identities": {
+    "3mm": {
+      "original": {
+        "A": {
+          "object": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+          "entry": "eed23cad637156cc2108c3c39feaae5edc11c8a29b35f0e40400c1c5d423485b",
+          "whole": "fc27f3d221831c701334b7bb86fe42076a306388a5c137507b3757993026857d",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+          },
+          "source": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+          "packets": "2b45f662a7e430416434f76b89cd85322f56de0b5d6102890e1027fed9785584"
+        },
+        "B": {
+          "object": "a274e6f2f159f2f8887ba5f0b0733384679587eb93c6b102b25f615f9b02f3b1",
+          "entry": "0e4a6ed17cb92b24450e9bcf7afd667334d9bd8010d5a028183f8e733dbdd2e2",
+          "whole": "f51282604f0abb2e58c510306073051f5f2dd84fab3af728b5fc874fddefd190",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+          },
+          "source": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+          "packets": "2b45f662a7e430416434f76b89cd85322f56de0b5d6102890e1027fed9785584"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+          "entry": "eed23cad637156cc2108c3c39feaae5edc11c8a29b35f0e40400c1c5d423485b",
+          "whole": "fc27f3d221831c701334b7bb86fe42076a306388a5c137507b3757993026857d",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+          },
+          "source": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+          "packets": "2b45f662a7e430416434f76b89cd85322f56de0b5d6102890e1027fed9785584"
+        },
+        "B": {
+          "object": "a274e6f2f159f2f8887ba5f0b0733384679587eb93c6b102b25f615f9b02f3b1",
+          "entry": "0e4a6ed17cb92b24450e9bcf7afd667334d9bd8010d5a028183f8e733dbdd2e2",
+          "whole": "f51282604f0abb2e58c510306073051f5f2dd84fab3af728b5fc874fddefd190",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+          },
+          "source": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+          "packets": "2b45f662a7e430416434f76b89cd85322f56de0b5d6102890e1027fed9785584"
+        }
+      }
+    }
+  },
+  "worker_identity_sha256": "57e1d1bf53201d242bd399b02c7649393dd3bbec86e62751cb80aec2baefefc7"
+}
