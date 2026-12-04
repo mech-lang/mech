@@ -1,0 +1,6 @@
+{
+  "statistics": "protocol/campaign.py",
+  "runner": "protocol/benchmark-polybench-boundaries.py",
+  "cases": "protocol/cases.json",
+  "validation": "protocol/qualify-polybench-compact-call.py"
+}

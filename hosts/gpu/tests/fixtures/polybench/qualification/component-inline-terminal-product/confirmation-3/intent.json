@@ -1,0 +1,48 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inline-terminal-product-result-confirm-three",
+  "optimization_cases": [
+    "atax"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/intent.md",
+      "sha256": "44bda56b577b87a2a2c16ed25940e40e212ea98f6f50af32eb9275988e57c9eb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/allocation-baseline.json",
+      "sha256": "6acffa5f5fc1db3fdc2481f6aac4ee707061fcd31219c207679d60f9f3c52bc7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/allocation-candidate.json",
+      "sha256": "cb1074978d42fa860f5667b4af7da391772d380e500e87e26012ca96eecf8ca0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/focused-scope.json",
+      "sha256": "2bee355ae3ff4c8eef2ab7b483efb12a00dd42e55a640f1943812aeff5926a2c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/edge-baseline/receipt.json",
+      "sha256": "731b7ceae74478b1bb0bdf257466d48ebafc8bca8ba80d0cc7482b78ca26a96f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/edge-candidate/receipt.json",
+      "sha256": "0a46d3e66c5bd04517d1576af3405349676c0debe081dfb49ee64ce4c0a17c28"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/runtime-tests.log",
+      "sha256": "69bb060836642f8b7d0f07c3addbfb9aa61d01aa1a4177f22e8baca754f63815"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/measured.patch",
+      "sha256": "b0a307d659fa48f9364819d36f8e7dc4aa7166b4e7ffb9665f0766dd7165d972"
+    }
+  ],
+  "hypothesis": "The exact currently published ATAX Object makes one physical allocation for its 336-byte final result. Use the existing invocation-owned aligned reservation for the first positive F64 result of the compiler-proved streamed product chain. Return the already registered owner with one reference. This removes the physical allocation and deallocation, the temporary allocation result packet, and the separate caller-funded mode probe. Large results and nonempty automatic heaps use the normal allocation. Caller-funded heaps retain precise checked source replay, and observed compilation retains its current attribution. No inputs, result order, or timing boundaries change.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

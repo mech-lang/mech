@@ -1,0 +1,16 @@
+{
+  "address": 4295210368,
+  "page_offset": 13696,
+  "unchanged_executable_text_outside_body": true,
+  "text_sha256": "9f3c4f88783cd835be606b372c6f0c6ef2dc40b437b5331acdd9f717749d99b8",
+  "liveout_transcript_sha256": "48b2194cb60b01cdacb1dd1d1a62a853746fa0f1293bf927480fcc56d7eb4d30",
+  "seat_role": "current",
+  "base": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/full/arm/whole/arm/3mm/original/worker",
+    "sha256": "f51282604f0abb2e58c510306073051f5f2dd84fab3af728b5fc874fddefd190"
+  },
+  "alternative": {
+    "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/seats/3mm/whole/same-layout-old",
+    "sha256": "70c2a7dcb9ed6d2048faf8d0109c87672f3a4eb31747b32be8e91d9c23773537"
+  }
+}
