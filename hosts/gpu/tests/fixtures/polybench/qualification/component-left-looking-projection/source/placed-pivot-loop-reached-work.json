@@ -1,0 +1,36 @@
+{
+  "original": {
+    "earlier_pivot_iterations": 210,
+    "inner_bounds": [
+      "0xd40",
+      "0x106c"
+    ],
+    "reached_counts": {
+      "factor load": 8400,
+      "stack transfer": 7714,
+      "full vector multiply": 8400,
+      "coefficient write": 210,
+      "updated vector": 4200
+    },
+    "inner_instruction_count": 204,
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "probe_sha256": "13c090addda16f107cd57ec164c35fae8f6c5585f0608a460b26a413edd27c4b"
+  },
+  "decoded": {
+    "earlier_pivot_iterations": 210,
+    "inner_bounds": [
+      "0xd40",
+      "0x106c"
+    ],
+    "reached_counts": {
+      "factor load": 8400,
+      "stack transfer": 7714,
+      "full vector multiply": 8400,
+      "coefficient write": 210,
+      "updated vector": 4200
+    },
+    "inner_instruction_count": 204,
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "probe_sha256": "7c67696cdab636a16ed1b3fa25163603ebba0a3aa33374a3b0f07e4e3a14324b"
+  }
+}
