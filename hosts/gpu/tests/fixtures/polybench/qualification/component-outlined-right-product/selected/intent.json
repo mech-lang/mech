@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "outlined-full-width-product-rows",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-full-width-product-rows/physical-work.json",
+      "sha256": "a611a286b2ee4584ddc8b8ba670d45c85a6f3951e9d3791580efd1fa89ef21c6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-full-width-product-rows/focused-scope.json",
+      "sha256": "023a523cf18fb842ec1ce090afd24696bd217d910843dd39e771a994d978b5a5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-full-width-product-rows/intent.md",
+      "sha256": "c29a5f4e06d9736cc7aab4bbb49f91b95ae532f0b1a9f96734a2b0a982e16919"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-full-width-product-rows/edge-B/qualification.json",
+      "sha256": "015b4bbaf9583e308d5d1d61e2a0e269c7f75de98964326eb95be78961c1d527"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-full-width-product-rows/measured.patch",
+      "sha256": "9b67a2d221f9764f0d00c741a06703edeb7b1085c29fb2ab346e44a245d2b03b"
+    }
+  ],
+  "hypothesis": "Keep the full-width ordered SIMD right producer. Emit each width in its own local kernel. Schedule the independent right producer before the two packed stages so a shared vector zero cannot stay live through the call boundary. Verify the reached stack loads and retime the same two ordinary boundaries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

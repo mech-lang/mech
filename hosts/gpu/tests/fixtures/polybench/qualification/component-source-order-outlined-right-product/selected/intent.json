@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "source-order-outlined-product-rows",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/source-order-outlined-product-rows/physical-work.json",
+      "sha256": "a2e04a5267f55d297efaf27d9cc86839510c047f098d9f747186621e4b9a8bf2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/source-order-outlined-product-rows/focused-scope.json",
+      "sha256": "e56aec8544804fc7cb6691ea95e356fc1406262a94e725089f950c6c29307b67"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/source-order-outlined-product-rows/intent.md",
+      "sha256": "f53ae4a75015d6ac7af20e42bbcdba3a633ab0203ade687d61623b01a5371f05"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/source-order-outlined-product-rows/edge-B/qualification.json",
+      "sha256": "e34114f3c5f1e21cfeed395d9e34ca39abf900d3e20f20365e202e4089f0cded"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/source-order-outlined-product-rows/measured.patch",
+      "sha256": "87c0aee432081ad486fd6fa609515701a637ff9ef4a56c5e7dd7690d98c0bb93"
+    }
+  ],
+  "hypothesis": "Keep the outlined full-width SIMD kernels and restore the original execution order of the independent private products. This isolates the effect of changing that order in the stack-reload repair.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
