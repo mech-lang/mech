@@ -1,0 +1,47 @@
+{
+  "A-B": {
+    "previous_ratio": 1.2429551690882963,
+    "current_ratio": 1.6285284346441002,
+    "speedup_percent": -23.67617643962522,
+    "interval95_percent": [
+      -36.72072747726634,
+      -14.80843736547568
+    ]
+  },
+  "A-identical_A": {
+    "previous_ratio": 1.2429551690882963,
+    "current_ratio": 1.2144957817684816,
+    "speedup_percent": 2.3433088650479883,
+    "interval95_percent": [
+      -9.52857142857143,
+      13.24465008675535
+    ]
+  },
+  "A-linked_A": {
+    "previous_ratio": 1.2429551690882963,
+    "current_ratio": 1.614470183076481,
+    "speedup_percent": -23.011574811511093,
+    "interval95_percent": [
+      -30.95135600516573,
+      -15.789473684210531
+    ]
+  },
+  "B-linked_B": {
+    "previous_ratio": 1.6285284346441002,
+    "current_ratio": 1.6072696152003834,
+    "speedup_percent": 1.3226666666666498,
+    "interval95_percent": [
+      -5.6975609756097505,
+      19.63885150291609
+    ]
+  },
+  "linked_A-linked_B": {
+    "previous_ratio": 1.614470183076481,
+    "current_ratio": 1.6072696152003834,
+    "speedup_percent": 0.44799999999998175,
+    "interval95_percent": [
+      -6.614438714795723,
+      9.353970390309541
+    ]
+  }
+}
