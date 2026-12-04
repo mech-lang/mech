@@ -311,6 +311,9 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
                 "entry_extent",
                 "body",
                 "composition",
+                "collection_only_composition",
+                "enclosing_tail_composition",
+                "ownership",
                 "whole_entry",
                 "selected_code",
             ] {

@@ -44,6 +44,12 @@ mod compact_checked_collections;
     any(target_os = "linux", target_os = "macos"),
     any(target_arch = "x86_64", target_arch = "aarch64")
 ))]
+#[path = "support/compact_checked_composition.rs"]
+mod compact_checked_composition;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 #[path = "support/compact_checked_destinations.rs"]
 mod compact_checked_destinations;
 #[cfg(all(

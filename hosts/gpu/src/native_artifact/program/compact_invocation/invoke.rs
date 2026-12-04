@@ -58,6 +58,10 @@ impl LinkedCompactProgram {
                 let bound = c.collection_work().expect("validated collection work");
                 bound.required(c.fixed_work(), bound.extent.visits(inputs))
             }
+            6 => c
+                .composition_work()
+                .expect("validated composition work")
+                .required(c.fixed_work(), inputs),
             _ => unreachable!("validated compact work policy"),
         }
         .ok_or(Error::ResourceOverflow)?;

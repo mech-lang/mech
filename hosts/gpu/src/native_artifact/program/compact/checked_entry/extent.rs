@@ -33,10 +33,14 @@ enum Goal {
     Row,
     Endpoint,
     Publication(u32),
+    UseRow,
 }
 impl Goal {
     fn refusal(self, domain: LayoutDomain) -> &'static str {
         match self {
+            Self::UseRow => {
+                "checked composition row must trace to an admitted public loan or finished builder"
+            }
             Self::Row if domain == LayoutDomain::Bytes => ROW_SOURCE,
             Self::Row => "checked collection source must trace to one public unsigned row",
             Self::Endpoint if domain == LayoutDomain::Bytes => ENDPOINT,
@@ -52,7 +56,7 @@ impl Goal {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Origin {
     Entry(Atom),
-    Finish,
+    Finish(u32),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -132,11 +136,27 @@ fn trace(
     frontier: u32,
     domain: LayoutDomain,
 ) -> Result<Origin, Refusal> {
+    trace_from(
+        facts,
+        layout,
+        Trace::from(layout, value, goal),
+        frontier,
+        domain,
+    )
+}
+
+fn trace_from(
+    facts: &Facts<'_>,
+    layout: &Layout,
+    initial: Trace,
+    frontier: u32,
+    domain: LayoutDomain,
+) -> Result<Origin, Refusal> {
     let plan = facts.plan();
     let mut origin = None;
     let mut active = BTreeSet::new();
     let mut done = BTreeSet::new();
-    let mut pending = vec![(Trace::from(layout, value, goal), frontier, false)];
+    let mut pending = vec![(initial, frontier, false)];
     while let Some((key, at, leave)) = pending.pop() {
         if leave {
             active.remove(&key);
@@ -184,7 +204,7 @@ fn trace(
                         {
                             Atom::Input(index)
                         }
-                        Goal::Row
+                        Goal::Row | Goal::UseRow
                             if port_in(input.ty().definition(), domain)
                                 .is_ok_and(|p| p.admits_row()) =>
                         {
@@ -210,9 +230,10 @@ fn trace(
                     Origin::Entry(Atom::Literal(value))
                 }
                 Producer::MaterializedCollection
-                    if key.goal == Goal::Publication(site) && whole =>
+                    if (key.goal == Goal::Publication(site) || key.goal == Goal::UseRow)
+                        && whole =>
                 {
-                    Origin::Finish
+                    Origin::Finish(site)
                 }
                 _ if def.site().is_some() => {
                     let recipe =
@@ -231,7 +252,7 @@ fn trace(
             return Err(refuse(at));
         }
     }
-    origin.ok_or((frontier, goal.refusal(domain)))
+    origin.ok_or((frontier, initial.goal.refusal(domain)))
 }
 
 pub(super) fn resolve(
@@ -278,7 +299,7 @@ pub(super) fn resolve(
                 domain,
             )? {
                 Origin::Entry(atom) => Ok(atom),
-                Origin::Finish => unreachable!("range endpoint proof"),
+                Origin::Finish(_) => unreachable!("range endpoint proof"),
             };
             let [start, end] = *cursor.operands();
             let inclusive = match cursor.template().primitive() {
@@ -312,4 +333,24 @@ pub(super) fn publication(
         domain,
     )
     .map(|_| ())
+}
+
+pub(super) fn row_origin(
+    facts: &Facts<'_>,
+    layout: &Layout,
+    value: u32,
+    lane: usize,
+    site: u32,
+) -> Result<Option<u32>, Refusal> {
+    let initial = Trace {
+        value,
+        lane,
+        width: super::super::layout::ARRAY_WORDS,
+        goal: Goal::UseRow,
+    };
+    match trace_from(facts, layout, initial, site, LayoutDomain::UnsignedRows)? {
+        Origin::Entry(Atom::Length(_)) => Ok(None),
+        Origin::Finish(finish) => Ok(Some(finish)),
+        _ => unreachable!("proved row identity"),
+    }
 }

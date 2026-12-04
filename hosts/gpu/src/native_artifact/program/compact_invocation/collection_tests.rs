@@ -446,3 +446,134 @@ fn typed_collection_policy_checks_each_arithmetic_term() {
         assert_eq!(bound.required(fixed, visits), None);
     }
 }
+
+fn composition_record(
+    loops: &[[u64; 8]],
+    builders: &[[u64; 4]],
+    exported: u64,
+    allowance: u64,
+) -> Vec<u8> {
+    let input = [2, 0, 0, 0, 0, 0, 0];
+    let mut bytes = encoding(&[input], ROW, builders.len() as u64);
+    bytes[..8].copy_from_slice(contract::MAGIC_V6);
+    set(&mut bytes, 8, 6);
+    set(&mut bytes, 64, 6);
+    set(
+        &mut bytes,
+        112,
+        contract::wrapper_work(1, true).unwrap() + allowance + 17,
+    );
+    bytes[24..56].copy_from_slice(&invocation_abi::fingerprint(host_target_tag().unwrap(), 6));
+    bytes.splice(
+        136..136,
+        [
+            loops.len() as u64,
+            builders.len() as u64,
+            exported,
+            17,
+            allowance,
+        ]
+        .into_iter()
+        .chain(loops.iter().flatten().copied())
+        .chain(builders.iter().flatten().copied())
+        .flat_map(u64::to_le_bytes),
+    );
+    bytes
+}
+
+fn range(parent: u64, builder: u64, end: u64) -> [u64; 8] {
+    [parent, builder, 2, 0, 0, 0, end, u64::MAX]
+}
+
+#[test]
+fn composed_contract_checks_tables_and_bounds_without_allocating() {
+    let bytes = composition_record(
+        &[range(0, 0, 2), range(1, 0, 3), range(2, 0, 4)],
+        &[[0, 2, 5, 1]],
+        0,
+        512 * (1 + 9 + 1 + 12),
+    );
+    let (contract, allocation) = measured(|| CompactContract::parse(&bytes));
+    assert_eq!(allocation.attempts, 0);
+    let contract = contract.unwrap();
+    let (work, allocation) = measured(|| {
+        contract
+            .composition_work()
+            .unwrap()
+            .required(contract.fixed_work(), &[CompactInput::u64(7)])
+    });
+    assert_eq!(allocation.attempts, 0);
+    assert_eq!(
+        work,
+        Some(contract.fixed_work() + (2 + 6 + 24) * 17 + 2 * (1 + 2 + 6 + 24) * 24)
+    );
+    for (offset, wrong) in [
+        (136, usize::MAX as u64),
+        (144, 0),
+        (152, 1),
+        (160, 0),
+        (168, 7),
+        (176, 1),
+        (184, 1),
+        (192, 7),
+        (200, 1),
+        (216, 2),
+        (176 + 64 * 3, 1),
+        (184 + 64 * 3, 3),
+        (192 + 64 * 3, 7),
+    ] {
+        let mut bad = bytes.clone();
+        set(&mut bad, offset, wrong);
+        assert!(CompactContract::parse(&bad).is_err(), "offset {offset}");
+    }
+    assert!(CompactContract::parse(&bytes[..bytes.len() - 1]).is_err());
+}
+
+#[test]
+fn composed_work_distinguishes_activation_from_builder_capacity() {
+    let check = |loops: &[[u64; 8]], builders: &[[u64; 4]], allowance, expected: Option<u64>| {
+        let bytes = composition_record(loops, builders, 0, allowance);
+        let c = CompactContract::parse(&bytes).unwrap();
+        let work = c
+            .composition_work()
+            .unwrap()
+            .required(c.fixed_work(), &[CompactInput::u64(0)]);
+        assert_eq!(work, expected.map(|extra| c.fixed_work() + extra));
+    };
+    // Two independent roots.
+    check(
+        &[range(0, 0, 2), range(0, 1, 3)],
+        &[[0, 0, 5, 1], [1, 1, 7, 2]],
+        512 * (1 + 6 + 2 + 4),
+        Some(5 * 17 + 2 * 6 * (2 + 2 * 3 * 4)),
+    );
+    // One child builder with a four-byte element. Its copy length is three,
+    // although it can be activated twice.
+    check(
+        &[range(0, 0, 2), range(1, 1, 3)],
+        &[[0, 0, 5, 1], [1, 1, 7, 2]],
+        512 * (1 + 6 + 2 + 6 + 1),
+        Some(8 * 17 + 2 * 9 * (2 + 2 * 3 * 4)),
+    );
+    // An empty inner loop leaves all reached outer work chargeable.
+    check(
+        &[range(0, 0, 2), range(1, 0, 0)],
+        &[[0, 1, 5, 1]],
+        512 * (1 + 6 + 1 + 6),
+        Some(2 * 17),
+    );
+    // A zero ancestor precludes an otherwise overflowing inner product.
+    check(
+        &[range(0, 0, 0), range(1, 1, u64::MAX), range(2, 1, u64::MAX)],
+        &[[0, 0, 5, 1], [1, 2, 8, 2]],
+        512 * (1 + 9 + 2 + 12 + 1),
+        Some(0),
+    );
+    // Outer and middle work still overflow with no final output.
+    check(
+        &[range(0, 0, 1 << 32), range(1, 0, 1 << 32), range(2, 0, 0)],
+        &[[0, 2, 5, 1]],
+        512 * (1 + 9 + 1 + 12),
+        None,
+    );
+}

@@ -32,6 +32,19 @@ pub(super) struct SingleCollection {
 }
 
 impl SingleCollection {
+    pub(super) fn unsigned(
+        cursor: CollectionProgress,
+        collection: u32,
+        element: CompactPortKind,
+    ) -> Self {
+        Self {
+            cursor,
+            collection,
+            element,
+            domain: LayoutDomain::UnsignedRows,
+        }
+    }
+
     pub fn for_signature(mut self, wider: bool) -> Self {
         self.domain = if wider {
             LayoutDomain::UnsignedRows
@@ -108,30 +121,7 @@ pub(super) fn structure(
     let begin = definition.begin();
     let push = definition.push();
     let finish = definition.finish();
-    if !matches!(at(begin).action(), Action::CollectionBegin { collection } if *collection == id)
-        || !matches!(at(finish).action(), Action::CollectionFinish { collection } if *collection == id)
-    {
-        return Err(err(
-            begin,
-            "checked byte builder begin and finish must match the collection",
-        ));
-    }
-    let Action::CollectionPush { collection, value } = at(push).action() else {
-        return Err(err(
-            push,
-            "checked byte collection requires a U8 scalar push",
-        ));
-    };
-    if *collection != id {
-        return Err(err(push, "checked collection push names the wrong builder"));
-    }
-    let element = builder_element(
-        definition.kind(),
-        matches!(definition.result(), ResultKind::Materialized),
-        plan.values()[definition.output().get() as usize].definition(),
-        plan.values()[value.get() as usize].scalar_kind(),
-    )
-    .map_err(|reason| err(push, reason))?;
+    let element = verify_builder(plan, id)?;
     let dominates = |a, b| facts.strictly_dominates(a, b).unwrap_or(false);
     verify_lifetime(cursor, begin, finish, dominates).map_err(|(s, r)| err(s, r))?;
     let mut seen = BTreeSet::new();
@@ -170,6 +160,42 @@ pub(super) fn structure(
         element,
         domain: LayoutDomain::Bytes,
     })
+}
+
+pub(super) fn verify_builder(
+    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+    id: u32,
+) -> Result<CompactPortKind, NativeCompileError> {
+    let definition = &plan.collections()[id as usize];
+    let err = |site, reason| refuse(plan, site as usize, reason);
+    let at = |site| &plan.blocks()[site as usize];
+    let begin = definition.begin();
+    let push = definition.push();
+    let finish = definition.finish();
+    if !matches!(at(begin).action(), Action::CollectionBegin { collection } if *collection == id)
+        || !matches!(at(finish).action(), Action::CollectionFinish { collection } if *collection == id)
+    {
+        return Err(err(
+            begin,
+            "checked byte builder begin and finish must match the collection",
+        ));
+    }
+    let Action::CollectionPush { collection, value } = at(push).action() else {
+        return Err(err(
+            push,
+            "checked byte collection requires a U8 scalar push",
+        ));
+    };
+    if *collection != id {
+        return Err(err(push, "checked collection push names the wrong builder"));
+    }
+    builder_element(
+        definition.kind(),
+        matches!(definition.result(), ResultKind::Materialized),
+        plan.values()[definition.output().get() as usize].definition(),
+        plan.values()[value.get() as usize].scalar_kind(),
+    )
+    .map_err(|reason| err(push, reason))
 }
 
 fn verify_lifetime(
@@ -261,7 +287,7 @@ fn verify_body(
     Ok(())
 }
 
-fn control_action(facts: &Facts<'_>, source: SingleCollection, site: u32) -> bool {
+pub(super) fn control_action(facts: &Facts<'_>, source: SingleCollection, site: u32) -> bool {
     let plan = facts.plan();
     let cursor = source.cursor;
     let Loop::Collection(generator) = &plan.iterations()[cursor.iteration as usize] else {
