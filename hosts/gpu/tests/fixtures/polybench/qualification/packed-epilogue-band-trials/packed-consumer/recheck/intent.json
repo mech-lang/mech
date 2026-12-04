@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "packed-epilogue-hybrid-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-bands/hybrid/physical-work.json",
+      "sha256": "f429e4c972d96ba4331dc7f0cb5f453639d282d02325e99ec6889a327a63a759"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-bands/hybrid/edge-candidate/qualification.json",
+      "sha256": "43407aa2d331bc7fbbfa6954a1ce5c534fd381ff982dffb28ce9f822af74ec4c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-bands/hybrid/packed-bands-intent.md",
+      "sha256": "d958e327cfa91217f281c62a1b9dbb0ab2efe87666af845491b83e104cd96cb5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-bands/hybrid/measured.patch",
+      "sha256": "ae0925208fbb8ef41cafa71191291e62ef1dcfe354f0512f09b931afd1173832"
+    }
+  ],
+  "hypothesis": "Compute the producer from the original rows and store each completed result directly into packed lanes. Consume its private output in the next ordered product, and apply the terminal exact-row epilogue in each final store. The shape gate bounds both reduction lengths and admits complete four-row bands. Keep the existing automatic frame reservation.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

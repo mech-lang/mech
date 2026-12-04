@@ -1,0 +1,110 @@
+{
+  "A": {
+    "original": {
+      "object": {
+        "mech_compact_f64_products": 7040,
+        "mech_compact_closed_v2": 9088,
+        "mech_compact_f64_into_v1": 11008
+      },
+      "entry": {
+        "mech_compact_f64_products": 4295213312,
+        "mech_compact_closed_v2": 4295215360
+      },
+      "whole": {
+        "mech_compact_f64_products": 4295216512,
+        "mech_compact_closed_v2": 4295218560
+      }
+    },
+    "decoded": {
+      "object": {
+        "mech_compact_f64_products": 7040,
+        "mech_compact_closed_v2": 9088,
+        "mech_compact_f64_into_v1": 11008
+      },
+      "entry": {
+        "mech_compact_f64_products": 4295213312,
+        "mech_compact_closed_v2": 4295215360
+      },
+      "whole": {
+        "mech_compact_f64_products": 4295216512,
+        "mech_compact_closed_v2": 4295218560
+      }
+    }
+  },
+  "early": {
+    "original": {
+      "object": {
+        "mech_compact_f64_products": 7040,
+        "mech_compact_f64_products_packed": 9088,
+        "mech_compact_closed_v2": 11136,
+        "mech_compact_f64_into_v1": 13184
+      },
+      "entry": {
+        "mech_compact_f64_products": 4295211136,
+        "mech_compact_f64_products_packed": 4295213184,
+        "mech_compact_closed_v2": 4295215232
+      },
+      "whole": {
+        "mech_compact_f64_products": 4295214336,
+        "mech_compact_f64_products_packed": 4295216384,
+        "mech_compact_closed_v2": 4295218432
+      }
+    },
+    "decoded": {
+      "object": {
+        "mech_compact_f64_products": 7040,
+        "mech_compact_f64_products_packed": 9088,
+        "mech_compact_closed_v2": 11136,
+        "mech_compact_f64_into_v1": 13184
+      },
+      "entry": {
+        "mech_compact_f64_products": 4295211136,
+        "mech_compact_f64_products_packed": 4295213184,
+        "mech_compact_closed_v2": 4295215232
+      },
+      "whole": {
+        "mech_compact_f64_products": 4295214336,
+        "mech_compact_f64_products_packed": 4295216384,
+        "mech_compact_closed_v2": 4295218432
+      }
+    }
+  },
+  "B": {
+    "original": {
+      "object": {
+        "mech_compact_f64_products": 7040,
+        "mech_compact_closed_v2": 9088,
+        "mech_compact_f64_into_v1": 11136,
+        "mech_compact_f64_products_packed": 13568
+      },
+      "entry": {
+        "mech_compact_f64_products": 4295211264,
+        "mech_compact_closed_v2": 4295213312,
+        "mech_compact_f64_products_packed": 4295215360
+      },
+      "whole": {
+        "mech_compact_f64_products": 4295214464,
+        "mech_compact_closed_v2": 4295216512,
+        "mech_compact_f64_products_packed": 4295218560
+      }
+    },
+    "decoded": {
+      "object": {
+        "mech_compact_f64_products": 7040,
+        "mech_compact_closed_v2": 9088,
+        "mech_compact_f64_into_v1": 11136,
+        "mech_compact_f64_products_packed": 13568
+      },
+      "entry": {
+        "mech_compact_f64_products": 4295211264,
+        "mech_compact_closed_v2": 4295213312,
+        "mech_compact_f64_products_packed": 4295215360
+      },
+      "whole": {
+        "mech_compact_f64_products": 4295214464,
+        "mech_compact_closed_v2": 4295216512,
+        "mech_compact_f64_products_packed": 4295218560
+      }
+    }
+  }
+}

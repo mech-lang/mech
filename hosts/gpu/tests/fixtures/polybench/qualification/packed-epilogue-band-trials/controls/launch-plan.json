@@ -1,0 +1,639 @@
+{
+  "modes": [
+    "recorded",
+    "same-path",
+    "same-path-original-argv",
+    "same-path-resigned"
+  ],
+  "schedule": {
+    "whole": [
+      {
+        "roles": [
+          "A",
+          "C",
+          "B"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "recorded",
+          "same-path-original-argv",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "B",
+          "C"
+        ],
+        "modes": [
+          "same-path-original-argv",
+          "same-path",
+          "same-path-resigned",
+          "recorded"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "A",
+          "C"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path-original-argv",
+          "same-path",
+          "recorded"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "A",
+          "B"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path-original-argv",
+          "recorded",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "C",
+          "A"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path-original-argv",
+          "recorded",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "B",
+          "A"
+        ],
+        "modes": [
+          "recorded",
+          "same-path",
+          "same-path-resigned",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "B",
+          "C"
+        ],
+        "modes": [
+          "recorded",
+          "same-path-resigned",
+          "same-path-original-argv",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "A",
+          "B"
+        ],
+        "modes": [
+          "same-path-original-argv",
+          "same-path",
+          "recorded",
+          "same-path-resigned"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "B",
+          "A"
+        ],
+        "modes": [
+          "same-path-original-argv",
+          "same-path",
+          "recorded",
+          "same-path-resigned"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "C",
+          "B"
+        ],
+        "modes": [
+          "recorded",
+          "same-path-resigned",
+          "same-path-original-argv",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "A",
+          "C"
+        ],
+        "modes": [
+          "recorded",
+          "same-path-resigned",
+          "same-path-original-argv",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "C",
+          "A"
+        ],
+        "modes": [
+          "same-path-original-argv",
+          "recorded",
+          "same-path-resigned",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "A",
+          "C"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "recorded",
+          "same-path",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "A",
+          "B"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path",
+          "recorded",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "C",
+          "A"
+        ],
+        "modes": [
+          "same-path",
+          "recorded",
+          "same-path-original-argv",
+          "same-path-resigned"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "C",
+          "B"
+        ],
+        "modes": [
+          "same-path-original-argv",
+          "same-path-resigned",
+          "same-path",
+          "recorded"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "B",
+          "C"
+        ],
+        "modes": [
+          "same-path-original-argv",
+          "recorded",
+          "same-path-resigned",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "B",
+          "A"
+        ],
+        "modes": [
+          "same-path",
+          "same-path-original-argv",
+          "recorded",
+          "same-path-resigned"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "B",
+          "A"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path-original-argv",
+          "same-path",
+          "recorded"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "C",
+          "B"
+        ],
+        "modes": [
+          "same-path-original-argv",
+          "same-path-resigned",
+          "same-path",
+          "recorded"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "A",
+          "C"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path",
+          "same-path-original-argv",
+          "recorded"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "B",
+          "C"
+        ],
+        "modes": [
+          "recorded",
+          "same-path-resigned",
+          "same-path",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "A",
+          "B"
+        ],
+        "modes": [
+          "recorded",
+          "same-path",
+          "same-path-original-argv",
+          "same-path-resigned"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "C",
+          "A"
+        ],
+        "modes": [
+          "same-path-original-argv",
+          "recorded",
+          "same-path",
+          "same-path-resigned"
+        ]
+      }
+    ],
+    "entry": [
+      {
+        "roles": [
+          "A",
+          "B",
+          "C"
+        ],
+        "modes": [
+          "same-path",
+          "recorded",
+          "same-path-resigned",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "A",
+          "C"
+        ],
+        "modes": [
+          "recorded",
+          "same-path-original-argv",
+          "same-path",
+          "same-path-resigned"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "B",
+          "A"
+        ],
+        "modes": [
+          "same-path",
+          "recorded",
+          "same-path-resigned",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "C",
+          "A"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path-original-argv",
+          "recorded",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "C",
+          "B"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path",
+          "recorded",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "A",
+          "B"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "recorded",
+          "same-path",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "A",
+          "B"
+        ],
+        "modes": [
+          "same-path",
+          "recorded",
+          "same-path-resigned",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "A",
+          "C"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "recorded",
+          "same-path-original-argv",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "C",
+          "B"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "recorded",
+          "same-path-original-argv",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "B",
+          "A"
+        ],
+        "modes": [
+          "same-path",
+          "same-path-original-argv",
+          "recorded",
+          "same-path-resigned"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "C",
+          "A"
+        ],
+        "modes": [
+          "recorded",
+          "same-path",
+          "same-path-resigned",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "B",
+          "C"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path-original-argv",
+          "same-path",
+          "recorded"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "B",
+          "C"
+        ],
+        "modes": [
+          "same-path",
+          "same-path-resigned",
+          "recorded",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "A",
+          "B"
+        ],
+        "modes": [
+          "same-path-original-argv",
+          "recorded",
+          "same-path",
+          "same-path-resigned"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "A",
+          "C"
+        ],
+        "modes": [
+          "recorded",
+          "same-path-original-argv",
+          "same-path-resigned",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "C",
+          "A"
+        ],
+        "modes": [
+          "recorded",
+          "same-path-resigned",
+          "same-path-original-argv",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "B",
+          "A"
+        ],
+        "modes": [
+          "same-path",
+          "same-path-original-argv",
+          "same-path-resigned",
+          "recorded"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "C",
+          "B"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path",
+          "same-path-original-argv",
+          "recorded"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "A",
+          "C"
+        ],
+        "modes": [
+          "recorded",
+          "same-path",
+          "same-path-resigned",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "B",
+          "C",
+          "A"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path",
+          "recorded",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "B",
+          "C"
+        ],
+        "modes": [
+          "recorded",
+          "same-path-resigned",
+          "same-path",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "B",
+          "A"
+        ],
+        "modes": [
+          "same-path-resigned",
+          "same-path-original-argv",
+          "recorded",
+          "same-path"
+        ]
+      },
+      {
+        "roles": [
+          "A",
+          "C",
+          "B"
+        ],
+        "modes": [
+          "same-path",
+          "same-path-resigned",
+          "recorded",
+          "same-path-original-argv"
+        ]
+      },
+      {
+        "roles": [
+          "C",
+          "A",
+          "B"
+        ],
+        "modes": [
+          "recorded",
+          "same-path-resigned",
+          "same-path-original-argv",
+          "same-path"
+        ]
+      }
+    ]
+  },
+  "comparison": "planning before native calls"
+}

@@ -1,0 +1,1 @@
+Compute the producer from the original rows and store each completed result directly into packed lanes. Consume its private output in the next ordered product, and apply the terminal exact-row epilogue in each final store. The shape gate bounds both reduction lengths and admits complete four-row bands. Keep the existing automatic frame reservation.
