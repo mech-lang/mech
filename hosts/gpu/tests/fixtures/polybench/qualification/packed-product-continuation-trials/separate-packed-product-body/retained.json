@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The ordinary compiled-entry gain reproduced in fresh confirmation. The complete-call effect is inconclusive.",
+  "scope": [
+    "3mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/placement-compiler",
+      "sha256": "795a99a026f04e7b7cd33658a674f68dec6590dd02b7a1af56080e84cdf4d693"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-compiler",
+      "sha256": "74f9138ada8d688c9a85249d37db56c0c64cec2d3bbaf1cdccfc3be3b5f43364"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/intent.json",
+    "sha256": "f6806f0bac10e645fc8b220ab0f82c1d60a705ceff6418cd7aceddd0a01b7c7f"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/plan.json",
+    "sha256": "23b1a1c4c777dc7121eab0c6505ac2dbf5d13d009da718353dadae65f662c60e"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/screen-whole/result.json",
+        "sha256": "98312eb10cdcaf7fd4487bbee0aeef3787c16ecb3ddf1416f2469046e50f1858"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/screen-whole/observations.jsonl",
+        "sha256": "6654113e400021d3c74b2d5cfd21057dac3629bc06ef1e1c1774c811a2b5c8f5"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/screen-entry/result.json",
+        "sha256": "8e95f03adddcacab435bc337c4dc816176c3bc6f63fac16aa3f696b771fdc8cc"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/screen-entry/observations.jsonl",
+        "sha256": "26cde51aacfa4ffd7e4ffaa5c74c9f66b202fe6e184c115697827b0efd76daf4"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/confirm-whole/result.json",
+        "sha256": "6b99d64f384e9bcdfb9fb1ba187c3a7bceb34104c0c8c2c8fb445f33c332c22c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/confirm-whole/observations.jsonl",
+        "sha256": "1bbaa6c16cf1d3eea449516ae39d02b682f630845fde76a6154542a91d672f32"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/confirm-entry/result.json",
+        "sha256": "b7d15e8ca8f3070e2d1097b0c9718a0a5ba80ca8c85d7bd65d20bbe2cc44880c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body/confirm-entry/observations.jsonl",
+        "sha256": "7e5b8b0f5227985391a5ccf02a8756558efd55a41bbbede7577d70948d325b1f"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/separate-packed-product-body-pooled-confirmations.json",
+      "sha256": "f6fbe23b3c2d2c8fe377b70c0d0e39c51304a040bacfa5f0c919cdf25b088088"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-edge/qualification.json",
+      "sha256": "4690a7dd2d4ee32243c30d1171c5f45fb8817a55eda202328ed41c9dce83796e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-physical-work.json",
+      "sha256": "208b11616c5977333801e1b14f04b6dc7d7400a44eb39979aa897d842c0138ff"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

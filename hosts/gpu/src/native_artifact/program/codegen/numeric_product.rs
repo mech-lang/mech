@@ -7,6 +7,9 @@ use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntC
 use cranelift_frontend::FunctionBuilder;
 #[path = "numeric_product_gram.rs"]
 pub(in crate::native_artifact::program) mod gram;
+#[path = "numeric_product_packed_rows.rs"]
+pub(in crate::native_artifact::program) mod packed_rows;
+
 #[path = "numeric_product_rows.rs"]
 mod rows;
 

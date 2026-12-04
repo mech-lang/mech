@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "packed-product-continuation",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/physical-work.json",
+      "sha256": "ec3e068a284506bcce60f55903162f8d6985f611ea205aaf776b6e3ad200574d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/edge-candidate/qualification.json",
+      "sha256": "83797e7010ed526a0e929db6a86b922cc1c79b46cef418cf7634fbadd3c77985"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/packed-product-continuation-intent.md",
+      "sha256": "ade400ffbdf935e2ca74ca582a11e01a5ced9bb8ebd802dd2652cef7a15931f4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/measured-source.patch",
+      "sha256": "9ca5bf43431a58befb836ed5416bbfd2e842258edd2d9aaebc4b9122e451d5cb"
+    }
+  ],
+  "hypothesis": "Keep the private sole-use producer in four-row packed bands and consume its ordered terms directly. Reuse the verified free end of the same stack tier and qualify the existing dynamic row-major path.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

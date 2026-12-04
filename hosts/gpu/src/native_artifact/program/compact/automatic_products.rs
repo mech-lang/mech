@@ -316,15 +316,42 @@ fn prepare(
     })
 }
 
+/// The selected intermediate stays private and appears exactly once in the
+/// physical operand graph, as the final product's left input.
+fn packed_left_edge(plan: &Plan) -> Option<(usize, usize)> {
+    let consumer_at = plan.steps.len().checked_sub(1)?;
+    let consumer = &plan.steps[consumer_at];
+    if consumer.placement != Placement::Result
+        || plan.steps.iter().any(|step| {
+            !matches!(step.op, Op::Product) || !step.transpose_checks.is_empty()
+        })
+    {
+        return None;
+    }
+    let left = consumer.operands[0];
+    let (producer_at, _) = plan.steps[..consumer_at].iter().enumerate().find(|(_, step)| {
+        step.output == left && matches!(step.placement, Placement::Scratch(_))
+    })?;
+    let uses = plan.steps.iter().flat_map(|step| step.operands).filter(|&word| word == left).count();
+    (uses == 1).then_some((producer_at, consumer_at))
+}
+
 fn body<M: Module>(
     module: &mut M,
     plan: &Plan,
     bytes: usize,
     stream_column: bool,
     row_tiling: Option<row_tiles::Schedule<'_>>,
+    packed_edge: Option<(usize, usize, usize)>,
 ) -> Result<(FuncId, Json), NativeCompileError> {
-    let signature = signature(module, 2 + usize::from(row_tiling.is_some()), 0);
-    let symbol = if stream_column { STREAM_BODY } else { BODY };
+    let signature = signature(module, 2 + usize::from(row_tiling.is_some() || packed_edge.is_some()), 0);
+    let symbol = if stream_column {
+        STREAM_BODY
+    } else if packed_edge.is_some() {
+        "mech_compact_f64_products_packed"
+    } else {
+        BODY
+    };
     let id = module
         .declare_function(symbol, Linkage::Local, &signature)
         .map_err(backend)?;
@@ -403,7 +430,18 @@ fn body<M: Module>(
                 let done = b.create_block();
                 let left = pointers[&step.operands[0]];
                 let right = pointers[&step.operands[1]];
-                if buffered_chain {
+                if let Some((producer, _, scratch_offset)) =
+                    packed_edge.filter(|&(producer, consumer, _)| i == producer || i == consumer)
+                {
+                    let rows = b.block_params(entry)[2];
+                    let packs_output = i == producer;
+                    let scratch = packs_output
+                        .then(|| b.ins().iadd_imm(slots[0], scratch_offset as i64));
+                    numeric_product::packed_rows::emit_admitted(
+                        &mut b, left, right, destination, rows, columns, inner,
+                        scratch, packs_output, done,
+                    );
+                } else if buffered_chain {
                     numeric_product::emit_buffered_chain(
                         &mut b, left, right, destination, count, columns, inner, done,
                     );
@@ -480,6 +518,7 @@ fn wrapper<M: Module>(
     name: &str,
     body: FuncId,
     streamed_body: Option<FuncId>,
+    packed: Option<(FuncId, (usize, usize, usize))>,
     row_tiled: bool,
     fallback: Option<FuncId>,
 ) -> Result<Json, NativeCompileError> {
@@ -603,6 +642,31 @@ fn wrapper<M: Module>(
             }
             dst
         };
+        let packed = packed.map(|(function, (producer, _, scratch_offset))| {
+            let p = plan.inputs.len() + 3 * producer;
+            let producer_columns = ready.arguments[p + 1];
+            let producer_inner = ready.arguments[p + 2];
+            let mut eligible = numeric_product::packed_rows::admits(
+                &mut b, ready.result.rows, producer_columns, producer_inner, ready.result.columns,
+            );
+            let offsets = plan.inputs.len() + 3 * product_count(plan);
+            for (i, step) in plan.steps.iter().enumerate() {
+                if let Placement::Scratch(slot) = step.placement {
+                    let offset = if slot == 0 {
+                        b.ins().iconst(types::I64, 0)
+                    } else {
+                        ready.arguments[offsets + slot - 1]
+                    };
+                    let extent = b.ins().imul_imm(ready.counts[i], 8);
+                    let end = b.ins().iadd(offset, extent);
+                    let fits = b.ins().icmp_imm(
+                        IntCC::UnsignedLessThanOrEqual, end, scratch_offset as i64,
+                    );
+                    eligible = b.ins().band(eligible, fits);
+                }
+            }
+            (function, eligible)
+        });
         let packet = frame(&mut b, ready.arguments.len() * 8)?;
         for (i, arg) in ready.arguments.into_iter().enumerate() {
             b.ins().store(MemFlags::new(), arg, packet, offset(i)?);
@@ -618,6 +682,19 @@ fn wrapper<M: Module>(
             b.ins().call(streamed, &[packet, pointer]);
             b.ins().jump(complete, &[]);
             b.switch_to_block(buffered);
+            b.ins().call(kernel, &[packet, pointer]);
+            b.ins().jump(complete, &[]);
+            b.switch_to_block(complete);
+        } else if let Some((packed_body, eligible)) = packed {
+            let alternate = b.create_block();
+            let ordinary = b.create_block();
+            let complete = b.create_block();
+            b.ins().brif(eligible, alternate, &[], ordinary, &[]);
+            b.switch_to_block(alternate);
+            let packed = module.declare_func_in_func(packed_body, b.func);
+            b.ins().call(packed, &[packet, pointer, ready.result.rows]);
+            b.ins().jump(complete, &[]);
+            b.switch_to_block(ordinary);
             b.ins().call(kernel, &[packet, pointer]);
             b.ins().jump(complete, &[]);
             b.switch_to_block(complete);
@@ -702,9 +779,22 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
 ) -> Result<Json, NativeCompileError> {
     let bytes = plan.fixed_scratch_bytes.unwrap_or(STACK_LIMIT);
     let row_tiling = row_tiles::Schedule::derive(plan);
-    let (math, math_info) = body(module, plan, bytes, false, row_tiling)?;
+    let (math, math_info) = body(module, plan, bytes, false, row_tiling, None)?;
+    let packed_edge = if module.isa().name() == "aarch64"
+        && cfg!(target_endian = "little")
+        && let Some((producer, consumer)) = packed_left_edge(plan)
+        && let Some(capacity) = bytes.checked_sub(numeric_product::packed_rows::SCRATCH_BYTES)
+    {
+        Some((producer, consumer, capacity & !15))
+    } else {
+        None
+    };
+    let packed = packed_edge
+        .map(|edge| body(module, plan, bytes, false, None, Some(edge)))
+        .transpose()?;
+    let packed_dispatch = packed.as_ref().map(|(id, _)| *id).zip(packed_edge);
     let streamed = plan.streams_column_product()
-        .then(|| body(module, plan, 0, true, None))
+        .then(|| body(module, plan, 0, true, None, None))
         .transpose()?;
     let streamed_body = streamed.as_ref().map(|(id, _)| *id);
     let call = wrapper(
@@ -717,6 +807,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         symbol,
         math,
         streamed_body,
+        packed_dispatch,
         row_tiling.is_some(),
         Some(fallback),
     )?;
@@ -730,6 +821,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         DIRECT,
         math,
         streamed_body,
+        packed_dispatch,
         row_tiling.is_some(),
         None,
     )?;
@@ -737,6 +829,12 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
+    if let Some((_, arithmetic)) = packed {
+        info["packed_intermediate"] = json!({
+            "arithmetic": arithmetic,
+            "selection": "complete four-row bands in an admitted private sole-use left operand",
+        });
+    }
     if let Some((_, arithmetic)) = streamed {
         info["streamed_column_product"] = json!({
             "arithmetic": arithmetic,
