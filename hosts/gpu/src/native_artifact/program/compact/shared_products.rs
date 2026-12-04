@@ -14,7 +14,7 @@ use crate::native_artifact::{
         prepare::{numeric_binary::Kind, numeric_product_packs::Candidate},
     },
 };
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::Module;
 use mech_engine::native_artifact::{
@@ -113,6 +113,45 @@ fn retained_port(
             packet_offset: 0,
         },
     ))
+}
+
+/// The caller has admitted a nonempty matrix. Either of its extents fits
+/// inside the admitted cell count, so the corresponding column byte size
+/// is representable without another checked rows-by-columns multiply.
+fn read_column(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    layout: &Layout,
+    port: Source,
+    length: Value,
+    error: Block,
+) -> Result<View, NativeCompileError> {
+    let [data, len, capacity, rows, columns, owner] = arrays::read(words, b, layout, port)
+        .try_into()
+        .map_err(|_| crate::native_artifact::compiler::backend(
+            "compact F64 column requires a typed array view",
+        ))?;
+    let same_length = b.ins().icmp(IntCC::Equal, len, length);
+    let same_rows = b.ins().icmp(IntCC::Equal, rows, length);
+    let one_column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+    let initialized = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, length);
+    let borrowed = b.ins().icmp_imm(IntCC::Equal, owner, 0);
+    let shape = b.ins().band(same_length, same_rows);
+    let size = b.ins().band(one_column, initialized);
+    let valid = b.ins().band(shape, size);
+    let valid = b.ins().band(valid, borrowed);
+    guard(b, valid, error, INVALID);
+
+    let low = b.ins().band_imm(data, 7);
+    let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
+    let nonnull = b.ins().icmp_imm(IntCC::NotEqual, data, 0);
+    let bytes = b.ins().imul_imm(length, 8);
+    let (_, overflow) = b.ins().uadd_overflow(data, bytes);
+    let in_range = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+    let address = b.ins().band(aligned, nonnull);
+    let address = b.ins().band(address, in_range);
+    guard(b, address, error, INVALID);
+    Ok(View { data, len, capacity, rows, columns, owner })
 }
 
 impl Plan {
@@ -258,6 +297,14 @@ impl Plan {
         // Inspecting borrowed descriptors has no side effects. The terminal
         // reservation rejects a caller-funded workspace before it reserves
         // any storage, then the ordinary path reports the precise failure.
+        // Four distinct column operands can reuse the matrix extent. Keep
+        // the existing admission for smaller and aliased operand sets.
+        let reuse_column_extent = self.fields.iter()
+            .flat_map(|field| std::iter::once(field.factor).chain(field.bias.map(|bias| bias.value)))
+            .filter(|&port| port != self.matrix)
+            .map(|port| port.get())
+            .collect::<BTreeSet<_>>()
+            .len() == 4;
         let mut views = BTreeMap::new();
         let ports = std::iter::once(self.matrix)
             .chain(self.fields.iter().map(|f| f.factor))
@@ -267,6 +314,9 @@ impl Plan {
                     .filter_map(|f| f.bias.map(|bias| bias.value)),
             );
         for port in ports {
+            if reuse_column_extent && port != self.matrix {
+                continue;
+            }
             if let std::collections::btree_map::Entry::Vacant(entry) = views.entry(port.get()) {
                 let view = View::read(b, words, layout, port, rejected)?;
                 let borrowed = b.ins().icmp_imm(IntCC::Equal, view.owner, 0);
@@ -275,6 +325,7 @@ impl Plan {
             }
         }
         let matrix = &views[&self.matrix.get()];
+        let matrix_data = matrix.data;
         let rows = matrix.rows;
         let columns = matrix.columns;
         let zero = b.ins().iconst(types::I64, 0);
@@ -288,17 +339,27 @@ impl Plan {
         let mut lengths = [rows; 2];
         lengths[reverse] = columns;
         for (i, field) in self.fields.iter().enumerate() {
-            let rhs = &views[&field.factor.get()];
-            for (a, c) in [(rhs.rows, lengths[1 - i]), (rhs.columns, one)] {
-                let same = b.ins().icmp(IntCC::Equal, a, c);
-                guard(b, same, rejected, INVALID);
+            if reuse_column_extent {
+                let column = read_column(b, words, layout, field.factor, lengths[1 - i], rejected)?;
+                views.insert(field.factor.get(), column);
+            } else {
+                let rhs = &views[&field.factor.get()];
+                for (a, c) in [(rhs.rows, lengths[1 - i]), (rhs.columns, one)] {
+                    let same = b.ins().icmp(IntCC::Equal, a, c);
+                    guard(b, same, rejected, INVALID);
+                }
             }
             field.factory.check_shape(b, [lengths[i], one], rejected);
             if let Some(bias) = field.bias {
-                let v = &views[&bias.value.get()];
-                for (a, c) in [(v.rows, lengths[i]), (v.columns, one)] {
-                    let same = b.ins().icmp(IntCC::Equal, a, c);
-                    guard(b, same, rejected, INVALID);
+                if reuse_column_extent {
+                    let column = read_column(b, words, layout, bias.value, lengths[i], rejected)?;
+                    views.insert(bias.value.get(), column);
+                } else {
+                    let v = &views[&bias.value.get()];
+                    for (a, c) in [(v.rows, lengths[i]), (v.columns, one)] {
+                        let same = b.ins().icmp(IntCC::Equal, a, c);
+                        guard(b, same, rejected, INVALID);
+                    }
                 }
                 let representable =
                     b.ins()
@@ -323,7 +384,7 @@ impl Plan {
         let results = arrays.allocate_f64_output_pair(module, b, lengths, sites, rejected)?;
         let factors = [self.forward, reverse].map(|i| views[&self.fields[i].factor.get()].data);
         let destinations = [self.forward, reverse].map(|i| results[i][0]);
-        shared_matvec::ordered_pair(b, matrix.data, factors, destinations, rows, columns, true);
+        shared_matvec::ordered_pair(b, matrix_data, factors, destinations, rows, columns, true);
         for (i, f) in self.fields.iter().enumerate() {
             arrays.source(f.product);
             arrays.work(b, arrays::work_events::CELLS, |_| lengths[i]);
