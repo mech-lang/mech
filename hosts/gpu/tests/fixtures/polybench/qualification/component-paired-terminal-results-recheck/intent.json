@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "paired-terminal-results-recheck",
+  "optimization_cases": [
+    "bicg"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/paired-terminal-results-intent.md",
+      "sha256": "cf0a1d8450e55097ec9474ffc4d21202cbff93d7a0a6f0effa554cd87bfb319e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/paired-terminal-results-physical.json",
+      "sha256": "e1cf1733f84a786a73dbb279d9d771bb5af671d70c2432ccee0aa5e4a0121574"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/edge/qualification.json",
+      "sha256": "2cef72782f6718ee2e1a16e633d7346b2db1e7e6e9fd4378c79bc91dbe2d32ed"
+    }
+  ],
+  "hypothesis": "Use one aligned backing for both terminal F64 result columns in a proved shared matrix-vector computation. The independent owners, source-order failures, logical allocation charges and original arithmetic are preserved. The existing inline owner path removes physical backing and registry allocations for plain products as well as biased products.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,1 @@
+Use one aligned backing for both terminal F64 result columns in a proved shared matrix-vector computation. The independent owners, source-order failures, logical allocation charges and original arithmetic are preserved. The existing inline owner path removes physical backing and registry allocations for plain products as well as biased products.
