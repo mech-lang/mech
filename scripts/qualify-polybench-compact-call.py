@@ -29,7 +29,8 @@ def compact_runtime_flags(obj):
     symbols = {row.split()[-1].lstrip("_") for row in imports if row.strip()}
     pair = ["--cfg", 'feature="compact-native-paired-outputs"']
     grouped = "mech_compact_allocate_f64_output_group" in symbols
-    single = bool(symbols & {"mech_compact_allocate_owned_inline_f64_output",
+    wide = "mech_compact_allocate_owned_row_product_output" in symbols
+    single = wide or bool(symbols & {"mech_compact_allocate_owned_inline_f64_output",
                              "mech_compact_writable_inline_f64"})
     inline = single or bool(symbols & {"mech_compact_allocate_inline_f64_output_pair",
                              "mech_compact_allocate_owned_inline_f64_output_pair"})
@@ -41,6 +42,8 @@ def compact_runtime_flags(obj):
         pair.extend(["--cfg", 'feature="compact-native-inline-pair"'])
     if single:
         pair.extend(["--cfg", 'feature="compact-native-inline-single"'])
+    if wide:
+        pair.extend(["--cfg", 'feature="compact-native-inline-wide"'])
     return pair
 
 

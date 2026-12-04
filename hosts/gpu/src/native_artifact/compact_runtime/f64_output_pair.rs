@@ -18,7 +18,7 @@ const INLINE_BYTES: usize = super::INLINE_F64_CELLS * size_of::<f64>();
 /// An uninitialized, stable reservation in the ordinary owner storage.
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 #[repr(C, align(16))]
-pub(super) struct InlineStorage(std::mem::MaybeUninit<[u8; INLINE_BYTES]>);
+pub(super) struct InlineStorage(std::mem::MaybeUninit<[u8; INLINE_STORAGE_BYTES]>);
 
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 impl InlineStorage {
@@ -678,24 +678,7 @@ pub unsafe extern "C" fn mech_compact_allocate_owned_inline_f64_output(
         let bytes = length * CELL_BYTES;
         if let Some(payload) = OutputPair::inline_block(heap, bytes) {
             let owner = heap.owner_storage().expect("inline backing has owner storage");
-            // SAFETY: the reservation is empty, the first descriptor is
-            // vacant, and the payload is a disjoint aligned span of `bytes`.
-            unsafe {
-                owner.as_ptr().write(Owner {
-                    references: 1,
-                    slot: 0,
-                    data: payload.cast(),
-                    capacity: length,
-                    stride: CELL_BYTES,
-                    alignment_and_mapping: INLINE_SINGLE_TAG,
-                });
-            }
-            heap.first_owner = owner.as_ptr();
-            heap.account_allocation(bytes, false);
-            return super::BackingResult {
-                data: payload as u64,
-                owner_or_status: owner.as_ptr() as u64,
-            };
+            return unsafe { initialize_inline_single(heap, owner, payload.cast(), length) };
         }
     }
     allocate_owned_single(heap, length)
@@ -963,5 +946,154 @@ mod inline_writable_tests {
         assert_eq!(heap.counters.initialized_bytes_copied, 48);
         assert_eq!(unsafe { heap.release(copied.owner_or_status as *mut Owner) }, Ok(()));
         assert_eq!(heap.counters.live_payload_bytes, 0);
+    }
+}
+
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+const INLINE_STORAGE_BYTES: usize = if cfg!(feature = "compact-native-inline-wide") {
+    4 * 1024
+} else {
+    INLINE_BYTES
+};
+
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+))]
+#[inline(always)]
+unsafe fn initialize_inline_single(
+    heap: &mut Heap<'_>, owner: NonNull<Owner>, data: *mut u8, length: usize,
+) -> super::BackingResult {
+    // SAFETY: the caller checked the vacant record and the disjoint aligned
+    // payload range under the heap's exclusive owner-storage loan.
+    unsafe {
+        owner.as_ptr().write(Owner {
+            references: 1,
+            slot: 0,
+            data,
+            capacity: length,
+            stride: size_of::<f64>(),
+            alignment_and_mapping: INLINE_SINGLE_TAG,
+        });
+    }
+    heap.first_owner = owner.as_ptr();
+    heap.account_allocation(length * size_of::<f64>(), false);
+    super::BackingResult { data: data as u64, owner_or_status: owner.as_ptr() as u64 }
+}
+
+/// Reserve the terminal result in the automatic heap's aligned owner storage.
+/// The ordinary owned allocation still serves bounded and occupied heaps.
+/// # Safety
+/// The caller owns this heap exclusively and fully initializes the payload
+/// before publishing it. Each set bit identifies the data word of a readable
+/// matrix view whose length is the following word. The packet is aligned,
+/// readable through all recorded fields, and disjoint from the heap loan.
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-wide")
+))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_owned_row_product_output(
+    context: *mut Heap<'_>, length: usize, input: *const u64, matrix_fields: u64,
+) -> super::BackingResult {
+    let Some(heap) = (unsafe { context.as_mut() }) else {
+        return Err(INVALID).into();
+    };
+    if length == 0 {
+        return Ok([align_of::<f64>() as u64, 0, 0, 1, 0, 0]).into();
+    }
+    if length <= INLINE_STORAGE_BYTES / size_of::<f64>()
+        && heap.first_owner.is_null()
+        && heap.registry.is_none()
+        && let Some(owner) = heap.owner_storage()
+    {
+        let start = owner.addr().get();
+        let end = start.checked_add(size_of::<super::OwnerStorage>());
+        if let Some(end) = end
+            && unsafe { disjoint_product_inputs(input, matrix_fields, start, end) }
+        {
+            let storage = owner.cast::<super::OwnerStorage>();
+            // SAFETY: the live loan covers all of the uninitialized reservation.
+            let data = unsafe { ptr::addr_of_mut!((*storage.as_ptr()).inline_pair).cast::<u8>() };
+            return unsafe { initialize_inline_single(heap, owner, data, length) };
+        }
+    }
+    allocate_owned_single(heap, length)
+}
+
+/// The set bits come from the compiler's current packet layout.
+/// Each reached span is checked independently against the owner loan.
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-wide")
+))]
+unsafe fn disjoint_product_inputs(
+    input: *const u64, mut fields: u64, start: usize, end: usize,
+) -> bool {
+    while fields != 0 {
+        let at = fields.trailing_zeros() as usize;
+        fields &= fields - 1;
+        // SAFETY: the compiler supplied the data and length word positions.
+        let (data, length) = unsafe { (*input.add(at) as usize, *input.add(at + 1) as usize) };
+        if length == 0 {
+            continue;
+        }
+        let Some(limit) = length.checked_mul(size_of::<f64>()).and_then(|bytes| data.checked_add(bytes)) else {
+            return false;
+        };
+        if data < end && start < limit {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_os = "macos", feature = "compact-native-inline-wide"))]
+mod inline_wide_tests {
+    use super::*;
+    use crate::native_artifact::compact_runtime::{OwnerStorage, mech_compact_release_owner};
+
+    #[test]
+    fn wide_result_uses_a_vacant_disjoint_loan_and_releases_normally() {
+        let mut storage = OwnerStorage::default();
+        let payload = ptr::addr_of_mut!(storage.inline_pair).cast::<u64>();
+        let capacity = INLINE_STORAGE_BYTES / size_of::<f64>();
+        let borrowed = [0x8000_0000_0000_0000u64, 0x7ff8_0000_0000_0019];
+        let input = [borrowed.as_ptr() as u64, borrowed.len() as u64];
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let result = unsafe { mech_compact_allocate_owned_row_product_output(&mut heap, capacity, input.as_ptr(), 1) };
+        assert_eq!(result.data, payload as u64);
+        assert_eq!(heap.counters.live_payload_bytes, INLINE_STORAGE_BYTES as u64);
+        let first = result.owner_or_status as *mut Owner;
+        let occupied = unsafe { mech_compact_allocate_owned_row_product_output(&mut heap, 3, input.as_ptr(), 1) };
+        assert_ne!(occupied.data, result.data);
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, occupied.owner_or_status as *mut Owner) }, 0);
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, first) }, 0);
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+
+        // Attest an input covering the inline payload. Acquisition must leave it readable.
+        unsafe { payload.write(borrowed[0]) };
+        let before = payload as usize;
+        let overlapping_input = [before as u64, 1];
+        let overlap = unsafe {
+            mech_compact_allocate_owned_row_product_output(&mut heap, 2, overlapping_input.as_ptr(), 1)
+        };
+        assert_ne!(overlap.data, before as u64);
+        assert_eq!(unsafe { payload.read() }, borrowed[0]);
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, overlap.owner_or_status as *mut Owner) }, 0);
+        let larger = unsafe { mech_compact_allocate_owned_row_product_output(&mut heap, capacity + 1, input.as_ptr(), 1) };
+        assert_ne!(larger.data, payload as u64);
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, larger.owner_or_status as *mut Owner) }, 0);
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+    }
+
+    #[test]
+    fn separate_borrows_can_straddle_the_loan() {
+        let packet = [256u64, 4, 4096, 16, 1024, 0];
+        let matrix_fields = 0b010101;
+        assert!(unsafe { disjoint_product_inputs(packet.as_ptr(), matrix_fields, 1024, 2048) });
+        assert!(!unsafe { disjoint_product_inputs(packet.as_ptr(), matrix_fields, 4000, 4100) });
+        let overflow = [u64::MAX - 7, 2];
+        assert!(!unsafe { disjoint_product_inputs(overflow.as_ptr(), 1, 1024, 2048) });
     }
 }
