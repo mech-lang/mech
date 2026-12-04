@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The ordinary compiled-entry gain reproduced in fresh confirmation. The complete-call effect is inconclusive.",
+  "scope": [
+    "3mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/placement-compiler",
+      "sha256": "795a99a026f04e7b7cd33658a674f68dec6590dd02b7a1af56080e84cdf4d693"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-compiler",
+      "sha256": "74f9138ada8d688c9a85249d37db56c0c64cec2d3bbaf1cdccfc3be3b5f43364"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/intent.json",
+    "sha256": "b0a6cf4796d8c90890c1f5ae56d27a7ea3e6ffc2e8ea986a166de75def27b4a2"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/plan.json",
+    "sha256": "1708171a3d8ff012a9a184ed3fa34df8e850cabfb9da2ab6a68162ae73f4885b"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/screen-whole/result.json",
+        "sha256": "44e9eb9edf77a66c3807f17a02fe2844927caeae7200462752ae5dc452fa12a6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/screen-whole/observations.jsonl",
+        "sha256": "835e4dc460385e4ca79e28fbf8f1aca745a2cc1153347c933e4dae9b8481bef3"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/screen-entry/result.json",
+        "sha256": "0d74474f570fd1e4a099b7b328bbc615b7c2f95c3caa3a4eee47da04a48b7396"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/screen-entry/observations.jsonl",
+        "sha256": "6be0adc7218b0713d714ecabbdd314e4da823c4e1b33424b567b34991a560000"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/confirm-whole/result.json",
+        "sha256": "1d88d21993bcdd8e31a2ffb71c38577ab280cc08a5871e9ab793f8de8049dd60"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/confirm-whole/observations.jsonl",
+        "sha256": "cdfe7843d8f180d05512c47278c914d8ab417c8823f912c5b497dd1164f67fc7"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/confirm-entry/result.json",
+        "sha256": "9fdacf5c12c6f78f7f86fac0d23df7bd7743365558ce1ad40508b1d0692d1ed5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/studies/separate-packed-product-body-recheck/confirm-entry/observations.jsonl",
+        "sha256": "305fc2d09c05750e3cab82686a14977a4a4eb3df00bcfaef701beff81369c45a"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/separate-packed-product-body-pooled-confirmations.json",
+      "sha256": "f6fbe23b3c2d2c8fe377b70c0d0e39c51304a040bacfa5f0c919cdf25b088088"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-edge/qualification.json",
+      "sha256": "4690a7dd2d4ee32243c30d1171c5f45fb8817a55eda202328ed41c9dce83796e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-physical-work.json",
+      "sha256": "208b11616c5977333801e1b14f04b6dc7d7400a44eb39979aa897d842c0138ff"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
