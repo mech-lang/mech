@@ -1,5 +1,5 @@
 use super::{Root, invalid};
-use crate::native_artifact::{CompactPort, CompactPortKind, NativeCompileError, compiler::backend};
+use crate::native_artifact::{CompactPort, NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, StackSlotData, StackSlotKind, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataDescription, DataId, FuncId, Module};
@@ -44,7 +44,7 @@ pub(super) fn define<M: Module>(
         let dst = i32::try_from(port.word_offset * 8).map_err(backend)?;
         let payload = b.ins().load(types::I64, MemFlags::trusted(), args, src - 8);
         b.ins().stack_store(payload, slot, dst);
-        if port.kind == CompactPortKind::U8 {
+        if port.kind.element_bytes().is_some() {
             let len = b.ins().load(types::I64, MemFlags::trusted(), args, src);
             for (i, v) in [len, len, one, len, zero].into_iter().enumerate() {
                 b.ins().stack_store(v, slot, dst + (i as i32 + 1) * 8);

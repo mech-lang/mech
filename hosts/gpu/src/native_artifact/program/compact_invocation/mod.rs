@@ -11,19 +11,21 @@ pub(in crate::native_artifact::program) mod iteration_work;
 mod tests;
 
 use crate::native_artifact::NativeExecutionError;
-pub use crate::native_artifact::compact_runtime::CompactOwnedBytes;
+pub use crate::native_artifact::compact_runtime::{
+    CompactOwnedBytes, CompactOwnedU16Row, CompactOwnedU32Row, CompactOwnedU64Row,
+};
 pub use binding::{LinkedCompactProgram, NativeCompactModule};
 pub use contract::{CompactContract, CompactPort, CompactPortKind, CompactShape};
 use core::marker::PhantomData;
 pub use mech_engine::native_artifact::NativeScalarValue;
 
-/// A typed scalar or a shared loan of initialized bytes for one synchronous call.
+/// A typed scalar or a shared loan of an initialized unsigned row for one synchronous call.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct CompactInput<'a> {
     tag: u64,
     payload: [u64; 2],
-    borrow: PhantomData<&'a [u8]>,
+    borrow: PhantomData<&'a ()>,
 }
 
 impl<'a> CompactInput<'a> {
@@ -49,12 +51,28 @@ impl<'a> CompactInput<'a> {
             NativeScalarValue::F64(mech_core::snapshot::F64Bits::from_bits(value.to_bits())),
         )
     }
-    pub fn bytes(value: &'a [u8]) -> Self {
+    fn row<T>(tag: CompactPortKind, value: &'a [T]) -> Self {
         Self {
-            tag: CompactPortKind::U8 as u64,
+            tag: tag as u64,
             payload: [value.as_ptr() as u64, value.len() as u64],
             borrow: PhantomData,
         }
+    }
+
+    pub fn bytes(value: &'a [u8]) -> Self {
+        Self::row(CompactPortKind::U8, value)
+    }
+
+    pub fn u16_row(value: &'a [u16]) -> Self {
+        Self::row(CompactPortKind::U16Row, value)
+    }
+
+    pub fn u32_row(value: &'a [u32]) -> Self {
+        Self::row(CompactPortKind::U32Row, value)
+    }
+
+    pub fn u64_row(value: &'a [u64]) -> Self {
+        Self::row(CompactPortKind::U64Row, value)
     }
 }
 
@@ -77,6 +95,9 @@ const _: () = {
 pub enum CompactOutput {
     Scalar(NativeScalarValue),
     Bytes(CompactOwnedBytes),
+    U16Row(CompactOwnedU16Row),
+    U32Row(CompactOwnedU32Row),
+    U64Row(CompactOwnedU64Row),
 }
 
 /// Bounds generated frames. The host supplies stack for Rust, runtime helpers and the allocator.

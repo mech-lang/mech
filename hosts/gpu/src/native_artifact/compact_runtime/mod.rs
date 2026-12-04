@@ -81,7 +81,7 @@ mod owner_registry;
 mod owner_storage;
 mod small_scratch;
 #[cfg(feature = "canonical-native-program-runtime")]
-pub use bounded::CompactOwnedBytes;
+pub use bounded::{CompactOwnedBytes, CompactOwnedU16Row, CompactOwnedU32Row, CompactOwnedU64Row};
 use owner_registry::OwnerRegistry;
 pub use owner_storage::OwnerStorage;
 
@@ -1098,7 +1098,7 @@ impl Heap<'_> {
             return Err(INVALID);
         }
         // SAFETY: this diagnostic view and its owner are live in this heap.
-        let slot = unsafe { self.checked_u8_slot(view)? };
+        let slot = unsafe { self.checked_row_slot(view, 1, 1)? };
         let [pointer, length, capacity, _, _, owner] = view;
         self.remove_slot(slot);
         self.counters.live_payload_bytes -= capacity;
@@ -1111,7 +1111,12 @@ impl Heap<'_> {
         Ok(result)
     }
 
-    unsafe fn checked_u8_slot(&self, view: View) -> Result<usize, u64> {
+    unsafe fn checked_row_slot(
+        &self,
+        view: View,
+        stride: usize,
+        align: usize,
+    ) -> Result<usize, u64> {
         let [pointer, length, capacity, rows, columns, owner] = view;
         if rows != 1 || columns != length || length > capacity || owner == 0 {
             return Err(INVALID);
@@ -1123,8 +1128,8 @@ impl Heap<'_> {
         let record = unsafe { &*owner };
         if self.owner_at(record.slot) != Some(owner)
             || record.references != 1
-            || record.stride != 1
-            || record.alignment_and_mapping != 1
+            || record.stride != stride
+            || record.alignment_and_mapping != align
             || record.data as u64 != pointer
             || record.capacity as u64 != capacity
         {

@@ -58,6 +58,12 @@ mod compact_checked_iteration;
     any(target_os = "linux", target_os = "macos"),
     any(target_arch = "x86_64", target_arch = "aarch64")
 ))]
+#[path = "support/compact_checked_typed_collections.rs"]
+mod compact_checked_typed_collections;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 #[path = "support/compact_linked_host.rs"]
 mod compact_linked_host;
 

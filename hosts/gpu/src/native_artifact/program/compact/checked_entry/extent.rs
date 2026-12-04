@@ -4,7 +4,7 @@ use super::{
         layout::Layout,
         recipes::{self, Recipe},
     },
-    admission::{bytes, port},
+    admission::{LayoutDomain, port_in},
 };
 use crate::native_artifact::program::{
     compact_invocation::collection_work::{Atom, Extent},
@@ -35,11 +35,16 @@ enum Goal {
     Publication(u32),
 }
 impl Goal {
-    fn refusal(self) -> &'static str {
+    fn refusal(self, domain: LayoutDomain) -> &'static str {
         match self {
-            Self::Row => ROW_SOURCE,
-            Self::Endpoint => ENDPOINT,
-            Self::Publication(_) => RESULT,
+            Self::Row if domain == LayoutDomain::Bytes => ROW_SOURCE,
+            Self::Row => "checked collection source must trace to one public unsigned row",
+            Self::Endpoint if domain == LayoutDomain::Bytes => ENDPOINT,
+            Self::Endpoint => {
+                "checked range endpoint must trace to a U64 literal, public U64, or public unsigned row length"
+            }
+            Self::Publication(_) if domain == LayoutDomain::Bytes => RESULT,
+            Self::Publication(_) => "checked collection must publish its own finished unsigned row",
         }
     }
 }
@@ -125,6 +130,7 @@ fn trace(
     value: Value,
     goal: Goal,
     frontier: u32,
+    domain: LayoutDomain,
 ) -> Result<Origin, Refusal> {
     let plan = facts.plan();
     let mut origin = None;
@@ -140,7 +146,7 @@ fn trace(
         if done.contains(&key) {
             continue;
         }
-        let refuse = |site| (site, key.goal.refusal());
+        let refuse = |site| (site, key.goal.refusal(domain));
         let width = layout.ty(key.value).words;
         if key
             .lane
@@ -179,7 +185,8 @@ fn trace(
                             Atom::Input(index)
                         }
                         Goal::Row
-                            if port(input.ty().definition()).is_ok_and(|p| p.admits_byte_row()) =>
+                            if port_in(input.ty().definition(), domain)
+                                .is_ok_and(|p| p.admits_row()) =>
                         {
                             Atom::Length(index)
                         }
@@ -224,41 +231,60 @@ fn trace(
             return Err(refuse(at));
         }
     }
-    origin.ok_or((frontier, goal.refusal()))
+    origin.ok_or((frontier, goal.refusal(domain)))
 }
 
 pub(super) fn resolve(
     facts: &Facts<'_>,
     layout: &Layout,
     proof: CollectionProgress,
+    domain: LayoutDomain,
 ) -> Result<Extent, Refusal> {
     let plan = facts.plan();
     let Loop::Collection(generator) = &plan.iterations()[proof.iteration as usize] else {
         unreachable!("local collection proof")
     };
+    let range_source = if domain == LayoutDomain::Bytes {
+        RANGE_SOURCE
+    } else {
+        "checked collection requires a public unsigned row or a selected unstepped U64 range"
+    };
     match generator.source() {
         Source::Value(value) => {
-            if !bytes(plan.values()[value.get() as usize].definition().body()) {
-                return Err((proof.initialize, RANGE_SOURCE));
-            }
+            let Some(kind) = domain.row(plan.values()[value.get() as usize].definition().body())
+            else {
+                return Err((proof.initialize, range_source));
+            };
             let Origin::Entry(Atom::Length(port)) =
-                trace(facts, layout, *value, Goal::Row, proof.initialize)?
+                trace(facts, layout, *value, Goal::Row, proof.initialize, domain)?
             else {
                 unreachable!("row identity proof")
             };
-            Ok(Extent::Bytes(port))
+            if domain.row(plan.inputs()[port].ty().definition().body()) != Some(kind) {
+                return Err((
+                    proof.initialize,
+                    "checked collection source element kind differs from its public row",
+                ));
+            }
+            Ok(Extent::Row(port))
         }
         Source::U64Range(cursor) => {
-            let endpoint =
-                |value| match trace(facts, layout, value, Goal::Endpoint, cursor.prepare())? {
-                    Origin::Entry(atom) => Ok(atom),
-                    Origin::Finish => unreachable!("range endpoint proof"),
-                };
+            let endpoint = |value| match trace(
+                facts,
+                layout,
+                value,
+                Goal::Endpoint,
+                cursor.prepare(),
+                domain,
+            )? {
+                Origin::Entry(atom) => Ok(atom),
+                Origin::Finish => unreachable!("range endpoint proof"),
+            };
             let [start, end] = *cursor.operands();
             let inclusive = match cursor.template().primitive() {
                 Primitive::RangeInclusive => true,
                 Primitive::RangeExclusive => false,
-                _ => return Err((cursor.prepare(), RANGE_SOURCE)),
+                _ => return Err((cursor.prepare(), range_source)),
             };
             Ok(Extent::Range {
                 start: endpoint(start)?,
@@ -275,6 +301,15 @@ pub(super) fn publication(
     layout: &Layout,
     result: Value,
     finish: u32,
+    domain: LayoutDomain,
 ) -> Result<(), Refusal> {
-    trace(facts, layout, result, Goal::Publication(finish), finish).map(|_| ())
+    trace(
+        facts,
+        layout,
+        result,
+        Goal::Publication(finish),
+        finish,
+        domain,
+    )
+    .map(|_| ())
 }

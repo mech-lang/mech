@@ -1,13 +1,13 @@
-//! Checked admission for a single ordinary materialized byte comprehension.
+//! Checked admission for one ordinary materialized unsigned-row comprehension.
 use super::{
     super::{flow::Flow, layout::Layout, recipes::Recipe},
-    admission::{acyclic, port},
-    bounded::{Operation, classify, refuse},
+    admission::{LayoutDomain, acyclic, element, port_in},
+    bounded::{Operation, classify_in, refuse},
     extent,
     provenance::{LoopDomain, LoopSites},
 };
 use crate::native_artifact::{
-    NativeCompileError,
+    CompactPortKind, NativeCompileError,
     program::{
         compact_invocation::collection_work::Extent,
         prepare::collection_progress::CollectionProgress,
@@ -27,12 +27,44 @@ use std::collections::BTreeSet;
 pub(super) struct SingleCollection {
     pub cursor: CollectionProgress,
     pub collection: u32,
+    pub element: CompactPortKind,
+    domain: LayoutDomain,
+}
+
+impl SingleCollection {
+    pub fn for_signature(mut self, wider: bool) -> Self {
+        self.domain = if wider {
+            LayoutDomain::UnsignedRows
+        } else {
+            LayoutDomain::Bytes
+        };
+        self
+    }
 }
 
 pub(super) struct CheckedCollection {
     pub source: SingleCollection,
     pub extent: Extent,
     pub sites: LoopSites,
+}
+
+pub(super) fn builder_element(
+    kind: ComprehensionKind,
+    materialized: bool,
+    result: &mech_core::Schema,
+    yielded: Option<NativeScalarKind>,
+) -> Result<CompactPortKind, &'static str> {
+    if kind != ComprehensionKind::Matrix || !materialized {
+        return Err("checked collection requires a materialized Matrix comprehension");
+    }
+    let port = port_in(result, LayoutDomain::UnsignedRows)
+        .ok()
+        .filter(|p| p.admits_row())
+        .ok_or("checked collection builder must produce an unsigned row")?;
+    if element(port.kind) != yielded {
+        return Err("checked collection yield must match its result element kind");
+    }
+    Ok(port.kind)
 }
 
 pub(super) fn structure(
@@ -72,14 +104,6 @@ pub(super) fn structure(
             "checked byte collection excludes additional or nested loops",
         ));
     }
-    if definition.kind() != ComprehensionKind::Matrix
-        || !matches!(definition.result(), ResultKind::Materialized)
-    {
-        return Err(err(
-            definition.begin(),
-            "checked byte collection requires a materialized Matrix comprehension",
-        ));
-    }
     let at = |site| &plan.blocks()[site as usize];
     let begin = definition.begin();
     let push = definition.push();
@@ -98,15 +122,16 @@ pub(super) fn structure(
             "checked byte collection requires a U8 scalar push",
         ));
     };
-    if *collection != id
-        || plan.values()[value.get() as usize].scalar_kind() != Some(NativeScalarKind::U8)
-        || !port(plan.values()[definition.output().get() as usize].definition())?.admits_byte_row()
-    {
-        return Err(err(
-            push,
-            "checked byte collection requires a U8 scalar push into a byte row",
-        ));
+    if *collection != id {
+        return Err(err(push, "checked collection push names the wrong builder"));
     }
+    let element = builder_element(
+        definition.kind(),
+        matches!(definition.result(), ResultKind::Materialized),
+        plan.values()[definition.output().get() as usize].definition(),
+        plan.values()[value.get() as usize].scalar_kind(),
+    )
+    .map_err(|reason| err(push, reason))?;
     let dominates = |a, b| facts.strictly_dominates(a, b).unwrap_or(false);
     verify_lifetime(cursor, begin, finish, dominates).map_err(|(s, r)| err(s, r))?;
     let mut seen = BTreeSet::new();
@@ -142,6 +167,8 @@ pub(super) fn structure(
     Ok(SingleCollection {
         cursor,
         collection: id,
+        element,
+        domain: LayoutDomain::Bytes,
     })
 }
 
@@ -270,11 +297,12 @@ pub(super) fn body_operation(
     plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
     site: usize,
     recipe: &Recipe,
+    domain: LayoutDomain,
 ) -> Result<Operation, &'static str> {
     if matches!(recipe, Recipe::Buffer { .. }) {
         return Err("checked byte collection excludes additional buffer mutation");
     }
-    match classify(plan, site, recipe)? {
+    match classify_in(plan, site, recipe, domain)? {
         op @ (Operation::Scalar | Operation::Transport | Operation::Length | Operation::Read) => {
             Ok(op)
         }
@@ -294,9 +322,10 @@ impl CheckedCollection {
         let refuse_at = |(s, reason)| refuse(plan, s as usize, reason);
         let cursor = source.cursor;
         let builder = &plan.collections()[source.collection as usize];
-        let extent = extent::resolve(facts, layout, cursor).map_err(refuse_at)?;
+        let extent = extent::resolve(facts, layout, cursor, source.domain).map_err(refuse_at)?;
         let output = plan.outputs()[0].value();
-        extent::publication(facts, layout, output, builder.finish()).map_err(refuse_at)?;
+        extent::publication(facts, layout, output, builder.finish(), source.domain)
+            .map_err(refuse_at)?;
         for (site, recipe) in actions
             .iter()
             .enumerate()
@@ -305,13 +334,37 @@ impl CheckedCollection {
             if matches!(recipe, Recipe::None) && control_action(facts, source, site as u32) {
                 continue;
             }
-            body_operation(plan, site, recipe).map_err(|r| refuse(plan, site, r))?;
+            body_operation(plan, site, recipe, source.domain).map_err(|r| refuse(plan, site, r))?;
+        }
+        if source.domain == LayoutDomain::UnsignedRows {
+            // Supported operations can only transport rows, read them, or
+            // publish the builder. A wider literal would be a separate origin.
+            let constants: BTreeSet<_> = plan
+                .constants()
+                .iter()
+                .filter_map(|c| {
+                    let id = c.value().get();
+                    contains_wider_row(plan.values()[id as usize].definition().body()).then_some(id)
+                })
+                .collect();
+            for (site, uses) in flow.uses.iter().enumerate() {
+                if flow.reachable[site] && uses.iter().any(|id| constants.contains(id)) {
+                    return Err(refuse(
+                        plan,
+                        site,
+                        "wider rows must originate at a public loan or the collection builder",
+                    ));
+                }
+            }
         }
         let sites = LoopSites::new(
             cursor.iteration,
             cursor.header as usize,
             cursor.latch as usize,
-            LoopDomain::MaterializedCollection,
+            LoopDomain::MaterializedCollection {
+                typed_width: (source.domain == LayoutDomain::UnsignedRows)
+                    .then(|| source.element.element_bytes().expect("certified row kind")),
+            },
             BTreeSet::new(),
             BTreeSet::from([builder.push()]),
             actions.len(),
@@ -321,6 +374,21 @@ impl CheckedCollection {
             extent,
             sites,
         })
+    }
+}
+
+fn contains_wider_row(body: &mech_core::SchemaBody) -> bool {
+    use mech_core::SchemaBody;
+    if LayoutDomain::UnsignedRows
+        .row(body)
+        .is_some_and(CompactPortKind::is_wider_row)
+    {
+        return true;
+    }
+    match body {
+        SchemaBody::Tuple(items) => items.iter().any(contains_wider_row),
+        SchemaBody::Record(fields) => fields.iter().any(|field| contains_wider_row(&field.schema)),
+        _ => false,
     }
 }
 
@@ -337,6 +405,47 @@ mod tests {
             latch: 5,
             exit: 6,
         }
+    }
+
+    #[test]
+    fn builder_rejects_mismatched_yield_and_shape_preservation() {
+        use mech_core::{DimensionExpr, IntegerWidth, SchemaBody, SchemaDraft};
+        let result = SchemaDraft {
+            dimension_parameters: Box::new([]),
+            body: SchemaBody::Matrix {
+                element: Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W32)),
+                dimensions: Box::new([DimensionExpr::Constant(1), DimensionExpr::Constant(5)]),
+            },
+        }
+        .finalize()
+        .unwrap();
+        assert_eq!(
+            builder_element(
+                ComprehensionKind::Matrix,
+                true,
+                &result,
+                Some(NativeScalarKind::U32)
+            ),
+            Ok(CompactPortKind::U32Row)
+        );
+        assert_eq!(
+            builder_element(
+                ComprehensionKind::Matrix,
+                true,
+                &result,
+                Some(NativeScalarKind::U16)
+            ),
+            Err("checked collection yield must match its result element kind")
+        );
+        assert_eq!(
+            builder_element(
+                ComprehensionKind::MatrixPreserveShape,
+                true,
+                &result,
+                Some(NativeScalarKind::U32)
+            ),
+            Err("checked collection requires a materialized Matrix comprehension")
+        );
     }
 
     #[test]
