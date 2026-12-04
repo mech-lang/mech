@@ -213,6 +213,10 @@ impl Reduction {
     pub(in crate::native_artifact) fn from_region(plan: &Plan, region: Region) -> Option<Self> {
         candidate(plan, region)
     }
+    pub fn is_unit_prefix(&self, plan: &Plan) -> bool {
+        !self.inclusive && !self.constant_count && constant(plan, self.first) == Some(1)
+    }
+
     pub fn source_sites(&self) -> impl Iterator<Item = u32> + '_ {
         self.prefix
             .iter()

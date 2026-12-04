@@ -2021,6 +2021,12 @@ pub(super) fn define<M: Module>(
         {
             summary["inherited_row_fold_spans"] = serde_json::json!(private.row_fold_spans);
         }
+        if let Some(prefix) = private.as_ref()
+            .and_then(|phase| phase.reflected.as_ref())
+            .and_then(|map| map.prefix.as_ref())
+        {
+            summary["reflected_prefix_dot"] = serde_json::json!(prefix);
+        }
         let mut vector = None;
         let mut packed_input = None;
         let mut entry_spans = Vec::new();

@@ -29,6 +29,7 @@ pub(super) enum Export {
 pub(in crate::native_artifact) struct ReflectedMap {
     pub post: crate::native_artifact::program::prepare::numeric_phase::post_write::PostWrite,
     pub recipe: crate::native_artifact::program::prepare::numeric_phase::paired_maps::Recipe,
+    pub prefix: Option<numeric_compact::ReflectedPrefix>,
 }
 
 impl ReflectedMap {
@@ -73,6 +74,20 @@ impl ReflectedMap {
             good = b.ins().band(good, bounded);
             good = b.ins().band(good, fits);
             good = b.ins().band(good, disjoint);
+            if let Some([cells, rows, columns]) =
+                self.prefix.as_ref().and_then(|prefix| prefix.capture_span(id))
+            {
+                let live = b.ins().icmp_imm(IntCC::NotEqual, ptr, 0);
+                good = b.ins().band(good, live);
+                for (actual, expected) in [
+                    (count, cells),
+                    (words.read(b, slot + 3), rows),
+                    (words.read(b, slot + 4), columns),
+                ] {
+                    let exact = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+                    good = b.ins().band(good, exact);
+                }
+            }
         }
         let admitted = b.create_block();
         b.ins().brif(good, admitted, &[], fallback, &[]);
@@ -103,7 +118,14 @@ impl PrivatePhase {
             &prepared.metadata().scalar_aggregates, &region.tail, proof)?;
         let Operation::Map { replacement } = proof.action(post.map_site)? else { return None };
         let recipe = Recipe::derive(prepared.plan(), proof, replacement)?;
-        Some(ReflectedMap { post, recipe })
+        let controls = CompilationControls::with_inputs(
+            OptimizationOptions::default(),
+            prepared.compiler_inputs(),
+        );
+        let prefix = controls.enabled(OptimizationPass::OrderedMapDots)
+            .then(|| numeric_compact::ReflectedPrefix::derive(prepared.plan(), proof, &post))
+            .flatten();
+        Some(ReflectedMap { post, recipe, prefix })
     }
 
     /// A rejected summary exposes the exact current word/owner packet; every
