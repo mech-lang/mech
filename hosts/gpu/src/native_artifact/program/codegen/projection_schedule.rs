@@ -128,7 +128,7 @@ impl AdmittedProjection {
                 .is_some_and(|offset| i32::try_from(offset).is_ok())
     }
 
-    fn fixed_group(
+    fn fixed_group<const GROUPS: usize>(
         &self,
         b: &mut FunctionBuilder<'_>,
         column: Value,
@@ -140,6 +140,10 @@ impl AdmittedProjection {
         rollback: Block,
     ) {
         let a_column = Self::advance(b, self.a, column);
+        if GROUPS > 1 {
+            // The tile shares one column base across every fixed stride.
+            b.func.preserve_value_placement(a_column);
+        }
         let write_column = self
             .a_output
             .map(|dst| Self::advance(b, dst, column))
@@ -147,10 +151,11 @@ impl AdmittedProjection {
         let old_bits = journal.map(|j| Self::advance(b, j.bits, column));
         let upper = Self::advance(b, r_row, column);
         let kind = if vector { types::F64X2 } else { types::F64 };
-        let mut sum = b.ins().f64const(0.0);
-        if vector {
-            sum = b.ins().splat(kind, sum);
-        }
+        let zero = b.ins().f64const(0.0);
+        let zero = if vector { b.ins().splat(kind, zero) } else { zero };
+        let mut sums = [zero; GROUPS];
+        let lanes = if vector { 2 } else { 1 };
+        let displacements: [i32; GROUPS] = std::array::from_fn(|group| 8 * group as i32 * lanes);
         // The by-element SIMD multiply needs its scalar factor on the right.
         // The packed route only reaches this loop with private banks and a
         // terminal residual scan. A nonfinite dot or product leaves a
@@ -161,19 +166,28 @@ impl AdmittedProjection {
             .collect();
         for (row, &q) in factors.iter().enumerate() {
             let offset = (row as u64 * self.columns * 8) as i32;
-            let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
-            let (left, right) = if self.q_is_left_operand && !scalar_on_right {
-                (q, old)
-            } else {
-                (old, q)
-            };
-            let term = f64_arithmetic(b, F64Mul, left, right);
-            sum = f64_arithmetic(b, F64Add, sum, term);
+            for (sum, displacement) in sums.iter_mut().zip(displacements) {
+                let old = b.ins().load(kind, MemFlags::new(), a_column, offset + displacement);
+                let (left, right) = if self.q_is_left_operand && !scalar_on_right {
+                    (q, old)
+                } else {
+                    (old, q)
+                };
+                let term = f64_arithmetic(b, F64Mul, left, right);
+                *sum = f64_arithmetic(b, F64Add, *sum, term);
+                if GROUPS > 1 {
+                    // Consume the two rows' vectors before starting the next
+                    // row so the whole tile need not fit in the registers.
+                    b.func.preserve_value_placement(*sum);
+                }
+            }
         }
-        if check_tile {
-            finite(b, sum, vector, rollback);
+        for (&sum, displacement) in sums.iter().zip(displacements) {
+            if check_tile {
+                finite(b, sum, vector, rollback);
+            }
+            b.ins().store(MemFlags::new(), sum, upper, displacement);
         }
-        b.ins().store(MemFlags::new(), sum, upper, 0);
 
         // This tile writes only disjoint, unpublished transaction storage.
         // Preserve each update and remember every exceptional result until
@@ -188,25 +202,27 @@ impl AdmittedProjection {
         });
         for (row, q) in factors.into_iter().enumerate() {
             let offset = (row as u64 * self.columns * 8) as i32;
-            let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
-            if let Some(log) = old_bits {
-                // All previous columns are independent of this tile. Log the
-                // raw word already loaded for subtraction before overwriting it.
-                b.ins().store(MemFlags::new(), old, log, offset);
+            for (sum, displacement) in sums.into_iter().zip(displacements) {
+                let offset = offset + displacement;
+                let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
+                if let Some(log) = old_bits {
+                    // Log the exact word loaded for subtraction, before the store.
+                    b.ins().store(MemFlags::new(), old, log, offset);
+                }
+                let (left, right) = if scalar_on_right { (sum, q) } else { (q, sum) };
+                let scaled = f64_arithmetic(b, F64Mul, left, right);
+                let updated = f64_arithmetic(b, F64Sub, old, scaled);
+                if let Some(mask) = &mut bad {
+                    let invalid = nonfinite_mask(b, updated, vector);
+                    *mask = b.ins().bor(*mask, invalid);
+                }
+                b.ins()
+                    .store(MemFlags::new(), updated, write_column, offset);
             }
-            let (left, right) = if scalar_on_right { (sum, q) } else { (q, sum) };
-            let scaled = f64_arithmetic(b, F64Mul, left, right);
-            let updated = f64_arithmetic(b, F64Sub, old, scaled);
-            if let Some(mask) = &mut bad {
-                let invalid = nonfinite_mask(b, updated, vector);
-                *mask = b.ins().bor(*mask, invalid);
-            }
-            b.ins()
-                .store(MemFlags::new(), updated, write_column, offset);
         }
         if let Some(journal) = journal {
             // No checked operation can branch out halfway through these stores.
-            let end = b.ins().iadd_imm(column, if vector { 2 } else { 1 });
+            let end = b.ins().iadd_imm(column, (lanes as usize * GROUPS) as i64);
             b.def_var(journal.through, end);
         }
         if let Some(bad) = bad {
@@ -386,7 +402,41 @@ impl AdmittedProjection {
             None
         };
         b.append_block_param(head, types::I64);
-        b.ins().jump(head, &[self.pivot.into()]);
+        // The enclosing private phase can replay every reached column together.
+        // Two SIMD sums share the packed factors, with the two-column
+        // displacement covered by the same fixed-row envelope.
+        if let Some(factors) = factors.filter(|factors| {
+            factors.packed
+                && !check_tile
+                && journal.is_none()
+                && self.columns > 4
+                && (self.rows - 1) * self.columns * 8 <= i32::MAX as u64 - 16
+        }) {
+            let wide_head = b.create_block();
+            let wide_body = b.create_block();
+            b.append_block_param(wide_head, types::I64);
+            b.ins().jump(wide_head, &[self.pivot.into()]);
+            b.switch_to_block(wide_head);
+            let column = b.block_params(wide_head)[0];
+            let fits = b.ins().icmp_imm(
+                IntCC::UnsignedLessThan,
+                column,
+                (self.columns - 3) as i64,
+            );
+            b.ins().brif(fits, wide_body, &[], head, &[column.into()]);
+            b.switch_to_block(wide_body);
+            self.fixed_group::<2>(b, column, r_row, true, factors, None, false, rollback);
+            let next = b.ins().iadd_imm(column, 4);
+            let latch = b.current_block().unwrap();
+            b.ins().jump(wide_head, &[next.into()]);
+            loops.push(LoopBound {
+                header: wide_head,
+                latches: BTreeSet::from([latch]),
+                maximum: self.columns / 4,
+            });
+        } else {
+            b.ins().jump(head, &[self.pivot.into()]);
+        }
         b.switch_to_block(head);
         let column = b.block_params(head)[0];
         let pair = b
@@ -395,7 +445,7 @@ impl AdmittedProjection {
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
         if let Some(factors) = factors {
-            self.fixed_group(b, column, r_row, true, factors, journal, check_tile, rollback);
+            self.fixed_group::<1>(b, column, r_row, true, factors, journal, check_tile, rollback);
         } else {
             self.group(b, column, r_row, true, check_tile, rollback, &mut loops);
         }
@@ -409,7 +459,7 @@ impl AdmittedProjection {
         b.ins().brif(odd, tail, &[], done, &[]);
         b.switch_to_block(tail);
         if let Some(factors) = factors {
-            self.fixed_group(b, column, r_row, false, factors, journal, check_tile, rollback);
+            self.fixed_group::<1>(b, column, r_row, false, factors, journal, check_tile, rollback);
         } else {
             self.group(b, column, r_row, false, check_tile, rollback, &mut loops);
         }

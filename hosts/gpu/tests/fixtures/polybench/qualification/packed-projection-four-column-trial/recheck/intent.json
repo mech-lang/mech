@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "packed-projection-four-columns-recheck",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/physical-work.json",
+      "sha256": "d5f00d289ebb7626a5ddc8e7bd5e6c8456ff9ad4bce3a2708cf4ac94d2ff20db"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/packed-projection-intent.md",
+      "sha256": "3c213f8513936df487516f4624583310566b39b1ca62cfed158a59ec0d209d5e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/placement-replay/receipt.json",
+      "sha256": "432f189e4507ebedd85949dbe3e135492fdc5d20c98e4b0c77ac1686672bd1ef"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/ordered-placement.patch",
+      "sha256": "83d6eaad87ddf1637d6518f31fe72e58b3abe537b2366b8f4457eccc43b1919f"
+    }
+  ],
+  "hypothesis": "Compute four independent columns with the same packed factors. Keep the column base and ordered adds at their definitions to reduce spill traffic and over 100 hot-loop increments and backedges.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
