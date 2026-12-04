@@ -1,0 +1,41 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inline-terminal-pair-runtime-scoped",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/intent.md",
+      "sha256": "271292970f083ea3142a872ae732d86135582074ead707578a2b6aea01116a1c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/physical.json",
+      "sha256": "5c649e07e6b48b9bf94448fe77fd95b9e38ec6c884ade7607243bd4e71a8ca36"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/edge-candidate/qualification.json",
+      "sha256": "97f0f18c2305d9ebe4d6d2a39979f76a68f0177ebe0e3fc9726654ab9a6aaf2d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/runtime-test.log",
+      "sha256": "ace8efc1179d947f978f74a1ec87a3070db5d92b5362e650c8db784f2f0ac05d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/runtime-test-pair.log",
+      "sha256": "ca58196b4bbd704566c08d8b4f202d24e9fbb0ce55f089378c66dd4794f8610f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/measured.patch",
+      "sha256": "f6ab1746bf3ddafaf78bb64357fbed5d8b21ac40f9111b32ee429ab00bf72b42"
+    }
+  ],
+  "hypothesis": "Give terminal paired F64 outputs a checked register-only allocation and release route in ordinary owner storage. Preserve the compiler objects, ABI, both physical spans, independent ownership, logical allocation accounting and source-order recovery.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
