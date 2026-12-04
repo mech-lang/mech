@@ -1,6 +1,6 @@
 //! Schedule the one/two-cell components of a source-proved affine involution.
 //! All guards and the unchanged complete source debit precede every write.
-use super::numeric_map_dots::paired_terms::reverse_pair;
+use super::numeric_map_dots::{ReflectedDotUpdate, paired_terms::{add_pair, reverse_pair}};
 use super::numeric_transaction::LoopBound;
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::codegen::common::ssa_words::Words;
@@ -89,8 +89,9 @@ fn emit_vector_prefix(
     pairs: Value,
     scale: Value,
     swapped: bool,
+    dot: Option<&ReflectedDotUpdate<'_>>,
     stores: &mut impl FnMut(&mut FunctionBuilder<'_>, i64),
-) -> (Value, Block) {
+) -> (Value, Block, Option<Value>) {
     let groups = b.ins().ushr_imm(pairs, 1);
     let two_pairs = b.ins().icmp_imm(IntCC::NotEqual, groups, 0);
     let ready = if swapped {
@@ -114,14 +115,30 @@ fn emit_vector_prefix(
         b.append_block_param(packed, types::I64);
     }
     b.append_block_param(rest, types::I64);
-    b.ins().brif(ready, prepare, &[], rest, &[zero.into()]);
+    let mut idle = vec![zero.into()];
+    let seed = dot.map(|_| {
+        b.append_block_param(packed, types::I64);
+        b.append_block_param(packed, types::F64);
+        b.append_block_param(rest, types::F64);
+        let zero = b.ins().f64const(0.0);
+        idle.push(zero.into());
+        zero
+    });
+    b.ins().brif(ready, prepare, &[], rest, &idle);
 
     b.switch_to_block(prepare);
     let high_index = b.ins().iadd_imm(cutoff, -2);
     let high = address(b, base, high_index);
     let consumed = b.ins().band_imm(pairs, -2);
     let scale = b.ins().splat(types::F64X2, scale);
-    b.ins().jump(packed, &[base.into(), high.into(), groups.into()]);
+    let mut entry = vec![base.into(), high.into(), groups.into()];
+    if let Some((dot, seed)) = dot.zip(seed) {
+        let offset = b.ins().imul_imm(high_index, 8);
+        let capture = b.ins().iadd(dot.capture, offset);
+        entry.push(capture.into());
+        entry.push(seed.into());
+    }
+    b.ins().jump(packed, &entry);
 
     b.switch_to_block(packed);
     let low = b.block_params(packed)[0];
@@ -142,15 +159,26 @@ fn emit_vector_prefix(
     let next_low = b.ins().iadd_imm(low, 16);
     let next_high = b.ins().iadd_imm(high, -16);
     let next = b.ins().iadd_imm(remaining, -1);
-    b.ins().brif(
-        next,
-        packed,
-        &[next_low.into(), next_high.into(), next.into()],
-        rest,
-        &[consumed.into()],
-    );
+    let mut backedge = vec![next_low.into(), next_high.into(), next.into()];
+    let mut result = vec![consumed.into()];
+    if let Some(dot) = dot {
+        // Low cells are produced in source order. The admitted disjoint
+        // capture supplies the next cutoff's weights in reverse order.
+        let capture = b.block_params(packed)[3];
+        let prior = b.block_params(packed)[4];
+        let weights = b.ins().load(types::F64X2, MemFlags::new(), capture, 0);
+        let weights = reverse_pair(b, weights);
+        let (left, right) = if dot.capture_first { (weights, new_low) } else { (new_low, weights) };
+        let sum = add_pair(b, prior, left, right);
+        let backward = b.ins().iadd_imm(capture, -16);
+        backedge.push(backward.into());
+        backedge.push(sum.into());
+        result.push(sum.into());
+    }
+    b.ins().brif(next, packed, &backedge, rest, &result);
     b.switch_to_block(rest);
-    (b.block_params(rest)[0], packed)
+    let sum = dot.map(|_| b.block_params(rest)[1]);
+    (b.block_params(rest)[0], packed, sum)
 }
 
 /// The paid source continuation retains this disjoint stack bank across
@@ -162,6 +190,7 @@ pub(super) fn emit_private(
     base: Value,
     elements: u64,
     miss: Block,
+    dot: Option<ReflectedDotUpdate<'_>>,
     stores: impl FnMut(&mut FunctionBuilder<'_>, i64),
 ) -> Result<Vec<LoopBound>, NativeCompileError> {
     let cutoff = words.read(b, recipe.cutoff as usize);
@@ -182,7 +211,7 @@ pub(super) fn emit_private(
             });
         }
     }
-    emit_body(b, recipe, base, cutoff, elements, &captures, stores)
+    emit_body(b, recipe, base, cutoff, elements, &captures, dot.as_ref(), stores)
 }
 
 fn emit_body(
@@ -192,6 +221,7 @@ fn emit_body(
     cutoff: Value,
     elements: u64,
     captures: &BTreeMap<u32, Value>,
+    dot: Option<&ReflectedDotUpdate<'_>>,
     mut stores: impl FnMut(&mut FunctionBuilder<'_>, i64),
 ) -> Result<Vec<LoopBound>, NativeCompileError> {
     // The interval 1..cutoff is closed under p(i)=cutoff-i. Distinct
@@ -199,7 +229,7 @@ fn emit_body(
     let before = b.ins().iadd_imm(cutoff, -1);
     let pairs = b.ins().ushr_imm(before, 1);
     let mut bounds = Vec::new();
-    let initial = if cfg!(target_arch = "aarch64")
+    let (initial, prefix_sum) = if cfg!(target_arch = "aarch64")
         && let Some((scale, swapped)) = packed_scale(recipe)
     {
         let scale = match *scale {
@@ -208,15 +238,15 @@ fn emit_body(
                 .ok_or_else(|| backend("paired map lost packed F64 scale"))?,
             _ => unreachable!("packed reflected scale"),
         };
-        let (done, packed) = emit_vector_prefix(b, base, cutoff, pairs, scale, swapped, &mut stores);
+        let (done, packed, sum) = emit_vector_prefix(b, base, cutoff, pairs, scale, swapped, dot, &mut stores);
         bounds.push(LoopBound {
             header: packed,
             latches: [packed].into_iter().collect(),
             maximum: (elements - 1) / 4,
         });
-        done
+        (done, sum)
     } else {
-        b.ins().iconst(types::I64, 0)
+        (b.ins().iconst(types::I64, 0), None)
     };
     let index = b.declare_var(types::I64);
     b.def_var(index, initial);
@@ -279,6 +309,10 @@ fn emit_body(
     let result = expression(b, &recipe.endpoint, &[], captures, unused, unused)?;
     b.ins().store(MemFlags::new(), result, pointer, 0);
     stores(b, 1);
+    if let Some(dot) = dot {
+        let sum = prefix_sum.unwrap_or_else(|| b.ins().f64const(0.0));
+        dot.carry.record(b, cutoff, initial, sum);
+    }
     bounds.push(LoopBound {
         header: head,
         latches: [body].into_iter().collect(),

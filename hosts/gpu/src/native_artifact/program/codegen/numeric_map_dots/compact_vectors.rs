@@ -12,7 +12,7 @@ use crate::native_artifact::program::{
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
-use cranelift_frontend::FunctionBuilder;
+use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::{NativeProgramArtifactPlan, NativeScalarOp};
 use std::{cell::RefCell, collections::BTreeMap};
 
@@ -34,6 +34,52 @@ pub(in crate::native_artifact) struct ReflectedPrefix {
     capture_shape: [u64; 3],
     maximum: u64,
     capture_first: bool,
+}
+
+/// Ordered work from the most recent update of the same private bank.
+pub(in crate::native_artifact::program::codegen) struct ReflectedDotCarry {
+    cutoff: Variable,
+    count: Variable,
+    sum: Variable,
+}
+
+pub(in crate::native_artifact::program::codegen) struct ReflectedDotUpdate<'a> {
+    pub carry: &'a ReflectedDotCarry,
+    pub capture: Value,
+    pub capture_first: bool,
+}
+
+impl ReflectedDotCarry {
+    pub fn new(b: &mut FunctionBuilder<'_>) -> Self {
+        let cutoff = b.declare_var(types::I64);
+        let count = b.declare_var(types::I64);
+        let sum = b.declare_var(types::F64);
+        let empty = b.ins().iconst(types::I64, 0);
+        let zero = b.ins().f64const(0.0);
+        b.def_var(cutoff, empty);
+        b.def_var(count, empty);
+        b.def_var(sum, zero);
+        Self { cutoff, count, sum }
+    }
+
+    pub fn record(&self, b: &mut FunctionBuilder<'_>, update: Value, count: Value, sum: Value) {
+        let next = b.ins().iadd_imm(update, 1);
+        b.def_var(self.cutoff, next);
+        b.def_var(self.count, count);
+        b.def_var(self.sum, sum);
+    }
+
+    fn seed(&self, b: &mut FunctionBuilder<'_>, cutoff: Value) -> (Value, Value) {
+        let expected = b.use_var(self.cutoff);
+        let count = b.use_var(self.count);
+        let sum = b.use_var(self.sum);
+        let matches = b.ins().icmp(IntCC::Equal, cutoff, expected);
+        let empty = b.ins().iconst(types::I64, 0);
+        let zero = b.ins().f64const(0.0);
+        let count = b.ins().select(matches, count, empty);
+        let sum = b.ins().select(matches, sum, zero);
+        (count, sum)
+    }
 }
 
 impl ReflectedPrefix {
@@ -85,12 +131,31 @@ impl ReflectedPrefix {
         (root == self.capture).then_some(self.capture_shape)
     }
 
+    /// The update and dot use the same cutoff and exclusive bank. The full
+    /// capture span also covers the forwarded terms of cutoff + 1.
+    pub fn can_forward(&self, post: &PostWrite, map_cutoff: u32) -> bool {
+        self.cutoff == map_cutoff && self.forward == post.array && self.maximum >= post.elements
+    }
+
+    pub(in crate::native_artifact::program::codegen) fn update<'a>(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        shadow: usize,
+        proof: &Proof,
+        carry: &'a ReflectedDotCarry,
+    ) -> ReflectedDotUpdate<'a> {
+        let capture = words.read(b, shadow + proof.view(self.capture));
+        ReflectedDotUpdate { carry, capture, capture_first: self.capture_first }
+    }
+
     fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         shadow: usize,
         proof: &Proof,
+        carried: Option<&ReflectedDotCarry>,
         miss: Block,
     ) -> Value {
         let cutoff = words.read(b, self.cutoff as usize);
@@ -102,13 +167,27 @@ impl ReflectedPrefix {
         let count = b.ins().iadd_imm(ordinal, 1);
         let forward = words.read(b, shadow + proof.view(self.forward));
         let capture = words.read(b, shadow + proof.view(self.capture));
+        let (forward, ordinal, count, seed) = if let Some(carry) = carried {
+            let (skip, sum) = carry.seed(b, cutoff);
+            let advance = b.ins().imul_imm(skip, 8);
+            let forward = b.ins().iadd(forward, advance);
+            let backward = b.ins().isub(ordinal, skip);
+            let remaining = b.ins().isub(count, skip);
+            (forward, backward, remaining, Some(sum))
+        } else {
+            (forward, ordinal, count, None)
+        };
         let offset = b.ins().imul_imm(ordinal, 8);
         let backward = b.ins().iadd(capture, offset);
         let mut streams = [(forward, Direction::Forward), (backward, Direction::Reverse)];
         if self.capture_first {
             streams.swap(0, 1);
         }
-        paired_terms::emit_ordered(b, streams, count)
+        if let Some(seed) = seed {
+            paired_terms::emit_ordered_from(b, streams, count, seed)
+        } else {
+            paired_terms::emit_ordered(b, streams, count)
+        }
     }
 }
 
@@ -149,6 +228,7 @@ impl OpposingDot {
         proof: &Proof,
         fold: &Fold,
         private: &PrivatePhase,
+        carried: Option<&ReflectedDotCarry>,
         miss: Block,
     ) -> Result<(), NativeCompileError> {
         let source = &fold.source;
@@ -158,7 +238,7 @@ impl OpposingDot {
             .and_then(|map| map.prefix.as_ref())
             .filter(|prefix| private.shadow.is_none() && prefix.site == source.entry)
         {
-            let value = prefix.emit(b, words, shadow, proof, miss);
+            let value = prefix.emit(b, words, shadow, proof, carried, miss);
             finite(b, value, false, miss);
             let bits = b.ins().bitcast(types::I64, MemFlags::new(), value);
             words.write(b, scalar as usize, bits);

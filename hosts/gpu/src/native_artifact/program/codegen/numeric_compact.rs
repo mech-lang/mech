@@ -431,6 +431,16 @@ pub(in crate::native_artifact) fn emit(
         .extend(phase_entry_bounds.iter().map(|&(array, _)| array));
     let reflected = private.filter(|contract| contract.permits(proof))
         .and_then(|contract| contract.reflected.as_ref());
+    let carry_setup_start = b.func.dfg.num_insts();
+    let reflected_carry = reflected
+        .filter(|_| cfg!(target_arch = "aarch64") && shadow_phase.is_none())
+        .and_then(|map| {
+            let prefix = map.prefix.as_ref()?;
+            prefix.can_forward(&map.post, map.recipe.cutoff).then(|| {
+                (prefix, super::numeric_map_dots::ReflectedDotCarry::new(b))
+            })
+        });
+    let setup_work = setup_work + b.func.dfg.num_insts() - carry_setup_start;
     let vector_contract = vectors;
     if let Some(contract) = vector_contract {
         // The same source plan executes only after the private caller's actual
@@ -753,7 +763,8 @@ pub(in crate::native_artifact) fn emit(
                         let ordinary = b.create_block();
                         b.set_cold_block(ordinary);
                         let complete = b.create_block();
-                        dot.emit(b, &words, shadow, &program.metadata().plan, proof, fold, private, ordinary)?;
+                        let carried = reflected_carry.as_ref().map(|(_, carry)| carry);
+                        dot.emit(b, &words, shadow, &program.metadata().plan, proof, fold, private, carried, ordinary)?;
                         b.ins().jump(complete, &[]);
                         b.switch_to_block(ordinary);
                         report.opposing_vector_folds.push(site);
@@ -884,8 +895,11 @@ pub(in crate::native_artifact) fn emit(
                 let miss = b.create_block();
                 b.set_cold_block(miss);
                 boundaries.insert(miss);
+                let next_dot = reflected_carry.as_ref().map(|(prefix, carry)| {
+                    prefix.update(b, &words, shadow, proof, carry)
+                });
                 super::numeric_paired_maps::emit_private(
-                    b, &words, &map.recipe, base, map.post.elements, miss,
+                    b, &words, &map.recipe, base, map.post.elements, miss, next_dot,
                     |b, cells| {
                         if let Some(call) = native.storage.and_then(|storage| storage.map_stores(b, site, cells)) {
                             report.store_observers.insert(call);

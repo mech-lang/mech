@@ -113,7 +113,7 @@ pub(super) fn emit(
     count: Value,
     maximum: u64,
 ) -> (Value, LoopBound) {
-    let (sum, body) = emit_loop(b, streams, count, true);
+    let (sum, body) = emit_loop(b, streams, count, true, None);
     (
         sum,
         LoopBound {
@@ -137,10 +137,11 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous(
         [(left, Direction::Forward), (right, Direction::Forward)],
         count,
         branch_on_decrement,
+        None,
     ).0
 }
 
-fn add_pair(b: &mut FunctionBuilder<'_>, sum: Value, left: Value, right: Value) -> Value {
+pub(in crate::native_artifact::program::codegen) fn add_pair(b: &mut FunctionBuilder<'_>, sum: Value, left: Value, right: Value) -> Value {
     let terms = f64_arithmetic(b, F64Mul, left, right);
     let low = b.ins().extractlane(terms, 0);
     let high = b.ins().extractlane(terms, 1);
@@ -293,7 +294,16 @@ pub(super) fn emit_ordered(
     streams: [(Value, Direction); 2],
     count: Value,
 ) -> Value {
-    emit_loop(b, streams, count, true).0
+    emit_loop(b, streams, count, true, None).0
+}
+
+pub(super) fn emit_ordered_from(
+    b: &mut FunctionBuilder<'_>,
+    streams: [(Value, Direction); 2],
+    count: Value,
+    sum: Value,
+) -> Value {
+    emit_loop(b, streams, count, true, Some(sum)).0
 }
 
 fn emit_loop(
@@ -301,10 +311,11 @@ fn emit_loop(
     [left, right]: [(Value, Direction); 2],
     count: Value,
     branch_on_decrement: bool,
+    seed: Option<Value>,
 ) -> (Value, Block) {
     let pairs = b.ins().ushr_imm(count, 1);
     let one = b.ins().band_imm(count, 1);
-    let zero = b.ins().f64const(0.0);
+    let initial_sum = seed.unwrap_or_else(|| b.ins().f64const(0.0));
     let body = b.create_block();
     let remainder = b.create_block();
     let tail = b.create_block();
@@ -316,14 +327,14 @@ fn emit_loop(
         b.append_block_param(remainder, ty);
     }
     b.append_block_param(done, types::F64);
-    let initial = [left.0.into(), right.0.into(), pairs.into(), zero.into()];
+    let initial = [left.0.into(), right.0.into(), pairs.into(), initial_sum.into()];
     let more = b.ins().icmp_imm(IntCC::NotEqual, pairs, 0);
     b.ins().brif(
         more,
         body,
         &initial,
         remainder,
-        &[left.0.into(), right.0.into(), zero.into()],
+        &[left.0.into(), right.0.into(), initial_sum.into()],
     );
     b.switch_to_block(body);
     let [l, r, remaining, sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
