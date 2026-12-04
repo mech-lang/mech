@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-first-write",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/physical-work.json",
+      "sha256": "bd28649f5b795a298f69b2d6a2e4cf5d54e6a218311b728ce14f58d3024f8e78"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/first-write-intent.md",
+      "sha256": "f500835eceedf6d2b2660ed5dc91ce58861318eed02cf054ee6101334934830e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/replay/receipt.json",
+      "sha256": "7ac02a6fb62058c9b3228f265c60a660a9066623cfc64d9803106c06c70092b5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/measured-source.patch",
+      "sha256": "3b1a531031e65ef462a259b4dab885369d876a59c8d342a9dbd84dbb61173955"
+    }
+  ],
+  "hypothesis": "Write the first residual directly from the original borrowed matrix and skip initializing the private orthogonal result when the traversal proves full overwrite. This removes 9,440 copied bytes from the normal Gram\u2013Schmidt call, with identical checked replay, floating-point order, returned layout and logical allocation counts.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

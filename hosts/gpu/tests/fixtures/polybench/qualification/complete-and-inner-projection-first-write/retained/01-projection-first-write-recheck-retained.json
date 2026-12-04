@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain first-write initialization for the proved projection recurrence. Both ordinary timing boundaries improve in the pooled paired confirmations. The other 29 programs kept the same compiled executables. Only optimization-set results entered the selection.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/final-selected/compiler",
+      "sha256": "281d373fb1b6efcb3f96bd481b59aa821c259975d889cc6d1f0cd9b760b28fae"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/compiler",
+      "sha256": "d48ece68f288171fefb5c701c2ccb808271efe366cfb7cf550861a3fd8bc564d"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/intent.json",
+    "sha256": "2ef66898a4d2948f73cc3633c63d74e3219e243a7b90b6a7a87eb8949b4c21a0"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/plan.json",
+    "sha256": "a9633c625081a7d6e5621bc834d15a635483b3f94b00e1207c3f65aad707b134"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/screen-whole/result.json",
+        "sha256": "d0642cd0076bbade58f88b88adb1f27f1d47d6bf6cec5c0a6e196a5ec2e1e4a8"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/screen-whole/observations.jsonl",
+        "sha256": "07dc0794257f188a9e2f83765c3e8e904ea1cdd2e1ae5fa7a36063f4f53cac1c"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/screen-entry/result.json",
+        "sha256": "fa69017f75e08a601aa914a83b8efa1213389859238be3389f1dcbbf885e309b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/screen-entry/observations.jsonl",
+        "sha256": "56ffdaeb8a2474e8cbe54dfc86173a811ee5158a757409f8eb18f95add2f7348"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/confirm-whole/result.json",
+        "sha256": "e3ed7f1b8f07bd2aa4c4db2d3747f548c89f218c665a9e05212b3bb397734f29"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/confirm-whole/observations.jsonl",
+        "sha256": "cf0d07ed27790623268343aeb935d1dfb5a415784852b8a00c2c288ac307d366"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/confirm-entry/result.json",
+        "sha256": "acbda5b1e1d4d527707fb62fa26ef5812b53dbbc9f43b342c61a232b9ff96bbd"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-first-write/studies/projection-first-write-recheck/confirm-entry/observations.jsonl",
+        "sha256": "160ea51b9363aa1cbafd5acaf24bb152fec0f308a1e17882edca87721976fff3"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/physical-work.json",
+      "sha256": "bd28649f5b795a298f69b2d6a2e4cf5d54e6a218311b728ce14f58d3024f8e78"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/replay/receipt.json",
+      "sha256": "7ac02a6fb62058c9b3228f265c60a660a9066623cfc64d9803106c06c70092b5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/odd-rows-6/receipt.json",
+      "sha256": "8401fcfb7bb9311a1b3da9f6d61e62d155c3e272c2ca0be45b8c0f8ad9a1c4a2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/odd-rows-6-arithmetic/receipt.json",
+      "sha256": "21e55e20208f76c69d2d9760f9b4b7975a07e1f413fe259ee041fb5372f260f4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/full-scope.json",
+      "sha256": "c22b13aa7826a6a41a91b4382796f1d76d60ec88ac804aa096f648eec4818070"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/projection-first-write-pooled-confirmations.json",
+      "sha256": "5d524f24847f8fa1538d53e5b633ee3b1c506dcc03ef983d57c9d0d964cb5f0e"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

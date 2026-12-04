@@ -1,0 +1,1 @@
+Write the first residual directly from the original borrowed matrix and skip initializing the private orthogonal result when the traversal proves full overwrite. This removes 9,440 copied bytes from the normal Gram–Schmidt call, with identical checked replay, floating-point order, returned layout and logical allocation counts.
