@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-proved-finite-normalization-confirm-four",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-proved-finite-normalization/physical-work.json",
+      "sha256": "265f48b07ddcd89812e3516be92b81d1fcc8084f1baa421337a33c7f346e380b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-proved-finite-normalization/replay/receipt.json",
+      "sha256": "c75e5631f251d52bf06f2b0434797dd1de4dedadd40017f586e57db3cfa51029"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-proved-finite-normalization/intent.md",
+      "sha256": "4346a20559726a25f05692cf3d81868a3974733385ac75a1556ccf9b52d5c1af"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-proved-finite-normalization/measured.patch",
+      "sha256": "b0a9ae3e6969ec3ea2cbaf2a8e67cb87879a79d295b5ab459597ede5f777d784"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-proved-finite-normalization/full-scope.json",
+      "sha256": "398f8898f130cb500483465963908b189e6cea5eac9a826d8ab8e3c01a451021"
+    }
+  ],
+  "hypothesis": "Prove that a private column is divided by the square root of its own ordered sum of squares. A successful fold admits finite inputs. If the nonzero norm is at least one, division cannot overflow. If it is below one, every absolute input is below one and a nonzero square-root result is at least the square root of the smallest subnormal. Replace the ten per-vector finite-result checks with one zero-norm test under that proof. Keep the original division, private publication, source charges and replay.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "retained-projection-pair-confirm-three",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair/physical-work.json",
+      "sha256": "aceb06cd76f168bdc9810821228bfd40c067c7fa66cdef00cb9f3d57a93b82ef"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair/replay/receipt.json",
+      "sha256": "2b3c237e0b4da012cfa40e822112385fc56255e6ef679cdd2765d0478a5bc928"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair/intent.md",
+      "sha256": "529dc0b864a539424220474604bd97831262bea055efc6a862d4635b0d50c338"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair/measured.patch",
+      "sha256": "6420e72486072e8dcb67750ef6b8b4f847631d3087ca360b2a438a26eff7aaad"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair/full-scope.json",
+      "sha256": "f7766df171efb6b5ce00b54846072ce97d40e8577eb3b13890007a4d1f6e789f"
+    }
+  ],
+  "hypothesis": "Retain every residual input of an aligned column pair until its ordered dot completes, then update the disjoint rows in reverse order to shorten their live ranges. Use the admitted private projection and the existing packed normalized factors. Derive the schedule from the SIMD register budget. Compare the original four-column path with this two-column path at the ordinary complete-call and compiled-entry boundaries after checking the emitted loads, spills, arithmetic and exact replay.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

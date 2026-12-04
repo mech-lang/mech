@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "retained-projection-pair-local-zero",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair-local-zero/physical-work.json",
+      "sha256": "0bb2d2d879706a2682e2fe59a7ef17321ee43ec70418af60435403f0a06a9e2c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair-local-zero/replay/receipt.json",
+      "sha256": "7da5fdad0fac77b6803d66e568ec73784678e5748f9e44ab8ade66774524179d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair-local-zero/intent.md",
+      "sha256": "33dc75bd3fff9f687d2def40156629bf5d053a4793c99f13e4c9c7747ca99040"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair-local-zero/measured.patch",
+      "sha256": "ea93d2c51b3ab8b06789589cee318f6a76e947af60f67ec6a663bf8345913244"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-projection-pair-local-zero/full-scope.json",
+      "sha256": "aa5c1758563418973736fb626859f7cd003be1d2820156acbe51f6197ba4e1ee"
+    }
+  ],
+  "hypothesis": "Retain every residual input of an aligned column pair until its ordered dot completes, then update the disjoint rows in reverse order to shorten their live ranges. Use the admitted private projection and the existing packed normalized factors. Derive the schedule from the SIMD register budget. Compare the original four-column path with this two-column path at the ordinary complete-call and compiled-entry boundaries after checking the emitted loads, spills, arithmetic and exact replay.\nMaterialize the exact SIMD positive-zero seed inside each tile. In the first retained-pair trial the allocator spills the loop-invariant zero, then reloads it for each tile's first ordered addition. Keep that addition and replace its stack load with a local constant.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
