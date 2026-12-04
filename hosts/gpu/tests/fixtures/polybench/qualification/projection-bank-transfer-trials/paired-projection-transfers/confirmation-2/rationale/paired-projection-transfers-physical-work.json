@@ -1,0 +1,138 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "3bd46e323c2f162de4adbee57e6934c720a19fae410cf68dee4ba290407a3b2e",
+      "trace_sha256": "e3c989573a2d85f965449e441f3308af812b4783100a9e79c80f2c36db4052dd",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 7,
+        "bank vector loads": 8400,
+        "integer sub": 90,
+        "integer add": 584,
+        "stack scalar loads": 7,
+        "bank scalar loads": 1800,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "integer madd": 30,
+        "fmul.d": 600,
+        "fsub": 300,
+        "integer lsl": 112,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "vector_pairs": {
+        "ldp": 0,
+        "stp": 0
+      },
+      "vector_bank_transfer_instructions": 12810,
+      "code_bytes": 3532,
+      "stack_bytes": 592
+    },
+    "decoded": {
+      "object_sha256": "3bd46e323c2f162de4adbee57e6934c720a19fae410cf68dee4ba290407a3b2e",
+      "trace_sha256": "ca413f94c173927ba89f558444f46976a73b9b6332fdec8e6b95defce463f3bd",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 7,
+        "bank vector loads": 8400,
+        "integer sub": 90,
+        "integer add": 584,
+        "stack scalar loads": 7,
+        "bank scalar loads": 1800,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "integer madd": 30,
+        "fmul.d": 600,
+        "fsub": 300,
+        "integer lsl": 112,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "vector_pairs": {
+        "ldp": 0,
+        "stp": 0
+      },
+      "vector_bank_transfer_instructions": 12810,
+      "code_bytes": 3532,
+      "stack_bytes": 592
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "542936f206a1a8181d84f245e55ac4f80fe0ad5dc8e80ccaf0aca8ae1095306f",
+      "trace_sha256": "d4c275476ce1c7938210c7b6b02c92b2b082cb26a998bc25a14ba1cfa350c213",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 8,
+        "bank vector loads": 8400,
+        "integer sub": 90,
+        "integer add": 976,
+        "stack scalar loads": 8,
+        "bank scalar loads": 1800,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "integer madd": 30,
+        "fmul.d": 600,
+        "fsub": 300,
+        "integer lsl": 14,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "vector_pairs": {
+        "ldp": 3920,
+        "stp": 2058
+      },
+      "vector_bank_transfer_instructions": 6832,
+      "code_bytes": 3312,
+      "stack_bytes": 608
+    },
+    "decoded": {
+      "object_sha256": "542936f206a1a8181d84f245e55ac4f80fe0ad5dc8e80ccaf0aca8ae1095306f",
+      "trace_sha256": "f64b69ee4afbf9e1cc012db4224199fdcced237928ac490b89e0dd2004b4d2b9",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 8,
+        "bank vector loads": 8400,
+        "integer sub": 90,
+        "integer add": 976,
+        "stack scalar loads": 8,
+        "bank scalar loads": 1800,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "integer madd": 30,
+        "fmul.d": 600,
+        "fsub": 300,
+        "integer lsl": 14,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "vector_pairs": {
+        "ldp": 3920,
+        "stp": 2058
+      },
+      "vector_bank_transfer_instructions": 6832,
+      "code_bytes": 3312,
+      "stack_bytes": 608
+    }
+  }
+}
