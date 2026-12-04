@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-triangular-seed-loop-confirm-seven",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/physical-work.json",
+      "sha256": "fd36dfebd6bad73a77bff819099842ec32cd0ecdcffd74090fa5f85f64a4b8ac"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/replay/receipt.json",
+      "sha256": "0e1d5e746e3d5030cec794268192a6631cf165dddea83844d3bc6acfde3e9120"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/intent.md",
+      "sha256": "4c07b41ce0e17561647b871c45a7a335b2d270ce7c01623d7d4438a0df2ce844"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/measured.patch",
+      "sha256": "871de4305c68cecb97a2307f1c58f49e050b6e61a17c9d2607d4281990b8a518"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/full-scope.json",
+      "sha256": "5517d77cc30afc4f11a200f5960b89a23260ecaf37ed272ef0e57fd6f61da7fa"
+    }
+  ],
+  "hypothesis": "The straight-line triangular copy removed 3,720 bytes of staging and added 2,136 bytes of entry code while its complete-call estimate stayed flat. Keep the same source proof and byte traffic with a small vector bulk copy loop and exact size tails. Its code size is independent of the proved matrix dimensions.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

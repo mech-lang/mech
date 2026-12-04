@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-triangular-seed-confirm-four",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed/physical-work.json",
+      "sha256": "461e674ce1e1cffd1000cc81dbcf0afb01436c6fb521012ff6b4e16293255186"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed/replay/receipt.json",
+      "sha256": "f14e75939f5b9f9ca2931891951822d1ae0db86b90852b9e10efc145a1b58aef"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed/intent.md",
+      "sha256": "88afd5c78979c29b1718131ebc4c8f1b31ba0889c5ef7e5a12ef2f0b29e21e98"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed/measured.patch",
+      "sha256": "0c6aaee0f532fa2dc1f640c42a552c51222f73edb9b7f29bf37eeb17c28e3e20"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed/full-scope.json",
+      "sha256": "80188dd52534902d51addf550437d7c8f436bc0b725b9a86c60c529c7114d545"
+    }
+  ],
+  "hypothesis": "The private projection already initializes its residual and orthogonal banks through their first writes. Use the existing complete traversal proof to seed only the strictly lower triangle of the row-stored result. Maintain opaque lower-triangle bits, the original incomplete traversal, and source replay. Measure the reached copy traffic and both ordinary timing boundaries using the current compiler and fresh strict C.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

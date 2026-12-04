@@ -1,0 +1,1 @@
+The straight-line triangular copy removed 3,720 bytes of staging and added 2,136 bytes of entry code while its complete-call estimate stayed flat. Keep the same source proof and byte traffic with a small vector bulk copy loop and exact size tails. Its code size is independent of the proved matrix dimensions.
