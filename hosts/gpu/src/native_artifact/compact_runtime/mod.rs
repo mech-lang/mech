@@ -1768,6 +1768,9 @@ mod parallel_tests {
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
 mod f64_output_pair;
 
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
+mod f64_output_group;
+
 impl Heap<'_> {
     #[inline(always)]
     unsafe fn release_layout(
@@ -1780,6 +1783,12 @@ impl Heap<'_> {
         match Layout::from_size_align(bytes, alignment) {
             Ok(layout) => Ok(Some(layout)),
             Err(_) => {
+                #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
+                if let Some(lane) = f64_output_group::lane(alignment) {
+                    // SAFETY: the caller validated a live zero-reference owner.
+                    unsafe { f64_output_group::retire(self, owner, lane, bytes) };
+                    return Ok(None);
+                }
                 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
                 {
                     // SAFETY: the paired release validates its layout tag.

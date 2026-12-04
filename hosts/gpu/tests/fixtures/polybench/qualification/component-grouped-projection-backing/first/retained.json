@@ -1,0 +1,106 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain one private typed backing for three admitted, independently owned terminal results. Preserve the original recurrence, initialized copies, ordered replay and caller ABI. The exact previous workers are retained for every other optimization and holdout case.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/compiler",
+      "sha256": "769e1ac42f760af280344274622495a72fd940d74b5db6006773b3efdc151b2b"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/compiler",
+      "sha256": "e305dbf012c7a310d5ea4225212fad5843ce15a5dc7d5af7b927a033c777e946"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/intent.json",
+    "sha256": "4f3311c60dde520e93e079772932c3ee07f661af7fcbbd854da4dd3db90e7b4d"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/plan.json",
+    "sha256": "6ab1c1c2a3467a5da63af1edac8325936879608c4f4511332598f8846a3833ce"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/screen-whole/result.json",
+        "sha256": "1b1c2a5f4c9443423496b7a9de1d7b596e1fafaaf1ab2144f1e75a5c1fef933c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/screen-whole/observations.jsonl",
+        "sha256": "49505a189fc7aad292edb24ffa38036fd944a2c3ed39732a2246577a9ddcdb30"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/screen-entry/result.json",
+        "sha256": "54ae5bcd4788806640fb6b6ac892c924630df68160dab669b8b5352b9a76f214"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/screen-entry/observations.jsonl",
+        "sha256": "7a4e07119118ce9114641ed36c2f97c21b4b9e59eb8ffa9bb2db6de4b733995f"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/confirm-whole/result.json",
+        "sha256": "7fee5ed3959a2dce7863c6effc88b425cfc640f493bb48753baad0545d3cc141"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/confirm-whole/observations.jsonl",
+        "sha256": "ea4e3095eae0ee587e82645409f5506bf3569198d7c24fe738af2e8aa020aa9f"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/confirm-entry/result.json",
+        "sha256": "f1a906b732f1762ee683e179401c2ae0e64465f49d0ee2c98b8a00c954184cd5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/studies/grouped-projection-backing/confirm-entry/observations.jsonl",
+        "sha256": "2673ca6ba4d1965d878cf68d83723f2e2ecf0373d2df921c69ccf5a9b5e7225d"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/grouped-projection-backing-physical.json",
+      "sha256": "99c3645208c7b053a223854b47f362e2bcc5d0fb5e47f7ea49fe59ca3c56ad27"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/grouped-projection-backing-pooled-confirmations.json",
+      "sha256": "0af7595cff7e539a0476978d98b41ce3c55cfef412b5df3cdf5a8063649b92a6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/selected-baseline-identity.json",
+      "sha256": "29f0aa43d2cef972c87bd8b17e1f5674cdaac08640ee27f8a1ea9df8e47aa5c5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/gram-replay/receipt.json",
+      "sha256": "573ab5419d4123a825630b73c18da867755e2924fdf6db6aaab81efb0bfba50b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/odd-rows/receipt.json",
+      "sha256": "ecaf0fb6f697f8ebfad09f8afa15f9b30c78affb6d25cdc3db6734b36bbd188d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/full-scope.json",
+      "sha256": "7c95a4e523837aeb584544745e88bd564588c057612683e561a141e26b2d8b3f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/measured-source.patch.gz",
+      "sha256": "97de84e822ea07e315d19afba93e121d7bc0cec6381ff5608ad7ac5b5b30b8e0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/compiler.sha256",
+      "sha256": "b4a64e9125e56f12dbf742dd92c817626bb7cd1c9a31d312fe691cb60412b536"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/build.log",
+      "sha256": "43b0cbff71eb9d12746e45afa133d548310bd5e075806c1c7a9d94066abc3d77"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

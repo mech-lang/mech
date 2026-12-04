@@ -1,0 +1,332 @@
+{
+  "eligible_for_timing": true,
+  "scope": {
+    "optimization": [
+      "gramschmidt"
+    ],
+    "holdout": []
+  },
+  "original_and_decoded": {
+    "A": {
+      "original": {
+        "object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+        "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+        "untimed_probes": 6,
+        "events_by_release_order": [
+          [
+            "order [0, 1, 2]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-0 free 0 4800 8",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [0, 2, 1]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-0 free 0 4800 8",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [1, 0, 2]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event release-0 free 0 4800 8",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [1, 2, 0]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event release-0 free 0 4800 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [2, 0, 1]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event release-0 free 0 4800 8",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [2, 1, 0]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event release-0 free 0 4800 8",
+            "event cleanup free 1 272 8"
+          ]
+        ]
+      },
+      "decoded": {
+        "object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+        "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+        "untimed_probes": 6,
+        "events_by_release_order": [
+          [
+            "order [0, 1, 2]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-0 free 0 4800 8",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [0, 2, 1]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-0 free 0 4800 8",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [1, 0, 2]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event release-0 free 0 4800 8",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [1, 2, 0]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event release-0 free 0 4800 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [2, 0, 1]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event release-0 free 0 4800 8",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event cleanup free 1 272 8"
+          ],
+          [
+            "",
+            "order [2, 1, 0]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 4800 8 [0]",
+            "event entry allocate 1 272 8 []",
+            "event entry allocate 2 7200 8 [1]",
+            "event entry allocate 3 48 8 []",
+            "event entry allocate 4 4800 8 [2]",
+            "event entry allocate 5 48 8 []",
+            "event release-2 free 4 4800 8",
+            "event release-2 free 5 48 8",
+            "event release-1 free 2 7200 8",
+            "event release-1 free 3 48 8",
+            "event release-0 free 0 4800 8",
+            "event cleanup free 1 272 8"
+          ]
+        ]
+      }
+    },
+    "B": {
+      "original": {
+        "object_sha256": "d537f40f90eee3878bda806bfb43c46dd0c6b057452717709a165e1d706be0db",
+        "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+        "untimed_probes": 6,
+        "events_by_release_order": [
+          [
+            "order [0, 1, 2]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-2 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [0, 2, 1]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-1 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [1, 0, 2]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-2 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [1, 2, 0]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-0 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [2, 0, 1]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-1 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [2, 1, 0]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-0 free 0 16960 16"
+          ]
+        ]
+      },
+      "decoded": {
+        "object_sha256": "d537f40f90eee3878bda806bfb43c46dd0c6b057452717709a165e1d706be0db",
+        "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+        "untimed_probes": 6,
+        "events_by_release_order": [
+          [
+            "order [0, 1, 2]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-2 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [0, 2, 1]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-1 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [1, 0, 2]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-2 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [1, 2, 0]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-0 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [2, 0, 1]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-1 free 0 16960 16"
+          ],
+          [
+            "",
+            "order [2, 1, 0]",
+            "logical 3 16800 16800 16800",
+            "event entry allocate 0 16960 16 [0, 1, 2]",
+            "event release-0 free 0 16960 16"
+          ]
+        ]
+      }
+    }
+  },
+  "odd_shape_sha256": "ecaf0fb6f697f8ebfad09f8afa15f9b30c78affb6d25cdc3db6734b36bbd188d",
+  "replay_sha256": "573ab5419d4123a825630b73c18da867755e2924fdf6db6aaab81efb0bfba50b",
+  "baseline_identity_sha256": "29f0aa43d2cef972c87bd8b17e1f5674cdaac08640ee27f8a1ea9df8e47aa5c5",
+  "isolated_source_sha256": "89526f65fb29941d0c3f88890f689982c0f303bfbc6d77d6e7b683c6f071c7b3",
+  "numerical_arrangement": "Same copies and source phase schedule, with a source-proved group of three nonlocal result banks."
+}

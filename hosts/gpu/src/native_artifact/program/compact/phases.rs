@@ -822,7 +822,9 @@ impl Phase {
             b.switch_to_block(packet);
         }
         let staged = shadow.map(|shadow| {
-            shadow.stage(b, words, storage, &self.arrays, shadow_replay.unwrap(), fallback, error)
+            shadow.stage(
+                module, b, words, storage, &self.arrays, shadow_replay.unwrap(), fallback, error,
+            )
         }).transpose()?;
         if staged.is_some() {
             storage.source(self.header);

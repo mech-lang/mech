@@ -203,3 +203,13 @@ impl WorkspaceRegistry {
 pub(super) use super::f64_output_pair::SecondaryOwners;
 #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
 pub(super) type SecondaryOwners = Option<Box<OwnerRegistry>>;
+
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
+impl OwnerRegistry {
+    pub(super) fn put_inline(&mut self, slot: usize, owner: *mut Owner) {
+        let index = slot - 1;
+        debug_assert!(index < INLINE && self.inline[index].is_null());
+        self.inline[index] = owner;
+        self.live |= 1 << index;
+    }
+}

@@ -1,10 +1,10 @@
 //! An allocation shared by two independently registered terminal F64 results.
-use super::{ALLOCATION, Heap, INVALID, Owner, OwnerRegistry, View};
+use super::{ALLOCATION, Heap, INVALID, Owner, View};
 use std::{
     alloc::{Layout, alloc, dealloc},
     mem::{align_of, size_of},
-    num::NonZeroUsize,
-    ptr::{self, NonNull},
+    ptr,
+    ptr::NonNull,
     sync::atomic::{AtomicU8, Ordering, fence},
 };
 
@@ -18,8 +18,8 @@ const SECOND: usize = ALIGNMENT | 2;
 /// through both representations.
 #[derive(Default)]
 #[repr(transparent)]
-pub(super) struct SecondaryOwners(Option<NonNull<()>>);
-
+pub(super) struct SecondaryOwners(pub(super) Option<NonNull<()>>);
+#[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
 impl SecondaryOwners {
     const INLINE: usize = 1;
 
@@ -104,7 +104,7 @@ impl SecondaryOwners {
         self.as_mut().expect("registered secondary table")
     }
 }
-
+#[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
 impl Drop for SecondaryOwners {
     fn drop(&mut self) {
         if let Some(table) = self.boxed() {
@@ -113,7 +113,7 @@ impl Drop for SecondaryOwners {
         }
     }
 }
-
+#[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
 impl Heap<'_> {
     pub(super) fn owner_at(&self, slot: usize) -> Option<*mut Owner> {
         if let Some(registry) = self.workspace() {
@@ -387,3 +387,6 @@ mod tests {
         assert_eq!(heap.counters.live_payload_bytes, 0);
     }
 }
+
+#[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
+use {super::OwnerRegistry, std::num::NonZeroUsize};

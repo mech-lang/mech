@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "grouped-projection-backing",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/grouped-projection-backing-intent.md",
+      "sha256": "34e636506fa708724d02defb1f1a547451c3e79439e42b3eabe46f14b2920bcd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/grouped-projection-backing-physical.json",
+      "sha256": "99c3645208c7b053a223854b47f362e2bcc5d0fb5e47f7ea49fe59ca3c56ad27"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/gram-replay/receipt.json",
+      "sha256": "573ab5419d4123a825630b73c18da867755e2924fdf6db6aaab81efb0bfba50b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/full-scope.json",
+      "sha256": "7c95a4e523837aeb584544745e88bd564588c057612683e561a141e26b2d8b3f"
+    }
+  ],
+  "hypothesis": "Use one compiler-owned backing for an admitted group of three initialized result banks. Each view retains an independent reference. The new registry mode is only linked for Objects using it. Verify the allocation and final release counts and compare both timing boundaries against the exact selected compiler workers.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

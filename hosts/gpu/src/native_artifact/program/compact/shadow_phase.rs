@@ -258,8 +258,9 @@ impl ShadowPhase {
         Ok(())
     }
 
-    pub(super) fn stage(
+    pub(super) fn stage<M: Module>(
         &self,
+        module: &mut M,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         storage: &Arrays,
@@ -268,14 +269,40 @@ impl ShadowPhase {
         fallback: Block,
         error: Block,
     ) -> Result<Staged, NativeCompileError> {
-        let element = Type::derive(&mech_core::SchemaBody::FloatingPoint(
-            mech_core::FloatWidth::W64,
-        ))?;
         let mut staged = Staged {
             views: BTreeMap::new(),
             owners: Vec::new(),
         };
-        for bank in self.banks.iter().filter(|bank| bank.local_offset.is_none()) {
+        let banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
+        let mut group = banks.clone();
+        if let [Some(first), Some(second), Some(third), None] =
+            std::array::from_fn(|_| group.next())
+        {
+            let group = [first, second, third];
+            let lengths = group.map(|bank| b.ins().iconst(types::I64, bank.elements as i64));
+            let denied = b.create_block();
+            b.append_block_param(denied, types::I64);
+            b.set_cold_block(denied);
+            let backing = storage.allocate_f64_output_group(
+                module, b, lengths, group.map(|bank| bank.origin), denied,
+            )?;
+            let success = b.current_block().expect("allocated group");
+            b.switch_to_block(denied);
+            // The group helper commits every view together. Source replay sees
+            // identical original inputs on an empty-heap or allocation refusal.
+            staged.abandon(b, storage, replayed, fallback, error);
+            b.switch_to_block(success);
+            for ((bank, len), [data, owner]) in group.into_iter().zip(lengths).zip(backing) {
+                let base = arrays[bank.array].0;
+                let old = words.read(b, base);
+                staged.initialize(b, storage, bank, base, old, [data, len, owner]);
+            }
+            return Ok(staged);
+        }
+        let element = Type::derive(&mech_core::SchemaBody::FloatingPoint(
+            mech_core::FloatWidth::W64,
+        ))?;
+        for bank in banks {
             let base = arrays[bank.array].0;
             let old = words.read(b, base);
             let len = b.ins().iconst(types::I64, bank.elements as i64);
@@ -288,13 +315,7 @@ impl ShadowPhase {
             b.switch_to_block(denied);
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
-            let [rows, cols] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
-            let bytes = b.ins().iconst(types::I64, (bank.elements * 8) as i64);
-            storage.copy(b, new[0], old, bytes);
-            staged.owners.push(new[5]);
-            staged
-                .views
-                .extend((base..base + 6).zip([new[0], len, len, rows, cols, new[5]]));
+            staged.initialize(b, storage, bank, base, old, [new[0], len, new[5]]);
         }
         Ok(staged)
     }
@@ -306,6 +327,22 @@ pub(super) struct Staged {
 }
 
 impl Staged {
+    fn initialize(
+        &mut self,
+        b: &mut FunctionBuilder<'_>,
+        storage: &Arrays,
+        bank: Bank,
+        base: usize,
+        previous: Value,
+        [data, len, owner]: [Value; 3],
+    ) {
+        let [rows, cols] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
+        let bytes = b.ins().iconst(types::I64, (bank.elements * 8) as i64);
+        storage.copy(b, data, previous, bytes);
+        self.owners.push(owner);
+        self.views.extend((base..base + 6).zip([data, len, len, rows, cols, owner]));
+    }
+
     pub fn word(&self, b: &mut FunctionBuilder<'_>, words: &Words, slot: usize) -> Value {
         self.views
             .get(&slot)

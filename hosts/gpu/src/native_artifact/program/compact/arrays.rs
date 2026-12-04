@@ -533,6 +533,35 @@ impl Arrays {
         }))
     }
 
+    /// Keep three positive result spans and their independent owners in one block.
+    /// The existing array result slot accommodates the six returned words.
+    pub(super) fn allocate_f64_output_group<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        lengths: [Value; 3],
+        sites: [usize; 3],
+        error: Block,
+    ) -> Result<[[Value; 2]; 3], NativeCompileError> {
+        let alloc = declare_import(module, "mech_compact_allocate_f64_output_group", 5, 1)?;
+        let alloc = module.declare_func_in_func(alloc, b.func);
+        for site in sites {
+            self.source(site);
+            self.observe_backing(b);
+        }
+        let output = b.ins().stack_addr(types::I64, self.result, 0);
+        let call = b.ins().call(alloc, &[self.heap, lengths[0], lengths[1], lengths[2], output]);
+        let status = b.inst_results(call)[0];
+        success(b, status, error);
+        Ok(std::array::from_fn(|i| {
+            let at = (i * 16) as i32;
+            [
+                b.ins().stack_load(types::I64, self.result, at),
+                b.ins().stack_load(types::I64, self.result, at + 8),
+            ]
+        }))
+    }
+
     /// The source is dead on the collection's successful continuation, and
     /// the total pointwise traversal reads a word before writing its result
     /// to the same position. Preserve the original allocation geometry.

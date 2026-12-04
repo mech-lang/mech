@@ -26,11 +26,11 @@ def digest(path):
 
 def compact_runtime_flags(obj):
     imports = subprocess.check_output(["nm", "-u", obj], text=True).splitlines()
-    required = any(
-        row.split() and row.split()[-1].lstrip("_") == "mech_compact_allocate_f64_output_pair"
-        for row in imports
-    )
-    return ["--cfg", 'feature="compact-native-paired-outputs"'] if required else []
+    symbols = {row.split()[-1].lstrip("_") for row in imports if row.strip()}
+    pair = ["--cfg", 'feature="compact-native-paired-outputs"']
+    if "mech_compact_allocate_f64_output_group" in symbols:
+        return [*pair, "--cfg", 'feature="compact-native-grouped-outputs"']
+    return pair if "mech_compact_allocate_f64_output_pair" in symbols else []
 
 
 def compact_runtime_link(command, obj):
