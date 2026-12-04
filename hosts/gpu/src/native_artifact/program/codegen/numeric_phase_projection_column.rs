@@ -17,7 +17,7 @@ use crate::native_artifact::{
     },
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, types};
-use cranelift_frontend::FunctionBuilder;
+use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
 use std::collections::BTreeSet;
 
@@ -200,6 +200,7 @@ impl ProjectionColumn {
         proof: &Proof,
         miss: Block,
         seed_residual: bool,
+        retained_inputs: Option<&[Variable]>,
     ) {
         // Only the admitted shadow phase can call this emitter. Its entry
         // establishes each bank's span and exclusivity before any pivot.
@@ -240,6 +241,7 @@ impl ProjectionColumn {
             column,
             divisor,
             miss,
+            retained_inputs,
             |b, row, value, pair| {
                 if pair {
                     let first = b.ins().extractlane(value, 0);

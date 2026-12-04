@@ -400,6 +400,15 @@ pub(in crate::native_artifact) fn emit(
         let initial_residual = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
         words.write(b, shadow + proof.view(coverage.residual), initial_residual);
     }
+    let column_inputs = complete_columns
+        .and_then(|coverage| coverage.normalization_fold)
+        .zip(shadow_phase.and_then(|phase| phase.projection.as_ref()))
+        .map(|(fold, projection)| {
+            let inputs = (0..projection.rows)
+                .map(|_| b.declare_var(types::F64))
+                .collect::<Vec<_>>();
+            (fold, inputs)
+        });
     let checks = versions
         .iter()
         .map(|v| (v.initialize, v.queries(proof)))
@@ -746,7 +755,10 @@ pub(in crate::native_artifact) fn emit(
                         &program.metadata().plan, proof, fold, banks,
                     ));
                 if let Some(column) = fixed_column {
-                    column.emit(b, &words, shadow, proof, fold, miss);
+                    let inputs = column_inputs.as_ref().and_then(|(at, values)| {
+                        (*at == site).then_some(values.as_slice())
+                    });
+                    column.emit(b, &words, shadow, proof, fold, inputs, miss);
                 } else if let Some(rows) = controls.enabled(OptimizationPass::OrderedMapDots)
                     .then(|| super::numeric_phase_reductions::row_dots::Rows::derive(&program.metadata().plan, fold))
                     .flatten()
@@ -823,7 +835,10 @@ pub(in crate::native_artifact) fn emit(
                                 b.def_var(updated, any);
                             }
                             if let Some(column) = &projection_column {
-                                column.emit(b, &words, shadow, proof, bailout, complete_columns.is_some());
+                                column.emit(
+                                    b, &words, shadow, proof, bailout, complete_columns.is_some(),
+                                    column_inputs.as_ref().map(|(_, values)| values.as_slice()),
+                                );
                             } else {
                                 super::numeric_phase_maps::emit_projection_consumers(
                                     b,

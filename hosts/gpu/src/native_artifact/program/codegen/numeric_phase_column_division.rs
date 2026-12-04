@@ -13,8 +13,8 @@ use crate::native_artifact::{
         },
     },
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
-use cranelift_frontend::FunctionBuilder;
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::{FloatCC, IntCC}, types};
+use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::{NativeProgramArtifactPlan as Plan, NativeScalarOp};
 use std::collections::BTreeMap;
 
@@ -81,6 +81,7 @@ impl ColumnDivision {
         column: Value,
         divisor: Value,
         miss: Block,
+        retained_inputs: Option<&[Variable]>,
         mut cell: impl FnMut(&mut FunctionBuilder<'_>, u64, Value, bool),
     ) {
         let step = columns * 8;
@@ -97,30 +98,51 @@ impl ColumnDivision {
         let flags = MemFlags::new();
         let divisor = b.ins().bitcast(types::F64, flags, divisor);
         let packed_divisor = b.ins().splat(types::F64X2, divisor);
-        let zero = b.ins().iconst(types::I64, 0);
-        let mut invalid = b.ins().splat(types::I64X2, zero);
+        let read_row = |b: &mut FunctionBuilder<'_>, row: u64| match retained_inputs {
+            Some(values) => b.use_var(values[row as usize]),
+            None => b.ins().load(types::F64, flags, input, (row * step) as i32),
+        };
+        let mut invalid = if retained_inputs.is_some() {
+            // The checked sum of squares admits finite inputs. A norm at
+            // least one cannot overflow a quotient. Below one, the inputs
+            // have magnitude below one and the smallest nonzero norm is
+            // the square root of the least positive subnormal.
+            let zero = b.ins().f64const(0.0);
+            let nonzero = b.ins().fcmp(FloatCC::NotEqual, divisor, zero);
+            require(b, nonzero, miss);
+            None
+        } else {
+            let zero = b.ins().iconst(types::I64, 0);
+            Some(b.ins().splat(types::I64X2, zero))
+        };
         for pair in 0..self.rows / 2 {
             let row = pair * 2;
             let at = row * step;
-            let values = if columns == 1 {
+            let values = if columns == 1 && retained_inputs.is_none() {
                 b.ins().load(types::F64X2, flags, input, at as i32)
             } else {
-                let first = b.ins().load(types::F64, flags, input, at as i32);
-                let second = b.ins().load(types::F64, flags, input, (at + step) as i32);
+                let first = read_row(b, row);
+                let second = read_row(b, row + 1);
                 let values = b.ins().scalar_to_vector(types::F64X2, first);
                 b.ins().insertlane(values, second, 1)
             };
             let value = f64_arithmetic(b, NativeScalarOp::F64Div, values, packed_divisor);
-            let mask = nonfinite_mask(b, value, true);
-            invalid = b.ins().bor(invalid, mask);
+            if let Some(invalid) = &mut invalid {
+                let mask = nonfinite_mask(b, value, true);
+                *invalid = b.ins().bor(*invalid, mask);
+            }
             cell(b, row, value, true);
         }
-        require_finite_mask(b, invalid, true, miss);
+        if let Some(invalid) = invalid {
+            require_finite_mask(b, invalid, true, miss);
+        }
         if self.rows % 2 != 0 {
             let last = self.rows - 1;
-            let input = b.ins().load(types::F64, flags, input, (last * step) as i32);
+            let input = read_row(b, last);
             let value = f64_arithmetic(b, NativeScalarOp::F64Div, input, divisor);
-            finite(b, value, false, miss);
+            if retained_inputs.is_none() {
+                finite(b, value, false, miss);
+            }
             cell(b, last, value, false);
         }
     }
@@ -153,6 +175,7 @@ pub(super) fn emit(
         column,
         divisor,
         miss,
+        None,
         |b, row, value, _| {
             b.ins()
                 .store(MemFlags::new(), value, output, (row * 8) as i32);

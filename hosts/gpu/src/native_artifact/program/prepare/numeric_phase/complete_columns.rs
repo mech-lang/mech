@@ -21,6 +21,7 @@ pub(in crate::native_artifact) struct CompleteColumns {
     pub tag: u32,
     pub columns: u64,
     pub validates_residual: bool,
+    pub normalization_fold: Option<usize>,
 }
 
 impl CompleteColumns {
@@ -163,6 +164,26 @@ impl CompleteColumns {
                     _ => false,
                 })
         });
+        let norm = (|| {
+            let fold_site = residual_fold?;
+            let Operation::Reduce { fold } = proof.action(fold_site)? else { return None };
+            let sum = fold.source.region.reduction.as_ref()?.scalar;
+            let [definition] = facts.definition_sites(group.norm).ok()? else { return None };
+            let sqrt_site = definition.site()? as usize;
+            let Action::Scalar(Scalar::Primitive {
+                op: Op::F64Sqrt, operands, output,
+            }) = plan.blocks().get(sqrt_site)?.action() else { return None };
+            let [input] = operands.as_ref() else { return None };
+            (output.get() == group.norm && input.get() == sum).then_some((fold_site, sqrt_site))
+        })();
+        let normalization_fold = norm
+            .filter(|&(fold, sqrt)| {
+                validates_residual
+                    && reaches(sqrt, None, true)
+                    && !reaches(sqrt, Some((fold, usize::MAX)), true)
+                    && !reaches(writer, Some((sqrt, usize::MAX)), true)
+            })
+            .map(|(fold, _)| fold);
         // The fused row store writes the diagonal and every cell after it.
         // A complete pass can leave those cells uninitialized on entry only
         // when all reached consumers use that writer's unchanged row mask.
@@ -205,6 +226,7 @@ impl CompleteColumns {
             tag,
             columns: group.columns,
             validates_residual,
+            normalization_fold,
         })
     }
 }

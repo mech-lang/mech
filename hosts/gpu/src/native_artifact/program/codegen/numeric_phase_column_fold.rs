@@ -10,7 +10,7 @@ use crate::native_artifact::{
     },
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, condcodes::IntCC, types};
-use cranelift_frontend::FunctionBuilder;
+use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::{NativeProgramArtifactPlan as Plan, NativeScalarOp};
 
 enum Column {
@@ -100,6 +100,7 @@ impl ColumnSquare {
         shadow: usize,
         proof: &Proof,
         fold: &Fold,
+        retained_inputs: Option<&[Variable]>,
         miss: Block,
     ) {
         let column = match self.column {
@@ -127,6 +128,9 @@ impl ColumnSquare {
             let cell = b
                 .ins()
                 .load(types::F64, flags, base, (row * self.columns * 8) as i32);
+            if let Some(inputs) = retained_inputs {
+                b.def_var(inputs[row as usize], cell);
+            }
             let square = f64_arithmetic(b, NativeScalarOp::F64Mul, cell, cell);
             sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, square);
         }
