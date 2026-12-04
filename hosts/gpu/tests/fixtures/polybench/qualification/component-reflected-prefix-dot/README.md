@@ -21,3 +21,5 @@ Each phase uses 24 balanced triples of two compiler readings and one C reading. 
 The generated dot setup uses four instructions per prefix, down from 38. The 39 pivots execute the same 380 SIMD pairs and 20 scalar tails. The setup count excludes the immutable capture check at phase entry.
 
 Original and decoded workers matched the previous outputs, source origins and allocation counters across 276 fixture checks and 294 additional checks on renamed or shifted sources. The seven-element and reversed-operand eleven-element sources select the new rule. The shifted indices select the general ordered fold. The 29 other programs retain identical Objects and workers.
+
+In the timed prepared C control, the ordered two-term body uses nine instructions. Its two loads update their addresses as part of the load. The corresponding Mech body uses eleven instructions, including two separate address updates. The comparison covers the exact hot dot loops and excludes both programs’ loop setup and scalar tails.

@@ -56,7 +56,7 @@ def qualify(driver,dest,base,src=None,source_inputs=None):
             f"const INPUT_WORDS: usize = {meta['input_words']};\n"
             f"const OUTPUT_WORDS: usize = {meta['output_words']};\n"
             f"const INPUTS: [(usize, bool); {len(ports)}] = [{spec}];\n")
-        shutil.copyfile(HERE/"inputs-host.rs",directory/"main.rs")
+        shutil.copyfile(Path(__file__).with_name("inputs-host.rs"),directory/"main.rs")
         shutil.copytree(RUNTIME,directory/"compact_runtime")
         with (directory/"link.log").open("wb") as log:
             subprocess.run(["rustc","--edition=2024","-C","opt-level=2","-C","panic=abort",
