@@ -1,0 +1,1 @@
+Use a two-row ordered dot tile for up to sixteen columns of a private dense right producer. The same loaded coefficient feeds all adjacent output pairs, with sixteen SIMD accumulators in the largest tile. The left producer and final consumer keep their packed schedules.
