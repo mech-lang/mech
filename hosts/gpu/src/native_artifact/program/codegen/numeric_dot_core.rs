@@ -273,6 +273,8 @@ pub(super) fn emit_symmetric_rows(
     emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true)
 }
 
+pub(super) const MAX_FULL_ROW_PAIRS: usize = 16;
+
 /// Traverse the common reduction dimension once for a bounded output tile.
 pub(super) fn emit_register_tile(
     b: &mut FunctionBuilder<'_>,
@@ -361,7 +363,9 @@ fn emit_address_tile(
 ) -> Vec<Value> {
     debug_assert!((1..=4).contains(&height));
     debug_assert!(!stream_rows || packs == 1);
-    debug_assert!(packs == 1 || (packs == 2 && right.vector && vector));
+    debug_assert!((1..=MAX_FULL_ROW_PAIRS).contains(&packs));
+    debug_assert!(packs == 1 || (right.vector && vector));
+    debug_assert!(packs <= 2 || height == 1);
     let kind = if vector { types::F64X2 } else { types::F64 };
     let zero = b.ins().f64const(0.0);
     let identity = if vector {

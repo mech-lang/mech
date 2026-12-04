@@ -412,6 +412,12 @@ fn body<M: Module>(
                 && plan.epilogues.is_empty()
                 && product_count(plan) > 1
                 && !plan.steps.iter().any(|step| step.transposed_left);
+            let private_right = packed_edge.and_then(|(left, consumer, _)| {
+                let right = plan.steps[consumer].operands[1];
+                plan.steps[..consumer].iter().enumerate().position(|(i, step)| {
+                    i != left && step.output == right && matches!(step.placement, Placement::Scratch(_))
+                })
+            });
             let mut at = plan.inputs.len();
             for (i, step) in plan.steps.iter().enumerate() {
                 if !matches!(step.op, Op::Product) {
@@ -441,6 +447,10 @@ fn body<M: Module>(
                     numeric_product::packed_rows::emit_admitted(
                         &mut b, left, right, destination, rows, columns, inner,
                         scratch, packs_output, done,
+                    );
+                } else if private_right == Some(i) {
+                    numeric_product::emit_private_right_product(
+                        &mut b, left, right, destination, count, columns, inner, done,
                     );
                 } else if buffered_chain {
                     numeric_product::emit_buffered_chain(

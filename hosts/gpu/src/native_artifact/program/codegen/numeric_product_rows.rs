@@ -254,6 +254,57 @@ pub(super) fn emit_band(
     next_rows
 }
 
+/// Both inputs and the output were checked before selecting the exact
+/// even width. Each term loads one left coefficient for all column pairs.
+pub(super) fn emit_full_width(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    count: Value,
+    inner: Value,
+    pairs: usize,
+    done: Block,
+) {
+    let columns = (pairs * 2) as i64;
+    let rows = b.ins().udiv_imm(count, columns);
+    let input_pitch = b.ins().imul_imm(inner, 8);
+    let output_pitch = b.ins().iconst(types::I64, columns * 8);
+    let term_bytes = b.ins().iconst(types::I64, 8);
+    let head = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(head, types::I64);
+    }
+    b.ins().brif(rows, head, &[left.into(), output.into(), rows.into()], done, &[]);
+    b.switch_to_block(head);
+    let params = b.block_params(head);
+    let [input, destination, remaining] = [params[0], params[1], params[2]];
+    let sums = numeric_dot_core::emit_register_tile(
+        b,
+        Stream {
+            pointer: input,
+            step: term_bytes,
+            vector: false,
+        },
+        input_pitch,
+        1,
+        Stream {
+            pointer: right,
+            step: output_pitch,
+            vector: true,
+        },
+        pairs,
+        inner,
+    );
+    for (column, sum) in sums.into_iter().enumerate() {
+        b.ins().store(MemFlags::new(), sum, destination, (column * 16) as i32);
+    }
+    let input = b.ins().iadd(input, input_pitch);
+    let destination = b.ins().iadd(destination, output_pitch);
+    let next = b.ins().iadd_imm(remaining, -1);
+    b.ins().brif(next, head, &[input.into(), destination.into(), next.into()], done, &[]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

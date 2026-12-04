@@ -138,6 +138,37 @@ pub(in crate::native_artifact::program) fn emit_buffered_chain(
     );
 }
 
+/// Use one register tile per row for a private dense right producer.
+pub(in crate::native_artifact::program) fn emit_private_right_product(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    count: Value,
+    columns: Value,
+    inner: Value,
+    done: Block,
+) {
+    let ordinary = b.create_block();
+    let mut widths = cranelift_frontend::Switch::new();
+    // Sixteen independent SIMD sums leave room for both input streams and
+    // temporaries. Choose the row width once for the whole admitted product.
+    let entries: Vec<_> = (3..=numeric_dot_core::MAX_FULL_ROW_PAIRS)
+        .map(|pairs| {
+            let entry = b.create_block();
+            widths.set_entry((pairs * 2) as u128, entry);
+            (pairs, entry)
+        })
+        .collect();
+    widths.emit(b, columns, ordinary);
+    for (pairs, entry) in entries {
+        b.switch_to_block(entry);
+        rows::emit_full_width(b, left, right, output, count, inner, pairs, done);
+    }
+    b.switch_to_block(ordinary);
+    emit_buffered_chain(b, left, right, output, count, columns, inner, done);
+}
+
 /// Ordinary products use consumed-input coverage only with this checked
 /// emission. Each original output recurrence rejects NaN before private store;
 /// infinity remains ordinary data and no completed bank publishes on cancel.
