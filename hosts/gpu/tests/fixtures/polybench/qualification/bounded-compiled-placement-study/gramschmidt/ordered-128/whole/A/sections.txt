@@ -1,0 +1,20 @@
+
+Sections:
+Idx Name             Size     VMA              Type
+  0 __text           00048264 0000000100004000 TEXT
+  1 __stubs          00000354 000000010004c264 TEXT
+  2 __stub_helper    0000036c 000000010004c5b8 TEXT
+  3 __const          0000feac 000000010004c930 DATA
+  4 __cstring        00001ba3 000000010005c7dc DATA
+  5 __gcc_except_tab 00001198 000000010005e380 DATA
+  6 __unwind_info    000014b8 000000010005f518 DATA
+  7 __eh_frame       00006ba8 00000001000609d0 DATA
+  8 __got            00000018 0000000100068000 DATA
+  9 __const          00002668 0000000100068018 DATA
+ 10 __la_symbol_ptr  00000238 000000010006c000 DATA
+ 11 __data           000009d0 000000010006c238 DATA
+ 12 __thread_vars    00000090 000000010006cc08 DATA
+ 13 __thread_data    00000020 000000010006cc98 DATA
+ 14 __thread_bss     00000031 000000010006ccb8 DATA
+ 15 __common         00000028 000000010006ccf0 BSS
+ 16 __bss            00000088 000000010006cd18 BSS

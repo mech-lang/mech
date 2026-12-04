@@ -1,0 +1,61 @@
+{
+  "driver": {
+    "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/study.py",
+    "sha256": "ff34555a0ca63b0b9634b4b7695176dcb728c615ffa8cedf0c7522f6d712bb34"
+  },
+  "plans": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/gramschmidt/production/plan.json",
+      "sha256": "da97e335ba3444816f84dbbf68eb073d4d2aa1f7458bb7a53b562961648aa2f9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/gramschmidt/ordered-128/plan.json",
+      "sha256": "494d194d4fc883ce4d2a3d53de3c552fe3cc3d43a3613693665ab2970122d0db"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/gramschmidt/ordered-256/plan.json",
+      "sha256": "f7dd4469ed8a2a9b5a782eec824962648cfabb5b0b8c18f157cbf450e6d6d376"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/gramschmidt/identical-production/plan.json",
+      "sha256": "eea3a7b8fa7a35aa5f3ec0aab98ac6ebe7919a1a563ee6fd4e4da0a2d1d5a60e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/gramschmidt/baseline-shift/plan.json",
+      "sha256": "9ee264f354ee7a766abc0af959f02751dd73947ebf4c5e96705c38006c33a54a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/gramschmidt/candidate-shift/plan.json",
+      "sha256": "4f4a41c25d9e370840171de6de2e7af1fdac44576ddb5fea4b0bb2841d49ffaa"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/3mm/production/plan.json",
+      "sha256": "fa73f3081997c8bcf120246b29dd80830872a55af25fb8dea38c2842d0b3900a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/3mm/ordered-128/plan.json",
+      "sha256": "91d11a4d890d4e3d89e9e4b3e9694a9b86fd41c73ccc7ee441a6368d13cf1de4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/3mm/ordered-256/plan.json",
+      "sha256": "3e2ee805373d362ce1f1d2da1b6dd93616f455b14102959bea419c7722436652"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/3mm/identical-production/plan.json",
+      "sha256": "6b0893e2732b05f3bad9ffd6e28231d80f951a2e13f6389f50c9dc69f66d4ede"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/3mm/baseline-shift/plan.json",
+      "sha256": "1bef8cb1ee4d8eb78557f69b363b45af55d88ae24c50b325eb48cd471547db30"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/bounded-code-placement/3mm/candidate-shift/plan.json",
+      "sha256": "236dac0a5f3e0de1120b4101159e70d2e69cb21021b812828dcb1636eb269ec2"
+    }
+  ],
+  "declared_placements": {
+    "ordered-128": 128,
+    "ordered-256": 256
+  },
+  "time_before_freeze": 0
+}

@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/private/tmp/mech-polybench-optimization/bounded-code-placement/study.py", line 241, in <module>
+    plans = [plan for case, (prior, symbols) in CASES.items() for plan in setup_case(case, prior, symbols)]
+                                                                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/mech-polybench-optimization/bounded-code-placement/study.py", line 192, in setup_case
+    compare_placement(placements["ordered-128"][lane][role],
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                      placements["ordered-160"][lane][role], symbols)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/mech-polybench-optimization/bounded-code-placement/study.py", line 150, in compare_placement
+    assert all(b[name] - a[name] == shift for name in (*symbols, SUFFIX)), (a, b)
+           ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ({'_mech_compact_allocate': 4294983808, '_mech_compact_numeric_5': 4294983936, '_mech_compact_closed_v2': 4294987136, '_main': 4295042096, '_polybench_layout_prefix': 4294983680, '_polybench_layout_suffix': 4295032960}, {'_mech_compact_allocate': 4294983840, '_mech_compact_numeric_5': 4294984064, '_mech_compact_closed_v2': 4294987264, '_main': 4295042096, '_polybench_layout_prefix': 4294983680, '_polybench_layout_suffix': 4295032992})
