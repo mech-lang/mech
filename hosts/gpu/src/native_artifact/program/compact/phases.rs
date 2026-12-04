@@ -2204,6 +2204,7 @@ pub(super) fn define<M: Module>(
             Some(shadow_phase::ProjectionSeed {
                 residual: coverage.residual,
                 orthogonal: coverage.orthogonal,
+                upper: coverage.upper,
                 complete,
                 validates_residual: coverage.validates_residual,
             })

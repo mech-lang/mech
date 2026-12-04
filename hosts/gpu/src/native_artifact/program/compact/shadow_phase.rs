@@ -23,6 +23,8 @@ pub(in crate::native_artifact) struct Bank {
 pub(super) struct ProjectionSeed {
     pub residual: usize,
     pub orthogonal: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upper: Option<usize>,
     pub complete: Option<(usize, usize, u64)>,
     pub validates_residual: bool,
 }
@@ -364,7 +366,8 @@ impl Staged {
         let bytes = b.ins().iconst(types::I64, (bank.elements * 8) as i64);
         let residual = seed.is_some_and(|seed| seed.residual == bank.array);
         let orthogonal = seed.is_some_and(|seed| seed.orthogonal == bank.array);
-        let initial = if let Some(complete) = complete.filter(|_| residual || orthogonal) {
+        let upper = seed.and_then(|seed| seed.upper) == Some(bank.array);
+        let initial = if let Some(complete) = complete.filter(|_| residual || orthogonal || upper) {
             let overwritten = b.create_block();
             let copy = b.create_block();
             let ready = b.create_block();
@@ -386,6 +389,9 @@ impl Staged {
                 copy_first_column(b, storage, data, previous, bank);
                 b.ins().jump(ready, &[previous.into()]);
             } else {
+                if upper {
+                    copy_strict_lower(b, storage, data, previous, bank.shape[0]);
+                }
                 b.ins().jump(ready, &[]);
             }
             b.switch_to_block(ready);
@@ -451,6 +457,86 @@ fn copy_first_column(
     storage.work(b, super::super::arrays::work_events::COPY, |b| {
         b.ins().iconst(types::I64, (bank.shape[0] * 8) as i64)
     });
+}
+
+fn copy_strict_lower(
+    b: &mut FunctionBuilder<'_>,
+    storage: &Arrays,
+    output: Value,
+    input: Value,
+    side: u64,
+) {
+    if side < 2 {
+        return;
+    }
+    let stride = (side * 8) as i64;
+    let row = b.create_block();
+    let done = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(row, types::I64);
+    }
+    let first_source = b.ins().iadd_imm(input, stride);
+    let first_output = b.ins().iadd_imm(output, stride);
+    let one_cell = b.ins().iconst(types::I64, 8);
+    b.ins().jump(row, &[first_source.into(), first_output.into(), one_cell.into()]);
+    b.switch_to_block(row);
+    let from = b.block_params(row)[0];
+    let to = b.block_params(row)[1];
+    let bytes = b.block_params(row)[2];
+    copy_row_prefix(b, [from, to], bytes);
+    let next_from = b.ins().iadd_imm(from, stride);
+    let next_to = b.ins().iadd_imm(to, stride);
+    let next_bytes = b.ins().iadd_imm(bytes, 8);
+    let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next_bytes, stride);
+    b.ins().brif(more, row, &[next_from.into(), next_to.into(), next_bytes.into()], done, &[]);
+    b.switch_to_block(done);
+    storage.work(b, super::super::arrays::work_events::COPY, |b| {
+        b.ins().iconst(types::I64, (side * (side - 1) * 4) as i64)
+    });
+}
+
+/// Use one bulk copy loop for every prefix, regardless of the matrix shape.
+/// Each remaining bit selects a fixed 32-, 16- or 8-byte tail.
+fn copy_row_prefix(b: &mut FunctionBuilder<'_>, [from, to]: [Value; 2], bytes: Value) {
+    let bulk = b.ins().band_imm(bytes, -64);
+    let end = b.ins().iadd(from, bulk);
+    let chunks = b.create_block();
+    let tail = b.create_block();
+    for block in [chunks, tail] {
+        b.append_block_param(block, types::I64);
+        b.append_block_param(block, types::I64);
+    }
+    b.ins().brif(bulk, chunks, &[from.into(), to.into()], tail, &[from.into(), to.into()]);
+    b.switch_to_block(chunks);
+    let pointers = [b.block_params(chunks)[0], b.block_params(chunks)[1]];
+    let [source, output] = copy_seed_bytes(b, pointers, 64);
+    let more = b.ins().icmp(IntCC::NotEqual, source, end);
+    b.ins().brif(more, chunks, &[source.into(), output.into()], tail, &[source.into(), output.into()]);
+    b.switch_to_block(tail);
+    let mut pointers = [b.block_params(tail)[0], b.block_params(tail)[1]];
+    for width in [32, 16, 8] {
+        let transfer = b.create_block();
+        let next = b.create_block();
+        b.append_block_param(next, types::I64);
+        b.append_block_param(next, types::I64);
+        let present = b.ins().band_imm(bytes, width);
+        b.ins().brif(present, transfer, &[], next, &[pointers[0].into(), pointers[1].into()]);
+        b.switch_to_block(transfer);
+        let [source, output] = copy_seed_bytes(b, pointers, width);
+        b.ins().jump(next, &[source.into(), output.into()]);
+        b.switch_to_block(next);
+        pointers = [b.block_params(next)[0], b.block_params(next)[1]];
+    }
+}
+
+fn copy_seed_bytes(b: &mut FunctionBuilder<'_>, [from, to]: [Value; 2], bytes: i64) -> [Value; 2] {
+    let flags = MemFlags::new().with_notrap();
+    let kind = if bytes == 8 { types::I64 } else { types::I64X2 };
+    for offset in (0..bytes as i32).step_by(16) {
+        let bits = b.ins().load(kind, flags, from, offset);
+        b.ins().store(flags, bits, to, offset);
+    }
+    [b.ins().iadd_imm(from, bytes), b.ins().iadd_imm(to, bytes)]
 }
 
 fn require(b: &mut FunctionBuilder<'_>, condition: Value, fallback: Block) {

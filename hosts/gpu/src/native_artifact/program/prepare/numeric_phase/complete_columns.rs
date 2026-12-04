@@ -15,6 +15,7 @@ use mech_engine::native_artifact::{
 pub(in crate::native_artifact) struct CompleteColumns {
     pub orthogonal: usize,
     pub residual: usize,
+    pub upper: Option<usize>,
     pub counter_field: usize,
     pub limit: u32,
     pub tag: u32,
@@ -162,9 +163,43 @@ impl CompleteColumns {
                     _ => false,
                 })
         });
+        // The fused row store writes the diagonal and every cell after it.
+        // A complete pass can leave those cells uninitialized on entry only
+        // when all reached consumers use that writer's unchanged row mask.
+        let upper = (|| {
+            let upper = group.upper;
+            let field = carrier_field(upper)?;
+            let Operation::Map { replacement } = proof.action(group.row_store)? else {
+                return None;
+            };
+            if replacement.target != upper
+                || source.field(next.payload, field)?.get() != replacement.source.output
+                || source.carrier_field(aggregates, source.field(finished.payload, field)?, Some(tag))
+                    != Some(field)
+                || !reaches(group.row_store, None, true)
+                || reaches(group.row_store, None, false)
+                || reaches(loop_.latch, Some((group.row_store, usize::MAX)), true)
+                || proof.actions.iter().any(|(site, action)| match action {
+                    Operation::Map { replacement } => *site != group.row_store
+                        && (replacement.target == upper || replacement.arrays.contains(&upper)),
+                    Operation::Reduce { fold } => fold.arrays.contains(&upper),
+                    Operation::Read { array, .. }
+                    | Operation::CellRead { array, .. }
+                    | Operation::Write { array, .. }
+                    | Operation::CellWrite { array, .. }
+                    | Operation::Append { array, .. }
+                    | Operation::AppendLeBytes { array, .. } => *array == upper,
+                    _ => false,
+                })
+            {
+                return None;
+            }
+            Some(upper)
+        })();
         Some(Self {
             orthogonal: bank,
             residual: group.data,
+            upper,
             counter_field,
             limit: limit.get(),
             tag,
