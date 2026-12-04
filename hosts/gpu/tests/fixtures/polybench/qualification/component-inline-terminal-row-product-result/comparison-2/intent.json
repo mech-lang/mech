@@ -1,0 +1,52 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inline-terminal-row-product-result-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/intent.md",
+      "sha256": "21dba12fcb1f95fce5106fa81737fe2f83bed16544b31e76ba78dc3ed43833d5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/measured.patch",
+      "sha256": "5efe21e3ae628fe0412efeb4c3cd6475b6ad9516592a2a8fdc86a1c7ce1c6f50"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/focused-scope.json",
+      "sha256": "fd419f5b788dc4a7ccec524e3bcd1fddd641a144ef11be19a6e188bc796bd9d6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/physical-work.json",
+      "sha256": "61b597ae4a2675b88d10a27128ade55fbfbb9789766e92a1fe0168163362eadd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/runtime-tests.log",
+      "sha256": "2c2b9238348042f6ed56a3c5459445a7a68c72b48de867f317ebd7a45c07b2a4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/allocation-baseline.json",
+      "sha256": "287872e1915f9c917e7a1b8cff7a3286538ac913f04955a2298811c6157baa9f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/allocation-candidate.json",
+      "sha256": "8e5b442fb95e02035b9d48e29f259449b8f11d44c80d64f50e78cbb4bef411de"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/edge-baseline/qualification.json",
+      "sha256": "60e2409de09cbf9ef4081ff5d9e60fc7c7337fb54bd8dabd905a88cea5788419"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/edge-candidate/qualification.json",
+      "sha256": "13e1860276f75c08d1bfd7a8ffa057e2757a966304790e3c5436dd41ec7697c1"
+    }
+  ],
+  "hypothesis": "Keep the already selected row-tiled numerical schedule. For a terminal product generated from a proved private row-band graph, reserve the final output in an uninitialized page-sized automatic owner loan when the live input spans are disjoint and the owning slot is vacant. Preserve logical fees, independent output ownership, the normal allocation path for large or occupied loans, and existing bounded handling. Remove the physical 3,072-byte reservation and its cleanup from the qualifying 2mm call. Keep all result setup and retirement inside the respective ordinary timing boundaries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
