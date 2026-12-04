@@ -1,6 +1,6 @@
 //! A private four-row band stores the rows of one reduction term together.
 //! A sole left consumer can use that representation directly.
-use super::address;
+use super::{address, super::numeric_product_epilogues::{CompactProductCell, ProductCell}};
 use crate::native_artifact::compiler::f64_arithmetic;
 use cranelift_codegen::ir::{
     Block, ConstantData, Endianness, InstBuilder, MemFlags, Value,
@@ -31,7 +31,12 @@ fn interleave(b: &mut FunctionBuilder<'_>, a: Value, c: Value) -> [Value; 2] {
     })
 }
 
-fn pack(b: &mut FunctionBuilder<'_>, left: Value, inner: Value, destination: Value) {
+pub(in crate::native_artifact::program) fn pack(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    inner: Value,
+    destination: Value,
+) {
     let pitch = b.ins().imul_imm(inner, 8);
     let left1 = b.ins().iadd(left, pitch);
     let left2 = b.ins().iadd(left1, pitch);
@@ -82,6 +87,25 @@ fn pack(b: &mut FunctionBuilder<'_>, left: Value, inner: Value, destination: Val
     b.switch_to_block(done);
 }
 
+#[derive(Clone, Copy)]
+struct BandEpilogue<'a> {
+    cell: &'a CompactProductCell<'a>,
+    columns: Value,
+    first_column: Value,
+}
+
+impl BandEpilogue<'_> {
+    fn finish(
+        self, b: &mut FunctionBuilder<'_>, sum: Value, row: usize, column: usize,
+    ) -> Value {
+        let col = b.ins().iadd_imm(self.first_column, column as i64);
+        let row_offset = b.ins().imul_imm(self.columns, row as i64);
+        let index = b.ins().iadd(row_offset, col);
+        let row = b.ins().iconst(types::I64, row as i64);
+        self.cell.apply(b, sum, row, col, index, true)
+    }
+}
+
 fn tile<const COLUMNS: usize>(
     b: &mut FunctionBuilder<'_>,
     packed: Value,
@@ -90,6 +114,7 @@ fn tile<const COLUMNS: usize>(
     inner: Value,
     pitch: Value,
     packed_output: bool,
+    epilogue: Option<BandEpilogue<'_>>,
 ) {
     let left = b.declare_var(types::I64);
     let weights = b.declare_var(types::I64);
@@ -145,7 +170,14 @@ fn tile<const COLUMNS: usize>(
     if packed_output {
         for (pair, columns) in sums.into_iter().enumerate() {
             for (column, sum) in columns.into_iter().enumerate() {
-                let value = b.use_var(sum);
+                let sum = b.use_var(sum);
+                let value = if let Some(epilogue) = epilogue {
+                    // A packed result has row lanes. Its admitted epilogue
+                    // uses scalar captures and per-cell intermediates only.
+                    epilogue.finish(b, sum, pair * 2, column)
+                } else {
+                    sum
+                };
                 let offset = column as i32 * BYTES_PER_TERM as i32 + pair as i32 * 16;
                 b.ins().store(MemFlags::new(), value, output, offset);
             }
@@ -153,13 +185,18 @@ fn tile<const COLUMNS: usize>(
         return;
     }
     let mut row = output;
-    for pair in sums {
+    for (pair, sums) in sums.into_iter().enumerate() {
         for cols in (0..COLUMNS).step_by(2) {
             let at = (cols * 8) as i32;
-            let first = b.use_var(pair[cols]);
-            let second = b.use_var(pair[cols + 1]);
-            let [top, bottom] = interleave(b, first, second);
+            let first = b.use_var(sums[cols]);
+            let second = b.use_var(sums[cols + 1]);
+            let [mut top, mut bottom] = interleave(b, first, second);
             let next = b.ins().iadd(row, pitch);
+            if let Some(epilogue) = epilogue {
+                // Restore column lanes before loading any matrix bias.
+                top = epilogue.finish(b, top, pair * 2, cols);
+                bottom = epilogue.finish(b, bottom, pair * 2 + 1, cols);
+            }
             b.ins().store(MemFlags::new(), top, row, at);
             b.ins().store(MemFlags::new(), bottom, next, at);
         }
@@ -225,6 +262,27 @@ pub(in crate::native_artifact::program) fn emit_admitted(
     };
     let destination_start = b.ins().imul(row, columns);
     let destination = address(b, output, destination_start);
+    let next_band = emit_band(b, packed, right, destination, columns, inner, zero, packed_output, None);
+    b.switch_to_block(next_band);
+    let row = b.ins().iadd_imm(row, 4);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, row, rows);
+    b.ins().brif(more, band, &[row.into()], done, &[]);
+}
+
+/// Traverse every column of one admitted band with its packed left operand.
+/// Matrix leaves in the epilogue already start at the band's first row.
+/// A packed destination requires a scalar-only epilogue.
+pub(in crate::native_artifact::program) fn emit_band(
+    b: &mut FunctionBuilder<'_>,
+    packed: Value,
+    right: Value,
+    destination: Value,
+    columns: Value,
+    inner: Value,
+    zero: Value,
+    packed_output: bool,
+    epilogue: Option<&CompactProductCell<'_>>,
+) -> Block {
     let pitch = b.ins().imul_imm(columns, 8);
     let complete = b.ins().band_imm(columns, -4);
     let tail = b.ins().band_imm(columns, 2);
@@ -245,7 +303,10 @@ pub(in crate::native_artifact::program) fn emit_admitted(
     let column = b.block_params(head)[0];
     let weights = address(b, right, column);
     let output = tile_output(b, column);
-    tile::<4>(b, packed, weights, output, inner, pitch, packed_output);
+    let finish = |first_column| {
+        epilogue.map(|cell| BandEpilogue { cell, columns, first_column })
+    };
+    tile::<4>(b, packed, weights, output, inner, pitch, packed_output, finish(column));
     let next = b.ins().iadd_imm(column, 4);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, regular);
     b.ins().brif(more, head, &[next.into()], remainder, &[]);
@@ -255,11 +316,7 @@ pub(in crate::native_artifact::program) fn emit_admitted(
     b.switch_to_block(fringe);
     let weights = address(b, right, regular);
     let output = tile_output(b, regular);
-    tile::<6>(b, packed, weights, output, inner, pitch, packed_output);
+    tile::<6>(b, packed, weights, output, inner, pitch, packed_output, finish(regular));
     b.ins().jump(next_band, &[]);
-
-    b.switch_to_block(next_band);
-    let row = b.ins().iadd_imm(row, 4);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, row, rows);
-    b.ins().brif(more, band, &[row.into()], done, &[]);
+    next_band
 }

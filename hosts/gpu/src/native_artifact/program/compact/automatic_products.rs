@@ -352,6 +352,7 @@ fn body<M: Module>(
     } else {
         BODY
     };
+    let allow_packed_rows = module.isa().name() == "aarch64" && cfg!(target_endian = "little");
     let id = module
         .declare_function(symbol, Linkage::Local, &signature)
         .map_err(backend)?;
@@ -371,7 +372,7 @@ fn body<M: Module>(
         }
         if let Some(schedule) = row_tiling {
             let rows = b.block_params(entry)[2];
-            schedule.emit(&mut b, plan, packet, out, rows, bytes, &pointers)?;
+            schedule.emit(&mut b, plan, packet, out, rows, bytes, &pointers, allow_packed_rows)?;
         } else if stream_column {
             let [producer, consumer] = plan.steps.as_slice() else {
                 return Err(backend("streamed product requires two ordered products"));

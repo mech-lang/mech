@@ -5,13 +5,13 @@ use crate::native_artifact::{
     NativeCompileError,
     program::{
         codegen::{
-            numeric_product::{self, PRODUCT_TILE_ROWS},
+            numeric_product::{self, packed_rows, PRODUCT_TILE_ROWS},
             numeric_product_epilogues::CompactProductCell,
         },
         prepare::numeric_product_epilogues::Source,
     },
 };
-use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC};
+use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -106,6 +106,7 @@ impl<'a> Schedule<'a> {
         rows: Value,
         bytes: usize,
         pointers: &BTreeMap<u32, Value>,
+        allow_packed: bool,
     ) -> Result<(), NativeCompileError> {
         let at = plan.inputs.len();
         let producer_columns = load(b, packet, at + 1)?;
@@ -124,6 +125,64 @@ impl<'a> Schedule<'a> {
         let [input, coefficients] = self.producer.product.operands.map(|v| pointers[&v]);
         let nonempty = b.create_block();
         let done = b.create_block();
+        let scalar_producer = self.producer.epilogue.ops.iter()
+            .flat_map(|(_, sources)| sources)
+            .all(|source| match *source {
+                Source::Node(_) => true,
+                Source::External(at) => leaves[at].1,
+            });
+        if allow_packed && scalar_producer {
+            let fast = b.create_block();
+            let ordinary = b.create_block();
+            let admitted = packed_rows::admits(b, rows, producer_columns, producer_inner, columns);
+            // The tier retains its source capacity rules. The two live
+            // packed bands fit its existing frame on this additional path.
+            let terms = b.ins().iadd(producer_inner, producer_columns);
+            let within_frame = b.ins().icmp_imm(
+                IntCC::UnsignedLessThanOrEqual, terms, (bytes / (8 * PRODUCT_TILE_ROWS)) as i64,
+            );
+            let eligible = b.ins().band(admitted, within_frame);
+            b.ins().brif(eligible, fast, &[], ordinary, &[]);
+            b.switch_to_block(fast);
+
+            let zero = b.ins().iconst(types::I64, 0);
+            let packed_size = b.ins().imul_imm(producer_inner, (8 * PRODUCT_TILE_ROWS) as i64);
+            let intermediate = b.ins().iadd(tile, packed_size);
+            let band = b.create_block();
+            b.append_block_param(band, types::I64);
+            b.ins().jump(band, &[zero.into()]);
+            b.switch_to_block(band);
+            let row = b.block_params(band)[0];
+            let from = row_offset(b, row, producer_inner);
+            let input = b.ins().iadd(input, from);
+            packed_rows::pack(b, input, producer_inner, tile);
+            let producer = CompactProductCell {
+                ops: &self.producer.epilogue.ops,
+                inputs: &leaves,
+                transposed_left: false,
+            };
+            let produced = packed_rows::emit_band(
+                b, tile, coefficients, intermediate, producer_columns, producer_inner, zero, true,
+                Some(&producer),
+            );
+            b.switch_to_block(produced);
+            let to = row_offset(b, row, columns);
+            let destination = b.ins().iadd(output, to);
+            let inputs = self.consumer.rebased_leaves(b, row, columns, &leaves);
+            let consumer = CompactProductCell {
+                ops: &self.consumer.epilogue.ops,
+                inputs: &inputs,
+                transposed_left: false,
+            };
+            let written = packed_rows::emit_band(
+                b, intermediate, right, destination, columns, inner, zero, false, Some(&consumer),
+            );
+            b.switch_to_block(written);
+            let next = b.ins().iadd_imm(row, PRODUCT_TILE_ROWS as i64);
+            let more = b.ins().icmp(IntCC::UnsignedLessThan, next, rows);
+            b.ins().brif(more, band, &[next.into()], done, &[]);
+            b.switch_to_block(ordinary);
+        }
         // No row traversal is needed when both matrices have empty rows.
         // Their row extent need not fit in an allocated buffer in that case.
         let has_rows = b.ins().icmp_imm(IntCC::NotEqual, rows, 0);
@@ -183,6 +242,20 @@ impl Product<'_> {
         zero: Value,
         leaves: &[(Value, bool)],
     ) -> Block {
+        let inputs = self.rebased_leaves(b, row, columns, leaves);
+        let cell = CompactProductCell {
+            ops: &self.epilogue.ops,
+            inputs: &inputs,
+            transposed_left: false,
+        };
+        numeric_product::emit_epilogue_row_band(
+            b, left, right, output, columns, inner, width, zero, &cell,
+        )
+    }
+
+    fn rebased_leaves(
+        self, b: &mut FunctionBuilder<'_>, row: Value, columns: Value, leaves: &[(Value, bool)],
+    ) -> Vec<(Value, bool)> {
         let mut inputs = leaves.to_vec();
         let mut rebased = vec![false; inputs.len()];
         let mut offset = None;
@@ -198,13 +271,6 @@ impl Product<'_> {
                 }
             }
         }
-        let cell = CompactProductCell {
-            ops: &self.epilogue.ops,
-            inputs: &inputs,
-            transposed_left: false,
-        };
-        numeric_product::emit_epilogue_row_band(
-            b, left, right, output, columns, inner, width, zero, &cell,
-        )
+        inputs
     }
 }
