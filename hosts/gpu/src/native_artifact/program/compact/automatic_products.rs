@@ -547,7 +547,8 @@ fn wrapper<M: Module>(
         b.switch_to_block(entry);
         let args = b.block_params(entry).to_vec();
         let normal = fallback.is_some();
-        let row_product_inputs = if row_tiled {
+        // Both admitted schedules fully overwrite the terminal product bank.
+        let terminal_product_inputs = if row_tiled || packed.is_some() {
             plan.inputs.iter().filter(|port| port.matrix).try_fold(0u64, |mask, port| {
                 let shift = u32::try_from(port.packet_offset).ok()?;
                 Some(mask | 1u64.checked_shl(shift)?)
@@ -557,7 +558,7 @@ fn wrapper<M: Module>(
         };
         let inline_result = normal
             && !observe
-            && (streamed_body.is_some() || row_product_inputs.is_some())
+            && (streamed_body.is_some() || terminal_product_inputs.is_some())
             && cfg!(all(target_arch = "aarch64", target_os = "macos"))
             && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64;
         let bounded_route = fallback
@@ -595,7 +596,7 @@ fn wrapper<M: Module>(
             None
         };
         let pointer = if inline_result {
-            let view = if let Some(matrix_fields) = row_product_inputs {
+            let view = if let Some(matrix_fields) = terminal_product_inputs {
                 let fields = b.ins().iconst(types::I64, matrix_fields as i64);
                 arrays::allocate_row_product_output(
                     module, &mut b, args[0], ready.result.count, ready.result.rows,
