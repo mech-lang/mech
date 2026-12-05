@@ -227,6 +227,20 @@ impl Operation {
         })
     }
 
+    fn shared_axis(&self) -> bool {
+        matches!(self.shape, [Axis::Parameter { ordinal: a, .. }, Axis::Parameter { ordinal: c, .. }] if a == c)
+    }
+
+    fn admits_shape(&self, axes: [u64; 2]) -> bool {
+        (!self.shared_axis() || axes[0] == axes[1])
+            && axes.into_iter().zip(self.shape).all(|(extent, axis)| match axis {
+                Axis::Fixed(fixed) => extent == fixed,
+                Axis::Parameter { minimum, maximum, .. } => {
+                    extent >= minimum && maximum.is_none_or(|upper| extent <= upper)
+                }
+            })
+    }
+
     fn check_shape(&self, b: &mut FunctionBuilder<'_>, axes: [Value; 2], error: Block) {
         for (extent, axis) in axes.into_iter().zip(self.shape) {
             match axis {
@@ -256,8 +270,7 @@ impl Operation {
                 }
             }
         }
-        if matches!(self.shape, [Axis::Parameter { ordinal: a, .. }, Axis::Parameter { ordinal: c, .. }] if a == c)
-        {
+        if self.shared_axis() {
             let valid = b.ins().icmp(IntCC::Equal, axes[0], axes[1]);
             guard(b, valid, error, INVALID);
         }

@@ -2990,7 +2990,7 @@ fn define_entry<M: Module>(
                 .transpose()?
         };
         let automatic_report = automatic.map(|plan| super::numeric_matrices::automatic::define(
-            module, compiler_inputs, plan, layout, observe, symbol, function,
+            module, compiler_inputs, plan, layout, observe, symbol, function, prepared.plan(),
         )).transpose()?;
         if shared_products.is_some() {
             super::numeric_matrices::shared_products::define_terminal_pair_lifetime(module)?;

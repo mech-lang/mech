@@ -334,33 +334,45 @@ pub(in crate::native_artifact::program) fn emit_paired_full_width(
     for (pairs, entry) in choices {
         b.switch_to_block(entry);
         let width = pairs * 2;
-        let row_pitch = b.ins().imul_imm(inner, 8);
-        let right_pitch = b.ins().iconst(types::I64, width * 8);
-        let term_bytes = b.ins().iconst(types::I64, 8);
-        let sums = numeric_dot_core::emit_register_tile(
-            b,
-            Stream { pointer: left, step: term_bytes, vector: false },
-            row_pitch,
-            2,
-            Stream { pointer: right, step: right_pitch, vector: true },
-            pairs as usize,
-            inner,
-            true,
-        );
-
-        let first = b.ins().iconst(types::I64, 0);
-        let second = b.ins().iconst(types::I64, 1);
-        for (pair, results) in sums.chunks_exact(2).enumerate() {
-            let col = (pair * 2) as i64;
-            let column = b.ins().iconst(types::I64, col);
-            for (&sum, (row, index)) in results.iter().zip([(first, col), (second, width + col)]) {
-                let at = b.ins().iconst(types::I64, index);
-                let value = epilogue.apply(b, sum, row, column, at, true);
-                b.ins().store(MemFlags::new(), value, output, (index * 8) as i32);
-            }
-        }
-        b.ins().jump(done, &[]);
+        emit_full_width_pair(b, left, right, output, width, inner, epilogue, done);
     }
+}
+
+pub(in crate::native_artifact::program) fn emit_full_width_pair(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    width: i64,
+    inner: Value,
+    epilogue: &dyn ProductCell,
+    done: Block,
+) {
+    let left_pitch = b.ins().imul_imm(inner, 8);
+    let right_pitch = b.ins().iconst(types::I64, width * 8);
+    let lane = b.ins().iconst(types::I64, 8);
+    let sums = numeric_dot_core::emit_register_tile(
+        b,
+        Stream { pointer: left, step: lane, vector: false },
+        left_pitch,
+        2,
+        Stream { pointer: right, step: right_pitch, vector: true },
+        (width / 2) as usize,
+        inner,
+        true,
+    );
+    let first = b.ins().iconst(types::I64, 0);
+    let second = b.ins().iconst(types::I64, 1);
+    for (pair, results) in sums.chunks_exact(2).enumerate() {
+        let col = (pair * 2) as i64;
+        let column = b.ins().iconst(types::I64, col);
+        for (&sum, (row, index)) in results.iter().zip([(first, col), (second, width + col)]) {
+            let at = b.ins().iconst(types::I64, index);
+            let value = epilogue.apply(b, sum, row, column, at, true);
+            b.ins().store(MemFlags::new(), value, output, (index * 8) as i32);
+        }
+    }
+    b.ins().jump(done, &[]);
 }
 
 #[cfg(test)]

@@ -1,8 +1,9 @@
 //! Reuse one producer row band before advancing to its next consumer rows.
 use super::super::storage::{ProductEpilogue, Step};
-use super::{Placement, Plan, frame};
+use super::{Op, Placement, Plan, Ready, Shape, frame, load};
 use crate::native_artifact::{
     NativeCompileError,
+    codegen::compilation_inputs::CompilationInputs,
     program::{
         codegen::{
             numeric_product::{self, packed_rows, PRODUCT_TILE_ROWS},
@@ -13,6 +14,7 @@ use crate::native_artifact::{
 };
 use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
+use mech_engine::native_artifact::NativeProgramArtifactPlan;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
@@ -26,6 +28,61 @@ struct Product<'a> {
 pub(super) struct Schedule<'a> {
     producer: Product<'a>,
     consumer: Product<'a>,
+}
+
+/// Checked compilation-time geometry for the compact two-row schedule.
+pub(super) struct ExactLayout {
+    input_shapes: BTreeMap<u32, [u64; 2]>,
+    products: [[u64; 2]; 2],
+    output: [u64; 2],
+}
+
+impl ExactLayout {
+    pub(super) fn summary(&self) -> Json {
+        json!({
+            "inputs": self.input_shapes,
+            "products": self.products,
+            "scratch_bytes": self.products[0][0] * 16,
+        })
+    }
+
+    pub(super) fn prepare(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        plan: &Plan,
+        input: Value,
+        mismatch: Block,
+    ) -> Result<Ready, NativeCompileError> {
+        let zero = b.ins().iconst(types::I64, 0);
+        let mut difference = zero;
+        let mut arguments = Vec::with_capacity(plan.inputs.len());
+        for port in &plan.inputs {
+            let at = port.packet_offset;
+            arguments.push(load(b, input, at)?);
+            if let Some(&[rows, columns]) = self.input_shapes.get(&port.value) {
+                for (field, expected) in [(at + 1, rows * columns), (at + 3, rows), (at + 4, columns)] {
+                    let actual = load(b, input, field)?;
+                    let other = b.ins().bxor_imm(actual, expected as i64);
+                    difference = b.ins().bor(difference, other);
+                }
+            }
+        }
+        let admitted = b.create_block();
+        b.ins().brif(difference, mismatch, &[], admitted, &[]);
+        b.switch_to_block(admitted);
+        let [r, c] = self.output;
+        Ok(Ready {
+            arguments,
+            ranges: Vec::new(),
+            counts: Vec::new(),
+            result: Shape {
+                rows: b.ins().iconst(types::I64, r as i64),
+                columns: b.ins().iconst(types::I64, c as i64),
+                count: b.ins().iconst(types::I64, (r * c) as i64),
+            },
+            streamed_column: None,
+        })
+    }
 }
 
 fn row_offset(b: &mut FunctionBuilder<'_>, row: Value, columns: Value) -> Value {
@@ -86,6 +143,112 @@ impl<'a> Schedule<'a> {
                 epilogue: consumer_epilogue,
             },
         })
+    }
+
+    pub(super) fn specialize(
+        self,
+        plan: &Plan,
+        source: &NativeProgramArtifactPlan,
+        compiler: &CompilationInputs,
+        stack_limit: usize,
+    ) -> Option<ExactLayout> {
+        let cell_count = |[rows, columns]: [u64; 2]| {
+            rows.checked_mul(columns).filter(|&count| count <= (isize::MAX / 8) as u64)
+        };
+        let input_shapes = plan.inputs.iter().filter(|port| port.matrix).map(|port| {
+            let input = source.inputs().iter().find(|input| input.value().get() == port.value)?;
+            let shape = compiler.matrix_shape(input.name())?;
+            cell_count(shape)?;
+            if port.fixed_shape.is_some_and(|expected| expected != shape) {
+                return None;
+            }
+            Some((port.value, shape))
+        }).collect::<Option<BTreeMap<_, _>>>()?;
+        let mut shapes = input_shapes.clone();
+        let mut products = Vec::with_capacity(2);
+        for step in &plan.steps {
+            let [left, right] = step.operands.map(|value| shapes.get(&value).copied());
+            let shape = match (step.op, left, right) {
+                (Op::Product, Some([rows, inner]), Some([shared, width])) if inner == shared => {
+                    if rows == 0 || rows % 2 != 0 || inner == 0
+                        || !(12..=numeric_product::MAX_PAIRED_COLUMNS as u64).contains(&width)
+                        || width % 2 != 0
+                    {
+                        return None;
+                    }
+                    products.push([width, inner]);
+                    [rows, width]
+                }
+                (Op::Broadcast(_), Some(a), Some(c)) if a == c => a,
+                (Op::Broadcast(_), Some(a), None) | (Op::Broadcast(_), None, Some(a)) => a,
+                _ => return None,
+            };
+            if !step.operation.admits_shape(shape)
+                || (matches!(step.op, Op::Broadcast(_)) && shape.into_iter().any(|axis| axis > u32::MAX as u64))
+                || (matches!(step.placement, Placement::Scratch(_)) && cell_count(shape)? * 8 > stack_limit as u64)
+            {
+                return None;
+            }
+            cell_count(shape)?;
+            shapes.insert(step.output, shape);
+        }
+        Some(ExactLayout {
+            input_shapes,
+            products: products.try_into().ok()?,
+            output: *shapes.get(&plan.result)?,
+        })
+    }
+
+    pub(super) fn emit_exact(
+        self,
+        b: &mut FunctionBuilder<'_>,
+        plan: &Plan,
+        exact: &ExactLayout,
+        pointers: &[Value],
+        output: Value,
+    ) -> Result<(), NativeCompileError> {
+        let leaves = plan.inputs.iter().zip(pointers)
+            .map(|(port, &value)| (value, !port.matrix))
+            .collect::<Vec<_>>();
+        let pointers = plan.inputs.iter().zip(pointers)
+            .map(|(port, &value)| (port.value, value))
+            .collect::<BTreeMap<_, _>>();
+        let [source, coefficients] = self.producer.product.operands.map(|value| pointers[&value]);
+        let right = pointers[&self.consumer.product.operands[1]];
+        let [[width, terms], [columns, inner]] = exact.products;
+        let scratch = frame(b, width as usize * 16)?;
+        let row_pair = b.create_block();
+        let produced = b.create_block();
+        let written = b.create_block();
+        let done = b.create_block();
+        b.append_block_param(row_pair, types::I64);
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().jump(row_pair, &[zero.into()]);
+        b.switch_to_block(row_pair);
+        let row = b.block_params(row_pair)[0];
+        let from = b.ins().imul_imm(row, (terms * 8) as i64);
+        let left = b.ins().iadd(source, from);
+        let producer = CompactProductCell {
+            ops: &self.producer.epilogue.ops, inputs: &leaves, transposed_left: false,
+        };
+        let terms = b.ins().iconst(types::I64, terms as i64);
+        numeric_product::emit_full_width_pair(b, left, coefficients, scratch, width as i64, terms, &producer, produced);
+        b.switch_to_block(produced);
+        let columns_value = b.ins().iconst(types::I64, columns as i64);
+        let bias = self.consumer.rebased_leaves(b, row, columns_value, &leaves);
+        let consumer = CompactProductCell {
+            ops: &self.consumer.epilogue.ops, inputs: &bias, transposed_left: false,
+        };
+        let to = b.ins().imul_imm(row, (columns * 8) as i64);
+        let destination = b.ins().iadd(output, to);
+        let inner = b.ins().iconst(types::I64, inner as i64);
+        numeric_product::emit_full_width_pair(b, scratch, right, destination, columns as i64, inner, &consumer, written);
+        b.switch_to_block(written);
+        let next = b.ins().iadd_imm(row, 2);
+        let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, exact.output[0] as i64);
+        b.ins().brif(more, row_pair, &[next.into()], done, &[]);
+        b.switch_to_block(done);
+        Ok(())
     }
 
     pub(super) fn summary(self) -> Json {

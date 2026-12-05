@@ -42,6 +42,7 @@ const STREAM_BODY: &str = "mech_compact_f64_streamed_product_column";
 /// The loan is synchronous and disjoint from the heap and result packet.
 /// Geometry and source allocation failures remain in the compact call.
 const BORROWED_F64_PACKET: &str = "mech_compact_borrowed_f64_packet_v1";
+const GENERIC_BORROWED_PRODUCT: &str = "mech_compact_generic_borrowed_product";
 
 pub(in crate::native_artifact::program::compact) const DYNAMIC: &str =
     "mech_compact_closed_dynamic";
@@ -566,6 +567,13 @@ fn disjoint(b: &mut FunctionBuilder<'_>, begin: Value, end: Value, a: Value, z: 
     b.ins().bor(separate, empty)
 }
 
+fn product_matrix_fields(plan: &Plan) -> Option<u64> {
+    plan.inputs.iter().filter(|port| port.matrix).try_fold(0u64, |mask, port| {
+        let shift = u32::try_from(port.packet_offset).ok()?;
+        Some(mask | 1u64.checked_shl(shift)?)
+    })
+}
+
 fn wrapper<M: Module>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
@@ -580,10 +588,12 @@ fn wrapper<M: Module>(
     row_schedule: Option<row_tiles::Schedule<'_>>,
     fallback: Option<FuncId>,
     borrowed_f64: bool,
-) -> Result<Json, NativeCompileError> {
+    exact: Option<&row_tiles::ExactLayout>,
+) -> Result<(FuncId, Json), NativeCompileError> {
     let signature = signature(module, 3, 2);
+    let linkage = if name == GENERIC_BORROWED_PRODUCT { Linkage::Local } else { Linkage::Export };
     let id = module
-        .declare_function(name, Linkage::Export, &signature)
+        .declare_function(name, linkage, &signature)
         .map_err(backend)?;
     let mut context = module.make_context();
     context.func.signature = signature;
@@ -598,10 +608,7 @@ fn wrapper<M: Module>(
         let row_tiled = row_schedule.is_some();
         // Both admitted schedules fully overwrite the terminal product bank.
         let terminal_product_inputs = if row_tiled || packed.is_some() {
-            plan.inputs.iter().filter(|port| port.matrix).try_fold(0u64, |mask, port| {
-                let shift = u32::try_from(port.packet_offset).ok()?;
-                Some(mask | 1u64.checked_shl(shift)?)
-            })
+            product_matrix_fields(plan)
         } else {
             None
         };
@@ -626,8 +633,16 @@ fn wrapper<M: Module>(
         }
         let input = args[usize::from(normal)];
         let mut errors = Vec::new();
-        let ready = prepare(&mut b, plan, input, bytes, !normal, inline_result && row_tiled,
-            borrowed_f64, &mut errors)?;
+        let mismatch = exact.map(|_| {
+            let block = b.create_block();
+            b.set_cold_block(block);
+            block
+        });
+        let ready = if let Some((exact, mismatch)) = exact.zip(mismatch) {
+            exact.prepare(&mut b, plan, input, mismatch)?
+        } else {
+            prepare(&mut b, plan, input, bytes, !normal, inline_result && row_tiled, borrowed_f64, &mut errors)?
+        };
         let origin = plan.steps.last().unwrap().site;
         let error = checked_site(&mut b, &mut errors, origin);
         let allocation_error = b.create_block();
@@ -762,7 +777,9 @@ fn wrapper<M: Module>(
             }
             (function, eligible)
         });
-        if let Some(schedule) = row_schedule.filter(|_| inline_result) {
+        if let Some((schedule, exact)) = row_schedule.zip(exact) {
+            schedule.emit_exact(&mut b, plan, exact, &ready.arguments, pointer)?;
+        } else if let Some(schedule) = row_schedule.filter(|_| inline_result) {
             // The checked adapter already has the admitted geometry and input
             // SSA values. The numerical schedule can consume them directly.
             let at = plan.inputs.len();
@@ -862,6 +879,10 @@ fn wrapper<M: Module>(
             }
         }
         if let Some((target, ordinary)) = ordinary {
+            if let Some(mismatch) = mismatch {
+                b.switch_to_block(mismatch);
+                b.ins().jump(target, &[]);
+            }
             b.switch_to_block(target);
             let call = b.ins().call(ordinary, &args);
             let values = b.inst_results(call).to_vec();
@@ -874,10 +895,8 @@ fn wrapper<M: Module>(
     let compiled = context
         .compiled_code()
         .ok_or_else(|| backend("automatic product adapter missing native code"))?;
-    Ok(
-        json!({"symbol":name,"code_bytes":compiled.code_info().total_size,
-        "stack_bytes":compiled_stack_bytes(&compiled.buffer)?}),
-    )
+    Ok((id, json!({"symbol":name,"code_bytes":compiled.code_info().total_size,
+        "stack_bytes":compiled_stack_bytes(&compiled.buffer)?})))
 }
 
 pub(in crate::native_artifact::program::compact) fn define<M: Module>(
@@ -888,6 +907,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     observe: bool,
     symbol: &str,
     fallback: FuncId,
+    source: &mech_engine::native_artifact::NativeProgramArtifactPlan,
 ) -> Result<Json, NativeCompileError> {
     let bytes = plan.fixed_scratch_bytes.unwrap_or(STACK_LIMIT);
     let row_tiling = row_tiles::Schedule::derive(plan);
@@ -909,7 +929,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .then(|| body(module, plan, 0, true, None, None))
         .transpose()?;
     let streamed_body = streamed.as_ref().map(|(id, _)| *id);
-    let call = wrapper(
+    let (_, call) = wrapper(
         module,
         compiler_inputs,
         plan,
@@ -923,8 +943,9 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         row_tiling,
         Some(fallback),
         false,
+        None,
     )?;
-    let direct = wrapper(
+    let (_, direct) = wrapper(
         module,
         compiler_inputs,
         plan,
@@ -938,6 +959,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         row_tiling,
         None,
         false,
+        None,
     )?;
     let mut info = json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
@@ -947,11 +969,26 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         && cfg!(all(target_arch = "aarch64", target_os = "macos"))
         && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
     {
-        let borrowed = wrapper(
+        let exact = row_tiling.filter(|_| product_matrix_fields(plan).is_some())
+            .and_then(|schedule| schedule.specialize(plan, source, compiler_inputs, bytes));
+        let replay = if exact.is_some() {
+            let (id, _) = wrapper(
+                module, compiler_inputs, plan, layout, bytes, false,
+                GENERIC_BORROWED_PRODUCT, math, streamed_body, packed_dispatch,
+                row_tiling, Some(fallback), true, None,
+            )?;
+            id
+        } else {
+            fallback
+        };
+        let (_, borrowed) = wrapper(
             module, compiler_inputs, plan, layout, bytes, false,
             BORROWED_F64_PACKET, math, streamed_body, packed_dispatch,
-            row_tiling, Some(fallback), true,
+            row_tiling, Some(replay), true, exact.as_ref(),
         )?;
+        if let Some(exact) = exact {
+            info["specialized_matrix_shapes"] = exact.summary();
+        }
         info["borrowed_f64_packet"] = borrowed;
     }
     if let Some((_, arithmetic)) = packed {

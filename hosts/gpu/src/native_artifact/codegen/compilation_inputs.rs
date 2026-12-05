@@ -16,7 +16,11 @@ const SYMBOL_PROFILES: &[&str] = &[
 const ROOT_TAIL_PROFILE: &str = "MECH_COMPACT_ROOT_TAIL_PROFILE";
 
 #[derive(Clone)]
-pub(in crate::native_artifact) struct CompilationInputs(Arc<Captured>);
+pub(in crate::native_artifact) struct CompilationInputs {
+    captured: Arc<Captured>,
+    #[cfg(feature = "canonical-native-program")]
+    matrix_shapes: Arc<BTreeMap<String, [u64; 2]>>,
+}
 
 struct Captured {
     values: BTreeMap<OsString, OsString>,
@@ -61,15 +65,32 @@ impl CompilationInputs {
             }
             profiles
         };
-        Self(Arc::new(Captured {
-            values,
+        Self {
+            captured: Arc::new(Captured {
+                values,
+                #[cfg(feature = "canonical-native-program")]
+                profiles,
+            }),
             #[cfg(feature = "canonical-native-program")]
-            profiles,
-        }))
+            matrix_shapes: Arc::default(),
+        }
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn with_matrix_shapes(
+        mut self, shapes: impl IntoIterator<Item = (String, [u64; 2])>,
+    ) -> Self {
+        self.matrix_shapes = Arc::new(shapes.into_iter().collect());
+        self
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn matrix_shape(&self, port: &str) -> Option<[u64; 2]> {
+        self.matrix_shapes.get(port).copied()
     }
 
     pub fn var_os(&self, key: &str) -> Option<OsString> {
-        self.0.values.get(std::ffi::OsStr::new(key)).cloned()
+        self.captured.values.get(std::ffi::OsStr::new(key)).cloned()
     }
 
     pub fn var(&self, key: &str) -> Result<String, VarError> {
@@ -81,7 +102,7 @@ impl CompilationInputs {
 
     #[cfg(feature = "canonical-native-program")]
     pub fn has_diagnostic_environment(&self) -> bool {
-        self.0.values.keys().any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
+        self.captured.values.keys().any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
     }
 
     pub fn aarch64_options(&self) -> Aarch64CompilationOptions {
@@ -117,7 +138,7 @@ impl CompilationInputs {
 
     #[cfg(feature = "canonical-native-program")]
     pub fn profile(&self, path: &Path) -> io::Result<&[u8]> {
-        let record = self.0.profiles.get(path).ok_or_else(|| {
+        let record = self.captured.profiles.get(path).ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "profile path was not captured")
         })?;
         match record {
@@ -138,14 +159,14 @@ impl CompilationInputs {
             hash.update(bytes);
         };
         frame(b"mech-native-inputs-v1");
-        frame(&(self.0.values.len() as u64).to_le_bytes());
-        for (key, value) in &self.0.values {
+        frame(&(self.captured.values.len() as u64).to_le_bytes());
+        for (key, value) in &self.captured.values {
             frame(key.as_encoded_bytes());
             frame(value.as_encoded_bytes());
         }
-        frame(&(self.0.profiles.len() as u64).to_le_bytes());
+        frame(&(self.captured.profiles.len() as u64).to_le_bytes());
         let profiles = self
-            .0
+            .captured
             .profiles
             .iter()
             .map(|(path, contents)| {
@@ -173,11 +194,23 @@ impl CompilationInputs {
                 }
             })
             .collect::<Vec<_>>();
-        serde_json::json!({
+        if !self.matrix_shapes.is_empty() {
+            frame(b"matrix-input-shapes");
+            for (name, axes) in self.matrix_shapes.iter() {
+                frame(name.as_bytes());
+                frame(&axes[0].to_le_bytes());
+                frame(&axes[1].to_le_bytes());
+            }
+        }
+        let mut identity = serde_json::json!({
             "sha256": super::super::identity::hex(&hash.finalize()),
             "scope": "captured native settings and raw profile contents; includes local path bytes",
             "profiles": profiles,
-        })
+        });
+        if !self.matrix_shapes.is_empty() {
+            identity["matrix_input_shapes"] = serde_json::json!(self.matrix_shapes.as_ref());
+        }
+        identity
     }
 }
 

@@ -14,7 +14,7 @@ pub(in crate::native_artifact::program) mod packed_rows;
 mod rows;
 
 pub(in crate::native_artifact::program) use rows::{
-    MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, emit_paired_full_width, row_bands,
+    MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, emit_full_width_pair, emit_paired_full_width, row_bands,
 };
 
 /// Both the inputs and destination start at the first row of this band.

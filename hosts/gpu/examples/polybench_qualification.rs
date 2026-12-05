@@ -186,7 +186,18 @@ fn run() -> Result<Json, String> {
                 artifact, &catalog, &config, true, None,
             )
         } else {
-            mech_gpu::native_artifact::emit_compact_closed_object_for_diagnostic(artifact, &catalog)
+            let shapes = artifact.inputs().iter().filter_map(|input| {
+                let label = mech_engine::decode_source_input_name(&input.name)?;
+                let [rows, columns] = config.get(&label)?.get("shape")?.as_array()?.as_slice() else {
+                    return None;
+                };
+                Some((input.name.to_string(), [rows.as_u64()?, columns.as_u64()?]))
+            });
+            let native = mech_gpu::native_artifact::NativeCompilerConfiguration::from_legacy_environment()
+                .with_matrix_input_shapes(shapes);
+            mech_gpu::native_artifact::emit_compact_closed_object_with_configuration_for_diagnostic(
+                artifact, &catalog, &native, false, None,
+            )
         }.map_err(err)?;
         use sha2::{Digest, Sha256};
         let fingerprint = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
