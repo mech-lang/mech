@@ -175,11 +175,24 @@ fn evaluate(
             CellValue::Unary(NativeScalarOp::F64Neg, at) => b.ins().fneg(values[at]),
             CellValue::Unary(NativeScalarOp::F64Sqrt, at) => b.ins().sqrt(values[at]),
             CellValue::Binary(op, [a, c]) => f64_arithmetic(b, op, values[a], values[c]),
+            CellValue::CompareSelect { op, compared: [a, c], arms: [yes, no] } => {
+                let condition = crate::native_artifact::compiler::f64_comparison(
+                    b, op, values[a], values[c],
+                );
+                if vector {
+                    let yes = b.ins().bitcast(types::I64X2, MemFlags::new(), values[yes]);
+                    let no = b.ins().bitcast(types::I64X2, MemFlags::new(), values[no]);
+                    let bits = b.ins().bitselect(condition, yes, no);
+                    b.ins().bitcast(types::F64X2, MemFlags::new(), bits)
+                } else {
+                    b.ins().select(condition, values[yes], values[no])
+                }
+            }
             _ => return Err(backend("affine cell lost source-selected F64 operation")),
         };
         // The source closure rejects every FP observer except the final F64
-        // push. Still emit every original operation, including unused work;
-        // only speculative result validation moves to the scratch boundary.
+        // push. Keep the original arithmetic order and validate the
+        // speculative result before publishing it.
         values.push(value);
     }
     Ok(values[path.result])

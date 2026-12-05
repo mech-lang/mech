@@ -1,8 +1,8 @@
 //! Closed, piecewise typed cell expressions. These source facts carry no
 //! current owner, pointer, admission, scratch or publication authority.
-//! The final F64 cell is the only FP observation: source control is U64-only,
-//! every allowed FP primitive is total and NaN-propagating, and conversions,
-//! FP predicates, extra pushes/effects or hidden checked work decline. This
+//! The final F64 cell is the only externally visible FP observation. One
+//! F64 comparison may select already evaluated expressions. Other source
+//! control uses U64 predicates and every admitted arithmetic operation is total. This
 //! permits result-boundary validation while retaining every source operation.
 use super::*;
 
@@ -36,6 +36,11 @@ pub(in crate::native_artifact) enum CellValue {
     Read(usize),
     Unary(NativeScalarOp, usize),
     Binary(NativeScalarOp, [usize; 2]),
+    CompareSelect {
+        op: NativeScalarOp,
+        compared: [usize; 2],
+        arms: [usize; 2],
+    },
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) struct CellPath {
@@ -56,6 +61,35 @@ enum Tag {
     Bound(u32),
     Bool(bool),
     Predicate(CellPredicate),
+    Float(FloatComparison),
+}
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct FloatComparison {
+    op: NativeScalarOp,
+    operands: [u32; 2],
+    inverted: bool,
+}
+impl FloatComparison {
+    fn inverted(self) -> Self {
+        Self { inverted: !self.inverted, ..self }
+    }
+}
+#[derive(Clone, Copy)]
+struct FloatChoice {
+    test: FloatComparison,
+    truth: bool,
+    prefix_sites: usize,
+}
+#[derive(Clone, Copy)]
+struct SelectedPrefix {
+    choice: FloatChoice,
+    values: usize,
+    reads: usize,
+    compared: [usize; 2],
+}
+struct ClosedPath {
+    cell: CellPath,
+    choice: Option<SelectedPrefix>,
 }
 #[derive(Clone)]
 struct Path {
@@ -65,6 +99,7 @@ struct Path {
     predicates: Vec<CellPredicate>,
     edges: Vec<(u32, u32)>,
     total: BTreeSet<u32>,
+    choice: Option<FloatChoice>,
 }
 fn comparison(op: NativeScalarOp, reverse: bool) -> Option<NativeScalarOp> {
     use NativeScalarOp::*;
@@ -87,6 +122,13 @@ impl Path {
             if self.predicates.contains(&p.inverted()) {
                 return Tag::Bool(false);
             }
+        }
+        if let Tag::Float(test) = tag
+            && let Some(choice) = self.choice.filter(|choice| {
+                choice.test.op == test.op && choice.test.operands == test.operands
+            })
+        {
+            return Tag::Bool(choice.truth != test.inverted);
         }
         tag
     }
@@ -113,10 +155,19 @@ impl Path {
                     .iter()
                     .map(|v| self.tag(v.get()))
                     .collect::<Option<Vec<_>>>();
-                let tag = tags.as_deref().and_then(|tags| {
+                let float = match (*op, operands.as_ref()) {
+                    (F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge, [a, b]) => {
+                        Some(Tag::Float(FloatComparison {
+                            op: *op, operands: [a.get(), b.get()], inverted: false,
+                        }))
+                    }
+                    _ => None,
+                };
+                let tag = float.or_else(|| tags.as_deref().and_then(|tags| {
                     Some(match (*op, tags) {
                         (BoolNot, [Tag::Bool(v)]) => Tag::Bool(!v),
                         (BoolNot, [Tag::Predicate(p)]) => Tag::Predicate(p.inverted()),
+                        (BoolNot, [Tag::Float(p)]) => Tag::Float(p.inverted()),
                         (BoolEq | BoolNe, [Tag::Bool(a), Tag::Bool(b)]) => {
                             Tag::Bool((a == b) == (*op == BoolEq))
                         }
@@ -128,6 +179,10 @@ impl Path {
                         } else {
                             p.inverted()
                         }),
+                        (
+                            BoolEq | BoolNe,
+                            [Tag::Float(p), Tag::Bool(v)] | [Tag::Bool(v), Tag::Float(p)],
+                        ) => Tag::Float(if *v == (*op == BoolEq) { *p } else { p.inverted() }),
                         (op, [Tag::Axis(axis), Tag::Bound(bound)]) => {
                             Tag::Predicate(CellPredicate {
                                 axis: *axis,
@@ -144,7 +199,7 @@ impl Path {
                         }
                         _ => return None,
                     })
-                });
+                }));
                 self.tags.remove(&output.get());
                 if let Some(tag) = tag {
                     self.tags.insert(output.get(), self.normalize(tag));
@@ -170,6 +225,9 @@ impl Path {
                     (Tag::Bool(a), Tag::Bool(b)) => Tag::Bool(a == b),
                     (Tag::Predicate(p), Tag::Bool(v)) | (Tag::Bool(v), Tag::Predicate(p)) => {
                         Tag::Predicate(if v { p } else { p.inverted() })
+                    }
+                    (Tag::Float(p), Tag::Bool(v)) | (Tag::Bool(v), Tag::Float(p)) => {
+                        Tag::Float(if v { p } else { p.inverted() })
                     }
                     _ => return None,
                 };
@@ -249,7 +307,7 @@ impl Expression<'_> {
         Some(at)
     }
 }
-fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<CellPath> {
+fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<ClosedPath> {
     let mut selected = region.clone();
     selected.body = path.sites.clone();
     let mut e = Expression {
@@ -267,7 +325,18 @@ fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<CellPath> {
         .as_ref()
         .map_or(region.collection, |r| r.inner_collection);
     let mut pushed = false;
-    for &site in &path.sites {
+    let mut prefix = None;
+    for (ordinal, &site) in path.sites.iter().enumerate() {
+        if let Some(choice) = path.choice.filter(|choice| choice.prefix_sites == ordinal) {
+            let [a, b] = choice.test.operands;
+            let compared = [e.value(a, 0)?, e.value(b, 0)?];
+            if e.source.used.iter().any(|used| !path.sites[..ordinal].contains(used)) {
+                return None;
+            }
+            prefix = Some(SelectedPrefix {
+                choice, compared, values: e.values.len(), reads: e.reads.len(),
+            });
+        }
         match plan.blocks().get(site as usize)?.action() {
             Action::LibraryCall { output, .. }
             | Action::Scalar(Scalar::Primitive { output, .. })
@@ -300,14 +369,70 @@ fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<CellPath> {
             _ => return None,
         }
     }
-    pushed.then_some(CellPath {
-        predicates: path.predicates.clone(),
-        edges: path.edges.clone(),
-        reads: e.reads,
-        values: e.values,
-        result,
+    (pushed && prefix.is_some() == path.choice.is_some()).then_some(ClosedPath {
+        cell: CellPath {
+            predicates: path.predicates.clone(),
+            edges: path.edges.clone(),
+            reads: e.reads,
+            values: e.values,
+            result,
+        },
+        choice: prefix,
     })
 }
+/// A branch may reuse a different already evaluated value. The only reads
+/// omitted in its suffix repeat the same checked load and expression.
+fn use_prefix_value(cell: &CellPath, choice: SelectedPrefix) -> Option<usize> {
+    let prefix = cell.values.get(..choice.values)?;
+    let reads = cell.reads.get(..choice.reads)?;
+    let mut equivalents: Vec<_> = (0..prefix.len()).collect();
+    for value in cell.values.get(prefix.len()..)? {
+        let normalized = match *value {
+            CellValue::Read(index) => CellValue::Read(
+                reads.iter().position(|read| Some(read) == cell.reads.get(index))?,
+            ),
+            CellValue::Unary(op, a) => CellValue::Unary(op, *equivalents.get(a)?),
+            CellValue::Binary(op, [a, b]) => {
+                CellValue::Binary(op, [*equivalents.get(a)?, *equivalents.get(b)?])
+            }
+            CellValue::Constant(_) | CellValue::Capture(_) => value.clone(),
+            CellValue::CompareSelect { .. } => return None,
+        };
+        equivalents.push(prefix.iter().position(|v| *v == normalized)?);
+    }
+    equivalents.get(cell.result).copied()
+}
+
+fn combine_float_choice(paths: Vec<ClosedPath>) -> Option<CellPath> {
+    let [first, second] = <[ClosedPath; 2]>::try_from(paths).ok()?;
+    let a = first.choice?;
+    let b = second.choice?;
+    if a.choice.truth == b.choice.truth
+        || a.choice.test != b.choice.test
+        || a.compared != b.compared
+        || a.values != b.values
+        || a.reads != b.reads
+        || first.cell.values.get(..a.values)? != second.cell.values.get(..b.values)?
+        || first.cell.reads.get(..a.reads)? != second.cell.reads.get(..b.reads)?
+    {
+        return None;
+    }
+    let mut arms = [use_prefix_value(&first.cell, a)?, use_prefix_value(&second.cell, b)?];
+    if !a.choice.truth {
+        arms.swap(0, 1);
+    }
+    let mut cell = first.cell;
+    cell.values.truncate(a.values);
+    cell.reads.truncate(a.reads);
+    cell.edges.truncate(cell.edges.iter().zip(second.cell.edges)
+        .take_while(|(first, second)| **first == *second).count());
+    cell.result = cell.values.len();
+    cell.values.push(CellValue::CompareSelect {
+        op: a.choice.test.op, compared: a.compared, arms,
+    });
+    Some(cell)
+}
+
 impl CellProgram {
     pub fn derive(plan: &Plan, region: &Region) -> Option<Self> {
         if !region.range
@@ -358,6 +483,7 @@ impl CellProgram {
             predicates: Vec::new(),
             edges: Vec::new(),
             total: BTreeSet::new(),
+            choice: None,
         }];
         let mut paths = Vec::new();
         let mut covered = BTreeSet::new();
@@ -385,8 +511,31 @@ impl CellProgram {
                                 path.at = if v { yes } else { no };
                                 path.edges.push((site, path.at));
                             }
+                            Tag::Float(test) => {
+                                if path.choice.is_some() || !path.predicates.is_empty()
+                                    || !pending.is_empty() || !paths.is_empty()
+                                {
+                                    return None;
+                                }
+                                let mut other = path.clone();
+                                let yes_truth = !test.inverted;
+                                let test = FloatComparison { inverted: false, ..test };
+                                path.choice = Some(FloatChoice {
+                                    test, truth: yes_truth, prefix_sites: path.sites.len(),
+                                });
+                                other.choice = Some(FloatChoice {
+                                    truth: !yes_truth, ..path.choice.unwrap()
+                                });
+                                other.at = no;
+                                other.edges.push((site, no));
+                                pending.push(other);
+                                path.at = yes;
+                                path.edges.push((site, yes));
+                            }
                             Tag::Predicate(p) => {
-                                if path.predicates.len() >= 4 || pending.len() + paths.len() >= 7 {
+                                if path.choice.is_some()
+                                    || path.predicates.len() >= 4 || pending.len() + paths.len() >= 7
+                                {
                                     return None;
                                 }
                                 let mut other = path.clone();
@@ -415,6 +564,11 @@ impl CellProgram {
                 }
             }
         }
+        let paths = if paths.iter().any(|path| path.choice.is_some()) {
+            vec![combine_float_choice(paths)?]
+        } else {
+            paths.into_iter().map(|path| path.cell).collect()
+        };
         (!paths.is_empty()).then_some(Self { paths })
     }
 }

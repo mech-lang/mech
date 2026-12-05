@@ -1,0 +1,27 @@
+{
+  "aggregate": {
+    "previous_ratio": 7.4918212798248005,
+    "new_ratio": 0.9478400694065955,
+    "speedup_percent": 690.4098509482859,
+    "speedup_interval95": [
+      7.763935560387427,
+      8.079358428585795
+    ]
+  },
+  "programs": {
+    "floyd-warshall": {
+      "previous_ratio": 7.4918212798248005,
+      "new_ratio": 0.9478400694065955,
+      "speedup_percent": 690.4098509482859,
+      "speedup_interval95": [
+        7.763935560387428,
+        8.079358428585795
+      ]
+    }
+  },
+  "coverage": 1,
+  "population": 1,
+  "observations": 72,
+  "observations_sha256": "b1d38ef9fd6caa0c8054e578ceeca9684a24eaf7877168e038c006e98ec25ecb",
+  "plan_sha256": "7547eee8b40e9537cc54fb9a0a8bed6a3631fc363ae2b32c3ead4a7251dcf850"
+}
