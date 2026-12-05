@@ -220,17 +220,23 @@ fn read_column(
     port: Source,
     length: Value,
     error: Block,
+    borrowed_difference: &mut Option<Value>,
 ) -> Result<View, NativeCompileError> {
     let [data, len, capacity, rows, columns, owner] = inputs.read(b, port)?;
+    if let Some(difference) = borrowed_difference {
+        // Every descriptor is readable by the typed packet ABI. The shape
+        // checks are pure and any refusal replays source order before writing.
+        let count_difference = b.ins().bxor(len, length);
+        let row_difference = b.ins().bxor(rows, length);
+        let column_difference = b.ins().bxor_imm(columns, 1);
+        let axes = b.ins().bor(row_difference, column_difference);
+        let shape = b.ins().bor(count_difference, axes);
+        *difference = b.ins().bor(*difference, shape);
+        return Ok(View { data, len, capacity, rows, columns, owner });
+    }
     let same_length = b.ins().icmp(IntCC::Equal, len, length);
     let same_rows = b.ins().icmp(IntCC::Equal, rows, length);
     let one_column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
-    if inputs.is_borrowed_f64() {
-        let shape = b.ins().band(same_length, same_rows);
-        let shape = b.ins().band(shape, one_column);
-        guard(b, shape, error, INVALID);
-        return Ok(View { data, len, capacity, rows, columns, owner });
-    }
     let initialized = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, length);
     let borrowed = b.ins().icmp_imm(IntCC::Equal, owner, 0);
     let shape = b.ins().band(same_length, same_rows);
@@ -564,9 +570,12 @@ impl Plan {
         let reverse = 1 - self.forward;
         let mut lengths = [rows; 2];
         lengths[reverse] = columns;
+        let mut borrowed_difference = inputs.is_borrowed_f64().then_some(zero);
         for (i, field) in self.fields.iter().enumerate() {
             if reuse_column_extent {
-                let column = read_column(b, inputs, field.factor, lengths[1 - i], rejected)?;
+                let column = read_column(
+                    b, inputs, field.factor, lengths[1 - i], rejected, &mut borrowed_difference,
+                )?;
                 views.insert(field.factor.get(), column);
             } else {
                 let rhs = &views[&field.factor.get()];
@@ -578,7 +587,9 @@ impl Plan {
             field.factory.check_shape(b, [lengths[i], one], rejected);
             if let Some(bias) = field.bias {
                 if reuse_column_extent {
-                    let column = read_column(b, inputs, bias.value, lengths[i], rejected)?;
+                    let column = read_column(
+                        b, inputs, bias.value, lengths[i], rejected, &mut borrowed_difference,
+                    )?;
                     views.insert(bias.value.get(), column);
                 } else {
                     let v = &views[&bias.value.get()];
@@ -590,9 +601,19 @@ impl Plan {
                 let representable =
                     b.ins()
                         .icmp_imm(IntCC::UnsignedLessThanOrEqual, lengths[i], u32::MAX as i64);
-                guard(b, representable, rejected, INVALID);
+                if let Some(difference) = &mut borrowed_difference {
+                    let invalid = b.ins().bxor_imm(representable, 1);
+                    let invalid = b.ins().uextend(types::I64, invalid);
+                    *difference = b.ins().bor(*difference, invalid);
+                } else {
+                    guard(b, representable, rejected, INVALID);
+                }
                 bias.factory.check_shape(b, [lengths[i], one], rejected);
             }
+        }
+        if let Some(difference) = borrowed_difference {
+            let valid = b.ins().icmp_imm(IntCC::Equal, difference, 0);
+            guard(b, valid, rejected, INVALID);
         }
 
         for field in &self.fields {
