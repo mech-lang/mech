@@ -27,6 +27,7 @@ pub(super) struct ProjectionSeed {
     pub upper: Option<usize>,
     pub complete: Option<(usize, usize, u64)>,
     pub validates_residual: bool,
+    pub defers_first_residual_column: bool,
 }
 
 pub(in crate::native_artifact) struct ShadowPhase {
@@ -305,6 +306,7 @@ impl ShadowPhase {
             initial_residual: None,
             residual_coverage,
             inherited_triangle: None,
+            inherited_column: None,
         };
         let banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
         let mut group = banks.clone();
@@ -384,12 +386,20 @@ struct InheritedTriangle {
     side: u64,
 }
 
+struct InheritedColumn {
+    complete: Value,
+    source: Value,
+    destination: Value,
+    bank: Bank,
+}
+
 pub(super) struct Staged {
     views: BTreeMap<usize, Value>,
     owners: Vec<Value>,
     pub initial_residual: Option<Value>,
     pub residual_coverage: Option<Value>,
     inherited_triangle: Option<InheritedTriangle>,
+    inherited_column: Option<InheritedColumn>,
 }
 
 impl Staged {
@@ -426,9 +436,18 @@ impl Staged {
             }
             b.switch_to_block(overwritten);
             if residual {
-                // The first projection writes every trailing cell. Its first
-                // column is preserved as raw bits, even when a later pivot fails.
-                copy_first_column(b, storage, data, previous, bank);
+                // The first projection reads the borrowed input and writes
+                // every trailing column. Preserve its first column bitwise.
+                if seed.is_some_and(|seed| seed.defers_first_residual_column) {
+                    self.inherited_column = Some(InheritedColumn {
+                        complete,
+                        source: previous,
+                        destination: data,
+                        bank,
+                    });
+                } else {
+                    copy_first_column(b, storage, data, previous, bank);
+                }
                 b.ins().jump(ready, &[previous.into()]);
             } else {
                 if upper && bank.shape[0] > 1 {
@@ -457,12 +476,21 @@ impl Staged {
     }
 
     pub(super) fn finish_seed(&self, b: &mut FunctionBuilder<'_>, storage: &Arrays) {
-        let Some(triangle) = &self.inherited_triangle else { return };
+        let complete = match (&self.inherited_triangle, &self.inherited_column) {
+            (Some(triangle), _) => triangle.complete,
+            (_, Some(column)) => column.complete,
+            (None, None) => return,
+        };
         let copy = b.create_block();
         let ready = b.create_block();
-        b.ins().brif(triangle.complete, copy, &[], ready, &[]);
+        b.ins().brif(complete, copy, &[], ready, &[]);
         b.switch_to_block(copy);
-        copy_strict_lower(b, storage, triangle.destination, triangle.source, triangle.side);
+        if let Some(column) = &self.inherited_column {
+            copy_first_column(b, storage, column.destination, column.source, column.bank);
+        }
+        if let Some(triangle) = &self.inherited_triangle {
+            copy_strict_lower(b, storage, triangle.destination, triangle.source, triangle.side);
+        }
         b.ins().jump(ready, &[]);
         b.switch_to_block(ready);
     }
