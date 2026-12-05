@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "entry-packed-product-terminal-confirm-four",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/focused-scope.json",
+      "sha256": "0ca6d4d0a20ed3d81eaeeda208ead26f7407e2289693a4c0cff35e1a582b6bb4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/intent.md",
+      "sha256": "aa177c8bb9bdfefab13d26a42368dbcc40d83ea55895b10986a54bb9ea08e2cd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/measured.patch",
+      "sha256": "34b8c6c349e3decb5d889bfd44d982b2f432b1799e9c941b42d528f4ac4c554f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/allocation-A.json",
+      "sha256": "426d2b6471d449df053fcf4d034f85da3e36c8f56984d514f165d14577039d26"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/allocation-B.json",
+      "sha256": "5b390f704a2d5f67a5dd8f642831fdb9e96848b6fdf423c530703ca759fb363f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/edge-B/qualification.json",
+      "sha256": "cc62d75596e99056b7ac1be8ae7ed05bc1b670bddc7e328d1def700c85908cd0"
+    }
+  ],
+  "hypothesis": "# Terminal storage for packed matrix product chains\n\nThe packed and row-tiled product plans fully initialize the final result before publishing it. Use the same checked owner-storage reservation for both. The body keeps both scratch intermediates and its existing ordered arithmetic. The allocator checks every input span against the exclusive loan. Occupied heaps, overlapping inputs and results beyond the inline capacity keep the ordinary allocation behavior.\n\nMeasure the exact ordinary compiled entry and complete call against the published compiler and fresh strict C. Verify that the normal 3mm call uses the terminal result bank without a system allocation. Qualify original and decoded artifacts, empty and fringe shapes, exceptional bit patterns and bounded allocation refusal.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

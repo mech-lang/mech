@@ -1,0 +1,22 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal",
+  "arm": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/full-candidate/arm/arm.json",
+  "programs": [
+    "3mm"
+  ],
+  "qualification_scope": [
+    "3mm"
+  ],
+  "components": {
+    "3mm": [
+      "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal",
+      "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-confirm-four"
+    ]
+  },
+  "description": "compiler-owned terminal storage for packed product graphs",
+  "work": "The ordinary entry of an eligible packed product graph reserves its terminal result in the existing compiler-selected owner storage. The normal 3mm call now performs zero system allocations, down from one 2,816-byte allocation. Both forms have the same logical request and identical generic and packed numerical function bytes. The direct-output entry is identical. Retain the packed result reservation. Four matched confirmations move 3mm compiled entry from 2.009\u00d7 to 0.996\u00d7 C (+101.68%, 95% interval +79.30% to +142.07%) and complete call from 0.907\u00d7 to 0.746\u00d7 C (+21.46%, 95% interval +16.24% to +25.06%).",
+  "decision": "Retain the packed result reservation. Four matched confirmations move 3mm compiled entry from 2.009\u00d7 to 0.996\u00d7 C (+101.68%, 95% interval +79.30% to +142.07%) and complete call from 0.907\u00d7 to 0.746\u00d7 C (+21.46%, 95% interval +16.24% to +25.06%).",
+  "source": "70670cdbc9533409b1218bb3044f190776a1f6de"
+}

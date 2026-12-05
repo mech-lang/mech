@@ -1,0 +1,66 @@
+{
+  "original": {
+    "object": "abcb6a21bb5066a55cfc94625148e39f9594e09c3a1571f5d3ebcb696b9d8047",
+    "ordinary_worker": "086b4908ebd854606916e61c8938a90e79bcfbe12a30135f862248c89e57ff07",
+    "untimed_probe": "78a9a0a60c65e7de9e8426f58faf73169adb491091791cf3c454914e8a32ae46",
+    "physical_calls_and_bytes": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "logical_counts": [
+      [
+        1,
+        2816,
+        0,
+        0,
+        2816
+      ],
+      [
+        1,
+        2816,
+        0,
+        0,
+        2816
+      ]
+    ],
+    "published_liveout": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+  },
+  "decoded": {
+    "object": "abcb6a21bb5066a55cfc94625148e39f9594e09c3a1571f5d3ebcb696b9d8047",
+    "ordinary_worker": "086b4908ebd854606916e61c8938a90e79bcfbe12a30135f862248c89e57ff07",
+    "untimed_probe": "78a9a0a60c65e7de9e8426f58faf73169adb491091791cf3c454914e8a32ae46",
+    "physical_calls_and_bytes": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "logical_counts": [
+      [
+        1,
+        2816,
+        0,
+        0,
+        2816
+      ],
+      [
+        1,
+        2816,
+        0,
+        0,
+        2816
+      ]
+    ],
+    "published_liveout": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+  }
+}
