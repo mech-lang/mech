@@ -1,0 +1,6 @@
+{
+  "matches": 60,
+  "published_arm": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/full-candidate/arm/arm.json",
+  "published_arm_sha256": "22193ab421979e15638afc323ca030733fb90b29668a3bd949ad06fcbd42e673",
+  "baseline_arm_sha256": "22193ab421979e15638afc323ca030733fb90b29668a3bd949ad06fcbd42e673"
+}
