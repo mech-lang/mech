@@ -376,6 +376,9 @@ impl PrivatePhase {
             }
             let [terminal] = handoffs.as_slice() else { return Ok(None) };
             for bank in shadow.banks.iter().filter(|bank| bank.local_offset.is_none()) {
+                if shadow.direct_result.is_some_and(|array| array != bank.array) {
+                    continue;
+                }
                 let owner = binding(bank.array)? + super::super::layout::ARRAY_OWNER;
                 if !terminal.outputs.iter().any(|(to, source)| {
                     matches!(source, Output::Word(from) if *from == owner) && terminal.owners.contains(to)

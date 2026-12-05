@@ -56,9 +56,11 @@ pub(super) fn moves(
                 return Err(backend("prefix direct pack lost its exact matrix identity"));
             }
             for field in count..target.fields.len() - 1 {
-                let word = target.fields[field]
-                    .ok_or_else(|| backend("prefix padding has a managed field"))?;
-                result.constants.push((shadow + word, 0));
+                if let Some(word) = target.fields[field] {
+                    result.constants.push((shadow + word, 0));
+                } else if prefix.retired_managed_tags & (1u64 << *ordinal) == 0 {
+                    return Err(backend("prefix padding has a managed field"));
+                }
             }
             result.constants.push((
                 shadow + prefix.tag(output.get()).unwrap(),

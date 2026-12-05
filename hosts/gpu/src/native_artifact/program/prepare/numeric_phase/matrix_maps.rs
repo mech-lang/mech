@@ -237,10 +237,13 @@ pub(in crate::native_artifact) fn destinations(
                                 *source,
                                 *output,
                             ) {
-                                if ordinal != 0 {
+                                if ordinal == 0 {
+                                    self.bind(source.get(), None, root)?;
+                                } else if ordinal != root {
                                     return None;
                                 }
-                                self.bind(source.get(), None, root)?;
+                                // This terminal direct pack carries only field zero.
+                                // The padded suffix has no source payload to bind.
                             } else {
                                 self.bind(source.get(), Some(ordinal), root)?;
                             }

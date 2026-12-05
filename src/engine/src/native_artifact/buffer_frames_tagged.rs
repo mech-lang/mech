@@ -248,12 +248,22 @@ impl NativeBufferFrames {
 
 /// Compiler-only common-prefix view of a closed numeric FSM. Payloads are
 /// flat tuples or direct matrices and are exact prefixes of the longest tuple.
-/// Every managed lane occurs in every variant; scalar suffixes may be absent.
-/// This describes
+/// Scalar suffixes may be absent. Managed suffixes require independently
+/// proved terminal tags. This describes
 /// source layout only. A consumer must independently prove tag flow, current
 /// array identities/versions, entry views and every ordinary continuation.
 impl NativeBufferFrames {
     pub fn numeric_prefix_projection(&self, plan: &Plan, carrier: Value) -> Option<(Self, u32)> {
+        self.numeric_prefix_projection_with_terminals(plan, carrier, 0)
+            .map(|(frames, longest, _)| (frames, longest))
+    }
+
+    pub fn numeric_prefix_projection_with_terminals(
+        &self,
+        plan: &Plan,
+        carrier: Value,
+        terminal_tags: u64,
+    ) -> Option<(Self, u32, u64)> {
         let schema = plan.values().get(carrier.get() as usize)?.schema();
         let SchemaBody::Enum { variants, .. } =
             plan.values()[carrier.get() as usize].definition().body()
@@ -300,17 +310,20 @@ impl NativeBufferFrames {
             .max_by_key(|(ordinal, fields)| (fields.len(), std::cmp::Reverse(*ordinal)))?
             .0;
         let fields = &payloads[longest];
-        let shortest = payloads.iter().map(|p| p.len()).min()?;
-        if !fields
-            .iter()
-            .any(|f| matches!(f.lane(), NativeBufferFrameLane::Managed { .. }))
-            || fields[shortest..]
-                .iter()
-                .any(|f| matches!(f.lane(), NativeBufferFrameLane::Managed { .. }))
-        {
+        if !fields.iter().any(|f| matches!(f.lane(), NativeBufferFrameLane::Managed { .. })) {
             return None;
         }
-        for payload in &payloads {
+        let mut retired_managed_tags = 0;
+        for (ordinal, payload) in payloads.iter().enumerate() {
+            if fields[payload.len()..].iter()
+                .any(|f| matches!(f.lane(), NativeBufferFrameLane::Managed { .. }))
+            {
+                let bit = 1u64.checked_shl(u32::try_from(ordinal).ok()?)?;
+                if terminal_tags & bit == 0 {
+                    return None;
+                }
+                retired_managed_tags |= bit;
+            }
             if payload.iter().zip(fields).any(|(a, b)| {
                 a.schema() != b.schema()
                     || match (a.lane(), b.lane()) {
@@ -401,6 +414,6 @@ impl NativeBufferFrames {
                 action.operation = replacement;
             }
         }
-        Some((projected, longest as u32))
+        Some((projected, longest as u32, retired_managed_tags))
     }
 }

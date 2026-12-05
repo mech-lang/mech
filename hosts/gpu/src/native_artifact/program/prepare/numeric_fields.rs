@@ -46,7 +46,8 @@ pub(super) fn operand(frames: &NativeBufferFrames, value: Value, relative: usize
 }
 
 /// Projected enum constructors with a direct matrix payload are a one-field
-/// managed pack. No ordinary private-frame operation gains this interpretation.
+/// managed pack. In a common-prefix enum view, a proved terminal tag may
+/// also omit managed suffix fields. Its exact tag guards every projection.
 pub(in crate::native_artifact::program::prepare) fn direct_pack(
     plan: &Plan,
     frames: &NativeBufferFrames,
@@ -62,7 +63,11 @@ pub(in crate::native_artifact::program::prepare) fn direct_pack(
             matches!(fields.split_first(), Some((first, rest))
             if first.schema() == plan.values()[source.get() as usize].schema()
                 && matches!(first.lane(), Lane::Managed { .. })
-                && rest.iter().all(|field| matches!(field.lane(), Lane::Scalar { .. })))
+                && (rest.iter().all(|field| matches!(field.lane(), Lane::Scalar { .. }))
+                    || matches!(
+                        plan.values()[output.get() as usize].definition().body(),
+                        SchemaBody::Enum { .. }
+                    )))
         })
 }
 

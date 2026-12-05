@@ -89,9 +89,11 @@ impl ShadowPhase {
                 matches!(array.storage, ArrayStorage::TaggedCarrier { .. }).then_some(at)
             })
             .collect();
-        // Every staged owner must reach at least one canonical terminal lane.
-        // A marker for a local shadow must never escape into the root packet.
-        if carried.is_empty() || carried != returned_roots {
+        // A direct result can discard unreturned staged owners. Composite
+        // publication carries every owner, and no local shadow can escape.
+        if returned_roots.is_empty() || !returned_roots.is_subset(&carried)
+            || (direct_result.is_none() && carried != returned_roots)
+        {
             return None;
         }
 

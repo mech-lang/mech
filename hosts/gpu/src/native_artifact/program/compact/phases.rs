@@ -218,6 +218,7 @@ impl TaggedEntry {
             else if phase.checked_children && !ordered_folds { Some("tagged entry has checked children") }
             else if !phase.cold.is_empty() { Some("tagged entry has cold transfers") }
             else if !proof.exits.is_empty() && !ordered_folds { Some("tagged entry has checked exit obligations") }
+            else if !shadow && prefix.retired_managed_tags != 0 { Some("terminal owner retirement requires staged banks") }
             else if !shadow && proof.result.direct_array().is_none() { Some("tagged publication requires a direct array result") }
             else if !proof.scalar_captures.is_empty() { Some("tagged carrier has unbound scalar capture lanes") }
             else if !shadow && !proof.map_banks.is_empty() { Some("tagged map banks have no compact old/new binding") }
@@ -1075,6 +1076,16 @@ impl Phase {
             staged.abandon(b, storage, shadow_replay.unwrap(), fallback, error);
             b.switch_to_block(publish);
             staged.finish_seed(b, storage);
+            if let Some(shadow) = shadow
+                && let Some(result) = shadow.direct_result
+            {
+                for bank in &shadow.banks {
+                    if bank.array != result && bank.local_offset.is_none() {
+                        let owner = staged.result_word(self.arrays[bank.array].0 + 5);
+                        storage.free_private(b, owner, error);
+                    }
+                }
+            }
             if let Some((terminal, output)) = shadow_return {
                 terminal.emit(b, staged, output)?;
             } else {

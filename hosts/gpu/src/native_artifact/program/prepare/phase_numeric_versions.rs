@@ -465,6 +465,15 @@ fn pass(
                 {
                     let current = fresh(&state, (source.get(), None));
                     state.insert((output.get(), Some(0)), current);
+                    let fields = frames.fields(*output).ok_or("direct pack lost fields")?;
+                    for (ordinal, field) in fields.iter().enumerate().skip(1) {
+                        if matches!(field.lane(), Lane::Managed { .. }) {
+                            // Freshness is required only when the current
+                            // tag admits a read of this field. A short
+                            // terminal pack leaves this lane unobservable.
+                            state.insert((output.get(), Some(ordinal)), true);
+                        }
+                    }
                 }
                 Frame::Copy { source, output } => {
                     let copied = frames

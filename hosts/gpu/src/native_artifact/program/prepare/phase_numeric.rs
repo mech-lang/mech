@@ -137,10 +137,13 @@ impl Provenance<'_, '_> {
                             *source,
                             *output,
                         ) {
-                            if ordinal != 0 {
-                                return None;
+                            if ordinal == 0 {
+                                self.array(source.get(), None)?
+                            } else {
+                                // This lane is absent under the terminal tag.
+                                // Keep its projected home in the current bank.
+                                self.array(self.tail.carrier().get(), Some(ordinal))?
                             }
-                            self.array(source.get(), None)?
                         } else {
                             self.array(source.get(), Some(ordinal))?
                         }

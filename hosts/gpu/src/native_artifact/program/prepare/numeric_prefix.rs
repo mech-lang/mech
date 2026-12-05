@@ -7,6 +7,8 @@ use super::readonly_numeric::*;
 pub(in crate::native_artifact) struct Prefix {
     pub longest: u32,
     pub counts: Vec<usize>,
+    #[serde(default, skip_serializing_if = "no_retired_tags")]
+    pub retired_managed_tags: u64,
     /// Discriminators are private words outside the original scalar/view bank.
     pub tags: Vec<(u32, usize)>,
     pub variants: Vec<Physical>,
@@ -18,6 +20,9 @@ pub(in crate::native_artifact) struct Physical {
     pub ordinal: u32,
     pub scalars: Vec<ScalarBinding>,
     pub arrays: Vec<(usize, usize)>,
+}
+fn no_retired_tags(tags: &u64) -> bool {
+    *tags == 0
 }
 impl Prefix {
     pub fn tag(&self, value: u32) -> Option<usize> {
@@ -53,7 +58,7 @@ fn tag_flow(
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     count: usize,
-) -> Result<(), &'static str> {
+) -> Result<u64, &'static str> {
     let plan = facts.plan();
     let root = plan.values()[tail.carrier().get() as usize].schema();
     let forest = super::numeric_phase::Forest::guarded_intervals(plan, tail, BTreeSet::new())?;
@@ -69,21 +74,40 @@ fn tag_flow(
         tail.header() as usize,
         BTreeMap::from([(tail.carrier().get(), all)]),
     )]);
+    let mut recurrent = 0;
     for &site in &forest.order {
         let Some(mut state) = states.remove(&site) else {
             continue;
         };
+        // The structural latch copy installs the next carrier. Classify
+        // recurrence using the current tag before that copy takes effect.
+        if site == tail.latch() as usize {
+            if state
+                .get(&tail.next().get())
+                .is_none_or(|&tags| tags == 0 || tags & !all != 0)
+            {
+                return Err("prefix backedge loses current tag");
+            }
+            recurrent |= state.get(&tail.carrier().get()).copied().unwrap_or(all);
+            continue;
+        }
         if let Some(action) = frames.action(site) {
             match action.operation() {
                 Frame::EnumPack {
                     output, ordinal, ..
                 } if schema(plan, *output, root) => {
+                    if *output == tail.carrier() {
+                        return Err("prefix constructor overwrites the current carrier tag");
+                    }
                     if *ordinal as usize >= count {
                         return Err("prefix constructor tag is out of range");
                     }
                     state.insert(output.get(), 1u64 << ordinal);
                 }
                 Frame::Copy { source, output } if schema(plan, *output, root) => {
+                    if *output == tail.carrier() && *source != tail.carrier() {
+                        return Err("prefix copy overwrites the current carrier tag");
+                    }
                     let tags = *state
                         .get(&source.get())
                         .ok_or("prefix copy lacks current tag")?;
@@ -98,15 +122,6 @@ fn tag_flow(
                 }
                 _ => {}
             }
-        }
-        if site == tail.latch() as usize {
-            if state
-                .get(&tail.next().get())
-                .is_none_or(|&tags| tags == 0 || tags & !all != 0)
-            {
-                return Err("prefix backedge loses current tag");
-            }
-            continue;
         }
         let candidates = match plan.blocks()[site].terminator() {
             Term::Scalar(Branch::Branch { condition, .. }) => vec![condition],
@@ -185,7 +200,7 @@ fn tag_flow(
             }
         }
     }
-    Ok(())
+    Ok(recurrent)
 }
 
 /// Exact ordinary composite publications on terminal source paths. A stop
@@ -265,9 +280,6 @@ pub(in crate::native_artifact) fn derive(
     visits: &[crate::native_artifact::iteration_abi::NativeIterationVisit],
 ) -> Result<Proof, &'static str> {
     let plan = facts.plan();
-    let (projected, longest) = original
-        .numeric_prefix_projection(plan, tail.carrier())
-        .ok_or("enum payloads lack a numeric common prefix")?;
     let [root] = original
         .fields(tail.carrier())
         .ok_or("prefix carrier lacks enum")?
@@ -277,7 +289,10 @@ pub(in crate::native_artifact) fn derive(
     let Lane::Tagged { count, .. } = root.lane() else {
         return Err("prefix carrier lacks tag");
     };
-    tag_flow(facts, tail, original, count)?;
+    let recurrent_tags = tag_flow(facts, tail, original, count)?;
+    let (projected, longest, retired_managed_tags) = original
+        .numeric_prefix_projection_with_terminals(plan, tail.carrier(), !recurrent_tags)
+        .ok_or("enum payloads lack a numeric common prefix")?;
     for (site, block) in plan.blocks().iter().enumerate() {
         if block.iteration() != plan.blocks()[tail.header() as usize].iteration() {
             continue;
@@ -329,7 +344,8 @@ pub(in crate::native_artifact) fn derive(
     }
     let mut proof = super::readonly_numeric::from_phase(plan, tail, &projected, aggregates, phase)?;
     if proof.result.direct_array().is_none()
-        && !(matches!(proof.result, ResultRecipe::Unreachable) && !terminal.is_empty())
+        && (retired_managed_tags != 0
+            || !(matches!(proof.result, ResultRecipe::Unreachable) && !terminal.is_empty()))
     {
         return Err("prefix phase needs a direct managed result or exact terminal publication");
     }
@@ -489,6 +505,7 @@ pub(in crate::native_artifact) fn derive(
     let prefix = Prefix {
         longest,
         counts,
+        retired_managed_tags,
         tags,
         variants: physical,
     };

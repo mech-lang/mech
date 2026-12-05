@@ -89,6 +89,11 @@ impl Invocation<'_, '_, '_> {
             .numeric
             .as_ref()
             .ok_or_else(|| invalid("missing numeric leaf proof"))?;
+        if proof.tagged.as_ref().and_then(|variant| variant.prefix.as_ref())
+            .is_some_and(|prefix| prefix.retired_managed_tags != 0)
+        {
+            return Ok(false);
+        }
         if let Some(variant) = &proof.tagged
             && variant.prefix.is_none()
         {
