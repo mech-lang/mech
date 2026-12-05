@@ -46,6 +46,9 @@ mod private;
 mod seeded_histograms;
 #[path = "shadow_phase.rs"]
 mod shadow_phase;
+#[path = "shadow_return.rs"]
+mod shadow_return;
+pub(super) use shadow_return::ShadowReturn;
 pub(in crate::native_artifact) use private::{HANDOFF as PRIVATE_HANDOFF, PrivatePhase};
 pub(super) use seeded_histograms::{define_seeded_histograms, prove_seeded_histograms};
 
@@ -656,6 +659,7 @@ impl Phase {
         mut vector_guards: Option<&mut Vec<vector_guard_facts::Guard>>,
         collections: &super::collections::Collections,
         shadow_replay: Option<cranelift_frontend::Variable>,
+        shadow_return: Option<(&ShadowReturn, Value)>,
     ) -> Result<(), NativeCompileError> {
         let observe = observer(module, b, self.observe)?;
         let fallback = b.create_block();
@@ -1061,8 +1065,12 @@ impl Phase {
             b.switch_to_block(discard);
             staged.abandon(b, storage, shadow_replay.unwrap(), fallback, error);
             b.switch_to_block(publish);
-            self.publish_handoff(b, words, storage, packets, owners, exit, source_blocks,
-                error, observe, Some(staged))?;
+            if let Some((terminal, output)) = shadow_return {
+                terminal.emit(b, staged, output)?;
+            } else {
+                self.publish_handoff(b, words, storage, packets, owners, exit, source_blocks,
+                    error, observe, Some(staged))?;
+            }
             b.switch_to_block(fallback);
             if let Some(observe) = observe {
                 let header = b.ins().iconst(types::I64, self.header as i64);

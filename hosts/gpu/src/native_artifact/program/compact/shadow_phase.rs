@@ -409,6 +409,10 @@ impl Staged {
         self.views.extend((base..base + 6).zip([data, len, len, rows, cols, owner]));
     }
 
+    pub(super) fn result_word(&self, slot: usize) -> Value {
+        self.views[&slot]
+    }
+
     pub fn word(&self, b: &mut FunctionBuilder<'_>, words: &Words, slot: usize) -> Value {
         self.views
             .get(&slot)
