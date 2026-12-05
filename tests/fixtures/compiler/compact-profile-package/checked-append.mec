@@ -1,0 +1,4 @@
++> sequence
+bytes := input<[u8]>
+out := ((sequence/length(bytes) < 4u64)? | true => sequence/append(bytes, 1u8) | false => sequence/append(bytes, 2u8))
+out

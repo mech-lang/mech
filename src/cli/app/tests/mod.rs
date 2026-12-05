@@ -246,6 +246,7 @@ mod build_input_tests {
             target: None,
             profile: BuildProfile::Release,
             config_path: None,
+            compiler_config: None,
             no_config: true,
             workspace_root: None,
             keep_project: false,
