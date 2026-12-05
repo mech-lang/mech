@@ -447,7 +447,8 @@ pub(in crate::native_artifact) fn emit(
         .and_then(|map| {
             let prefix = map.prefix.as_ref()?;
             prefix.can_forward(&map.post, map.recipe.cutoff).then(|| {
-                (prefix, super::numeric_map_dots::ReflectedDotCarry::new(b))
+                let carries_prefix = continuation.is_some_and(|facts| facts.carries_prefix);
+                (prefix, super::numeric_map_dots::ReflectedDotCarry::new(b, carries_prefix))
             })
         });
     let setup_work = setup_work + b.func.dfg.num_insts() - carry_setup_start;

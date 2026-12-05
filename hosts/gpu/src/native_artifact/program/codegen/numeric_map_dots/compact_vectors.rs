@@ -38,7 +38,7 @@ pub(in crate::native_artifact) struct ReflectedPrefix {
 
 /// Ordered work from the most recent update of the same private bank.
 pub(in crate::native_artifact::program::codegen) struct ReflectedDotCarry {
-    cutoff: Variable,
+    cutoff: Option<Variable>,
     count: Variable,
     sum: Variable,
 }
@@ -50,29 +50,36 @@ pub(in crate::native_artifact::program::codegen) struct ReflectedDotUpdate<'a> {
 }
 
 impl ReflectedDotCarry {
-    pub fn new(b: &mut FunctionBuilder<'_>) -> Self {
-        let cutoff = b.declare_var(types::I64);
+    pub fn new(b: &mut FunctionBuilder<'_>, carries_prefix: bool) -> Self {
+        let cutoff = (!carries_prefix).then(|| b.declare_var(types::I64));
         let count = b.declare_var(types::I64);
         let sum = b.declare_var(types::F64);
         let empty = b.ins().iconst(types::I64, 0);
         let zero = b.ins().f64const(0.0);
-        b.def_var(cutoff, empty);
+        if let Some(cutoff) = cutoff {
+            b.def_var(cutoff, empty);
+        }
         b.def_var(count, empty);
         b.def_var(sum, zero);
         Self { cutoff, count, sum }
     }
 
     pub fn record(&self, b: &mut FunctionBuilder<'_>, update: Value, count: Value, sum: Value) {
-        let next = b.ins().iadd_imm(update, 1);
-        b.def_var(self.cutoff, next);
+        if let Some(cutoff) = self.cutoff {
+            let next = b.ins().iadd_imm(update, 1);
+            b.def_var(cutoff, next);
+        }
         b.def_var(self.count, count);
         b.def_var(self.sum, sum);
     }
 
     fn seed(&self, b: &mut FunctionBuilder<'_>, cutoff: Value) -> (Value, Value) {
-        let expected = b.use_var(self.cutoff);
         let count = b.use_var(self.count);
         let sum = b.use_var(self.sum);
+        let Some(previous) = self.cutoff else {
+            return (count, sum);
+        };
+        let expected = b.use_var(previous);
         let matches = b.ins().icmp(IntCC::Equal, cutoff, expected);
         let empty = b.ins().iconst(types::I64, 0);
         let zero = b.ins().f64const(0.0);

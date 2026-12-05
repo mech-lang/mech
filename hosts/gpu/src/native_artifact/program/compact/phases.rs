@@ -2060,6 +2060,11 @@ pub(super) fn define<M: Module>(
         {
             summary["reflected_prefix_dot"] = serde_json::json!(prefix);
         }
+        if let Some(facts) = private.as_ref().and_then(|phase| phase.reflected.as_ref())
+            .and_then(|map| map.continuation.as_ref())
+        {
+            summary["proved_reflected_cutoff_transfer"] = serde_json::json!(facts.carries_prefix);
+        }
         let mut vector = None;
         let mut packed_input = None;
         let mut entry_spans = Vec::new();

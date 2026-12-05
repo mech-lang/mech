@@ -32,6 +32,7 @@ pub(in crate::native_artifact) struct Continuation {
     pub bounded_reads: BTreeSet<usize>,
     pub bounded_increments: BTreeSet<usize>,
     pub map_bounded: bool,
+    pub carries_prefix: bool,
 }
 
 impl PostWrite {
@@ -67,8 +68,8 @@ impl PostWrite {
             forest: &forest,
             loop_: root,
         };
-        let tags = source.constructors(source.tail.next())?.into_iter()
-            .map(|next| next.tag.map(u64::from))
+        let next = source.constructors(source.tail.next())?;
+        let tags = next.iter().map(|next| next.tag.map(u64::from))
             .collect::<Option<BTreeSet<_>>>()?;
         // The entry tag is checked by the caller. Every later tag comes
         // from one of these source constructors at a latch.
@@ -87,6 +88,7 @@ impl PostWrite {
             bounded_reads: BTreeSet::new(),
             bounded_increments: BTreeSet::new(),
             map_bounded: false,
+            carries_prefix: false,
         };
         for &site in &proof.sites {
             let reaching: Vec<_> = tags.iter().copied()
@@ -123,6 +125,31 @@ impl PostWrite {
                     || (right.get() == cutoff && source.constant(*left) == Some(1)))
             {
                 result.bounded_increments.insert(site);
+            }
+        }
+        if result.map_bounded {
+            // A terminal constructor may reach the latch without an update.
+            // The proof applies only to constructors that can run another dot.
+            let tag = Some(self.recurring_tag);
+            let recurring = tag.map(u64::from);
+            let binds = super::words::Words { plan, facts, frames, aggregates, tail, iteration: root.iteration };
+            if let Some(field) = binds.framed_carrier(cutoff, tag) {
+                let mut updates = next.iter().filter(|state| {
+                    state.tag == tag && flow.reaches(state.site, None, recurring)
+                }).peekable();
+                let current = |value: mech_engine::native_artifact::NativeMatchValue| {
+                    value.get() == cutoff || binds.framed_carrier(value.get(), tag) == Some(field)
+                };
+                result.carries_prefix = updates.peek().is_some() && updates.all(|state| {
+                    !flow.reaches(state.site, Some((self.map_site, usize::MAX)), recurring)
+                        && source.field(state.payload, field).and_then(|value| source.primitive(value))
+                            .is_some_and(|(op, args)| {
+                                matches!(op, NativeScalarOp::U64Add | NativeScalarOp::U64WrappingAdd)
+                                    && matches!(args.as_slice(), [a, b] if
+                                        (current(*a) && source.constant(*b) == Some(1)) ||
+                                        (current(*b) && source.constant(*a) == Some(1)))
+                            })
+                });
             }
         }
         (result.map_bounded || !result.bounded_reads.is_empty()
