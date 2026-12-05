@@ -1,8 +1,14 @@
 //! Captured inputs for one native compilation.
+#[cfg(feature = "canonical-native-program")]
+use super::compilation_policy::CompactCompilationPolicy;
 use cranelift_codegen::isa::{Aarch64CompilationOptions, Aarch64MaskedFields};
 use std::{collections::BTreeMap, env::VarError, ffi::OsString, sync::Arc};
 #[derive(Clone)]
-pub(in crate::native_artifact) struct CompilationInputs(Arc<BTreeMap<OsString, OsString>>);
+pub(in crate::native_artifact) struct CompilationInputs {
+    raw_settings: Arc<BTreeMap<OsString, OsString>>,
+    #[cfg(feature = "canonical-native-program")]
+    compact_policy: CompactCompilationPolicy,
+}
 
 impl CompilationInputs {
     pub fn legacy() -> Self {
@@ -17,11 +23,26 @@ impl CompilationInputs {
         let values: BTreeMap<_, _> = values
             .filter(|(key, _)| key.as_encoded_bytes().starts_with(b"MECH_"))
             .collect();
-        Self(Arc::new(values))
+        Self {
+            raw_settings: Arc::new(values),
+            #[cfg(feature = "canonical-native-program")]
+            compact_policy: CompactCompilationPolicy::default(),
+        }
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn with_compact_policy(mut self, policy: CompactCompilationPolicy) -> Self {
+        self.compact_policy = policy;
+        self
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn compact_policy(&self) -> CompactCompilationPolicy {
+        self.compact_policy
     }
 
     pub fn var_os(&self, key: &str) -> Option<OsString> {
-        self.0.get(std::ffi::OsStr::new(key)).cloned()
+        self.raw_settings.get(std::ffi::OsStr::new(key)).cloned()
     }
 
     pub fn var(&self, key: &str) -> Result<String, VarError> {
@@ -68,12 +89,12 @@ impl CompilationInputs {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
         bytes(&mut hash, b"mech-native-settings-v2");
-        bytes(&mut hash, &(self.0.len() as u64).to_le_bytes());
-        for (key, value) in self.0.iter() {
+        bytes(&mut hash, &(self.raw_settings.len() as u64).to_le_bytes());
+        for (key, value) in self.raw_settings.iter() {
             bytes(&mut hash, key.as_encoded_bytes());
             bytes(&mut hash, value.as_encoded_bytes());
         }
-        (hash.finalize().into(), self.0.len())
+        (hash.finalize().into(), self.raw_settings.len())
     }
 }
 

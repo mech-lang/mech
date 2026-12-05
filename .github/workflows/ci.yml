@@ -221,7 +221,7 @@ jobs:
         id: checkout
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Record selected checkout identity
         env:
           VALIDATION_KIND: ${{ github.event_name == 'pull_request' && 'integration-merge' || 'exact-ref' }}

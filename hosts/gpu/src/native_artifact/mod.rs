@@ -100,6 +100,11 @@ pub use crate::native_artifact::program::compiled_module::NativeProgramModule;
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::linked::LinkedProgramArtifact;
 
+#[cfg(feature = "canonical-native-program")]
+pub use crate::native_artifact::codegen::compilation_policy::{
+    CleanupVerification, CompactCompilationPolicy, CompileWorkers, FinalCleanupSchedule,
+    FunctionAlignment, PhaseBodySharing,
+};
 pub use crate::native_artifact::iteration_abi::{NativeIterationDescriptor, NativeIterationVisit};
 #[cfg(feature = "canonical-native")]
 pub use crate::native_artifact::iteration_application::generate_linked_iteration_application;

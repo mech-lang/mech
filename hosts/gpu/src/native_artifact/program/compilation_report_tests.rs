@@ -6,7 +6,11 @@ fn route_work_collection_requires_a_host_report() {
     assert!(Measurements(Some(&mut report)).route_collector().is_some());
 }
 
-use crate::native_artifact::emit_compact_closed_object_with_configuration_for_diagnostic as compile;
+use crate::native_artifact::{
+    CleanupVerification, CompactCompilationPolicy, CompileWorkers, FinalCleanupSchedule,
+    FunctionAlignment, PhaseBodySharing,
+    emit_compact_closed_object_with_configuration_for_diagnostic as compile,
+};
 use mech_core::FunctionCatalog;
 use mech_engine::{CanonicalSourceFrontend, ProgramArtifact};
 use mech_syntax::document::{
@@ -55,13 +59,21 @@ fn report_and_compile_workers_preserve_object_and_descriptor() {
             let actual = compile(&artifact, &catalog, &config, observe, Some(&mut report)).unwrap();
             assert_eq!(actual, expected);
             let json = report.json(&actual.1);
-            assert_eq!(json["schema"], "mech.native-compilation-report.v2");
+            assert_eq!(json["schema"], "mech.native-compilation-report.v3");
             assert_eq!(json["configuration"]["raw_setting_count"], 1);
             assert_eq!(
                 json["configuration"]["resolved_profiles"],
                 serde_json::json!([])
             );
-            for field in ["raw_settings_sha256", "resolved_profiles_sha256", "sha256"] {
+            let policy = json["configuration"]["typed_policy"].as_object().unwrap();
+            assert_eq!(policy.len(), 7);
+            assert!(policy.values().all(serde_json::Value::is_null));
+            for field in [
+                "raw_settings_sha256",
+                "typed_policy_sha256",
+                "resolved_profiles_sha256",
+                "sha256",
+            ] {
                 assert_eq!(json["configuration"][field].as_str().unwrap().len(), 64);
             }
             assert_eq!(json["phase_observer"], observe);
@@ -80,6 +92,97 @@ fn report_and_compile_workers_preserve_object_and_descriptor() {
     }
 }
 
+#[test]
+fn explicit_defaults_override_raw_values_and_replacement_restores_inheritance() {
+    let (artifact, catalog) = input();
+    let raw = NativeCompilerConfiguration::capture(
+        [
+            ("MECH_COMPACT_COMPILE_THREADS", "4"),
+            ("MECH_COMPACT_DIRECT_ENTRY_LITERALS", "0"),
+            ("MECH_COMPACT_FINISH_CFG_CLEANUP", "routes"),
+            ("MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR", "1"),
+            ("MECH_COMPACT_SHARE_PHASE_BODIES", ""),
+        ]
+        .map(|(key, value)| (key.into(), value.into())),
+    );
+    let explicit = raw.clone().with_compact_policy(CompactCompilationPolicy {
+        workers: Some(CompileWorkers::Serial),
+        final_cleanup: Some(FinalCleanupSchedule::Disabled),
+        cleanup_verification: Some(CleanupVerification::Separate),
+        function_alignment: Some(FunctionAlignment::BackendDefault),
+        phase_body_sharing: Some(PhaseBodySharing::Disabled),
+        reuse_equivalent_vector_ir: Some(false),
+        direct_entry_literals: Some(false),
+    });
+    let run = |configuration| {
+        let mut report = NativeCompilationReport::default();
+        let emitted =
+            compile(&artifact, &catalog, configuration, false, Some(&mut report)).unwrap();
+        let json = report.json(&emitted.1);
+        (emitted, json)
+    };
+    let (legacy, inherited) = run(&raw);
+    let (overridden, typed) = run(&explicit);
+    let reset = explicit
+        .clone()
+        .with_compact_policy(CompactCompilationPolicy::default());
+    let empty = NativeCompilerConfiguration::capture([]);
+    assert_eq!(
+        overridden,
+        compile(&artifact, &catalog, &empty, false, None).unwrap()
+    );
+    assert_eq!(
+        overridden,
+        compile(&artifact, &catalog, &explicit, false, None).unwrap()
+    );
+    assert_eq!(
+        legacy,
+        compile(&artifact, &catalog, &reset, false, None).unwrap()
+    );
+    assert_eq!(run(&reset).1["configuration"], inherited["configuration"]);
+
+    assert_eq!(inherited["compile_workers"], 4);
+    assert_eq!(
+        inherited["object_attempts"][0]["direct_entry_literals"],
+        true
+    );
+    assert_eq!(typed["compile_workers"], 0);
+    assert_eq!(typed["object_attempts"][0]["direct_entry_literals"], false);
+    let inherited = &inherited["configuration"];
+    let typed = &typed["configuration"];
+    assert_eq!(
+        typed["typed_policy"]["function_alignment"],
+        "backend_default"
+    );
+    assert_eq!(typed["typed_policy"]["phase_body_sharing"], "disabled");
+    assert_eq!(typed["typed_policy"]["reuse_equivalent_vector_ir"], false);
+    assert_eq!(
+        inherited["typed_policy"]["reuse_equivalent_vector_ir"],
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        inherited["raw_settings_sha256"],
+        typed["raw_settings_sha256"]
+    );
+    assert_eq!(
+        inherited["resolved_profiles_sha256"],
+        typed["resolved_profiles_sha256"]
+    );
+    assert_ne!(
+        inherited["typed_policy_sha256"],
+        typed["typed_policy_sha256"]
+    );
+    // The fixed raw map and empty selected-profile transcript are the same for both requests.
+    assert_eq!(
+        inherited["sha256"],
+        "9815f0e898204c0cdf65858a70b82f25a61cc457eedcc02da562c4f54f981ebc"
+    );
+    assert_eq!(
+        typed["sha256"],
+        "f1f1829310400d1f0fdbadc1ee8431e4508b596a3ae0ea622a44f68012ef1720"
+    );
+}
+
 #[cfg(target_arch = "aarch64")]
 #[test]
 fn distinct_alignments_are_isolated_in_alternating_and_concurrent_compiles() {
@@ -93,18 +196,39 @@ fn distinct_alignments_are_isolated_in_alternating_and_concurrent_compiles() {
             ("MECH_COMPACT_COMPILE_THREADS".into(), "2".into()),
         ])
     };
-    let a = configuration("4");
-    let b = configuration("7");
-    let reference_a = compile(&artifact, &catalog, &a, false, None).unwrap();
-    let reference_b = compile(&artifact, &catalog, &b, false, None).unwrap();
+    let reference_a = compile(&artifact, &catalog, &configuration("4"), false, None).unwrap();
+    let reference_b = compile(&artifact, &catalog, &configuration("7"), false, None).unwrap();
     assert_ne!(reference_a.0, reference_b.0);
+    let request = |function_alignment| CompactCompilationPolicy {
+        function_alignment: Some(function_alignment),
+        ..CompactCompilationPolicy::default()
+    };
+    let same_raw = configuration("5");
+    let a = same_raw
+        .clone()
+        .with_compact_policy(request(FunctionAlignment::Bytes16));
+    let b = same_raw
+        .clone()
+        .with_compact_policy(request(FunctionAlignment::Bytes128));
+    let report = |configuration, reference: &(Vec<u8>, serde_json::Value)| {
+        let mut report = NativeCompilationReport::default();
+        let actual = compile(&artifact, &catalog, configuration, false, Some(&mut report)).unwrap();
+        assert_eq!(&actual, reference);
+        report.json(&actual.1)
+    };
+    let report_a = report(&a, &reference_a);
+    let report_b = report(&b, &reference_b);
     assert_eq!(
-        compile(&artifact, &catalog, &a, false, None).unwrap(),
-        reference_a
+        report(&a, &reference_a)["configuration"],
+        report_a["configuration"]
     );
     assert_eq!(
-        compile(&artifact, &catalog, &b, false, None).unwrap(),
-        reference_b
+        report_a["configuration"]["raw_settings_sha256"],
+        report_b["configuration"]["raw_settings_sha256"],
+    );
+    assert_ne!(
+        report_a["configuration"]["sha256"],
+        report_b["configuration"]["sha256"]
     );
     let barrier = std::sync::Barrier::new(2);
     std::thread::scope(|scope| {
@@ -125,7 +249,42 @@ fn distinct_alignments_are_isolated_in_alternating_and_concurrent_compiles() {
             .to_string()
             .contains("function alignment")
     );
-    assert!(compile(&artifact, &catalog, &malformed, true, None).is_ok());
+    let observed = compile(&artifact, &catalog, &malformed, true, None).unwrap();
+    let valid_override = malformed
+        .clone()
+        .with_compact_policy(request(FunctionAlignment::Bytes16));
+    assert_eq!(
+        compile(&artifact, &catalog, &valid_override, true, None).unwrap(),
+        observed
+    );
+    assert_eq!(
+        compile(&artifact, &catalog, &valid_override, false, None).unwrap(),
+        reference_a
+    );
+    let default =
+        NativeCompilerConfiguration::capture([("MECH_COMPACT_COMPILE_THREADS".into(), "2".into())]);
+    let expected_default = compile(&artifact, &catalog, &default, false, None).unwrap();
+    let explicit_default =
+        malformed.with_compact_policy(request(FunctionAlignment::BackendDefault));
+    assert_eq!(
+        compile(&artifact, &catalog, &explicit_default, false, None).unwrap(),
+        expected_default
+    );
+    #[cfg(unix)]
+    {
+        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+        let non_unicode = NativeCompilerConfiguration::capture([
+            ("MECH_COMPACT_COMPILE_THREADS".into(), "2".into()),
+            (
+                "MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2".into(),
+                OsString::from_vec(vec![0xff]),
+            ),
+        ]);
+        assert_eq!(
+            compile(&artifact, &catalog, &non_unicode, false, None).unwrap(),
+            expected_default
+        );
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -175,7 +334,11 @@ fn inactive_profiles_and_early_errors_finish_input_identity() {
             .unwrap()
             .is_empty()
     );
-    let error = run(make("invalid"), &mut report).unwrap_err();
+    let malformed = make("invalid").with_compact_policy(CompactCompilationPolicy {
+        cleanup_verification: Some(CleanupVerification::Combined),
+        ..CompactCompilationPolicy::default()
+    });
+    let error = run(malformed.clone(), &mut report).unwrap_err();
     assert!(error.to_string().contains("function alignment"));
     let failed = report.json(&serde_json::Value::Null);
     assert_ne!(
@@ -190,7 +353,32 @@ fn inactive_profiles_and_early_errors_finish_input_identity() {
         failed["configuration"]["sha256"],
         first["configuration"]["sha256"]
     );
+    assert_eq!(
+        failed["configuration"]["typed_policy"]["cleanup_verification"],
+        "combined"
+    );
+    assert_eq!(
+        failed["configuration"]["typed_policy_sha256"],
+        "2c7c05e0a685c3726e2e4ba7a5334018346f2f6b49338d9e8a751a0ee5d6d2c6",
+    );
     assert!(failed["object_attempts"].as_array().unwrap().is_empty());
+
+    let missing_factory = FunctionCatalog::empty();
+    let reference = compile(&artifact, &missing_factory, &make("4"), false, None).unwrap_err();
+    assert_eq!(
+        compile(
+            &artifact,
+            &missing_factory,
+            &malformed,
+            false,
+            Some(&mut report)
+        )
+        .unwrap_err(),
+        reference,
+    );
+    let earlier = report.json(&serde_json::Value::Null);
+    assert_eq!(earlier["stages"][0]["stage"], "native_plan");
+    assert_eq!(earlier["configuration"], failed["configuration"]);
 }
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
