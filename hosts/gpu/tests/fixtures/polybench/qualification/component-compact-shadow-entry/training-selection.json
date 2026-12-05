@@ -1,0 +1,22 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/compact-shadow-entry",
+  "arm": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/full-candidate/arm/arm.json",
+  "programs": [
+    "gramschmidt"
+  ],
+  "qualification_scope": [
+    "gramschmidt"
+  ],
+  "components": {
+    "gramschmidt": [
+      "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry",
+      "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-recheck",
+      "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three",
+      "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-four"
+    ]
+  },
+  "description": "a compact borrowed entry and separate replay",
+  "work": "The compact entry binds the proved borrowed views without building the checked source frame. Its frame is 352 bytes, down from 30,576 bytes. Stack loads and stores before the numerical phase go from 158 to 22. The exact numerical machine bytes match. Retain the compact entry after the optimization-only comparisons. Gram\u2013Schmidt's compiled entry moved from 1.024\u00d7 to 0.960\u00d7 C (+6.62%, 95% interval +3.94% to +9.42%). The complete-call estimate moved from 1.068\u00d7 to 1.031\u00d7 C (+3.56%, with the interval touching zero).",
+  "decision": "Retain the compact entry after the optimization-only comparisons. Gram\u2013Schmidt's compiled entry moved from 1.024\u00d7 to 0.960\u00d7 C (+6.62%, 95% interval +3.94% to +9.42%). The complete-call estimate moved from 1.068\u00d7 to 1.031\u00d7 C (+3.56%, with the interval touching zero).",
+  "source": "9af9be6b9da8d54ed44a0ed70b0483341d8f1c22"
+}

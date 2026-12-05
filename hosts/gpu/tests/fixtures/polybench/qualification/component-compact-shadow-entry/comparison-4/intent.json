@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "compact-shadow-entry-confirm-four",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/intent.md",
+      "sha256": "fbb810cde3890f075c349118c693a965987eb8502397bc9cc5bb79bec76fdc84"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/measured.patch",
+      "sha256": "f4ebdab15bf1f884c5e057cb53b189dec854103e233de82896824e45d30e3a82"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/focused-scope.json",
+      "sha256": "a4ec146f11230476f746e6465f3443ac5c7bf7c645d431293df93c4ac9226e30"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/physical-work.json",
+      "sha256": "4d07bb33a8b26882285dbcbb6a7f7c3f0f874525350577dd57e0aac6918839e5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/gram-replay/receipt.json",
+      "sha256": "18048400a54a6ee4ef023079671320cc1a9e782e681c97202a51589d2fdbd3d5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/build.log",
+      "sha256": "a7ad6e3bc6472ddb48b928b627b42f09c993cdbfaaf058722a3793e9bad51b7f"
+    }
+  ],
+  "hypothesis": "Compose a checked three-bank shadow phase with its proven borrowed prefix and direct terminal publication. On success the compact ABI enters through a small frame with direct input bindings. The ordinary source frame is reserved on refusal or checked replay. The existing grouped allocator checks workspace admission before any allocation and the existing shadow phase computes the same ordered arithmetic and publishes the same three independently owned results.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

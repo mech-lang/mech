@@ -1,0 +1,70 @@
+{
+  "A/original": {
+    "Object_sha256": "078ebc9b00a2ab062b124810147ce0bc45b3ff55808c0e8c7ae2a14d47a6aa14",
+    "stack_bytes": 30576,
+    "code_bytes": 43172,
+    "stage_stack_instructions": {
+      "admission stack stores": 54,
+      "admission stack loads": 34,
+      "seed and phase packet stack stores": 20,
+      "seed and phase packet stack loads": 50
+    },
+    "mode_check_in_group_only": false,
+    "checked_replay": null,
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "trace_sha256": "55a726b3db228e7ea1de4bc7fc6d169e1ca86b30ccf3b3c5a353ade2dea6f578"
+  },
+  "A/decoded": {
+    "Object_sha256": "078ebc9b00a2ab062b124810147ce0bc45b3ff55808c0e8c7ae2a14d47a6aa14",
+    "stack_bytes": 30576,
+    "code_bytes": 43172,
+    "stage_stack_instructions": {
+      "admission stack stores": 54,
+      "admission stack loads": 34,
+      "seed and phase packet stack stores": 20,
+      "seed and phase packet stack loads": 50
+    },
+    "mode_check_in_group_only": false,
+    "checked_replay": null,
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "trace_sha256": "d92bdf6020e892427bca6b0dd2c9696f3db0469750d4dc24b512f97e223a03f1"
+  },
+  "B/original": {
+    "Object_sha256": "753563113a2421242eb48ca2eaec6e850bb96f40f91630835035df08b4d1aeba",
+    "stack_bytes": 352,
+    "code_bytes": 1364,
+    "stage_stack_instructions": {
+      "admission stack stores": 2,
+      "admission stack loads": 2,
+      "seed and phase packet stack loads": 1,
+      "seed and phase packet stack stores": 17
+    },
+    "mode_check_in_group_only": true,
+    "checked_replay": {
+      "code_bytes": 40628,
+      "stack_bytes": 30384,
+      "symbol": "mech_compact_shadow_replay"
+    },
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "trace_sha256": "c622df50c24c7dafac226226e0140fa4928da5bbd9f7da4c3673edf189a2b43f"
+  },
+  "B/decoded": {
+    "Object_sha256": "753563113a2421242eb48ca2eaec6e850bb96f40f91630835035df08b4d1aeba",
+    "stack_bytes": 352,
+    "code_bytes": 1364,
+    "stage_stack_instructions": {
+      "admission stack stores": 2,
+      "admission stack loads": 2,
+      "seed and phase packet stack loads": 1,
+      "seed and phase packet stack stores": 17
+    },
+    "mode_check_in_group_only": true,
+    "checked_replay": {
+      "code_bytes": 40628,
+      "stack_bytes": 30384,
+      "symbol": "mech_compact_shadow_replay"
+    },
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "trace_sha256": "685469ad3e78ddf2645d5071068fe465f529dfe7eb410b58f048c341c51075da"
+  }
+}
