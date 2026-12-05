@@ -97,20 +97,16 @@ fn whole(label: &str, bindings: &Bindings, expected: &[u64], timed: bool) {
     );
     let cleanup_start = timed.then(Instant::now);
     allocations.track(|| {
-        if !cfg!(feature = "compact-native-terminal-pair") {
-            for leaf in OUTPUTS {
-                if let Output::Matrix(offset, _, _) = *leaf {
-                    let owner = output[offset + 5] as *mut Owner;
-                    if !owner.is_null() {
-                        // SAFETY: the caller has consumed the view and owns this reference.
-                        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owner) }, 0);
-                    }
+        for leaf in OUTPUTS {
+            if let Output::Matrix(offset, _, _) = *leaf && RELEASE_RESULTS_INDIVIDUALLY {
+                let owner = output[offset + 5] as *mut Owner;
+                if !owner.is_null() {
+                    // SAFETY: the output was consumed above and the caller releases its returned reference.
+                    assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owner) }, 0);
                 }
             }
-            heap.discard_private();
         }
-        // All views have been consumed. The terminal-pair port closes their
-        // complete invocation and reclaims any remaining ordinary storage.
+        if RELEASE_RESULTS_INDIVIDUALLY { heap.discard_private(); }
         drop(heap);
     });
     drop(storage);
@@ -285,3 +281,6 @@ pub(super) fn run() { deriche::run(); }
 mod deriche_edges;
 #[cfg(all(deriche_controls, deriche_edges))]
 pub(super) fn run() { deriche_edges::run(); }
+
+// A caller that consumes a terminal inline pair can reclaim both owners at heap drop.
+const RELEASE_RESULTS_INDIVIDUALLY: bool = !cfg!(feature = "compact-native-terminal-pair");
