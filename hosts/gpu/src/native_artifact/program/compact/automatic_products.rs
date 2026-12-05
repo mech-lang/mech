@@ -973,7 +973,10 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
-    if (row_tiling.is_some() || terminal_epilogue(plan)) && !observe
+    let borrowable = row_tiling.is_some()
+        || terminal_epilogue(plan)
+        || (packed.is_some() && product_matrix_fields(plan).is_some());
+    if borrowable && !observe
         && cfg!(all(target_arch = "aarch64", target_os = "macos"))
         && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
     {
