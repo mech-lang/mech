@@ -12,11 +12,18 @@ use mech_engine::native_artifact::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Clone, Copy, serde::Serialize)]
+pub(in crate::native_artifact) struct FinalPointwise {
+    pub producer: u32,
+    pub push: u32,
+}
+
 #[derive(serde::Serialize)]
 pub(in crate::native_artifact) struct Pairing {
     /// The same cell of the next pinned row is this many bytes away.
     pub row_read_strides: BTreeMap<u32, i32>,
     pub scratch_cells: u64,
+    pub final_pointwise: Option<FinalPointwise>,
 }
 
 pub(super) fn packed_float(op: NativeScalarOp) -> bool {
@@ -224,5 +231,50 @@ pub(in crate::native_artifact) fn prove(
     (scratch_cells <= isize::MAX as u64 / 8).then_some(Pairing {
         row_read_strides,
         scratch_cells,
+        final_pointwise: final_pointwise(prepared, root),
     })
+}
+
+fn final_pointwise(prepared: &PreparedNativeProgram, root: &Region) -> Option<FinalPointwise> {
+    let plan = prepared.plan();
+    let push = plan.collections()[root.collection as usize].push();
+    let Action::CollectionPush { value, .. } = plan.blocks()[push as usize].action() else {
+        return None;
+    };
+    let facts = plan.facts();
+    let (result, producer) = seed_banks::sole_definition(
+        prepared, &facts, *value, Read::Action(push), push,
+    )?;
+    let numeric = prepared.metadata().numeric_binary.at(producer as usize)?;
+    if numeric.output != result.get()
+        || !matches!(numeric.kind, Kind::Elementwise(op) if packed_float(op))
+        || !root.order.contains(&producer)
+    {
+        return None;
+    }
+
+    // Move a speculative pointwise operation only across identity roles.
+    // Both the operands and the eventual collection write remain private.
+    let mut at = producer;
+    for _ in &root.order {
+        let Term::Scalar(Branch::Jump(next)) = plan.blocks()[at as usize].terminator() else {
+            return None;
+        };
+        if next == push {
+            return Some(FinalPointwise { producer, push });
+        }
+        if !root.order.contains(&next) {
+            return None;
+        }
+        let block = &plan.blocks()[next as usize];
+        let identity = matches!(block.action(), Action::Scalar(Scalar::None | Scalar::Copy { .. }))
+            || prepared.metadata().buffer_frames.action(next as usize).is_some_and(|action| {
+                matches!(action.operation(), Frame::Copy { .. })
+            });
+        if !identity {
+            return None;
+        }
+        at = next;
+    }
+    None
 }

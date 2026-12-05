@@ -15,6 +15,7 @@ use crate::native_artifact::program::{
         recipes::{self, Recipe},
     },
     prepare::{
+        numeric_binary,
         numeric_generators::{
             Region,
             banks::{Frame, Layout as Banks, MatrixView},
@@ -314,6 +315,9 @@ pub(in crate::native_artifact) fn emit(
     };
     let bad = b.create_block();
     let root_index = indices[&region.iteration];
+    let final_pointwise = pairing.and_then(|proof| proof.final_pointwise).map(|proof| {
+        (proof, [b.declare_var(types::I64), b.declare_var(types::I64)])
+    });
     let active_lanes = |b: &mut FunctionBuilder<'_>| {
         pairing.map(|_| {
             let index = b.use_var(root_index);
@@ -644,6 +648,15 @@ pub(in crate::native_artifact) fn emit(
                         let data = view(b, &words.scalar, &layout, value.get());
                         let column = b.use_var(indices[&region.iteration]);
                         let lanes = active_lanes(b);
+                        let pointwise = final_pointwise.filter(|(proof, _)| proof.push == site)
+                            .map(|(proof, pointers)| {
+                                let operation = m.numeric_binary.at(proof.producer as usize)
+                                    .expect("proved final pointwise producer");
+                                let numeric_binary::Kind::Elementwise(op) = operation.kind else {
+                                    unreachable!("proved final pointwise operator");
+                                };
+                                (op, pointers.map(|pointer| b.use_var(pointer)))
+                            });
                         arrays::push_block(
                             b,
                             output,
@@ -652,6 +665,7 @@ pub(in crate::native_artifact) fn emit(
                             column,
                             &data,
                             lanes,
+                            pointwise,
                             bad,
                         );
                     } else {
@@ -700,7 +714,15 @@ pub(in crate::native_artifact) fn emit(
                     } else if let Some(binary) = m.numeric_binary.at(site as usize)
                         .filter(|op| matches!(op.kind, crate::native_artifact::program::prepare::numeric_binary::Kind::Elementwise(_))) {
                         let bank = banks.values[&binary.output];
-                        if pairing.is_some() {
+                        if let Some((_, pointers)) = final_pointwise.filter(|(proof, _)| proof.producer == site) {
+                            // The source proof admits only the push as the payload consumer.
+                            // Keep the intermediate descriptor for any identity moves.
+                            for (&operand, pointer) in binary.operands.iter().zip(pointers) {
+                                let data = words.scalar.read(b, layout.slot(operand));
+                                b.def_var(pointer, data);
+                            }
+                            describe(b, &words.scalar, &layout, binary.output, private[bank], banks.banks[bank].extents);
+                        } else if pairing.is_some() {
                             arrays::binary_pairs(b, &words.scalar, &layout, binary, private[bank], banks.banks[bank].extents, bad)?;
                         } else {
                             arrays::binary(b, &words.scalar, &layout, m.calls[site as usize].as_ref().unwrap(), binary, private[bank], banks.banks[bank].extents, bad)?;

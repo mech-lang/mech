@@ -154,6 +154,7 @@ pub(super) fn push_block(
     column: Value,
     data: &[Value],
     lanes: Option<Lanes>,
+    pointwise: Option<(mech_engine::native_artifact::NativeScalarOp, [Value; 2])>,
     bad: Block,
 ) {
     for (actual, expected) in [
@@ -187,8 +188,18 @@ pub(super) fn push_block(
     let to = address(b, output, at);
     if let Some(lanes) = lanes {
         let pair_index = b.ins().ishl_imm(index, 1);
-        let from = address(b, data[0], pair_index);
-        let value = b.ins().load(types::F64X2, MemFlags::new(), from, 0);
+        let load_pair = |b: &mut FunctionBuilder<'_>, pointer| {
+            let from = address(b, pointer, pair_index);
+            b.ins().load(types::F64X2, MemFlags::new(), from, 0)
+        };
+        let value = if let Some((op, inputs)) = pointwise {
+            let [left, right] = inputs.map(|pointer| load_pair(b, pointer));
+            super::super::numeric_product_epilogues::not_nan(b, left, true, bad);
+            super::super::numeric_product_epilogues::not_nan(b, right, true, bad);
+            crate::native_artifact::compiler::f64_arithmetic(b, op, left, right)
+        } else {
+            load_pair(b, data[0])
+        };
         lanes.publish(b, value, to);
     } else {
         let from = address(b, data[0], index);

@@ -28,7 +28,7 @@ pub(in crate::native_artifact) struct Seeds {
     pub overwritten: BTreeMap<u32, OverwrittenSeed>,
 }
 
-fn sole_definition(
+pub(super) fn sole_definition(
     prepared: &PreparedNativeProgram,
     facts: &NativeProgramFacts<'_>,
     mut value: Value,
