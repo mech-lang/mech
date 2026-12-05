@@ -2714,6 +2714,9 @@
 
 ;;;; Rules for loads ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+(rule (lower (load_f64x2_pair _ (little_or_native_endian flags) address offset))
+      (aarch64_loadp128 (pair_amode128 address offset) flags))
+
 (rule load_i8_aarch64_uload8 (lower
        (has_type $I8 (load _ (little_or_native_endian flags) address offset)))
       (aarch64_uload8 (amode $I8 address offset) flags))

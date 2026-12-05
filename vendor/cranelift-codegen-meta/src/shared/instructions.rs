@@ -780,6 +780,30 @@ pub(crate) fn define(
         .can_load(),
     );
 
+    let pair_vector: &TypeVar = &LaneType::from(types::Float::F64).by(2).into();
+    ig.push(
+        Inst::new(
+            "load_f64x2_pair",
+            r#"
+        Load two consecutive F64x2 vectors starting at ``p + Offset``.
+        Both vector spans must permit the flags supplied for the load.
+        The first result is the vector at the lower address.
+        This instruction is currently used by the AArch64 backend.
+        "#,
+            &formats.load,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("p", iAddr),
+            Operand::new("Offset", &imm.offset32),
+        ])
+        .operands_out(vec![
+            Operand::new("lo", pair_vector),
+            Operand::new("hi", pair_vector),
+        ])
+        .can_load(),
+    );
+
     ig.push(
         Inst::new(
             "store",

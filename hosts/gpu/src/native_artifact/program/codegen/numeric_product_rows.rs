@@ -295,6 +295,7 @@ pub(super) fn emit_full_width(
         },
         pairs,
         inner,
+        false,
     );
     for (column, sum) in sums.into_iter().enumerate() {
         b.ins().store(MemFlags::new(), sum, destination, (column * 16) as i32);
@@ -344,6 +345,7 @@ pub(in crate::native_artifact::program) fn emit_paired_full_width(
             Stream { pointer: right, step: right_pitch, vector: true },
             pairs as usize,
             inner,
+            true,
         );
 
         let first = b.ins().iconst(types::I64, 0);

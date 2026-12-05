@@ -270,7 +270,7 @@ pub(super) fn emit_symmetric_rows(
     count: Value,
     vector: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true)
+    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false)
 }
 
 pub(super) const MAX_FULL_ROW_PAIRS: usize = 16;
@@ -284,8 +284,9 @@ pub(super) fn emit_register_tile(
     right: Stream,
     packs: usize,
     count: Value,
+    adjacent_right_pairs: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false)
+    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs)
 }
 
 /// Shared ordered term for a tile of independent outputs. Each operand view is
@@ -297,6 +298,7 @@ struct RowTile {
     right: Stream,
     packs: usize,
     vector: bool,
+    adjacent_right_pairs: bool,
 }
 impl RowTile {
     fn term(
@@ -341,9 +343,21 @@ impl RowTile {
             })
             .collect::<Vec<_>>();
         let mut sums = Vec::with_capacity(self.height * self.packs);
+        let mut paired_right = None;
         for (pack, group) in previous.chunks_exact(self.height).enumerate() {
-            let right_at = b.ins().iadd_imm(rhs, 16 * pack as i64);
-            let right_term = self.right.load_at(b, right_at, self.vector);
+            let offset = (16 * pack) as i32;
+            let right_term = if let Some(saved) = paired_right.take() {
+                saved
+            } else if self.adjacent_right_pairs && pack + 1 < self.packs {
+                // Both packs belong to the same admitted row. Load them
+                // together and keep just one additional vector live.
+                let (first, second) = b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), rhs, offset);
+                paired_right = Some(second);
+                first
+            } else {
+                let right_at = b.ins().iadd_imm(rhs, i64::from(offset));
+                self.right.load_at(b, right_at, self.vector)
+            };
             for (&left_term, &sum) in factors.iter().zip(group) {
                 let term = f64_arithmetic(b, NativeScalarOp::F64Mul, left_term, right_term);
                 let sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
@@ -371,6 +385,7 @@ fn emit_address_tile(
     count: Value,
     vector: bool,
     stream_rows: bool,
+    adjacent_right_pairs: bool,
 ) -> Vec<Value> {
     debug_assert!((1..=4).contains(&height));
     debug_assert!(!stream_rows || packs == 1);
@@ -407,6 +422,7 @@ fn emit_address_tile(
         right,
         packs,
         vector,
+        adjacent_right_pairs,
     };
     let sums: Vec<_> = tile
         .term(b, lhs, rhs, &params[3..], stream_rows)

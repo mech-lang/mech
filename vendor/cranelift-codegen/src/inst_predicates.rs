@@ -114,7 +114,7 @@ pub fn is_constant_64bit(func: &Function, inst: Inst) -> Option<u64> {
 /// Get the address, offset, and access type from the given instruction, if any.
 pub fn inst_addr_offset_type(func: &Function, inst: Inst) -> Option<(Value, Offset32, Type)> {
     match &func.dfg.insts[inst] {
-        InstructionData::Load { arg, offset, .. } => {
+        InstructionData::Load { arg, offset, .. } if func.dfg.inst_results(inst).len() == 1 => {
             let ty = func.dfg.value_type(func.dfg.inst_results(inst)[0]);
             Some((*arg, *offset, ty))
         }

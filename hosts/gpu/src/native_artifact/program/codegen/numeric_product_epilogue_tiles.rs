@@ -47,6 +47,7 @@ impl Rows<'_> {
             right,
             packs,
             p.inner,
+            false,
         );
         for (pack, sums) in sums.chunks_exact(self.height).enumerate() {
             let cell = b.ins().iadd_imm(column, 2 * pack as i64);

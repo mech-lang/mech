@@ -65,6 +65,9 @@ def compact_runtime_link(command, obj):
         if (("--cfg", "workspace_graph") not in configurations
                 and "mech_compact_borrowed_f64_inputs_v1" in defined):
             flags.extend(["--cfg", "compact_borrowed_f64_inputs"])
+        if ((("--cfg", "workspace_graph") not in configurations)
+                and "mech_compact_borrowed_f64_packet_v1" in defined):
+            flags.extend(["--cfg", "compact_borrowed_f64_packet"])
     return [command[0], *flags, *command[1:]]
 
 

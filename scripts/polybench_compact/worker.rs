@@ -167,8 +167,23 @@ fn main() {
 #[cfg(all(automatic_storage, durbin_controls))]
 fn main() { automatic::durbin::run(); }
 
-#[cfg(not(compact_borrowed_f64_inputs))]
+#[cfg(not(any(compact_borrowed_f64_inputs, compact_borrowed_f64_packet)))]
 use mech_compact_closed_v2 as active_entry;
+
+#[cfg(compact_borrowed_f64_packet)]
+use mech_compact_borrowed_f64_packet_v1 as active_entry;
+
+#[cfg(compact_borrowed_f64_packet)]
+unsafe extern "C" {
+    // Bindings and the complete-call packet use initialized shared slices.
+    // Their backing arrays remain live and disjoint from the exclusive heap
+    // and output packet throughout the call.
+    fn mech_compact_borrowed_f64_packet_v1(
+        heap: *mut c_void,
+        input: *const u64,
+        output: *mut u64,
+    ) -> NativeStatus;
+}
 
 #[cfg(not(compact_borrowed_f64_inputs))]
 #[inline(always)]

@@ -3560,6 +3560,13 @@
       (let ((dst WritableReg (temp_writable_reg $F64X2))
             (_ Unit (emit (MInst.FpuLoad128 dst amode flags))))
         dst))
+(decl aarch64_loadp128 (PairAMode MemFlags) InstOutput)
+(rule (aarch64_loadp128 amode flags)
+      (let ((first WritableReg (temp_writable_reg $F64X2))
+            (second WritableReg (temp_writable_reg $F64X2))
+            (_ Unit (emit (MInst.FpuLoadP128 first second amode flags))))
+        (output_pair (value_regs first (invalid_reg))
+                     (value_regs second (invalid_reg)))))
 (decl aarch64_loadp64 (PairAMode MemFlags) ValueRegs)
 (rule (aarch64_loadp64 amode flags)
       (let ((dst1 WritableReg (temp_writable_reg $I64))
@@ -4065,6 +4072,14 @@
 ;; Optimization when `offset` can fit into a `SImm7Scaled`.
 (rule 1 (pair_amode val offset)
         (if-let simm7 (simm7_scaled_from_i64 offset $I64))
+        (PairAMode.SignedOffset val simm7))
+
+(decl pair_amode128 (Value i32) PairAMode)
+(rule 0 (pair_amode128 val offset)
+        (if-let simm7 (simm7_scaled_from_i64 0 $I8X16))
+        (PairAMode.SignedOffset (amode_add val offset) simm7))
+(rule 1 (pair_amode128 val offset)
+        (if-let simm7 (simm7_scaled_from_i64 offset $I8X16))
         (PairAMode.SignedOffset val simm7))
 
 (decl pure partial simm7_scaled_from_i64 (i64 Type) SImm7Scaled)

@@ -37,6 +37,12 @@ const STACK_LIMIT: usize = 8 * 1024;
 const DIRECT: &str = "mech_compact_f64_into_v1";
 const BODY: &str = "mech_compact_f64_products";
 const STREAM_BODY: &str = "mech_compact_f64_streamed_product_column";
+/// The caller binds each matrix from an initialized shared F64 slice. The
+/// canonical packet keeps length and capacity equal, with a zero owner word.
+/// The loan is synchronous and disjoint from the heap and result packet.
+/// Geometry and source allocation failures remain in the compact call.
+const BORROWED_F64_PACKET: &str = "mech_compact_borrowed_f64_packet_v1";
+
 pub(in crate::native_artifact::program::compact) const DYNAMIC: &str =
     "mech_compact_closed_dynamic";
 
@@ -126,6 +132,7 @@ impl Operands {
         input: Value,
         source: u32,
         error: Block,
+        borrowed_f64: bool,
     ) -> Result<Shape, NativeCompileError> {
         if let Some(&shape) = self.shapes.get(&source) {
             return Ok(shape);
@@ -139,10 +146,18 @@ impl Operands {
         let data = load(b, input, at)?;
         let shape = if port.matrix {
             let count = load(b, input, at + 1)?;
-            let capacity = load(b, input, at + 2)?;
+            let capacity = if borrowed_f64 { count } else { load(b, input, at + 2)? };
             let rows = load(b, input, at + 3)?;
             let columns = load(b, input, at + 4)?;
-            View::validate(b, data, count, capacity, rows, columns, error);
+            if borrowed_f64 {
+                let (cells, overflow) = b.ins().umul_overflow(rows, columns);
+                let represents = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                let same = b.ins().icmp(IntCC::Equal, cells, count);
+                let valid = b.ins().band(represents, same);
+                guard(b, valid, error, INVALID);
+            } else {
+                View::validate(b, data, count, capacity, rows, columns, error);
+            }
             if let Some(fixed) = port.fixed_shape {
                 for (actual, exact) in [rows, columns].into_iter().zip(fixed) {
                     let ok = b.ins().icmp_imm(IntCC::Equal, actual, exact as i64);
@@ -178,6 +193,7 @@ fn prepare(
     stack_bytes: usize,
     direct: bool,
     exact_epilogues: bool,
+    borrowed_f64: bool,
     errors: &mut Vec<(Block, usize)>,
 ) -> Result<Ready, NativeCompileError> {
     let zero = b.ins().iconst(types::I64, 0);
@@ -192,13 +208,13 @@ fn prepare(
     for (ordinal, step) in plan.steps.iter().enumerate() {
         for view in &step.transpose_checks {
             let error = checked_site(b, errors, view.site);
-            let shape = values.shape(b, plan, input, view.input, error)?;
+            let shape = values.shape(b, plan, input, view.input, error, borrowed_f64)?;
             view.operation.check_shape(b, [shape.columns, shape.rows], error);
         }
         let error = checked_site(b, errors, step.site);
         let [left, right] = step.operands;
-        let mut lhs = values.shape(b, plan, input, left, error)?;
-        let rhs = values.shape(b, plan, input, right, error)?;
+        let mut lhs = values.shape(b, plan, input, left, error, borrowed_f64)?;
+        let rhs = values.shape(b, plan, input, right, error, borrowed_f64)?;
         if step.transposed_left {
             std::mem::swap(&mut lhs.rows, &mut lhs.columns);
         }
@@ -563,6 +579,7 @@ fn wrapper<M: Module>(
     packed: Option<(FuncId, (usize, usize, usize))>,
     row_schedule: Option<row_tiles::Schedule<'_>>,
     fallback: Option<FuncId>,
+    borrowed_f64: bool,
 ) -> Result<Json, NativeCompileError> {
     let signature = signature(module, 3, 2);
     let id = module
@@ -609,7 +626,8 @@ fn wrapper<M: Module>(
         }
         let input = args[usize::from(normal)];
         let mut errors = Vec::new();
-        let ready = prepare(&mut b, plan, input, bytes, !normal, inline_result && row_tiled, &mut errors)?;
+        let ready = prepare(&mut b, plan, input, bytes, !normal, inline_result && row_tiled,
+            borrowed_f64, &mut errors)?;
         let origin = plan.steps.last().unwrap().site;
         let error = checked_site(&mut b, &mut errors, origin);
         let allocation_error = b.create_block();
@@ -629,7 +647,10 @@ fn wrapper<M: Module>(
         };
         let pointer = if inline_result {
             let view = if let Some(matrix_fields) = terminal_product_inputs {
-                let fields = b.ins().iconst(types::I64, matrix_fields as i64);
+                // The typed packet borrows all initialized input spans
+                // disjointly from the heap. The raw entry checks each span.
+                let fields = if borrowed_f64 { 0 } else { matrix_fields };
+                let fields = b.ins().iconst(types::I64, fields as i64);
                 arrays::allocate_row_product_output(
                     module, &mut b, args[0], ready.result.count, ready.result.rows,
                     ready.result.columns, [input, fields], allocation_error,
@@ -901,6 +922,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         packed_dispatch,
         row_tiling,
         Some(fallback),
+        false,
     )?;
     let direct = wrapper(
         module,
@@ -915,11 +937,23 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         packed_dispatch,
         row_tiling,
         None,
+        false,
     )?;
     let mut info = json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
+    if row_tiling.is_some() && !observe
+        && cfg!(all(target_arch = "aarch64", target_os = "macos"))
+        && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
+    {
+        let borrowed = wrapper(
+            module, compiler_inputs, plan, layout, bytes, false,
+            BORROWED_F64_PACKET, math, streamed_body, packed_dispatch,
+            row_tiling, Some(fallback), true,
+        )?;
+        info["borrowed_f64_packet"] = borrowed;
+    }
     if let Some((_, arithmetic)) = packed {
         info["packed_intermediate"] = json!({
             "arithmetic": arithmetic,
