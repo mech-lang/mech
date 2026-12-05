@@ -352,6 +352,9 @@ fn linked_unsigned_rows_from_source_and_decoded_bytecode() {
             host.run(&label);
             check_outputs(&host, &label, &programs, &cases);
         }
+        if std::env::var_os("MECH_TEST_COMPACT_RETAINED_ONLY").is_some() {
+            return;
+        }
     }
     let prepared: Vec<_> = programs
         .iter()

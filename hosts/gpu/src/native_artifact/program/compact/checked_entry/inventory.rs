@@ -1,6 +1,6 @@
 use super::{
     super::{flow::successors, layout::Layout, recipes},
-    bounded, collection_inventory,
+    bounded, collection_inventory, countdown,
 };
 use crate::native_artifact::program::prepare::numeric_phase::clipped_progress::ClippedProgress;
 use mech_engine::native_artifact::{
@@ -385,8 +385,85 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         "total_loops":plan.iterations().len(),"reachable_loops":loops.len(),"loops":loops,"nested_loops":nested,"loop_bound_families":loop_gaps,"collection_proof_layers":collection_layers,"collection_builders":collection_builders,
         "ownership":{"public_inputs":ports,"buffer_transition_sites":buffer_transitions,"unsupported_transition_families":unsupported_transitions,
             "whole_program_lineage":"not assessed","dependency":"checked layouts, certified control flow and consistent ownership are required for whole-program lineage"},
+        "tail_collections":countdown_inventory(plan, &reachable, &edges, layout.as_ref().ok()),
         "work_resources":{"status":"not assessed","dependency":"source extent and accumulator lineage must be certified before collecting selected code"},
         "generated_helpers":{"status":"not assessed","dependency":"checked source admission refused before physical selection"}})
+}
+
+fn countdown_inventory(
+    plan: &Plan,
+    reachable: &BTreeSet<usize>,
+    edges: &[Vec<usize>],
+    layout: Option<&Layout>,
+) -> Value {
+    let facts = plan.facts();
+    let mut parents = BTreeMap::<u32, usize>::new();
+    let mut tails = BTreeMap::new();
+    let mut cuts = BTreeSet::new();
+    for (id, control) in plan.iterations().iter().enumerate() {
+        let common = control.as_ref();
+        if !reachable.contains(&(common.header() as usize)) {
+            continue;
+        }
+        cuts.insert((common.latch(), common.header()));
+        match control {
+            Loop::Tail(tail) => {
+                tails.insert(id as u32, tail);
+            }
+            Loop::Collection(cursor) => {
+                let parent = std::iter::successors(cursor.parent(), |&id| {
+                    plan.iterations()[id as usize].as_ref().parent()
+                })
+                .find(|&id| matches!(plan.iterations()[id as usize], Loop::Tail(_)));
+                if let Some(parent) = parent {
+                    *parents.entry(parent).or_default() += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(layout) = layout else {
+        return json!({"status":"missing compact layouts","occurrences":parents});
+    };
+    let graph = reachable
+        .iter()
+        .map(|&site| {
+            (
+                site as u32,
+                edges[site].iter().map(|&next| next as u32).collect(),
+            )
+        })
+        .collect();
+    let actions: Vec<_> = (0..plan.blocks().len())
+        .map(|site| recipes::derive(plan, layout, site).unwrap_or(recipes::Recipe::None))
+        .collect();
+    let mut literal_seeds = Vec::new();
+    for (&id, tail) in &tails {
+        let seeds: Vec<_> = countdown::seed_lanes(&facts, layout, tail).into_iter().filter_map(|(lane, atom)| {
+            match atom {
+                Some(crate::native_artifact::program::compact_invocation::collection_work::Atom::Literal(n)) => Some([lane as u64, n]),
+                _ => None,
+            }
+        }).collect();
+        if !seeds.is_empty() {
+            literal_seeds.push(
+                json!({"iteration":id,"origin":tail.origin(),"header":tail.header(),
+                "initialize":tail.initialize(),"latch":tail.latch(),"seed_value":tail.seed().get(),
+                "next_value":tail.next().get(),"lanes":seeds}),
+            );
+        }
+    }
+    let assessments: Vec<_> = parents.into_iter().map(|(id, occurrences)| {
+        let tail = tails[&id];
+        let countdown = match countdown::Pass::new(&facts, layout, &actions, id, &graph, &cuts) {
+            Ok(pass) => pass.inventory(),
+            Err((site, reason)) => json!({"local_progress":false,"first_missing":{"site":site,"reason":reason}}),
+        };
+        let ancestors: Vec<_> = std::iter::successors(tail.parent(), |&id| plan.iterations()[id as usize].as_ref().parent()).collect();
+        json!({"iteration":id,"origin":tail.origin(),"header":tail.header(),"latch":tail.latch(),
+            "ancestors":ancestors,"collection_occurrences":occurrences,"countdown":countdown})
+    }).collect();
+    json!({"parents":assessments,"literal_seed_lanes":literal_seeds})
 }
 
 #[cfg(test)]

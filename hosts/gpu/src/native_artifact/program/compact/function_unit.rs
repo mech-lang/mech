@@ -81,14 +81,25 @@ impl ReadyFunction {
     }
 
     pub(super) fn define<M: Module>(
+        self,
+        module: &mut M,
+    ) -> Result<DefinedFunction, NativeCompileError> {
+        self.define_with_countdown(module, None)
+    }
+
+    pub(super) fn define_with_countdown<M: Module>(
         mut self,
         module: &mut M,
+        countdown: Option<super::checked_entry::selected_countdown::CountdownValues>,
     ) -> Result<DefinedFunction, NativeCompileError> {
         // The module adapter owns the direct-definition path, including any
         // checks, inlining and retention of the defined body's IR.
         module
             .define_function(self.function, &mut self.context)
             .map_err(backend)?;
+        if let Some(countdown) = countdown {
+            countdown.verify(&self.context.func)?;
+        }
         Ok(DefinedFunction {
             function: self.function,
             code: self.context.take_compiled_code(),

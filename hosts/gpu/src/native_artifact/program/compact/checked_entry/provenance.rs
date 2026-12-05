@@ -40,6 +40,7 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
 pub(super) struct CompositionSites {
     pub cycles: BTreeMap<u32, (usize, usize, Option<u32>)>,
     pushes: BTreeMap<u32, (usize, u64)>,
+    tail: bool,
 }
 impl LoopSites {
     pub(super) fn new(
@@ -93,8 +94,30 @@ impl LoopSites {
                 .map(|(&id, &(c, p, _))| (id, (c.header as usize, c.latch as usize, p)))
                 .collect(),
             pushes,
+            tail: false,
         });
         Ok(sites)
+    }
+
+    pub(super) fn add_countdown(
+        &mut self,
+        id: u32,
+        header: u32,
+        latch: u32,
+    ) -> Result<(), NativeCompileError> {
+        if id > SITE_MASK {
+            return Err(invalid("bounded compact provenance ID exceeds 29 bits"));
+        }
+        let composition = self.composition.as_mut().expect("checked composition");
+        composition.tail = true;
+        composition
+            .cycles
+            .insert(id, (header as usize, latch as usize, None));
+        Ok(())
+    }
+
+    pub(in crate::native_artifact::program::compact) fn has_countdown(&self) -> bool {
+        self.composition.as_ref().is_some_and(|plan| plan.tail)
     }
 
     fn mark(&self, site: usize, target: Option<usize>) -> Option<u32> {

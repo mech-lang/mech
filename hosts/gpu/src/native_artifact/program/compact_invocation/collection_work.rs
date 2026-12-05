@@ -18,7 +18,7 @@ impl Atom {
         }
     }
 
-    fn get(self, inputs: &[CompactInput<'_>]) -> u64 {
+    pub(super) fn get(self, inputs: &[CompactInput<'_>]) -> u64 {
         match self {
             Self::Literal(value) => value,
             Self::Input(port) => inputs[port].payload[0],

@@ -260,6 +260,38 @@ fn linked_compositions_from_source_and_decoded_bytecode() {
         include_str!("compact_backing_probe.rs"),
     )
     .unwrap();
+    if let Some(parent) = std::env::var_os("MECH_TEST_COMPACT_PARENT_COMPOSITION_OBJECTS") {
+        let parent = PathBuf::from(parent);
+        let corrected = std::env::var_os("MECH_TEST_COMPACT_CORRECTED_COMPOSITION_SCHEDULE")
+            .map(PathBuf::from)
+            .expect("corrected parent schedule");
+        let corrected_hashes: BTreeMap<String, String> =
+            serde_json::from_slice(&fs::read(corrected.join("schedule-sha256.json")).unwrap())
+                .unwrap();
+        for form in ["source", "bytecode"] {
+            let retained = parent.join(form);
+            super::compact_linked_host::check_retained(
+                &retained,
+                names_list
+                    .iter()
+                    .flat_map(|name| ["o", "mbc", "json"].map(|ext| format!("{name}.{ext}")))
+                    .chain(["origins-and-roles.rs".to_owned()]),
+            );
+            let schedule = fs::read(corrected.join(form).join("origins-and-roles.rs")).unwrap();
+            let hash = digest(&schedule);
+            assert_eq!(hash, corrected_hashes[form]);
+            println!("corrected-parent-schedule form={form} sha256={hash}");
+            host.write_driver_with_constants(driver, &String::from_utf8(schedule).unwrap());
+            for name in &names_list {
+                let file = format!("{name}.o");
+                fs::copy(retained.join(&file), host.project().join(file)).unwrap();
+            }
+            host.run(&format!("parent-{form}"));
+        }
+        if std::env::var_os("MECH_TEST_COMPACT_RETAINED_ONLY").is_some() {
+            return;
+        }
+    }
     let prepared: Vec<_> = PROGRAMS
         .iter()
         .map(|&(name, source)| prepared(name, source))
@@ -550,7 +582,7 @@ walk(data<[u64]>, at<u64>) => (out<[u64]>) :=
   out := ((at == 0u64)? | true => row | false => walk(data, at - 1u64)).
 walk(input<[u64]>, count<u64>)
 "#,
-            &["checked collection composition excludes enclosing Tail and other iteration loops"][..],
+            &["checked Tail composition requires a U64 result and unsigned row loans"][..],
         ),
         (
             "ambiguous finished row",

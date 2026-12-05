@@ -5,6 +5,7 @@ use super::{
         recipes::{self, Recipe},
     },
     admission::{LayoutDomain, port_in},
+    countdown::Pass,
 };
 use crate::native_artifact::program::{
     compact_invocation::collection_work::{Atom, Extent},
@@ -29,7 +30,7 @@ const AMBIGUOUS: &str = "checked collection extent has different reaching origin
 const RESULT: &str = "checked collection must publish its own finished byte row";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-enum Goal {
+pub(super) enum Goal {
     Row,
     Endpoint,
     Publication(u32),
@@ -54,17 +55,17 @@ impl Goal {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Origin {
+pub(super) enum Origin {
     Entry(Atom),
     Finish(u32),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-struct Trace {
-    value: u32,
-    lane: usize,
-    width: usize,
-    goal: Goal,
+pub(super) struct Trace {
+    pub value: u32,
+    pub lane: usize,
+    pub width: usize,
+    pub goal: Goal,
 }
 impl Trace {
     fn from(layout: &Layout, value: Value, goal: Goal) -> Self {
@@ -76,7 +77,7 @@ impl Trace {
         }
     }
 
-    fn follow(self, recipe: &Recipe, layout: &Layout) -> Option<Self> {
+    pub(super) fn transport(self, recipe: &Recipe) -> Option<Self> {
         let through = |source: Value, lane| {
             Some(Self {
                 value: source.get(),
@@ -118,12 +119,18 @@ impl Trace {
                     _ => None,
                 }
             }
+            _ => None,
+        }
+    }
+
+    fn follow(self, recipe: &Recipe, layout: &Layout) -> Option<Self> {
+        match recipe {
             Recipe::Length { source, output }
                 if self.goal == Goal::Endpoint && output.get() == self.value =>
             {
                 Some(Self::from(layout, *source, Goal::Row))
             }
-            _ => None,
+            _ => self.transport(recipe),
         }
     }
 }
@@ -145,12 +152,23 @@ fn trace(
     )
 }
 
-fn trace_from(
+pub(super) fn trace_from(
     facts: &Facts<'_>,
     layout: &Layout,
     initial: Trace,
     frontier: u32,
     domain: LayoutDomain,
+) -> Result<Origin, Refusal> {
+    trace_with_pass(facts, layout, initial, frontier, domain, None)
+}
+
+fn trace_with_pass(
+    facts: &Facts<'_>,
+    layout: &Layout,
+    initial: Trace,
+    frontier: u32,
+    domain: LayoutDomain,
+    countdown: Option<&Pass<'_, '_>>,
 ) -> Result<Origin, Refusal> {
     let plan = facts.plan();
     let mut origin = None;
@@ -177,6 +195,16 @@ fn trace_from(
             return Err(refuse(at));
         }
         pending.push((key, at, true));
+        if let Some(pass) = countdown
+            && key.value == pass.tail.carrier().get()
+        {
+            let seed = pass.invariant(key).ok_or((
+                at,
+                "checked Tail child row or extent changes across the latch",
+            ))?;
+            pending.push((seed, pass.tail.initialize(), false));
+            continue;
+        }
         let whole = key.lane == 0 && key.width == width;
         let body = plan.values()[key.value as usize].definition().body();
         let mut found = false;
@@ -260,6 +288,7 @@ pub(super) fn resolve(
     layout: &Layout,
     proof: CollectionProgress,
     domain: LayoutDomain,
+    countdown: Option<&Pass<'_, '_>>,
 ) -> Result<Extent, Refusal> {
     let plan = facts.plan();
     let Loop::Collection(generator) = &plan.iterations()[proof.iteration as usize] else {
@@ -276,8 +305,14 @@ pub(super) fn resolve(
             else {
                 return Err((proof.initialize, range_source));
             };
-            let Origin::Entry(Atom::Length(port)) =
-                trace(facts, layout, *value, Goal::Row, proof.initialize, domain)?
+            let Origin::Entry(Atom::Length(port)) = trace_with_pass(
+                facts,
+                layout,
+                Trace::from(layout, *value, Goal::Row),
+                proof.initialize,
+                domain,
+                countdown,
+            )?
             else {
                 unreachable!("row identity proof")
             };
@@ -290,13 +325,13 @@ pub(super) fn resolve(
             Ok(Extent::Row(port))
         }
         Source::U64Range(cursor) => {
-            let endpoint = |value| match trace(
+            let endpoint = |value| match trace_with_pass(
                 facts,
                 layout,
-                value,
-                Goal::Endpoint,
+                Trace::from(layout, value, Goal::Endpoint),
                 cursor.prepare(),
                 domain,
+                countdown,
             )? {
                 Origin::Entry(atom) => Ok(atom),
                 Origin::Finish(_) => unreachable!("range endpoint proof"),
@@ -341,6 +376,7 @@ pub(super) fn row_origin(
     value: u32,
     lane: usize,
     site: u32,
+    countdown: Option<&Pass<'_, '_>>,
 ) -> Result<Option<u32>, Refusal> {
     let initial = Trace {
         value,
@@ -348,7 +384,14 @@ pub(super) fn row_origin(
         width: super::super::layout::ARRAY_WORDS,
         goal: Goal::UseRow,
     };
-    match trace_from(facts, layout, initial, site, LayoutDomain::UnsignedRows)? {
+    match trace_with_pass(
+        facts,
+        layout,
+        initial,
+        site,
+        LayoutDomain::UnsignedRows,
+        countdown,
+    )? {
         Origin::Entry(Atom::Length(_)) => Ok(None),
         Origin::Finish(finish) => Ok(Some(finish)),
         _ => unreachable!("proved row identity"),

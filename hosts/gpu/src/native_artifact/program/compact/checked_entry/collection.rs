@@ -348,7 +348,8 @@ impl CheckedCollection {
         let refuse_at = |(s, reason)| refuse(plan, s as usize, reason);
         let cursor = source.cursor;
         let builder = &plan.collections()[source.collection as usize];
-        let extent = extent::resolve(facts, layout, cursor, source.domain).map_err(refuse_at)?;
+        let extent =
+            extent::resolve(facts, layout, cursor, source.domain, None).map_err(refuse_at)?;
         let output = plan.outputs()[0].value();
         extent::publication(facts, layout, output, builder.finish(), source.domain)
             .map_err(refuse_at)?;

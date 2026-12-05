@@ -28,6 +28,7 @@ pub(super) enum SourceLoop {
     Tail(u32),
     Collection(SingleCollection),
     Composition,
+    Countdown(u32),
 }
 impl Admission {
     pub fn uses_heap(&self) -> bool {
@@ -191,19 +192,38 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
         append_sites: BTreeSet::new(),
     };
     if let Some(id) = generator {
+        use mech_engine::native_artifact::NativeControlLoop as Loop;
         let reachable_loops = plan
             .iterations()
             .iter()
-            .filter(|g| facts.is_reachable(g.as_ref().header()) == Ok(true));
-        if reachable_loops.clone().any(|g| {
-            !matches!(
-                g,
-                mech_engine::native_artifact::NativeControlLoop::Collection(_)
-            )
-        }) {
-            return Err(invalid(
-                "checked collection composition excludes enclosing Tail and other iteration loops",
-            ));
+            .enumerate()
+            .filter(|(_, g)| facts.is_reachable(g.as_ref().header()) == Ok(true));
+        let mut other = reachable_loops
+            .clone()
+            .filter(|(_, g)| !matches!(g, Loop::Collection(_)));
+        if let Some((tail_id, control)) = other.next() {
+            let Loop::Tail(tail) = control else {
+                return Err(invalid(
+                    "checked composition requires collection cursors or one outermost Tail",
+                ));
+            };
+            if tail.parent().is_some() || other.next().is_some() {
+                return Err(invalid(
+                    "checked countdown composition admits only one outermost Tail",
+                ));
+            }
+            if result.output.kind != Kind::U64
+                || result
+                    .inputs
+                    .iter()
+                    .any(|p| p.shape.is_some() && !p.admits_row())
+            {
+                return Err(invalid(
+                    "checked Tail composition requires a U64 result and unsigned row loans",
+                ));
+            }
+            result.cycle = Some(SourceLoop::Countdown(tail_id as u32));
+            return Ok((result, Flow::derive(plan)?));
         }
         if reachable_loops.take(2).count() == 2 {
             if !result.output.admits_row()

@@ -60,17 +60,13 @@ impl Host {
             .with_current_dir(project)
             .command();
         capture(&mut resolve);
-        let mut build = CargoInvocation::build(
-            &manifest_path,
-            binary,
-            None,
-            project.join("target"),
-            true,
-            true,
-        )
-        .unwrap()
-        .with_current_dir(project)
-        .command();
+        let target = std::env::var_os("MECH_TEST_COMPACT_LINK_TARGET")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| project.join("target"));
+        let mut build = CargoInvocation::build(&manifest_path, binary, None, target, true, true)
+            .unwrap()
+            .with_current_dir(project)
+            .command();
         build
             .env("CARGO_BUILD_JOBS", "1")
             .env("RUSTFLAGS", "-D warnings")
