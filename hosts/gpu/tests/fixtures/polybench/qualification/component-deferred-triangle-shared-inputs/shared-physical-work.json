@@ -1,0 +1,82 @@
+{
+  "bicg/original/A": {
+    "object_sha256": "4330927893585826a0f144c50e3a8394ba6015116c642769595106085c215e3c",
+    "full_output_sha256": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+    "entry": "mech_compact_closed_v2",
+    "hints_per_call": 0,
+    "read_hint_sites": [],
+    "pair_reservation_site": "0x268"
+  },
+  "bicg/original/B": {
+    "object_sha256": "5bda1c31c98f6bbe2a57ae219298d7a97662b946a9ab81a9e97978053ce4d40a",
+    "full_output_sha256": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+    "entry": "mech_compact_closed_v2",
+    "hints_per_call": 3,
+    "read_hint_sites": [
+      "0x268",
+      "0x26c",
+      "0x270"
+    ],
+    "pair_reservation_site": "0x274"
+  },
+  "bicg/decoded/A": {
+    "object_sha256": "4330927893585826a0f144c50e3a8394ba6015116c642769595106085c215e3c",
+    "full_output_sha256": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+    "entry": "mech_compact_closed_v2",
+    "hints_per_call": 0,
+    "read_hint_sites": [],
+    "pair_reservation_site": "0x268"
+  },
+  "bicg/decoded/B": {
+    "object_sha256": "5bda1c31c98f6bbe2a57ae219298d7a97662b946a9ab81a9e97978053ce4d40a",
+    "full_output_sha256": "2b36afb44d2cdfdb7664eb4d18b9008bb40228daf5f8383914e5ccab23ed60dc",
+    "entry": "mech_compact_closed_v2",
+    "hints_per_call": 3,
+    "read_hint_sites": [
+      "0x268",
+      "0x26c",
+      "0x270"
+    ],
+    "pair_reservation_site": "0x274"
+  },
+  "mvt/original/A": {
+    "object_sha256": "75d012e5b6e2bda73269f58db5ff06f019779eebb4844bbd1f13bcaf478efd76",
+    "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+    "entry": "mech_compact_borrowed_f64_inputs_v1",
+    "hints_per_call": 0,
+    "read_hint_sites": [],
+    "pair_reservation_site": "0x3064"
+  },
+  "mvt/original/B": {
+    "object_sha256": "72f7f7b876c1b1e968c0c6d7c08f5023fe8dd27b952c32f00e080ef94c4f0631",
+    "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+    "entry": "mech_compact_borrowed_f64_inputs_v1",
+    "hints_per_call": 3,
+    "read_hint_sites": [
+      "0x3064",
+      "0x3068",
+      "0x306c"
+    ],
+    "pair_reservation_site": "0x3070"
+  },
+  "mvt/decoded/A": {
+    "object_sha256": "75d012e5b6e2bda73269f58db5ff06f019779eebb4844bbd1f13bcaf478efd76",
+    "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+    "entry": "mech_compact_borrowed_f64_inputs_v1",
+    "hints_per_call": 0,
+    "read_hint_sites": [],
+    "pair_reservation_site": "0x3064"
+  },
+  "mvt/decoded/B": {
+    "object_sha256": "72f7f7b876c1b1e968c0c6d7c08f5023fe8dd27b952c32f00e080ef94c4f0631",
+    "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+    "entry": "mech_compact_borrowed_f64_inputs_v1",
+    "hints_per_call": 3,
+    "read_hint_sites": [
+      "0x3064",
+      "0x3068",
+      "0x306c"
+    ],
+    "pair_reservation_site": "0x3070"
+  }
+}

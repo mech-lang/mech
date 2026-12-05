@@ -1,0 +1,38 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs",
+  "arm": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/full-candidate/arm/arm.json",
+  "programs": [
+    "gramschmidt",
+    "mvt",
+    "bicg"
+  ],
+  "qualification_scope": [
+    "gramschmidt",
+    "mvt",
+    "bicg"
+  ],
+  "components": {
+    "gramschmidt": [
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs",
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-recheck",
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-three",
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four"
+    ],
+    "mvt": [
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs",
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-recheck",
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-three",
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four"
+    ],
+    "bicg": [
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs",
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-recheck",
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-three",
+      "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four"
+    ]
+  },
+  "description": "publication-time triangular copying and early shared matrix-vector read hints",
+  "work": "The complete private projection copies the inherited lower triangle after successful numerical execution. Both original and decoded native entries perform the same 210 packed stores in the triangle copy. The measured numerical phase has identical bytes. Each paired matrix-vector path issues three admitted input read hints before the output-pair reservation. Retain both compiler changes after independent optimization-only comparisons. Gram\u2013Schmidt complete calls moved from 1.065\u00d7 to 0.99997\u00d7 C (+6.46%, 95% interval +2.86% to +9.23%). The Gram\u2013Schmidt compiled entry moved from 1.002\u00d7 to 0.971\u00d7 C (+3.18%, 95% interval +1.07% to +6.15%). MVT's compiled entry moved from 0.777\u00d7 to 0.736\u00d7 C (+5.57%, 95% interval +0.17% to +10.46%). The paired complete-call intervals for MVT and BiCG span zero.",
+  "decision": "Retain both compiler changes after independent optimization-only comparisons. Gram\u2013Schmidt complete calls moved from 1.065\u00d7 to 0.99997\u00d7 C (+6.46%, 95% interval +2.86% to +9.23%). The Gram\u2013Schmidt compiled entry moved from 1.002\u00d7 to 0.971\u00d7 C (+3.18%, 95% interval +1.07% to +6.15%). MVT's compiled entry moved from 0.777\u00d7 to 0.736\u00d7 C (+5.57%, 95% interval +0.17% to +10.46%). The paired complete-call intervals for MVT and BiCG span zero.",
+  "source": "d84c33c68fefbada7288d7450be56e51208d6d28"
+}

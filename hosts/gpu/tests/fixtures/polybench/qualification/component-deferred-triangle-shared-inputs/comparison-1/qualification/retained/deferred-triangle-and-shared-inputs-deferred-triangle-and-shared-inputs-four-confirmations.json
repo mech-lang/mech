@@ -1,0 +1,106 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.064558454405177,
+        "new_ratio": 0.9999745879350913,
+        "speedup_percent": 6.458550772120009,
+        "interval95_percent": [
+          2.860137518725425,
+          9.22977340089146
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.0228311337962976,
+        "new_ratio": 0.9952136407870752,
+        "speedup_percent": 2.7750315989821805,
+        "interval95_percent": [
+          -3.129986087873793,
+          7.352953642391724
+        ]
+      },
+      "bicg": {
+        "previous_ratio": 0.5744563162042157,
+        "new_ratio": 0.5650909975159634,
+        "speedup_percent": 1.6573116063466786,
+        "interval95_percent": [
+          -4.07519180159327,
+          7.116954097372541
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8552179751877933,
+        "new_ratio": 0.8254191821989041,
+        "speedup_percent": 3.610140596624567,
+        "interval95_percent": [
+          0.4672670027033199,
+          6.020608657720494
+        ]
+      }
+    },
+    "campaigns": [
+      "deferred-triangle-and-shared-inputs",
+      "deferred-triangle-and-shared-inputs-recheck",
+      "deferred-triangle-and-shared-inputs-confirm-three",
+      "deferred-triangle-and-shared-inputs-confirm-four"
+    ],
+    "observation_sha256": [
+      "1ef27bde22c1dc75b275c9252ba7e7b87bddb8f3fa34ed8bc4eeeeb331a1acfc",
+      "196ce4e1b9a1ce729288f15de0fd1b07a9aef3fc71c633ecd29673a123ebd073",
+      "69a2a1842b69dfe55548af241af66ed58e69adc41746007d452b3dfea160c1dd",
+      "bd42d842097de14c78e77616b4db6f56e2127ed0243929315d8f314712a973c3"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.001714965149184,
+        "new_ratio": 0.9708691768656634,
+        "speedup_percent": 3.1771312776766036,
+        "interval95_percent": [
+          1.0657464810268413,
+          6.149936908477627
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 0.7772963898181032,
+        "new_ratio": 0.7362994620082676,
+        "speedup_percent": 5.567969274079854,
+        "interval95_percent": [
+          0.1685919674395686,
+          10.458156898650817
+        ]
+      },
+      "bicg": {
+        "previous_ratio": 0.656389638668663,
+        "new_ratio": 0.6652845157156547,
+        "speedup_percent": -1.3370034679709097,
+        "interval95_percent": [
+          -7.484101761594819,
+          7.2057439579919835
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.7995227818504455,
+        "new_ratio": 0.7805622382708652,
+        "speedup_percent": 2.4290879893936967,
+        "interval95_percent": [
+          -0.36452010420776615,
+          5.93111881073447
+        ]
+      }
+    },
+    "campaigns": [
+      "deferred-triangle-and-shared-inputs",
+      "deferred-triangle-and-shared-inputs-recheck",
+      "deferred-triangle-and-shared-inputs-confirm-three",
+      "deferred-triangle-and-shared-inputs-confirm-four"
+    ],
+    "observation_sha256": [
+      "28a498ea726b19bbb1e0ec4d4f7c674f8f0e9ce73265c702cf265f9fba80a044",
+      "f609c3ccf765136efbd02059e63801bfd4640b4c0890e2deb64490a1761bce7b",
+      "23d7413987d04f844d604ba44bb25c3e1054d0d6c26e320d73e1a47ef95b9a5d",
+      "2b6215f1c23ac6da28a8649b895975a949113a5393b9a777e54e764c8e0e117d"
+    ]
+  }
+}
