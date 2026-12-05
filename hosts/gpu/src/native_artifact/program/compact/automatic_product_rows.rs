@@ -12,11 +12,11 @@ use crate::native_artifact::{
         prepare::numeric_product_epilogues::Source,
     },
 };
-use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{Block, BlockArg, InstBuilder, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
 use serde_json::{Value as Json, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy)]
 struct Product<'a> {
@@ -217,36 +217,54 @@ impl<'a> Schedule<'a> {
         let right = pointers[&self.consumer.product.operands[1]];
         let [[width, terms], [columns, inner]] = exact.products;
         let scratch = frame(b, width as usize * 16)?;
+        let producer_matrix = self.producer.matrix_leaves(&leaves);
+        let consumer_matrix = self.consumer.matrix_leaves(&leaves);
         let row_pair = b.create_block();
         let produced = b.create_block();
         let written = b.create_block();
         let done = b.create_block();
-        b.append_block_param(row_pair, types::I64);
-        let zero = b.ins().iconst(types::I64, 0);
-        b.ins().jump(row_pair, &[zero.into()]);
+        let pairs = b.ins().iconst(types::I64, (exact.output[0] / 2) as i64);
+        let mut initial = vec![pairs.into(), source.into(), output.into()];
+        initial.extend(producer_matrix.iter().chain(&consumer_matrix).map(|&at| BlockArg::from(leaves[at].0)));
+        for _ in &initial {
+            b.append_block_param(row_pair, types::I64);
+        }
+        b.ins().jump(row_pair, &initial);
         b.switch_to_block(row_pair);
-        let row = b.block_params(row_pair)[0];
-        let from = b.ins().imul_imm(row, (terms * 8) as i64);
-        let left = b.ins().iadd(source, from);
-        let width_value = b.ins().iconst(types::I64, width as i64);
-        let producer_inputs = self.producer.rebased_leaves(b, row, width_value, &leaves);
+        let params = b.block_params(row_pair).to_vec();
+        let [remaining, left, destination] = [params[0], params[1], params[2]];
+        let (producer_bases, consumer_bases) = params[3..].split_at(producer_matrix.len());
+        let mut producer_inputs = leaves.clone();
+        for (&at, &base) in producer_matrix.iter().zip(producer_bases) {
+            producer_inputs[at].0 = base;
+        }
         let producer = CompactProductCell {
             ops: &self.producer.epilogue.ops, inputs: &producer_inputs, transposed_left: false,
         };
-        numeric_product::emit_peeled_full_width_pair(b, left, coefficients, scratch, width as i64, terms as i64, &producer, produced);
+        numeric_product::emit_peeled_full_width_pair(
+            b, left, coefficients, scratch, width as i64, terms as i64, &producer, produced,
+        );
         b.switch_to_block(produced);
-        let columns_value = b.ins().iconst(types::I64, columns as i64);
-        let bias = self.consumer.rebased_leaves(b, row, columns_value, &leaves);
+        let mut bias = leaves;
+        for (&at, &base) in consumer_matrix.iter().zip(consumer_bases) {
+            bias[at].0 = base;
+        }
         let consumer = CompactProductCell {
             ops: &self.consumer.epilogue.ops, inputs: &bias, transposed_left: false,
         };
-        let to = b.ins().imul_imm(row, (columns * 8) as i64);
-        let destination = b.ins().iadd(output, to);
-        numeric_product::emit_peeled_full_width_pair(b, scratch, right, destination, columns as i64, inner as i64, &consumer, written);
+        numeric_product::emit_peeled_full_width_pair(
+            b, scratch, right, destination, columns as i64, inner as i64, &consumer, written,
+        );
         b.switch_to_block(written);
-        let next = b.ins().iadd_imm(row, 2);
-        let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, exact.output[0] as i64);
-        b.ins().brif(more, row_pair, &[next.into()], done, &[]);
+        // Every group spans two admitted rows. Keep its bases available to
+        // each constant-displacement load/store instead of rebuilding them.
+        let remaining = b.ins().iadd_imm(remaining, -1);
+        let left = b.ins().iadd_imm(left, (terms * 16) as i64);
+        let destination = b.ins().iadd_imm(destination, (columns * 16) as i64);
+        let mut next = vec![remaining.into(), left.into(), destination.into()];
+        next.extend(producer_bases.iter().map(|&base| BlockArg::from(b.ins().iadd_imm(base, (width * 16) as i64))));
+        next.extend(consumer_bases.iter().map(|&base| BlockArg::from(b.ins().iadd_imm(base, (columns * 16) as i64))));
+        b.ins().brif(remaining, row_pair, &next, done, &[]);
         b.switch_to_block(done);
         Ok(())
     }
@@ -452,6 +470,15 @@ impl Product<'_> {
         numeric_product::emit_epilogue_row_band(
             b, left, right, output, columns, inner, width, zero, &cell,
         )
+    }
+
+    fn matrix_leaves(self, leaves: &[(Value, bool)]) -> BTreeSet<usize> {
+        self.epilogue.ops.iter().flat_map(|(_, operands)| operands).filter_map(|source| {
+            match *source {
+                Source::External(at) if !leaves[at].1 => Some(at),
+                _ => None,
+            }
+        }).collect()
     }
 
     fn rebased_leaves(
