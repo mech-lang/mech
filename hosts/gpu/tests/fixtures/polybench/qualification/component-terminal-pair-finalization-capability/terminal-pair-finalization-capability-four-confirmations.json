@@ -1,0 +1,88 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.611200438279207,
+        "new_ratio": 0.5347910669281801,
+        "speedup_percent": 14.287705250934613,
+        "interval95_percent": [
+          7.790507345278108,
+          24.044725463816086
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.0808457706810057,
+        "new_ratio": 1.0846136953552388,
+        "speedup_percent": -0.3473978514533682,
+        "interval95_percent": [
+          -5.455803431416372,
+          3.7525905712475938
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8127812797748593,
+        "new_ratio": 0.7616046975590055,
+        "speedup_percent": 6.719572815120256,
+        "interval95_percent": [
+          2.600805219516711,
+          11.614225112652598
+        ]
+      }
+    },
+    "campaigns": [
+      "terminal-pair-finalization-capability",
+      "terminal-pair-finalization-capability-recheck",
+      "terminal-pair-finalization-capability-confirm-three",
+      "terminal-pair-finalization-capability-confirm-four"
+    ],
+    "observation_sha256": [
+      "8bca83c757a71aae639b3d8208811125c7ae649b475da34425cf54363cac0c52",
+      "388d60287f457ab49d6a40447b914896a89a45ec1ea61466c01f9adc871242b9",
+      "70a451cc7c828264e3794267c61beb6caa03e4f75cfe31ed1ee75f40ed71f63b",
+      "8123555045fa63c8c62f6b06a75795a50a1192589912058daaebc06f3461e814"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.6455430259140911,
+        "new_ratio": 0.622045261267368,
+        "speedup_percent": 3.777500788101529,
+        "interval95_percent": [
+          -2.619976162763482,
+          9.751805572797977
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 0.8669387480974812,
+        "new_ratio": 0.8486533929150781,
+        "speedup_percent": 2.154631718326594,
+        "interval95_percent": [
+          -5.9693236765666295,
+          8.578796054509708
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.7480950893629913,
+        "new_ratio": 0.7265678368337661,
+        "speedup_percent": 2.9628689074700176,
+        "interval95_percent": [
+          -2.4080718261916934,
+          7.078456676853895
+        ]
+      }
+    },
+    "campaigns": [
+      "terminal-pair-finalization-capability",
+      "terminal-pair-finalization-capability-recheck",
+      "terminal-pair-finalization-capability-confirm-three",
+      "terminal-pair-finalization-capability-confirm-four"
+    ],
+    "observation_sha256": [
+      "514def7aad58671dbb105ed76e4fc472e945e4125e192ce6aea7ce683fe7bc33",
+      "4232f3f06dd4468f7b53b9a0dc798bbef7dcc41d2bb501dd62ccaa2664fb8438",
+      "5f799c518ed4864631b9ecd727b90696379891da436b1f72b46e57d40ea4f63b",
+      "a903ee07e7fe77582ac1b1335c5acbf867fc559c74fae048b3d4acc6614f72ad"
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "terminal-pair-finalization-capability",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/intent.md",
+      "sha256": "c052e8e370f0e25d252ac361707c42f66e76f188e394831706094a76a9805944"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/measured.patch",
+      "sha256": "be1ca47a2c1a00815439338a848754be5ef3e29e3315cb3aa2c3458eb596193d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/focused-scope.json",
+      "sha256": "ad85eaf3008cf5883185ea8324cffb3f52a83bae8f37f26f2483c9c93b49065c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/baseline-panic-locations.json",
+      "sha256": "fd8e5f2f9193ce0e1e34a26e08ed78b378c7f2f0cc2ed5baa18af6b51c307a20"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/prepared-identity.json",
+      "sha256": "827b071a1432d999546259774a7f07f49c28e5675a8bb2fce6cbd7f3bbee12d9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/physical-work.json",
+      "sha256": "915daa004c00ba5cbe7970e6f22102487f3af2718fa73ebfa796fbaf32b8b89c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/runtime-tests.log",
+      "sha256": "8d70690cf2da5a91bf7047d0296ab1ca04dc9e20e02435a60fc66de1ecad5f4a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/edge-baseline/qualification.json",
+      "sha256": "4ce330caf33ac0f0717c7fe95c6b7b4110d18a12d40b2e73978d8724e02be9e4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/edge-candidate/qualification.json",
+      "sha256": "2cdc9ff85dadc1a5ed082f17f894579de4a2ccf12e3296fec20779eb6ae3d588"
+    }
+  ],
+  "hypothesis": "Keep the ordinary allocator call and prepared-entry runtime unchanged for a pair of terminal F64 results. Export the compiler-proved whole-invocation lifetime as a capability. An automatic complete-call consumer can discover it and close the invocation once after all results are consumed. Validate the two live inline slots and reclaim them together. Preserve the original full teardown if the pair uses ordinary backing, has been partially consumed, or has other live owners.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

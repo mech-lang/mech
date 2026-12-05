@@ -1,0 +1,49 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "terminal-pair-finalization-recheck",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization/intent.md",
+      "sha256": "48cd373ff9c1d30685ce63f7a253fd894f9d480132970152bee3c4c72712d47b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization/measured.patch",
+      "sha256": "f31f62eb1226a04687119405308fa7e05fbf43eb88dc38baf996dfed92659cf8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization/focused-scope.json",
+      "sha256": "bbf663a337d80523499dc45fc90339689e315210f311a351fc7710c5bb7bff3a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization/baseline-panic-locations.json",
+      "sha256": "fd8e5f2f9193ce0e1e34a26e08ed78b378c7f2f0cc2ed5baa18af6b51c307a20"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization/physical-work.json",
+      "sha256": "781c8aea7c1b62f2ed39863fd7653625b4dcbc3b3a72b06aa7bb47dd08af4aa1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization/runtime-tests.log",
+      "sha256": "e77c0f1390317000e6537f531f635727caaf53c68ac4e940e88456ae01114cbc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization/edge-baseline/qualification.json",
+      "sha256": "4ce330caf33ac0f0717c7fe95c6b7b4110d18a12d40b2e73978d8724e02be9e4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization/edge-candidate/qualification.json",
+      "sha256": "7362710b526866c467c75c09ddfadc72cca9d93fb1a48e33d35ec9ef306ca512"
+    }
+  ],
+  "hypothesis": "Finish a compact invocation whose only live results are the two inline product owners. After the caller has consumed the returned views, validate the complete pair once and remove both registrations together through heap drop. Calls with other backing still reclaim every result through the ordinary heap owners. Both complete-call arms charge setup, execution and actual reclamation. Output descriptors, logical allocation counts and independent result lifetimes are unchanged before the caller closes the invocation.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
