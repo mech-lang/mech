@@ -403,7 +403,36 @@ impl<'a, 'p> Shape<'a, 'p> {
         })
     }
 
-    pub(super) fn tail_paths(&self, id: u32, tail: &Tail) -> Result<Paths, Missing> {
+    pub(super) fn rank_guard(&self, id: u32, tail: &Tail) -> Option<(Value, Value)> {
+        let mut site = tail.body();
+        let mut seen = BTreeSet::new();
+        while self.scope(site) == Some(id) && seen.insert(site) {
+            if let Term::Scalar(Branch::Jump(next)) = self.term(site) {
+                site = next;
+            } else {
+                break;
+            }
+        }
+        let (test, _, _) = self.branch(site)?;
+        let (cmp, args) = self.primitive(test, Op::U64Lt)?;
+        let &[index, cap] = args else {
+            return None;
+        };
+        if self.lane(tail.carrier(), index).is_none()
+            || (self.lane(tail.carrier(), cap).is_none() && self.u64(cap).is_none())
+            || !seen.contains(&cmp)
+        {
+            return None;
+        }
+        Some((index, cap))
+    }
+
+    pub(super) fn tail_paths(
+        &self,
+        id: u32,
+        tail: &Tail,
+        write: Option<Site>,
+    ) -> Result<Paths, Missing> {
         let bad = (tail.header(), PROGRESS);
         let jump_to = |end| Term::Scalar(Branch::Jump(end));
         let preds = self
@@ -426,26 +455,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         {
             return Err(bad);
         }
-        let mut site = tail.body();
-        let mut seen = BTreeSet::new();
-        while self.scope(site) == Some(id) && seen.insert(site) {
-            if let Term::Scalar(Branch::Jump(next)) = self.term(site) {
-                site = next;
-            } else {
-                break;
-            }
-        }
-        let (test, _, _) = self.branch(site).ok_or(bad)?;
-        let (cmp, args) = self.primitive(test, Op::U64Lt).ok_or(bad)?;
-        let &[index, cap] = args else {
-            return Err(bad);
-        };
-        if self.lane(tail.carrier(), index).is_none()
-            || self.lane(tail.carrier(), cap).is_none()
-            || !seen.contains(&cmp)
-        {
-            return Err(bad);
-        }
+        let (index, cap) = self.rank_guard(id, tail).ok_or(bad)?;
         let mut branches = BTreeSet::new();
         let mut read_test = None;
         let mut visit = |active, readable| {
@@ -474,9 +484,18 @@ impl<'a, 'p> Shape<'a, 'p> {
                             template.primitive(),
                             Primitive::SequenceLength
                                 | Primitive::MatrixScalarAccess
-                                | Primitive::MatrixIndexedReplace
                                 | Primitive::CompositePack(_)
                         ) => {}
+                    Action::LibraryCall { template, .. }
+                        if template.primitive() == Primitive::MatrixIndexedReplace =>
+                    {
+                        if !active || write != Some(site) {
+                            return Err((
+                                site,
+                                "indexed replacement is outside the certified active write",
+                            ));
+                        }
+                    }
                     _ => return Err((site, OWNER)),
                 }
                 if let Term::Scalar(Branch::Jump(next)) = self.term(site) {
@@ -519,7 +538,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         })
     }
 
-    fn before<'q>(&self, path: &'q [Site], site: Site) -> Option<&'q [Site]> {
+    pub(super) fn before<'q>(&self, path: &'q [Site], site: Site) -> Option<&'q [Site]> {
         Some(&path[..path.iter().position(|&s| s == site)?])
     }
 
@@ -565,8 +584,39 @@ impl<'a, 'p> Shape<'a, 'p> {
         };
         let read = self.before(read, selector_site).ok_or(bad)?;
         let fallback = self.before(fallback, selector_site).ok_or(bad)?;
-        let widened = self.resolve(read, selected_byte);
-        let zero = self.resolve(fallback, selected_byte);
+        let (input, offset, read_site) =
+            self.guarded_byte(read, fallback, test, selected_byte, selected_byte, bad)?;
+        let read_before_access = self.before(read, read_site).ok_or(bad)?;
+        let (offset_add, &[a, b]) = self
+            .scalar_in(read_before_access, offset, Op::U64Add)
+            .ok_or(bad)?
+        else {
+            return Err(bad);
+        };
+        if !fallback.contains(&offset_add) {
+            return Err(bad);
+        }
+        let start = if a == rank {
+            b
+        } else if b == rank {
+            a
+        } else {
+            return Err(bad);
+        };
+        Ok((input, start, offset_add))
+    }
+
+    pub(super) fn guarded_byte(
+        &self,
+        read: &[Site],
+        fallback: &[Site],
+        test: Value,
+        read_value: Value,
+        fallback_value: Value,
+        bad: Missing,
+    ) -> Result<(Value, Value, Site), Missing> {
+        let widened = self.resolve(read, read_value);
+        let zero = self.resolve(fallback, fallback_value);
         if self.u64(zero) != Some(0) {
             return Err(bad);
         }
@@ -623,21 +673,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         if len_args != [input] || !self.plus_one(index_args, offset) || !fallback.contains(&cmp) {
             return Err(bad);
         }
-        let (offset_add, &[a, b]) = self.scalar_in(before_cmp, offset, Op::U64Add).ok_or(bad)?
-        else {
-            return Err(bad);
-        };
-        if !fallback.contains(&offset_add) {
-            return Err(bad);
-        }
-        let start = if a == rank {
-            b
-        } else if b == rank {
-            a
-        } else {
-            return Err(bad);
-        };
-        Ok((input, start, offset_add))
+        Ok((input, offset, read_site))
     }
 
     pub(super) fn borrowed_row(&self, mut row: Value, mut frontier: Site) -> Option<Value> {
@@ -685,34 +721,93 @@ impl<'a, 'p> Shape<'a, 'p> {
         None
     }
 
-    pub(super) fn consumer_reads(&self, tail: &Tail, lane: u32) -> BTreeSet<Site> {
-        self.facts
-            .read_roles(tail.carrier())
-            .unwrap_or_default()
-            .iter()
-            .flat_map(|role| {
-                let Read::Action(site) = *role else {
-                    return &[][..];
-                };
-                if let Action::Structural { output, .. } = self.action(site)
-                    && self.lane(tail.carrier(), *output) == Some(lane)
-                {
-                    return self.facts.read_roles(*output).unwrap_or_default();
-                }
-                &[]
+    // Identity is established at entry, and then inductively at the unique
+    // backedge. A definition skipped on any path is not available as a proof.
+    fn identity_before(
+        &self,
+        mut value: Value,
+        mut frontier: Site,
+        stop: Option<Value>,
+    ) -> (Value, Site) {
+        while Some(value) != stop
+            && let Some(source) = self.facts.unique_identity_copy(value)
+        {
+            let Some(site) = self.site(value) else { break };
+            if site == frontier || !self.current_precedes(&[site], frontier, self.scope(frontier)) {
+                break;
+            }
+            (value, frontier) = (source, site);
+        }
+        (value, frontier)
+    }
+
+    pub(super) fn seed_matches(
+        &self,
+        tail: &Tail,
+        value: Value,
+        expected: Value,
+        exit: Site,
+    ) -> bool {
+        let (pack, _) = self.identity_before(tail.seed(), tail.initialize(), None);
+        let Some(site) = self.site(pack) else {
+            return false;
+        };
+        let (source, frontier) = self.identity_before(value, site, Some(expected));
+        source == expected && self.current_precedes(&[exit], frontier, self.scope(frontier))
+    }
+
+    pub(super) fn same_row(&self, carrier: Value, lane: u32, value: Value, use_site: Site) -> bool {
+        let (row, frontier) = self.identity_before(value, use_site, None);
+        self.lane(carrier, row) == Some(lane)
+            && self.site(row).is_some_and(|definition| {
+                definition != frontier
+                    && self.current_precedes(&[definition], frontier, self.scope(frontier))
             })
-            .filter_map(|role| {
-                let Read::Action(site) = *role else {
-                    return None;
-                };
-                if let Action::LibraryCall { template, .. } = self.action(site)
-                    && template.primitive() == Primitive::MatrixScalarAccess
-                {
-                    return Some(site);
-                }
-                None
-            })
-            .collect()
+    }
+
+    pub(super) fn invariant_lane(&self, tail: &Tail, lane: u32) -> bool {
+        let [init, latch] = [tail.initialize(), tail.latch()];
+        if !self
+            .facts
+            .predecessors(tail.header())
+            .is_ok_and(|p| p.len() == 2 && p.contains(&init) && p.contains(&latch))
+            || !matches!(self.action(latch), Action::Latch { iteration } if Some(*iteration) == self.scope(tail.header()))
+        {
+            return false;
+        }
+        let (next, _) = self.identity_before(tail.next(), latch, None);
+        self.site(next).is_some_and(|site| {
+            self.pack(tail.next(), latch)
+                .and_then(|args| args.get(lane as usize))
+                .is_some_and(|&value| self.same_row(tail.carrier(), lane, value, site))
+        })
+    }
+
+    pub(super) fn attributed_reads(
+        &self,
+        tail: &Tail,
+        result: Value,
+        exit: Site,
+        candidates: &[Site],
+    ) -> Option<BTreeSet<Site>> {
+        let seed = self.pack(tail.seed(), tail.initialize())?;
+        let mut consumes = false;
+        let mut reads = BTreeSet::new();
+        for (lane, &value) in seed.iter().enumerate() {
+            if !self.seed_matches(tail, value, result, exit) {
+                continue;
+            }
+            consumes = true;
+            let lane = lane as u32;
+            if !self.invariant_lane(tail, lane) {
+                continue;
+            }
+            reads.extend(candidates.iter().copied().filter(|&site| {
+                matches!(self.action(site), Action::LibraryCall { operands, .. }
+                    if operands.first().is_some_and(|&row| self.same_row(tail.carrier(), lane, row, site)))
+            }));
+        }
+        consumes.then_some(reads)
     }
 
     pub(super) fn first_uses(&self, result: Value, exit: Site) -> BTreeSet<Site> {

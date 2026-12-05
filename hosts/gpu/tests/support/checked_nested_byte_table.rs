@@ -67,6 +67,8 @@ fn proof(artifact: &ProgramArtifact, form: &str, cap: u64) -> Json {
     assert_eq!(proof["cap"], cap);
     assert_eq!(proof["work"]["active_writes"], cap);
     assert_eq!(proof["work"]["terminal_visits"], 1);
+    assert_eq!(proof["work"]["terminal_writes"], 0);
+    assert_eq!(proof["work"]["maximum_write_backing_allocations"], cap);
     assert_eq!(proof["work"]["total_visits"], cap + 1);
     assert_eq!(proof["initializer"]["visits"], 257);
     assert_eq!(proof["initializer"]["yields"], 256);
@@ -245,11 +247,12 @@ fn checked_nested_byte_table_executes_downstream_counter_dispatch_and_changed_ca
                             .len(),
                         1
                     );
-                    assert!(
-                        !region["proof"]["downstream"]["consuming_read_sites"]
-                            .as_array()
-                            .unwrap()
-                            .is_empty()
+                    let (_, tables) = decision(&artifact);
+                    let reduction = reduction_proof(&tables, form);
+                    assert_eq!(reduction["work"]["all_active_visits_read"], true);
+                    assert_eq!(
+                        region["proof"]["downstream"]["consuming_read_sites"],
+                        json!([reduction["read"]])
                     );
                     assert_eq!(
                         call(&jit, &artifact, output, &[0, 255, 255, 7], 0, 4).unwrap(),
@@ -295,5 +298,173 @@ aliases{ARGUMENTS}",
             Data::Tuple(vec![expected(&[]), expected(&[0, 7, 255])].into())
         );
         println!("sampler JIT {form}/live-table-alias: earlier table unchanged");
+    }
+}
+
+fn reduction_proof(tables: &Json, form: &str) -> Json {
+    let [region] = tables["reductions"].as_array().unwrap().as_slice() else {
+        panic!("{form}: {tables}");
+    };
+    assert_eq!(region["status"], "certified", "{form}: {region}");
+    assert_eq!(region["consumed"], true);
+    let proof = &region["proof"];
+    assert_eq!(proof["cursor_seed"], 0);
+    assert_eq!(proof["accumulator_seed"], 0);
+    assert_eq!(proof["exclusive_end"], 256);
+    assert_eq!(proof["sum_upper_bound"], 65_280);
+    let work = &proof["work"];
+    assert_eq!(work["active_visits"], 256);
+    assert_eq!(work["maximum_reads"], 256);
+    assert_eq!(work["increments"], 256);
+    assert_eq!(work["terminal_visits"], 1);
+    assert_eq!(work["terminal_reads"], 0);
+    assert_eq!(work["total_visits"], 257);
+    assert!(work["parent_activations"].is_null());
+    assert!(work["selected_machine_work"].is_null());
+    println!("reduction planner {form}: {region}");
+    proof.clone()
+}
+
+#[test]
+fn checked_nested_byte_table_reduces_unrestricted_u8_and_refuses_stalled_cursor() {
+    let valid = format!(
+        "{}optimal-used-count(input<[u8]>, 0u64, 0u64)\n",
+        definitions()
+    );
+    let stalled = valid.replace(
+        "used, index + 1u64, count + byte",
+        "used, index, count + byte",
+    );
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&stalled).0) {
+        let (_, tables) = decision(&artifact);
+        let reduction = &tables["reductions"][0];
+        assert_eq!(reduction["status"], "refused", "{form}: {tables}");
+        assert!(
+            reduction["reason"]
+                .as_str()
+                .unwrap()
+                .contains("unit increment")
+        );
+        println!("stalled reduction planner {form}: {reduction}");
+    }
+    let (forms, output) = artifacts(&valid);
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(forms) {
+        let (_, tables) = decision(&artifact);
+        let proof = reduction_proof(&tables, form);
+        assert_eq!(proof["work"]["all_active_visits_read"], false);
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let mut two = [0; 256];
+        two[255] = 2;
+        for (row, sum) in [(two.as_slice(), 2), (&[255; 256], 65_280), (&[9], 9)] {
+            let memory = ManagedMemoryBudget::new(64 * 1024 * 1024);
+            let args = inputs(&artifact, &[("input", matrix(row))], &memory);
+            let mut result = vec![None; artifact.outputs().len()];
+            jit.evaluate_into(&args, &mut result, limits(), &memory)
+                .unwrap();
+            assert_eq!(
+                result[output]
+                    .as_ref()
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                Data::U64(sum)
+            );
+            println!("reduction JIT {form}/row-length-{}: sum {sum}", row.len());
+        }
+    }
+}
+
+#[test]
+fn checked_nested_byte_table_refuses_active_u16_and_terminal_replacements() {
+    let original = source("marks");
+    let active = original.replace(
+        "  ~next := used\n  next[byte(input, at) + 1u64] = 1u8",
+        "  ~scratch := [0u16, 0u16]\n  scratch[at + 1u64] = 1u16\n  ~next := used\n  next[byte(input, at + sequence/length(scratch) - 2u64) + 1u64] = 1u8",
+    );
+    let terminal = original
+        .replace("optimal-sample-used(used<[u8]>", "replace-terminal(used<[u8]>) => (out<[u8]>) :=\n  ~next := used\n  next[1u64] = 2u8\n  out := next.\n\noptimal-sample-used(used<[u8]>")
+        .replace("| false => next).", "| false => replace-terminal(next)).");
+    for (name, source) in [("active-u16", active), ("terminal", terminal)] {
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+            let (error, tables) = decision(&artifact);
+            let refusal = &tables["regions"][0];
+            assert_eq!(
+                refusal["status"], "refused",
+                "{name}/{form}: {error:?} {tables}"
+            );
+            assert_eq!(
+                refusal["reason"],
+                "indexed replacement is outside the certified active write"
+            );
+            let site = refusal["site"].as_u64().unwrap() as usize;
+            let jit =
+                JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+            let plan = jit.descriptor().plan();
+            let NativeIterationAction::LibraryCall {
+                template, operands, ..
+            } = plan.blocks()[site].action()
+            else {
+                panic!("{name}/{form}: {}", refusal);
+            };
+            assert_eq!(
+                template.primitive(),
+                mech_engine::native_artifact::NativeCollectionPrimitive::MatrixIndexedReplace
+            );
+            let row = plan.values()[operands[0].get() as usize]
+                .definition()
+                .body();
+            let width = if name == "active-u16" {
+                mech_core::IntegerWidth::W16
+            } else {
+                mech_core::IntegerWidth::W8
+            };
+            assert!(
+                matches!(row, mech_core::SchemaBody::Matrix { element, .. }
+                if **element == mech_core::SchemaBody::UnsignedInteger(width)),
+                "{name}/{form}: {row:?}"
+            );
+            println!("sampler planner {name}/{form}: {refusal}");
+        }
+    }
+}
+
+#[test]
+fn checked_nested_byte_table_withholds_attribution_after_reader_changes_row() {
+    let source = format!(
+        "{}{MARKS}
+replace-first(row<[u8]>) => (out<[u8]>) :=
+  ~updated := row
+  updated[1u64] = 2u8
+  out := updated.
+late-read(row<[u8]>, index<u64>, sum<u64>) => (out<u64>) :=
+  out := ((index < 1u64)?
+    | true => late-read(replace-first(row), index + 1u64, sum)
+    | false => sum + byte(row, 0u64)).
+late-read(marks(input<[u8]>, offset<u64>, requested<u64>), 0u64, 0u64)
+",
+        definitions()
+    );
+    let (forms, output) = artifacts(&source);
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(forms) {
+        let (_, tables) = decision(&artifact);
+        let regions = tables["regions"].as_array().unwrap();
+        let certified: Vec<_> = regions
+            .iter()
+            .filter(|r| r["status"] == "certified")
+            .collect();
+        let [sampler] = certified.as_slice() else {
+            panic!("{form}: {tables}");
+        };
+        assert_eq!(sampler["consumed"], true);
+        let downstream = &sampler["proof"]["downstream"];
+        assert_eq!(downstream["tail_consumers"].as_array().unwrap().len(), 1);
+        assert_eq!(downstream["consuming_read_sites"], json!([]));
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        assert_eq!(
+            call(&jit, &artifact, output, &[0], 0, 1).unwrap(),
+            Data::U64(2)
+        );
+        println!("changed reader planner {form}: {downstream}");
+        println!("changed reader JIT {form}: returned 2 from the replacement row");
     }
 }

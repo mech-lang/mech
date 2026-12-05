@@ -1,4 +1,5 @@
 //! Checked per-activation progress and private U8 table replacement.
+mod reduction;
 mod shapes;
 
 use super::{admission, bounded::refuse, collection};
@@ -55,6 +56,7 @@ struct Work {
     active_visits: u64,
     active_writes: u64,
     terminal_visits: u64,
+    terminal_writes: u64,
     maximum_active_body_sites: usize,
     terminal_body_sites: usize,
     total_visits: u64,
@@ -84,6 +86,7 @@ enum Decision {
 /// grant local planning authority only. No loop is removed from entry costing.
 pub(super) struct Planning {
     decisions: BTreeMap<u32, Decision>,
+    reductions: BTreeMap<u32, Result<reduction::Proof, Missing>>,
     consumed: BTreeSet<u32>,
     outstanding: Vec<(u32, &'static str)>,
     first_outstanding: Option<Missing>,
@@ -99,42 +102,72 @@ impl Planning {
             .filter(|i| facts.is_reachable(i.as_ref().header()) == Ok(true))
             .filter_map(|i| i.as_ref().parent())
             .collect();
+        let mut reads = BTreeMap::<u32, Vec<u32>>::new();
         for (site, block) in plan.blocks().iter().enumerate() {
+            let site = site as u32;
             if let Some(id) = block.iteration()
-                && !parents.contains(&id)
                 && matches!(plan.iterations()[id as usize], Loop::Tail(_))
                 && let Action::LibraryCall {
                     template, operands, ..
                 } = block.action()
-                && template.primitive() == Primitive::MatrixIndexedReplace
-                && let Some(&destination) = operands.first()
-                && admission::bytes(
-                    plan.values()[destination.get() as usize]
-                        .definition()
-                        .body(),
+                && matches!(
+                    template.primitive(),
+                    Primitive::MatrixScalarAccess | Primitive::MatrixIndexedReplace
                 )
-                && facts.is_reachable(site as u32) == Ok(true)
+                && let Some(&row) = operands.first()
+                && admission::bytes(plan.values()[row.get() as usize].definition().body())
+                && facts.is_reachable(site) == Ok(true)
             {
-                writes.entry(id).or_default().push(site as u32);
+                if template.primitive() == Primitive::MatrixIndexedReplace {
+                    if !parents.contains(&id) {
+                        writes.entry(id).or_default().push(site);
+                    }
+                } else {
+                    reads.entry(id).or_default().push(site);
+                }
             }
         }
-        if writes.is_empty() {
+        if writes.is_empty() && reads.is_empty() {
             return None;
         }
-        let shape = Shape::new(facts, super::buffer_frames(facts, frames).as_ref().ok());
+        let mut shape = Shape::new(facts, None);
+        let reducers: Vec<_> = reads
+            .iter()
+            .filter_map(|(&id, sites)| {
+                let Loop::Tail(tail) = &plan.iterations()[id as usize] else {
+                    unreachable!()
+                };
+                (!parents.contains(&id)
+                    && !writes.contains_key(&id)
+                    && (!writes.is_empty()
+                        || shape.kind(plan.outputs()[0].value()) == Some(Kind::U64))
+                    && reduction::candidate(&shape, id, tail, sites))
+                .then_some(id)
+            })
+            .collect();
+        if writes.is_empty() && reducers.is_empty() {
+            return None;
+        }
+        if !writes.is_empty() {
+            shape.frames = super::buffer_frames(facts, frames).as_ref().ok();
+        }
         let buffer_calls = facts.unsigned_buffer_calls();
-        let decisions = writes
+        let decisions: BTreeMap<_, _> = writes
             .into_iter()
             .map(|(id, sites)| {
                 let Loop::Tail(tail) = &plan.iterations()[id as usize] else {
                     unreachable!()
                 };
                 let decision = match sites.as_slice() {
-                    &[site] => prove(&shape, id, tail, site, &buffer_calls),
-                    _ => Err((
-                        tail.header(),
-                        "checked byte-table Tail requires one indexed write site",
-                    )),
+                    &[site] => prove(&shape, id, tail, site, &buffer_calls, &reads),
+                    [first, second, ..] => match shape.tail_paths(id, tail, Some(*first)) {
+                        Err(error) => Err(error),
+                        Ok(_) => Err((
+                            *second,
+                            "checked byte-table Tail requires one indexed write site",
+                        )),
+                    },
+                    [] => unreachable!(),
                 };
                 (
                     id,
@@ -145,8 +178,19 @@ impl Planning {
                 )
             })
             .collect();
+        let reductions = reducers
+            .into_iter()
+            .map(|id| {
+                let Loop::Tail(tail) = &plan.iterations()[id as usize] else {
+                    unreachable!()
+                };
+                let proof = reduction::prove(&shape, id, tail, &reads[&id], &decisions);
+                (id, proof)
+            })
+            .collect();
         Some(Self {
             decisions,
+            reductions,
             consumed: BTreeSet::new(),
             outstanding: Vec::new(),
             first_outstanding: None,
@@ -159,6 +203,15 @@ impl Planning {
             let id = id as u32;
             let Loop::Tail(tail) = loop_ else { continue };
             if facts.is_reachable(tail.header()) != Ok(true) {
+                continue;
+            }
+            if let Some(reduction) = self.reductions.get(&id) {
+                match reduction {
+                    Ok(_) => {
+                        self.consumed.insert(id);
+                    }
+                    Err(reason) => self.outstanding.push(*reason),
+                }
                 continue;
             }
             match self.decisions.get(&id) {
@@ -179,7 +232,7 @@ impl Planning {
             (self.decisions.values().find_map(|d| match d {
                 Decision::Certified(p) => Some(p.header),
                 _ => None,
-            }).unwrap_or(plan.entry()),
+            }).or_else(|| self.reductions.values().find_map(|p| p.as_ref().ok().map(|p| p.header))).unwrap_or(plan.entry()),
             "checked byte-table entry still requires whole-entry ownership, work composition and selected-code costs")
         });
         self.first_outstanding = Some(first);
@@ -199,6 +252,15 @@ impl Planning {
                 "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
             }),
         }).collect();
+        let reductions: Vec<_> = self.reductions.iter().map(|(&id, result)| match result {
+            Ok(proof) => json!({
+                "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+                "source":origin(proof.header), "proof":proof,
+            }),
+            Err((site, reason)) => json!({
+                "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
+            }),
+        }).collect();
         let obligation = |(site, reason)| {
             let backedge = facts
                 .plan()
@@ -209,7 +271,7 @@ impl Planning {
             json!({"site":site, "source":origin(site), "reason":reason, "backedge":backedge})
         };
         let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
-        json!({"regions":rows, "uncertified_nested_regions":outstanding,
+        json!({"regions":rows, "reductions":reductions, "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
             "whole_entry":{"ownership_composition":"pending", "branch_composition":"pending",
                            "parent_activations":"pending where nested", "selected_code":"not reached"}})
@@ -222,9 +284,10 @@ fn prove(
     tail: &Tail,
     write: u32,
     buffers: &[Option<mech_engine::native_artifact::NativeUnsignedBufferCall>],
+    reads: &BTreeMap<u32, Vec<u32>>,
 ) -> Result<Proof, Missing> {
     let header = tail.header();
-    let paths = shape.tail_paths(id, tail)?;
+    let paths = shape.tail_paths(id, tail, Some(write))?;
     let terminal = &paths.terminal;
     let [read, fallback] = &paths.active;
     let (rank, cap) = paths.rank;
@@ -317,43 +380,21 @@ fn prove(
     }
     let first_use_sites = shape.first_uses(tail.result(), tail.exit());
     let first_use = (first_use_sites.len() == 1).then(|| *first_use_sites.first().unwrap());
-    let mut consumers = BTreeSet::new();
+    let mut consumers = Vec::new();
     let mut consuming_reads = BTreeSet::new();
-    let mut public_output = false;
-    for role in shape
+    let public_output = shape
         .facts
         .read_roles(tail.result())
         .map_err(|e| (tail.exit(), e))?
-    {
-        match *role {
-            Read::Output(_) => public_output = true,
-            Read::LoopSeed(id) => {
-                consumers.insert(id);
-            }
-            Read::Action(site) => {
-                if let Action::LibraryCall {
-                    template,
-                    output,
-                    operands,
-                } = shape.action(site)
-                    && matches!(template.primitive(), Primitive::CompositePack(_))
-                {
-                    for role in shape.facts.read_roles(*output).map_err(|e| (site, e))? {
-                        if let Read::LoopSeed(id) = *role {
-                            consumers.insert(id);
-                            if let Loop::Tail(consumer) = &shape.plan().iterations()[id as usize] {
-                                for (lane, value) in operands.iter().enumerate() {
-                                    if *value == tail.result() {
-                                        consuming_reads
-                                            .extend(shape.consumer_reads(consumer, lane as u32));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            _ => {}
+        .iter()
+        .any(|role| matches!(role, Read::Output(_)));
+    for (&id, sites) in reads {
+        let Loop::Tail(consumer) = &shape.plan().iterations()[id as usize] else {
+            unreachable!()
+        };
+        if let Some(sites) = shape.attributed_reads(consumer, tail.result(), tail.exit(), sites) {
+            consumers.push(id);
+            consuming_reads.extend(sites);
         }
     }
     let buffer = buffers
@@ -390,7 +431,7 @@ fn prove(
         downstream: Downstream {
             first_use,
             first_use_sites,
-            tail_consumers: consumers.into_iter().collect(),
+            tail_consumers: consumers,
             consuming_read_sites: consuming_reads,
             public_output,
         },
@@ -399,6 +440,7 @@ fn prove(
             active_visits: max,
             active_writes: max,
             terminal_visits: 1,
+            terminal_writes: 0,
             maximum_active_body_sites: read.len().max(fallback.len()),
             terminal_body_sites: terminal.len(),
             total_visits: visits,
