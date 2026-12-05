@@ -499,3 +499,91 @@ mod inline_tests {
         }
     }
 }
+
+/// Each live slot must still belong to the same three-result reservation.
+/// The invocation owner consumes every result before closing the heap.
+#[cfg(feature = "compact-native-terminal-group")]
+#[inline(always)]
+pub(super) fn discard_complete_group(heap: &mut Heap<'_>) -> bool {
+    let (Some(first), Some(tagged)) = (NonNull::new(heap.first_owner), heap.registry.0) else {
+        return false;
+    };
+    let second = first.as_ptr().wrapping_add(1);
+    if tagged.addr().get() != (second.addr() | SecondaryOwners::INLINE_MASK) {
+        return false;
+    }
+    let group = first.cast::<OutputGroup>();
+    // SAFETY: only a complete group allocation installs both inline slots.
+    // Their base is the second record of the group whose first slot we hold.
+    let record = unsafe { group.as_ref() };
+    let bytes = record.owners.iter().enumerate().try_fold(0usize, |total, (slot, owner)| {
+        if owner.alignment_and_mapping != TAGS[slot] || owner.slot != slot || owner.references != 1 {
+            return None;
+        }
+        total.checked_add(owner.capacity.checked_mul(owner.stride)?)
+    });
+    if bytes.map(|n| n as u64) != Some(heap.counters.live_payload_bytes) {
+        return false;
+    }
+    let allocated = record.allocated_bytes;
+    let layout = if allocated == 0 {
+        None
+    } else {
+        let Ok(layout) = Layout::from_size_align(allocated, align_of::<OutputGroup>()) else {
+            return false;
+        };
+        Some(layout)
+    };
+    heap.first_owner = ptr::null_mut();
+    heap.registry.0 = None;
+    heap.counters.live_payload_bytes = 0;
+    // SAFETY: all three records were removed together. If the group has a
+    // physical allocation, the last three claims release its original layout.
+    unsafe {
+        group.as_ptr().drop_in_place();
+        if let Some(layout) = layout {
+            dealloc(group.cast().as_ptr(), layout);
+        }
+    }
+    true
+}
+
+#[cfg(all(test, feature = "compact-native-terminal-group"))]
+mod terminal_group_tests {
+    use super::*;
+    use crate::native_artifact::compact_runtime::{OwnerStorage, mech_compact_release_owner};
+
+    #[test]
+    fn closes_both_inline_and_allocated_groups() {
+        let data = [[0u64; 12]; 3];
+        let inputs = data.each_ref().map(|array| array.as_ptr() as usize);
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        for borrowed in [Some(inputs), None, Some(inputs)] {
+            let words = OutputGroup::reserve(&mut heap, [5, 12, 7], borrowed).unwrap();
+            let first = words[1] as *mut OutputGroup;
+            assert_eq!(unsafe { (*first).allocated_bytes == 0 }, borrowed.is_some());
+            for slot in [1, 3, 5] {
+                unsafe { (*(words[slot] as *mut Owner)).references = 1 };
+            }
+            assert_eq!(heap.counters.live_payload_bytes, 192);
+            assert!(discard_complete_group(&mut heap));
+            assert_eq!(heap.counters.live_payload_bytes, 0);
+            assert!(heap.first_owner.is_null() && heap.registry.is_none());
+        }
+    }
+
+    #[test]
+    fn a_surviving_group_lane_can_be_released_independently() {
+        let mut heap = Heap::new();
+        let words = OutputGroup::allocate(&mut heap, [5, 12, 7]).unwrap();
+        for slot in [1, 3, 5] {
+            unsafe { (*(words[slot] as *mut Owner)).references = 1 };
+        }
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, words[3] as *mut Owner) }, 0);
+        assert!(!discard_complete_group(&mut heap));
+        assert_eq!(heap.counters.live_payload_bytes, 96);
+        heap.discard_invocation();
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+    }
+}

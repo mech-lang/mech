@@ -1833,8 +1833,8 @@ pub const INLINE_F64_CELLS: usize = 128;
 impl Heap<'_> {
     #[inline(always)]
     fn discard_invocation(&mut self) {
-        #[cfg(feature = "compact-native-terminal-pair")]
-        if f64_output_pair::discard_complete_inline_pair(self) {
+        #[cfg(any(feature = "compact-native-terminal-pair", feature = "compact-native-terminal-group"))]
+        if self.discard_complete_outputs() {
             return;
         }
         self.discard_private();
@@ -1843,3 +1843,19 @@ impl Heap<'_> {
 
 mod borrowed_f64_input;
 pub use borrowed_f64_input::BorrowedF64Input;
+
+#[cfg(any(feature = "compact-native-terminal-pair", feature = "compact-native-terminal-group"))]
+impl Heap<'_> {
+    #[inline(always)]
+    fn discard_complete_outputs(&mut self) -> bool {
+        #[cfg(feature = "compact-native-terminal-pair")]
+        if f64_output_pair::discard_complete_inline_pair(self) {
+            return true;
+        }
+        #[cfg(feature = "compact-native-terminal-group")]
+        if f64_output_group::discard_complete_group(self) {
+            return true;
+        }
+        false
+    }
+}

@@ -2925,6 +2925,17 @@ fn define_entry<M: Module>(
         if shared_products.is_some() {
             super::numeric_matrices::shared_products::define_terminal_pair_lifetime(module)?;
         }
+        if cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
+            && phases.iter().any(|phase| phase.supports_terminal_group())
+        {
+            let capability = module.declare_data(
+                "mech_compact_terminal_f64_group_lifetime_v1", Linkage::Export, false, false,
+            ).map_err(backend)?;
+            let mut version = cranelift_module::DataDescription::new();
+            version.define(vec![1].into_boxed_slice());
+            module.define_data(capability, &version).map_err(backend)?;
+        }
         let shared_product_report = shared_product_entry.map(|plan| plan.define(
             module, layout, &inputs, symbol, &signature, function,
         )).transpose()?;

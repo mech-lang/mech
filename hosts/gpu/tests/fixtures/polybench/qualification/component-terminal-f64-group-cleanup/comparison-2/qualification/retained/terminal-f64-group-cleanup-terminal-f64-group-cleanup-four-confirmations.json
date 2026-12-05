@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.1728606845971683,
+        "new_ratio": 1.0997515791789172,
+        "speedup_percent": 6.647783626992831,
+        "interval95_percent": [
+          3.0990624897296426,
+          10.113340244461622
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1728606845971683,
+        "new_ratio": 1.0997515791789172,
+        "speedup_percent": 6.647783626992831,
+        "interval95_percent": [
+          3.0990624897296426,
+          10.113340244461622
+        ]
+      }
+    },
+    "campaigns": [
+      "terminal-f64-group-cleanup",
+      "terminal-f64-group-cleanup-recheck",
+      "terminal-f64-group-cleanup-confirm-three",
+      "terminal-f64-group-cleanup-confirm-four"
+    ],
+    "observation_sha256": [
+      "034f24a0d35b59da5a133f1d0ac3872b8ffed8cc7697b9b5f175de2cd1e329c2",
+      "8c4d39fffab39341622804f6f681b1e31cf327693b3922318b6c87ae7d889e3c",
+      "9d19221ffad23e8fb1cb6f3febf0db10a2c4d7d34cb1482a5fedab1331fb129c",
+      "8aba2714da89de387780a84c5d4f2a5758c09c5343bcba6f42eb1acbe020462b"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.0539657635453432,
+        "new_ratio": 1.0496277102648177,
+        "speedup_percent": 0.413294469848835,
+        "interval95_percent": [
+          -2.5502489107377624,
+          3.1357835226902164
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.0539657635453432,
+        "new_ratio": 1.0496277102648177,
+        "speedup_percent": 0.413294469848835,
+        "interval95_percent": [
+          -2.5502489107377624,
+          3.1357835226902164
+        ]
+      }
+    },
+    "campaigns": [
+      "terminal-f64-group-cleanup",
+      "terminal-f64-group-cleanup-recheck",
+      "terminal-f64-group-cleanup-confirm-three",
+      "terminal-f64-group-cleanup-confirm-four"
+    ],
+    "observation_sha256": [
+      "b98eb9b90f9ab7dde48eac3d150cbd1e86f8c302e4b60225f58b95c51cb3554e",
+      "5e3936ae7b3b1cb3bbb79fac26ec8d160e55015593616fe9c5e14b69844c814e",
+      "0e887d123cb6d4d51a35f1bbdbcc01b2186f1694accf3af05e5ba7d6caead887",
+      "73da6d821876a2191cd9b68b45e2d9cc561bc7bc2e3ee8a81ae21fbdff098e9f"
+    ]
+  }
+}

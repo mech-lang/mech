@@ -1,0 +1,44 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "terminal-f64-group-cleanup-confirm-four",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/intent.md",
+      "sha256": "f9e61408b235fe0cc465d6bdc997555fc3797b9999168c7d508bc42cf458a15d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/measured.patch",
+      "sha256": "318e8985f4567fa3cdb10e2764bf46d6274a5a87ba882e60deb617f930ac274f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/focused-scope.json",
+      "sha256": "1d80dadfe952a386bef8b246c6fff3bdbc2b0f3351b1c6428aa12e07877e417b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/physical-work.json",
+      "sha256": "4fa84b82bafbccb5190c9618a76e93d6f1a7dbc60d5045989d1209e04d5a8bfa"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/runtime-tests.log",
+      "sha256": "af6af701895bf73ef4184a7e94750412104733d76ded0bc8032c711ee009e6ee"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/runtime-default.log",
+      "sha256": "612c3ea2d4e7e9c1bd6f2eed4d560770ba6b89a702b53a114a9883b8e24a628b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/gram-replay/receipt.json",
+      "sha256": "e54cba4981569adf23ba10b55d070019529062b0acf278f06de6eed3561876fc"
+    }
+  ],
+  "hypothesis": "Retire all three still-owned F64 views of a closing private invocation together. Only an Object with a proved three-result shadow phase can request the complete-call capability. The runtime checks the exact unexpanded group, each owner and the live byte total. Partially released and expanded groups continue through ordinary lifetime handling. Both inline and allocated group reservations are eligible. Arithmetic and prepared-entry timing remain on the same code path.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

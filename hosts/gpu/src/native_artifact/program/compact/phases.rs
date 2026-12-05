@@ -332,6 +332,11 @@ fn compact_view_lifetime_rejects_covered_aliases_and_interior_phase_handoffs() {
 }
 
 impl Phase {
+    pub(super) fn supports_terminal_group(&self) -> bool {
+        !self.observe && self.private.as_ref().and_then(|phase| phase.shadow.as_ref())
+            .is_some_and(|shadow| shadow.banks.iter().filter(|bank| bank.local_offset.is_none()).count() == 3)
+    }
+
     #[cfg(feature = "early-region-emission")]
     pub(super) fn word_effects(
         &self,

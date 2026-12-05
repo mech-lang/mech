@@ -283,7 +283,7 @@ mod deriche_edges;
 pub(super) fn run() { deriche_edges::run(); }
 
 // A caller that consumes a terminal inline pair can reclaim both owners at heap drop.
-const RELEASE_RESULTS_INDIVIDUALLY: bool = !cfg!(feature = "compact-native-terminal-pair");
+const RELEASE_RESULTS_INDIVIDUALLY: bool = !cfg!(any(feature = "compact-native-terminal-pair", feature = "compact-native-terminal-group"));
 
 #[cfg(compact_borrowed_f64_inputs)]
 use super::borrowed_packet as current_packet;
