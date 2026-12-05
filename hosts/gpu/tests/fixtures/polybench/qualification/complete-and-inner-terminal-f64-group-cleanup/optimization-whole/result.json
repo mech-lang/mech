@@ -1,0 +1,153 @@
+{
+  "aggregate": {
+    "previous_ratio": 0.9362150926359114,
+    "new_ratio": 0.922449519079708,
+    "speedup_percent": 1.4922847561281039,
+    "speedup_interval95": [
+      0.9875559830726487,
+      1.0376267561031765
+    ]
+  },
+  "programs": {
+    "gramschmidt": {
+      "previous_ratio": 1.2608922515001304,
+      "new_ratio": 1.1686668405948342,
+      "speedup_percent": 7.891505748409422,
+      "speedup_interval95": [
+        0.9955871273275212,
+        1.1442085832948776
+      ]
+    },
+    "cholesky": {
+      "previous_ratio": 1.1718164091795409,
+      "new_ratio": 1.1374681265936701,
+      "speedup_percent": 3.019713852442818,
+      "speedup_interval95": [
+        0.9481311475409836,
+        1.088443943512564
+      ]
+    },
+    "mvt": {
+      "previous_ratio": 1.1026817219477767,
+      "new_ratio": 1.0875088214537754,
+      "speedup_percent": 1.39519792342635,
+      "speedup_interval95": [
+        0.9101538461538463,
+        1.1485566007135908
+      ]
+    },
+    "3mm": {
+      "previous_ratio": 1.062049241482218,
+      "new_ratio": 1.0724944043770204,
+      "speedup_percent": -0.9739130434782584,
+      "speedup_interval95": [
+        0.9049142857142857,
+        1.0399568034557236
+      ]
+    },
+    "deriche": {
+      "previous_ratio": 1.0552918397301772,
+      "new_ratio": 1.04358077511633,
+      "speedup_percent": 1.1222001107237256,
+      "speedup_interval95": [
+        0.9981629085306233,
+        1.0326943396226416
+      ]
+    },
+    "seidel-2d": {
+      "previous_ratio": 1.000557001283331,
+      "new_ratio": 1.0009268501354627,
+      "speedup_percent": -0.03695063750978056,
+      "speedup_interval95": [
+        0.99648,
+        1.0040958399814595
+      ]
+    },
+    "correlation": {
+      "previous_ratio": 0.989399592944369,
+      "new_ratio": 0.9999151967435548,
+      "speedup_percent": -1.0516495632261869,
+      "speedup_interval95": [
+        0.9277585353785256,
+        1.0714543486106098
+      ]
+    },
+    "2mm": {
+      "previous_ratio": 1.037531577047997,
+      "new_ratio": 0.9473114399133885,
+      "speedup_percent": 9.523809523809534,
+      "speedup_interval95": [
+        0.992763854571126,
+        1.1843317972350231
+      ]
+    },
+    "nussinov": {
+      "previous_ratio": 0.9239832635983264,
+      "new_ratio": 0.9393472803347279,
+      "speedup_percent": -1.635605601681922,
+      "speedup_interval95": [
+        0.9303406090182841,
+        1.049745216120871
+      ]
+    },
+    "gemm": {
+      "previous_ratio": 0.9545205479452055,
+      "new_ratio": 0.9316164383561643,
+      "speedup_percent": 2.458534290083536,
+      "speedup_interval95": [
+        0.9621246587807097,
+        1.1053296286941148
+      ]
+    },
+    "durbin": {
+      "previous_ratio": 0.9232392508572936,
+      "new_ratio": 0.9013452914798207,
+      "speedup_percent": 2.4290313140181485,
+      "speedup_interval95": [
+        0.9325782092772383,
+        1.0725782850453613
+      ]
+    },
+    "doitgen": {
+      "previous_ratio": 0.8978817191135053,
+      "new_ratio": 0.8826986653605974,
+      "speedup_percent": 1.72007213205716,
+      "speedup_interval95": [
+        0.8675242010343456,
+        1.2454358068315665
+      ]
+    },
+    "covariance": {
+      "previous_ratio": 0.6428702626584215,
+      "new_ratio": 0.7015857466478908,
+      "speedup_percent": -8.368967623701895,
+      "speedup_interval95": [
+        0.8690112575268348,
+        0.9696612932439777
+      ]
+    },
+    "atax": {
+      "previous_ratio": 0.7247122214058291,
+      "new_ratio": 0.6529512613274553,
+      "speedup_percent": 10.990247561890465,
+      "speedup_interval95": [
+        1.0142608695652173,
+        1.2
+      ]
+    },
+    "bicg": {
+      "previous_ratio": 0.5824290484140233,
+      "new_ratio": 0.608931552587646,
+      "speedup_percent": -4.352296093214525,
+      "speedup_interval95": [
+        0.8567511994516793,
+        1.0413333333333332
+      ]
+    }
+  },
+  "coverage": 15,
+  "population": 15,
+  "observations": 1080,
+  "observations_sha256": "a2f944f0b6a7d6b42e0ef22d3a0318de18367ad5e6904a16884fa53d58440f6f",
+  "plan_sha256": "da717d933a037cc545ddeb419e8cb41e02f78a3c98672af535cdc43891a85d7b"
+}

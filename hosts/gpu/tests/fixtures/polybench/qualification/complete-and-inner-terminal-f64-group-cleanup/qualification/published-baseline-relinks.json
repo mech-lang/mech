@@ -1,0 +1,6 @@
+{
+  "matches": 60,
+  "published_arm": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/full-candidate/arm/arm.json",
+  "published_arm_sha256": "6f66d731d0eed1da04c96a86dd9edeee12d01e5be625094cf0d85e600b014f31",
+  "baseline_arm_sha256": "16df5147ad983a97e9d4c6323db73c5ed49ffd2560cab44a13a443c602584e6b"
+}

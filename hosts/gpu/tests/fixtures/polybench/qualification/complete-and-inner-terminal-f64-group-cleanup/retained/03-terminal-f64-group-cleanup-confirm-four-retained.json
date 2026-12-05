@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain terminal group retirement after the optimization-only comparisons. Gram\u2013Schmidt complete call moved from 1.173\u00d7 to 1.100\u00d7 C (+6.65%, 95% interval +3.10% to +10.11%). The prepared entry uses the same executable in both arms.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/compiler",
+      "sha256": "05109151b8f701cce60d58318bfae4e355315e3bc07e8087a54d0e6a51c1bdd2"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/compiler",
+      "sha256": "da4befa7e6f588051b434e5059eb7c3b13c22aa3a3dcd406e549c182fb77d710"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/intent.json",
+    "sha256": "b3378c8437db34c461d0a822d130cf3241c52be16cc9411693cbbc03c472952c"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/plan.json",
+    "sha256": "eb11e79b6750a297d840accd00a9dfa3a92736e4791bf5c404b317cb3fb4278f"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/screen-whole/result.json",
+        "sha256": "aa8e4c6a8163a0d910a864852543e2bbca3dd6f2a857d4014b75487ecce422eb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/screen-whole/observations.jsonl",
+        "sha256": "2340fe370f6b1fa7e79fba8dcb17726fafa979a16493fe33274a7b9a524d44b7"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/screen-entry/result.json",
+        "sha256": "6e6c265ca041821e1224f022e0dbf6505cbf53b379317d0f9de24f1e2d4510ed"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/screen-entry/observations.jsonl",
+        "sha256": "cee018e4c77044c95e0a4b53200dc0a9bfa21760ea6d02a09edf150004dec0e9"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/confirm-whole/result.json",
+        "sha256": "3956d6b3f2eafd848536eee5649bb584958c0b6c2f91a1291483e9b974be94eb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/confirm-whole/observations.jsonl",
+        "sha256": "8aba2714da89de387780a84c5d4f2a5758c09c5343bcba6f42eb1acbe020462b"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/confirm-entry/result.json",
+        "sha256": "257d3ddf813adcef6a12d57ef19571f701e1ecd8aa3950b0bbacbd333d3abbe9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four/confirm-entry/observations.jsonl",
+        "sha256": "73da6d821876a2191cd9b68b45e2d9cc561bc7bc2e3ee8a81ae21fbdff098e9f"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/measured.patch",
+      "sha256": "318e8985f4567fa3cdb10e2764bf46d6274a5a87ba882e60deb617f930ac274f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/focused-scope.json",
+      "sha256": "1d80dadfe952a386bef8b246c6fff3bdbc2b0f3351b1c6428aa12e07877e417b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/physical-work.json",
+      "sha256": "4fa84b82bafbccb5190c9618a76e93d6f1a7dbc60d5045989d1209e04d5a8bfa"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/gram-replay/receipt.json",
+      "sha256": "e54cba4981569adf23ba10b55d070019529062b0acf278f06de6eed3561876fc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/runtime-default.log",
+      "sha256": "612c3ea2d4e7e9c1bd6f2eed4d560770ba6b89a702b53a114a9883b8e24a628b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/runtime-tests.log",
+      "sha256": "af6af701895bf73ef4184a7e94750412104733d76ded0bc8032c711ee009e6ee"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/terminal-f64-group-cleanup-four-confirmations.json",
+      "sha256": "c7f5bce4f18cdb982a0e0914ad377e603131c3446f6ee44d6fbc7e27e66a24c9"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
