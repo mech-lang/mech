@@ -1574,7 +1574,11 @@ pub(super) fn define<M: Module>(
             }
             arrays.push((base, shadow.is_none() && definition.writable));
         }
-        let entry = numeric_minimal::input_words(proof, carrier)?;
+        let mut entry = numeric_minimal::input_words(proof, carrier)?;
+        if let Some(private) = &private {
+            let fixed = private.packet_constants(proof);
+            entry.retain(|word| !fixed.contains_key(word));
+        }
         let fixed_arrays = proof
             .arrays
             .iter()

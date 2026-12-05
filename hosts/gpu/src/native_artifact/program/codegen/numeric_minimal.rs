@@ -184,6 +184,7 @@ pub(in crate::native_artifact) struct Boundary<'a> {
     pub input: Value,
     pub output: Value,
     pub entry: Vec<usize>,
+    input_constants: BTreeMap<usize, u64>,
     captures: Vec<usize>,
     pub result: Vec<usize>,
     pub shadow: usize,
@@ -220,7 +221,9 @@ impl<'a> Boundary<'a> {
                 "diagnostic native computation requires a complete synchronous phase",
             ));
         }
-        let entry = input_words(proof, region.tail.carrier().get())?;
+        let mut entry = input_words(proof, region.tail.carrier().get())?;
+        let input_constants = private.map_or_else(BTreeMap::new, |phase| phase.packet_constants(proof));
+        entry.retain(|word| !input_constants.contains_key(word));
         let captures = if storage.is_some() {
             compact_scalar_captures(code, region, private)?
         } else {
@@ -290,6 +293,7 @@ impl<'a> Boundary<'a> {
             input,
             output,
             entry,
+            input_constants,
             captures,
             result: if shadow_entry { Vec::new() } else { output_words(proof, compact_packet)? },
             shadow: region
@@ -324,7 +328,8 @@ impl<'a> Boundary<'a> {
         header: usize,
         slots: BTreeSet<usize>,
     ) -> Result<Words, NativeCompileError> {
-        let constants = constants(code)?;
+        let mut constants = constants(code)?;
+        constants.extend(self.input_constants.iter().map(|(&word, &value)| (self.shadow + word, value)));
         let inputs = self
             .entry
             .iter()

@@ -62,21 +62,10 @@ impl ReflectedMap {
             if id == self.post.array { continue; }
             let ptr = words.read(b, slot);
             let count = words.read(b, slot + 1);
-            let empty = b.ins().icmp_imm(IntCC::Equal, count, 0);
-            let bounded = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, isize::MAX as i64 / 8);
-            let bytes = b.ins().imul_imm(count, 8);
-            let (other_end, overflow) = b.ins().uadd_overflow(ptr, bytes);
-            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-            let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, ptr);
-            let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, other_end, base);
-            let disjoint = b.ins().bor(before, after);
-            let disjoint = b.ins().bor(empty, disjoint);
-            good = b.ins().band(good, bounded);
-            good = b.ins().band(good, fits);
-            good = b.ins().band(good, disjoint);
-            if let Some([cells, rows, columns]) =
-                self.prefix.as_ref().and_then(|prefix| prefix.capture_span(id))
-            {
+            let shape = self.prefix.as_ref().and_then(|prefix| prefix.capture_span(id));
+            let (bytes, empty) = if let Some([cells, rows, columns]) = shape {
+                // The fold proof bounded a nonempty fixed capture span.
+                // Exact geometry lets the address check use that span directly.
                 let live = b.ins().icmp_imm(IntCC::NotEqual, ptr, 0);
                 good = b.ins().band(good, live);
                 for (actual, expected) in [
@@ -87,7 +76,21 @@ impl ReflectedMap {
                     let exact = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
                     good = b.ins().band(good, exact);
                 }
-            }
+                (b.ins().iconst(types::I64, (cells * 8) as i64), None)
+            } else {
+                let bounded = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, isize::MAX as i64 / 8);
+                good = b.ins().band(good, bounded);
+                let empty = b.ins().icmp_imm(IntCC::Equal, count, 0);
+                (b.ins().imul_imm(count, 8), Some(empty))
+            };
+            let (other_end, overflow) = b.ins().uadd_overflow(ptr, bytes);
+            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, ptr);
+            let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, other_end, base);
+            let disjoint = b.ins().bor(before, after);
+            let disjoint = empty.map_or(disjoint, |empty| b.ins().bor(empty, disjoint));
+            good = b.ins().band(good, fits);
+            good = b.ins().band(good, disjoint);
         }
         let admitted = b.create_block();
         b.ins().brif(good, admitted, &[], fallback, &[]);
@@ -378,7 +381,7 @@ impl PrivatePhase {
         }
         Ok(Some(Self {
             proof,
-            compact_packet: shadow.is_some() || compact_packet,
+            compact_packet: shadow.is_some() || reflected.is_some() || compact_packet,
             shadow,
             handoffs,
             reflected,
@@ -423,6 +426,23 @@ impl PrivatePhase {
 
     pub(in crate::native_artifact) fn compact_packet(&self) -> bool {
         self.compact_packet
+    }
+
+    /// The reflected entry validates exact view dimensions before admission.
+    /// The fixed phase keeps those dimensions through its writes and exports.
+    pub(in crate::native_artifact) fn packet_constants(&self, proof: &Proof) -> BTreeMap<usize, u64> {
+        let Some(map) = self.reflected.as_ref().filter(|_| self.permits(proof)) else {
+            return BTreeMap::new();
+        };
+        let [rows, columns] = map.post.extents;
+        proof.arrays.iter().enumerate().filter_map(|(array, _)| {
+            let shape = if array == map.post.array {
+                [map.post.elements, rows, columns]
+            } else {
+                map.prefix.as_ref()?.capture_span(array)?
+            };
+            Some((proof.view(array) + 1, shape))
+        }).flat_map(|(base, shape)| (base..base + shape.len()).zip(shape)).collect()
     }
 
     pub(in crate::native_artifact) fn exports(

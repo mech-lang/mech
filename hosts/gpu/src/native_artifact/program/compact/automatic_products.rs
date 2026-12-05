@@ -177,6 +177,7 @@ fn prepare(
     input: Value,
     stack_bytes: usize,
     direct: bool,
+    exact_epilogues: bool,
     errors: &mut Vec<(Block, usize)>,
 ) -> Result<Ready, NativeCompileError> {
     let zero = b.ins().iconst(types::I64, 0);
@@ -201,11 +202,31 @@ fn prepare(
         if step.transposed_left {
             std::mem::swap(&mut lhs.rows, &mut lhs.columns);
         }
-        let (rows, columns) = match step.op {
+        let (rows, columns, admitted_count) = match step.op {
             Op::Product => {
                 let conforms = b.ins().icmp(IntCC::Equal, lhs.columns, rhs.rows);
                 guard(b, conforms, error, INVALID);
-                (lhs.rows, rhs.columns)
+                (lhs.rows, rhs.columns, None)
+            }
+            Op::Broadcast(_) if exact_epilogues => {
+                let scalar = |value| plan.inputs.iter().any(|p| p.value == value && !p.matrix);
+                let shape = if scalar(left) {
+                    rhs
+                } else {
+                    if !scalar(right) {
+                        // This entry accepts only exact matrix epilogues. A
+                        // different broadcast replays through the source CFG.
+                        let rows = b.ins().icmp(IntCC::Equal, lhs.rows, rhs.rows);
+                        let columns = b.ins().icmp(IntCC::Equal, lhs.columns, rhs.columns);
+                        let exact = b.ins().band(rows, columns);
+                        guard(b, exact, error, UNSUPPORTED);
+                    }
+                    lhs
+                };
+                let dimensions = b.ins().bor(shape.rows, shape.columns);
+                let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, dimensions, u32::MAX as i64);
+                guard(b, fits, error, INVALID);
+                (shape.rows, shape.columns, Some(shape.count))
             }
             Op::Broadcast(_) => {
                 let rows = super::broadcast_axis(b, lhs.rows, rhs.rows, error);
@@ -221,17 +242,22 @@ fn prepare(
                     let exact = b.ins().band(r, c);
                     guard(b, exact, error, UNSUPPORTED);
                 }
-                (rows, columns)
+                (rows, columns, None)
             }
         };
         step.operation.check_shape(b, [rows, columns], error);
-        let count = cell_count(b, rows, columns, error);
-        let fits = b.ins().icmp_imm(
-            IntCC::UnsignedLessThanOrEqual,
-            count,
-            (isize::MAX / 8) as i64,
-        );
-        guard(b, fits, error, INVALID);
+        let count = if let Some(count) = admitted_count {
+            count
+        } else {
+            let count = cell_count(b, rows, columns, error);
+            let fits = b.ins().icmp_imm(
+                IntCC::UnsignedLessThanOrEqual,
+                count,
+                (isize::MAX / 8) as i64,
+            );
+            guard(b, fits, error, INVALID);
+            count
+        };
         values.shapes.insert(
             step.output,
             Shape {
@@ -583,7 +609,7 @@ fn wrapper<M: Module>(
         }
         let input = args[usize::from(normal)];
         let mut errors = Vec::new();
-        let ready = prepare(&mut b, plan, input, bytes, !normal, &mut errors)?;
+        let ready = prepare(&mut b, plan, input, bytes, !normal, inline_result && row_tiled, &mut errors)?;
         let origin = plan.steps.last().unwrap().site;
         let error = checked_site(&mut b, &mut errors, origin);
         let allocation_error = b.create_block();
