@@ -1,0 +1,459 @@
+diff --git a/hosts/gpu/src/native_artifact/program/compact/phase_function.rs b/hosts/gpu/src/native_artifact/program/compact/phase_function.rs
+index c67198a260..db49c6aace 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/phase_function.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/phase_function.rs
+@@ -42,6 +42,7 @@ pub(super) enum Histogram {
+ pub(super) struct Compiled {
+     pub function: FuncId,
+     pub complete_columns: Option<crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns>,
++    pub heap_independent: bool,
+     pub summary: serde_json::Value,
+     pub code: Vec<u8>,
+     pub composed: Option<Composed>,
+@@ -371,9 +372,20 @@ impl Details {
+             summary["input_words"] = serde_json::json!(words.len());
+             summary["packed_input_words"] = serde_json::json!(words);
+         }
++        let heap_independent = self.complete_columns.is_some()
++            && context.func.layout.entry_block().is_some_and(|entry| {
++                let heap = context.func.dfg.block_params(entry)[0];
++                context.func.layout.blocks().all(|block| {
++                    context.func.layout.block_insts(block).all(|inst| {
++                        context.func.dfg.inst_values(inst)
++                            .all(|value| context.func.dfg.resolve_aliases(value) != heap)
++                    })
++                })
++            });
+         Ok(Compiled {
+             function: self.function,
+             complete_columns: self.complete_columns,
++            heap_independent,
+             summary,
+             code: compiled.buffer.data().to_vec(),
+             composed: self.composed,
+diff --git a/hosts/gpu/src/native_artifact/program/compact/phases.rs b/hosts/gpu/src/native_artifact/program/compact/phases.rs
+index 03f3f9d5cb..de97cd777e 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/phases.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/phases.rs
+@@ -304,6 +304,7 @@ pub(super) struct Phase {
+     observe: bool,
+     private: Option<PrivatePhase>,
+     projection_seed: Option<shadow_phase::ProjectionSeed>,
++    heap_independent: bool,
+     relative_error_origins: bool,
+     histogram: Option<function::Histogram>,
+     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
+@@ -2244,6 +2245,7 @@ pub(super) fn define<M: Module>(
+         let input_words = input_words + projection_seed.as_ref().map_or(0, |seed| {
+             1 + usize::from(seed.validates_residual)
+         });
++        let heap_independent = general.as_ref().is_some_and(|body| body.heap_independent);
+         let seeded = general.and_then(|body| body.seeded);
+         let (inputs, input_words) = if let Some(words) = packed_input {
+             // Only the selected vector body can read this layout. Geometry
+@@ -2353,6 +2355,7 @@ pub(super) fn define<M: Module>(
+             observe,
+             private,
+             projection_seed,
++            heap_independent,
+             relative_error_origins,
+             histogram,
+             seeded,
+diff --git a/hosts/gpu/src/native_artifact/program/compact/shadow_entry.rs b/hosts/gpu/src/native_artifact/program/compact/shadow_entry.rs
+index 9e6df38258..9717f5090f 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/shadow_entry.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/shadow_entry.rs
+@@ -11,7 +11,7 @@ use crate::native_artifact::program::compact::{
+     layout::{ARRAY_WORDS, Layout},
+     recipes::Recipe,
+ };
+-use cranelift_codegen::ir::{Signature, condcodes::IntCC};
++use cranelift_codegen::ir::{AbiParam, Signature, Value, condcodes::IntCC};
+ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+ use cranelift_module::{FuncId, Linkage};
+ use mech_engine::native_artifact::{
+@@ -25,6 +25,7 @@ pub(in crate::native_artifact::program::compact) struct ShadowEntry<'a> {
+     phase: &'a Phase,
+     bindings: BTreeMap<usize, Source>,
+     input_owners: Vec<usize>,
++    input_words: usize,
+     terminal: ShadowReturn,
+ }
+ 
+@@ -141,6 +142,7 @@ impl<'a> ShadowEntry<'a> {
+             phase,
+             bindings,
+             input_owners,
++            input_words: input_offsets.values().copied().max()?.checked_add(1)?,
+             terminal,
+         })
+     }
+@@ -156,6 +158,45 @@ impl<'a> ShadowEntry<'a> {
+         signature: &Signature,
+         replay: FuncId,
+     ) -> Result<serde_json::Value, NativeCompileError> {
++        let mut report = self.define_entry(module, symbol, signature, replay, None)?;
++        if let Some(total) = self.direct_result_cells() {
++            let mut direct = signature.clone();
++            direct.params.clear();
++            direct.params.extend([AbiParam::new(types::I64); 3]);
++            report["direct_results"] = self.define_entry(
++                module, "mech_compact_f64_group_into_v1", &direct, replay, Some(total),
++            )?;
++        }
++        Ok(report)
++    }
++
++    fn direct_result_cells(&self) -> Option<u64> {
++        let seed = self.phase.projection_seed.as_ref()?;
++        seed.complete?;
++        let upper = seed.upper?;
++        if !seed.validates_residual || !self.phase.heap_independent {
++            return None;
++        }
++        let banks = &self.phase.private.as_ref()?.shadow.as_ref()?.banks;
++        let written = BTreeSet::from([seed.residual, seed.orthogonal, upper]);
++        let mut results = banks.iter().filter(|bank| bank.local_offset.is_none());
++        if results.clone().map(|bank| bank.array).collect::<BTreeSet<_>>() != written {
++            return None;
++        }
++        results
++            .try_fold(0u64, |count, bank| count.checked_add(bank.elements))
++            .filter(|&count| count <= isize::MAX as u64 / 8)
++    }
++
++    fn define_entry<M: Module>(
++        &self,
++        module: &mut M,
++        symbol: &str,
++        signature: &Signature,
++        replay: FuncId,
++        direct_cells: Option<u64>,
++    ) -> Result<serde_json::Value, NativeCompileError> {
++        let direct = direct_cells.is_some();
+         let phase = self.phase;
+         let private = phase.private.as_ref().expect("proved private phase");
+         let shadow = private.shadow.as_ref().expect("proved staged banks");
+@@ -171,16 +212,17 @@ impl<'a> ShadowEntry<'a> {
+             let start = b.create_block();
+             b.append_block_params_for_function_params(start);
+             b.switch_to_block(start);
+-            let [heap, input, output] = b.block_params(start) else {
+-                return Err(backend("invalid shadow entry signature"));
++            let zero = b.ins().iconst(types::I64, 0);
++            let (heap, input, output, destination) = match *b.block_params(start) {
++                [heap, input, output] if !direct => (heap, input, output, None),
++                [input, data, cells] if direct => (zero, input, zero, Some((data, cells))),
++                _ => return Err(backend("invalid shadow entry signature")),
+             };
+-            let [heap, input, output] = [*heap, *input, *output];
+             let fallback = b.create_block();
+             let error = b.create_block();
+             b.append_block_param(error, types::I64);
+             b.set_cold_block(fallback);
+             b.set_cold_block(error);
+-            let zero = b.ins().iconst(types::I64, 0);
+             let mut held = zero;
+             for &at in &self.input_owners {
+                 let owner = b
+@@ -211,17 +253,51 @@ impl<'a> ShadowEntry<'a> {
+             b.def_var(replayed, zero);
+             // The checked three-result allocator already rejects a bounded
+             // workspace. The prefix leaves every temporary collection empty.
+-            let stage = shadow.stage(
+-                module,
+-                &mut b,
+-                read,
+-                &storage,
+-                &phase.arrays,
+-                replayed,
+-                fallback,
+-                error,
+-                phase.projection_seed.as_ref(),
+-            )?;
++            let stage = if let Some((data, cells)) = destination {
++                let seed = phase.projection_seed.as_ref().expect("admitted projection seed");
++                let (counter, limit, columns) = seed.complete.expect("complete projection binding");
++                let first = read(&mut b, counter);
++                let count = read(&mut b, limit);
++                let first = b.ins().icmp_imm(IntCC::Equal, first, 1);
++                let full = b.ins().icmp_imm(IntCC::Equal, count, columns as i64);
++                let complete = b.ins().band(first, full);
++                let banks = shadow.banks.iter().filter(|bank| bank.local_offset.is_none());
++                let total = direct_cells.expect("fixed direct result extent");
++                let capacity = b.ins().icmp_imm(IntCC::Equal, cells, total as i64);
++                let present = b.ins().icmp_imm(IntCC::NotEqual, data, 0);
++                let low = b.ins().band_imm(data, 7);
++                let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
++                let good = b.ins().band(capacity, present);
++                let good = b.ins().band(good, aligned);
++                let bytes = b.ins().iconst(types::I64, (total * 8) as i64);
++                let (end, overflow) = b.ins().uadd_overflow(data, bytes);
++                let in_range = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
++                let good = b.ins().band(good, in_range);
++                let mut good = b.ins().band(good, complete);
++                for bank in banks {
++                    let source = read(&mut b, phase.arrays[bank.array].0);
++                    // Geometry admission already checked these source spans.
++                    let limit = b.ins().iadd_imm(source, (bank.elements * 8) as i64);
++                    let separate = disjoint(&mut b, data, end, source, limit);
++                    good = b.ins().band(good, separate);
++                }
++                let separate = packet_disjoint(&mut b, data, end, input, self.input_words);
++                good = b.ins().band(good, separate);
++                require(&mut b, good, fallback);
++                shadow.stage_into(&mut b, read, &storage, &phase.arrays, data, self.terminal.banks(), seed)
++            } else {
++                shadow.stage(
++                    module,
++                    &mut b,
++                    read,
++                    &storage,
++                    &phase.arrays,
++                    replayed,
++                    fallback,
++                    error,
++                    phase.projection_seed.as_ref(),
++                )?
++            };
+             let (input_words, output_words) = phase.packet_words();
+             let packets = phase_storage::Geometry::derive([(input_words, output_words)])?
+                 .expect("one shadow call")
+@@ -253,13 +329,22 @@ impl<'a> ShadowEntry<'a> {
+             stage.abandon(&mut b, &storage, replayed, fallback, error);
+             b.switch_to_block(success);
+             stage.finish_seed(&mut b, &storage);
+-            self.terminal.emit(&mut b, &stage, output)?;
++            if direct {
++                b.ins().return_(&[zero, zero]);
++            } else {
++                self.terminal.emit(&mut b, &stage, output)?;
++            }
+ 
+             b.switch_to_block(fallback);
+-            let replay = module.declare_func_in_func(replay, b.func);
+-            let call = b.ins().call(replay, &[heap, input, output]);
+-            let result = b.inst_results(call).to_vec();
+-            b.ins().return_(&result);
++            if direct {
++                let refusal = b.ins().iconst(types::I64, crate::native_artifact::compact_runtime::INVALID as i64);
++                b.ins().return_(&[refusal, zero]);
++            } else {
++                let replay = module.declare_func_in_func(replay, b.func);
++                let call = b.ins().call(replay, &[heap, input, output]);
++                let result = b.inst_results(call).to_vec();
++                b.ins().return_(&result);
++            }
+ 
+             b.switch_to_block(error);
+             let status = b.block_params(error)[0];
+@@ -281,3 +366,32 @@ impl<'a> ShadowEntry<'a> {
+         }))
+     }
+ }
++
++
++// A direct caller keeps its unpublished destination disjoint from all inputs
++// and packet words. An overflowing span refuses before any destination store.
++fn packet_disjoint(
++    b: &mut FunctionBuilder<'_>,
++    data: Value,
++    end: Value,
++    packet: Value,
++    words: usize,
++) -> Value {
++    let size = b.ins().iconst(types::I64, (words * 8) as i64);
++    let (limit, overflow) = b.ins().uadd_overflow(packet, size);
++    let valid = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
++    let separate = disjoint(b, data, end, packet, limit);
++    b.ins().band(valid, separate)
++}
++
++fn disjoint(
++    b: &mut FunctionBuilder<'_>,
++    first: Value,
++    first_end: Value,
++    second: Value,
++    second_end: Value,
++) -> Value {
++    let left = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, first_end, second);
++    let right = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, second_end, first);
++    b.ins().bor(left, right)
++}
+diff --git a/hosts/gpu/src/native_artifact/program/compact/shadow_phase.rs b/hosts/gpu/src/native_artifact/program/compact/shadow_phase.rs
+index a54cf7e931..3241326b6e 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/shadow_phase.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/shadow_phase.rs
+@@ -278,6 +278,51 @@ impl ShadowPhase {
+         }
+     }
+ 
++    /// Place the three final results in their checked, unpublished destination.
++    /// Only the fully admitted traversal enters this form.
++    pub(super) fn stage_into(
++        &self,
++        b: &mut FunctionBuilder<'_>,
++        read: impl Fn(&mut FunctionBuilder<'_>, usize) -> Value,
++        storage: &Arrays,
++        arrays: &[(usize, bool)],
++        output: Value,
++        terminal_banks: &[usize],
++        seed: &ProjectionSeed,
++    ) -> Staged {
++        let zero = b.ins().iconst(types::I64, 0);
++        let complete = b.ins().iconst(types::I8, 1);
++        let mut staged = Staged {
++            views: BTreeMap::new(),
++            owners: Vec::new(),
++            initial_residual: None,
++            residual_coverage: Some(complete),
++            inherited_triangle: None,
++        };
++        let mut offset = 0;
++        for &base in terminal_banks {
++            let bank = self.banks.iter().copied()
++                .find(|bank| bank.local_offset.is_none() && arrays[bank.array].0 == base)
++                .expect("admitted final result bank");
++            let previous = read(b, base);
++            let data = b.ins().iadd_imm(output, offset);
++            let len = b.ins().iconst(types::I64, bank.elements as i64);
++            let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
++            if bank.array == seed.residual {
++                copy_first_column(b, storage, data, previous, bank);
++                staged.initial_residual = Some(previous);
++            }
++            if Some(bank.array) == seed.upper && bank.shape[0] > 1 {
++                staged.inherited_triangle = Some(InheritedTriangle {
++                    complete, source: previous, destination: data, side: bank.shape[0],
++                });
++            }
++            staged.views.extend((base..base + 6).zip([data, len, len, rows, columns, zero]));
++            offset += (bank.elements * 8) as i64;
++        }
++        staged
++    }
++
+     pub(super) fn stage<M: Module>(
+         &self,
+         module: &mut M,
+diff --git a/hosts/gpu/src/native_artifact/program/compact/shadow_return.rs b/hosts/gpu/src/native_artifact/program/compact/shadow_return.rs
+index 3f03609824..f524de99a5 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/shadow_return.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/shadow_return.rs
+@@ -118,6 +118,10 @@ impl ShadowReturn {
+             .then_some(Self { banks: ordered })
+     }
+ 
++    pub(super) fn banks(&self) -> &[usize] {
++        &self.banks
++    }
++
+     pub(super) fn emit(
+         &self,
+         b: &mut FunctionBuilder<'_>,
+@@ -127,8 +131,7 @@ impl ShadowReturn {
+         let one = b.ins().iconst(types::I64, 1);
+         for (index, &base) in self.banks.iter().enumerate() {
+             let owner = staged.result_word(base + ARRAY_OWNER);
+-            // The owner is fresh and this invocation exports exactly one
+-            // view of its backing. No intermediate alias is published.
++            // The invocation exports exactly one view of this fresh owner.
+             b.ins().store(MemFlags::new(), one, owner, 0);
+             for i in 0..ARRAY_WORDS {
+                 let value = staged.result_word(base + i);
+diff --git a/scripts/polybench_compact/automatic.rs b/scripts/polybench_compact/automatic.rs
+index a804407323..aa5046dbf3 100644
+--- a/scripts/polybench_compact/automatic.rs
++++ b/scripts/polybench_compact/automatic.rs
+@@ -62,11 +62,77 @@ fn seconds(start: Option<Instant>) -> Duration {
+     start.map(|start| start.elapsed()).unwrap_or_default()
+ }
+ 
++#[cfg(compact_f64_group_into)]
++const GROUP_OUTPUT_CELLS: usize = match *OUTPUTS {
++    [Output::Matrix(_, a, b), Output::Matrix(_, c, d), Output::Matrix(_, e, f)] => a*b + c*d + e*f,
++    _ => panic!("direct result group requires three matrix outputs"),
++};
++
++#[cfg(compact_f64_group_into)]
++unsafe extern "C" {
++    // The final destination is exclusive and unpublished until success.
++    // Any refusal is handled by the ordinary compact call.
++    fn mech_compact_f64_group_into_v1(
++        input: *const u64,
++        data: *mut u64,
++        capacity: u64,
++    ) -> NativeStatus;
++}
++
++#[cfg(compact_f64_group_into)]
++#[inline(never)]
++fn try_group_into(
++    label: &str, bindings: &Bindings, expected: &[u64], start: Option<Instant>,
++) -> bool {
++    // The frame and the destination lifetime both belong to this call.
++    let input = current_packet(bindings);
++    let mut result = std::mem::MaybeUninit::<[u64; GROUP_OUTPUT_CELLS]>::uninit();
++    let mut allocations = AllocationCount::default();
++    let status = allocations.track(|| unsafe {
++        mech_compact_f64_group_into_v1(
++            black_box(input.as_ptr()),
++            black_box(result.as_mut_ptr().cast()),
++            GROUP_OUTPUT_CELLS as u64,
++        )
++    });
++    if status.status != 0 {
++        return false;
++    }
++    let compute = seconds(start);
++    inspect_status(label, status);
++    // The entry returns the statically laid out payload. Build views for the
++    // common inspector after the clock, where no result preparation occurs.
++    let mut output = [0; OUTPUT_WORDS];
++    let mut data = result.as_ptr().cast::<u64>();
++    for leaf in OUTPUTS {
++        let Output::Matrix(at, rows, columns) = *leaf else { unreachable!() };
++        let cells = rows * columns;
++        output[at..at + 6].copy_from_slice(&[
++            data as u64, cells as u64, cells as u64, rows as u64, columns as u64, 0,
++        ]);
++        data = data.wrapping_add(cells);
++    }
++    inspect(&output, expected);
++    #[cfg(all(automatic_storage, allocation_probe))]
++    {
++        println!("logical 0 0 0 0 0");
++        println!("allocator {} {}", allocations.calls, allocations.bytes);
++    }
++    if start.is_some() {
++        println!("sample {:.17e}", compute.as_secs_f64());
++    }
++    true
++}
++
+ fn whole(label: &str, bindings: &Bindings, expected: &[u64], timed: bool) {
+     // Caller input values are already available in their original layout.
+     // Charge ABI binding, result slots, storage-context setup and all numerical work.
+     let mut allocations = AllocationCount::default();
+     let start = timed.then(Instant::now);
++    #[cfg(compact_f64_group_into)]
++    if try_group_into(label, bindings, expected, start) {
++        return;
++    }
+     let (input, mut output, mut storage) = allocations.track(|| {
+         (
+             current_packet(bindings),
+diff --git a/scripts/qualify-polybench-compact-call.py b/scripts/qualify-polybench-compact-call.py
+index c401b6084c..7751150ed0 100644
+--- a/scripts/qualify-polybench-compact-call.py
++++ b/scripts/qualify-polybench-compact-call.py
+@@ -59,6 +59,9 @@ def compact_runtime_link(command, obj):
+         if (("--cfg", "automatic_storage") in configurations
+                 and "mech_compact_terminal_f64_pair_lifetime_v1" in defined):
+             flags.extend(["--cfg", 'feature="compact-native-terminal-pair"'])
++        if (("--cfg", "automatic_storage") in configurations
++                and "mech_compact_f64_group_into_v1" in defined):
++            flags.extend(["--cfg", "compact_f64_group_into"])
+         if (("--cfg", "automatic_storage") in configurations
+                 and "mech_compact_terminal_f64_group_lifetime_v1" in defined):
+             flags.extend(["--cfg", 'feature="compact-native-terminal-group"'])
