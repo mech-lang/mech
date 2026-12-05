@@ -365,6 +365,23 @@ pub(in crate::native_artifact::program) fn emit_full_width_pair(
     store_full_width_pair(b, output, width, &sums, epilogue, done);
 }
 
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program) enum PairOperands {
+    SourceOrder,
+    Indexed,
+    IndexedWithReplay(Block),
+}
+
+fn nan_propagating_maximum(b: &mut FunctionBuilder<'_>, values: &[Value]) -> Value {
+    if let [only] = values {
+        return *only;
+    }
+    let (first, second) = values.split_at(values.len() / 2);
+    let first = nan_propagating_maximum(b, first);
+    let second = nan_propagating_maximum(b, second);
+    b.ins().fmax(first, second)
+}
+
 pub(in crate::native_artifact::program) fn emit_peeled_full_width_pair(
     b: &mut FunctionBuilder<'_>,
     left: Value,
@@ -373,9 +390,15 @@ pub(in crate::native_artifact::program) fn emit_peeled_full_width_pair(
     width: i64,
     inner: i64,
     epilogue: &CompactProductCell<'_>,
+    operands: PairOperands,
     done: Block,
 ) {
-    let sums = numeric_dot_core::emit_peeled_register_pair(b, left, right, width, inner);
+    let indexed = !matches!(operands, PairOperands::SourceOrder);
+    let sums = numeric_dot_core::emit_peeled_register_pair(b, left, right, width, inner, indexed);
+    if let PairOperands::IndexedWithReplay(replay) = operands {
+        let any_nan = nan_propagating_maximum(b, &sums);
+        super::super::numeric_product_epilogues::not_nan(b, any_nan, true, replay);
+    }
     // This exact schedule writes fully admitted, private rows. Pair the
     // completed adjacent vectors before either row is exposed to a consumer.
     let mut quartets = sums.chunks_exact(4);

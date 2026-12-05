@@ -944,6 +944,10 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
             ValueDef::Param(..) => Some(()),
             ValueDef::Result(inst, _) => match dfg.insts[inst].opcode() {
                 Opcode::Fadd | Opcode::Fsub | Opcode::Fmul | Opcode::Fdiv | Opcode::Sqrt => Some(()),
+                // The caller placed this shared scalar load explicitly. Its
+                // consumers can read lane zero without materializing a splat.
+                Opcode::Load if self.lower_ctx.f.aarch64_indexed_product_loads
+                    && self.lower_ctx.f.source_placed_insts.contains(&inst) => Some(()),
                 _ => None,
             },
             _ => None,

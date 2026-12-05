@@ -212,6 +212,9 @@ pub struct FunctionStencil {
 
     /// Select AArch64 compare-and-branch instructions for integer zero comparisons.
     pub aarch64_branch_on_zero: bool,
+
+    /// A checked product may use explicitly placed scalar loads as vector lanes.
+    pub aarch64_indexed_product_loads: bool,
     /// Branch directly on complemented integer comparison disjunctions on AArch64.
     pub aarch64_branch_on_negated_disjunction: bool,
     /// Load wide integer constants for conditional comparisons from the literal pool.
@@ -293,6 +296,7 @@ impl FunctionStencil {
         self.aarch64_prefer_preserved_regs = false;
         self.regalloc_block_frequencies = None;
         self.aarch64_branch_on_zero = false;
+        self.aarch64_indexed_product_loads = false;
         self.aarch64_branch_on_negated_disjunction = false;
         self.aarch64_ccmp_literal_constants = false;
         self.aarch64_ccmp_immediates = false;
@@ -513,6 +517,7 @@ impl Function {
                 aarch64_prefer_preserved_regs: false,
                 regalloc_block_frequencies: None,
                 aarch64_branch_on_zero: false,
+                aarch64_indexed_product_loads: false,
                 aarch64_branch_on_negated_disjunction: false,
                 aarch64_ccmp_literal_constants: false,
                 aarch64_ccmp_immediates: false,

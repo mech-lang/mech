@@ -14,7 +14,7 @@ pub(in crate::native_artifact::program) mod packed_rows;
 mod rows;
 
 pub(in crate::native_artifact::program) use rows::{
-    MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, emit_paired_full_width,
+    MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, PairOperands, emit_paired_full_width,
     emit_peeled_full_width_pair, row_bands,
 };
 

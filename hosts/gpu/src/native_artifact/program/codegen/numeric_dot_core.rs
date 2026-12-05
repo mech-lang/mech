@@ -270,7 +270,7 @@ pub(super) fn emit_symmetric_rows(
     count: Value,
     vector: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false, None)
+    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false, None, false)
 }
 
 pub(super) const MAX_FULL_ROW_PAIRS: usize = 16;
@@ -286,7 +286,7 @@ pub(super) fn emit_register_tile(
     count: Value,
     adjacent_right_pairs: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs, None)
+    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs, None, false)
 }
 
 /// The caller's checked dimensions admit this whole positive reduction.
@@ -296,6 +296,7 @@ pub(super) fn emit_peeled_register_pair(
     right: Value,
     columns: i64,
     inner: i64,
+    indexed_left: bool,
 ) -> Vec<Value> {
     let row_pitch = b.ins().iconst(types::I64, inner * 8);
     let right_pitch = b.ins().iconst(types::I64, columns * 8);
@@ -313,6 +314,7 @@ pub(super) fn emit_peeled_register_pair(
         false,
         true,
         Some(inner),
+        indexed_left,
     )
 }
 
@@ -326,6 +328,7 @@ struct RowTile {
     packs: usize,
     vector: bool,
     adjacent_right_pairs: bool,
+    indexed_left: bool,
 }
 impl RowTile {
     fn term(
@@ -361,6 +364,11 @@ impl RowTile {
                 if row > 0 {
                     left_row = b.ins().iadd(left_row, self.row_pitch);
                 }
+                if self.indexed_left {
+                    let scalar = self.left.load_at(b, left_row, false);
+                    b.func.preserve_value_placement(scalar);
+                    return b.ins().splat(types::F64X2, scalar);
+                }
                 let factor = self.left.load_at(b, left_row, self.vector);
                 if wide_row_pair {
                     // The same replicated load serves every adjacent column pair.
@@ -386,7 +394,14 @@ impl RowTile {
                 self.right.load_at(b, right_at, self.vector)
             };
             for (&left_term, &sum) in factors.iter().zip(group) {
-                let term = f64_arithmetic(b, NativeScalarOp::F64Mul, left_term, right_term);
+                // By-element multiplication reads its coefficient on the
+                // right. The caller replays any NaN in source operand order.
+                let (lhs, rhs) = if self.indexed_left {
+                    (right_term, left_term)
+                } else {
+                    (left_term, right_term)
+                };
+                let term = f64_arithmetic(b, NativeScalarOp::F64Mul, lhs, rhs);
                 let sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
                 if wide_row_pair {
                     // Keep each RHS vector live for its immediate updates.
@@ -414,6 +429,7 @@ fn emit_address_tile(
     stream_rows: bool,
     adjacent_right_pairs: bool,
     admitted_terms: Option<i64>,
+    indexed_left: bool,
 ) -> Vec<Value> {
     debug_assert!((1..=4).contains(&height));
     debug_assert!(!stream_rows || packs == 1);
@@ -444,6 +460,7 @@ fn emit_address_tile(
         packs,
         vector,
         adjacent_right_pairs,
+        indexed_left,
     };
     if let Some(terms) = admitted_terms {
         debug_assert!(terms > 0);
