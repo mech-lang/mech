@@ -44,7 +44,7 @@ impl<'a> Reduction<'a> {
         actions: &[Recipe],
         layout: &Layout,
         owners: &OwnerFlow,
-        division_reuses: &[Option<(usize, usize, bool)>],
+        pointwise_reuses: &[Option<super::PointwiseReuse>],
         product_views: &BTreeMap<usize, ProductView>,
         site_available: impl Fn(usize) -> bool,
         continuation_available: impl Fn(usize) -> bool,
@@ -86,7 +86,7 @@ impl<'a> Reduction<'a> {
                 continue;
             };
             first.normalization = normalization::Normalization::derive(
-                prepared, first, second, actions, layout, owners, division_reuses,
+                prepared, first, second, actions, layout, owners, pointwise_reuses,
                 &site_available, &continuation_available,
             );
         }

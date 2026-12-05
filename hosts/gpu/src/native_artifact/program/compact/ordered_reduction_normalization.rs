@@ -39,7 +39,7 @@ impl<'a> Normalization<'a> {
         actions: &[Recipe],
         layout: &Layout,
         owners: &OwnerFlow,
-        division_reuses: &[Option<(usize, usize, bool)>],
+        pointwise_reuses: &[Option<super::super::PointwiseReuse>],
         site_available: &impl Fn(usize) -> bool,
         continuation_available: &impl Fn(usize) -> bool,
     ) -> Option<Self> {
@@ -104,7 +104,9 @@ impl<'a> Normalization<'a> {
         let output_owner = layout.slot(output.get()) + ARRAY_OWNER;
         if operation.kernel != Kernel::Elementwise(Op::F64Div)
             || operands.as_ref() != [center.output, tail.output]
-            || division_reuses[divide] != Some((input_owner, output_owner, true))
+            || !pointwise_reuses[divide].is_some_and(|proof| {
+                proof.operand == 0 && proof.storage() == (input_owner, output_owner, true)
+            })
             || !matches!(layout.ty(output.get()).kind, LayoutKind::Array { .. })
             || layout.ty(output.get()).owners != [ARRAY_OWNER]
             || owners.live_at_entry(centered.entry(), output_owner)

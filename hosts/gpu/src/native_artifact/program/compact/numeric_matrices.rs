@@ -199,6 +199,10 @@ pub(in crate::native_artifact) struct Operation {
 }
 
 impl Operation {
+    pub(super) fn is_division(self) -> bool {
+        self.kernel == Kernel::Elementwise(NativeScalarOp::F64Div)
+    }
+
     /// The exact selected factory determines both the numerical operation
     /// and its output schema. Compound dimensions keep their ordinary route.
     pub(super) fn derive(template: &NativeProgramLibraryTemplate) -> Option<Self> {
@@ -459,16 +463,29 @@ fn broadcast_axis(b: &mut FunctionBuilder<'_>, a: Value, c: Value, error: Block)
     extent
 }
 
-/// Division may overwrite its left operand after its final payload use.
-/// Limit the source to storage produced by this compact call. A transpose
-/// can be a view of an input, even when its array descriptor is locally defined.
-pub(super) fn division_reuses(
+#[derive(Clone, Copy)]
+pub(super) struct PointwiseReuse {
+    pub operand: usize,
+    pub source_owner: usize,
+    pub result_owner: usize,
+}
+
+impl PointwiseReuse {
+    pub fn storage(self) -> (usize, usize, bool) {
+        (self.source_owner, self.result_owner, true)
+    }
+}
+
+/// An elementwise operator can reuse a private matrix after its final
+/// payload read. A transpose may still view a caller's input, so it
+/// cannot establish private storage.
+pub(super) fn pointwise_reuses(
     prepared: &PreparedNativeProgram,
     flow: &Flow,
     layout: &Layout,
     actions: &[Recipe],
     owners: &OwnerFlow,
-) -> Vec<Option<(usize, usize, bool)>> {
+) -> Vec<Option<PointwiseReuse>> {
     let facts = prepared.plan().facts();
     actions
         .iter()
@@ -478,33 +495,43 @@ pub(super) fn division_reuses(
                 return None;
             };
             if !flow.reachable[site] || flow.skip_action[site]
-                || operation.kernel != Kernel::Elementwise(NativeScalarOp::F64Div)
+                || !matches!(operation.kernel, Kernel::Elementwise(
+                    NativeScalarOp::F64Add | NativeScalarOp::F64Sub
+                    | NativeScalarOp::F64Mul | NativeScalarOp::F64Div
+                ))
             {
                 return None;
             }
-            let [source, right] = operands.as_ref() else { return None };
-            if source == right || ![source, right].into_iter().all(|value| {
-                matches!(layout.ty(value.get()).kind, LayoutKind::Array { .. })
-            }) {
+            let [left, right] = operands.as_ref() else { return None };
+            if left == right {
                 return None;
             }
-            let from = layout.slot(source.get()) + ARRAY_OWNER;
-            if owners.live_after(site, from) || !owners.can_finish_consumed_source(site, from) {
-                return None;
-            }
-            let [definition] = facts.definition_sites(source.get()).ok()? else {
-                return None;
-            };
-            let producer = definition.site()?;
-            if flow.skip_action[producer as usize]
-                || !facts.strictly_dominates(producer, site as u32).ok()?
-                || !matches!(&actions[producer as usize],
-                    Recipe::Numeric { operation, output, .. }
-                        if output == source && operation.kernel != Kernel::Transpose)
-            {
-                return None;
-            }
-            Some((from, layout.slot(output.get()) + ARRAY_OWNER, true))
+            operands.iter().enumerate().find_map(|(operand, source)| {
+                if !matches!(layout.ty(source.get()).kind, LayoutKind::Array { .. }) {
+                    return None;
+                }
+                let from = layout.slot(source.get()) + ARRAY_OWNER;
+                if owners.live_after(site, from) || !owners.can_finish_consumed_source(site, from) {
+                    return None;
+                }
+                let [definition] = facts.definition_sites(source.get()).ok()? else {
+                    return None;
+                };
+                let producer = definition.site()?;
+                if flow.skip_action[producer as usize]
+                    || !facts.strictly_dominates(producer, site as u32).ok()?
+                    || !matches!(&actions[producer as usize],
+                        Recipe::Numeric { operation, output, .. }
+                            if output == source && operation.kernel != Kernel::Transpose)
+                {
+                    return None;
+                }
+                Some(PointwiseReuse {
+                    operand,
+                    source_owner: from,
+                    result_owner: layout.slot(output.get()) + ARRAY_OWNER,
+                })
+            })
         })
         .collect()
 }
@@ -528,7 +555,7 @@ pub(super) fn emit(
     view: Option<ProductView>,
     right_loan: Option<Value>,
     paired: Option<Value>,
-    reuse_dividend: Option<FuncRef>,
+    reuse: Option<(FuncRef, usize)>,
     error: Block,
 ) -> Result<(), NativeCompileError> {
     let (computation, rows, columns) = match (operation.kernel, operands) {
@@ -615,29 +642,42 @@ pub(super) fn emit(
     let element = layout.ty(output.get()).element()?;
     // Every cell is initialized by the shared kernel before any result word
     // is installed. The compact heap retains ownership on every error exit.
-    let mut result = if let (
-        Some(requires_source_allocations),
-        Computation::Binary(_, Operand::Matrix(left), Operand::Matrix(right)),
-    ) = (reuse_dividend, &computation)
-    {
-        // Both original spans have already been validated for overflow. An
-        // exact left shape keeps every original read at its destination cell.
-        let same_rows = b.ins().icmp(IntCC::Equal, rows, left.rows);
-        let same_columns = b.ins().icmp(IntCC::Equal, columns, left.columns);
-        let same_shape = b.ins().band(same_rows, same_columns);
-        let left_bytes = b.ins().ishl_imm(left.len, 3);
-        let right_bytes = b.ins().ishl_imm(right.len, 3);
-        let left_end = b.ins().iadd(left.data, left_bytes);
-        let right_end = b.ins().iadd(right.data, right_bytes);
-        let left_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, left_end, right.data);
-        let right_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, right_end, left.data);
-        let disjoint = b.ins().bor(left_first, right_first);
-        let mode = b.ins().call(requires_source_allocations, &[arrays.heap]);
-        let bounded = b.inst_results(mode)[0];
-        let automatic = b.ins().icmp_imm(IntCC::Equal, bounded, 0);
-        let eligible = b.ins().band(same_shape, disjoint);
-        let eligible = b.ins().band(eligible, automatic);
-        let source = [left.data, left.len, left.capacity, left.rows, left.columns, left.owner];
+    let mut result = if let Some((requires_source_allocations, operand)) = reuse {
+        let Computation::Binary(_, left, right) = &computation else {
+            return Err(backend("pointwise reuse lost its elementwise operation"));
+        };
+        let (source, peer) = if operand == 0 { (left, right) } else { (right, left) };
+        let Operand::Matrix(source) = source else {
+            return Err(backend("pointwise reuse lost its private matrix"));
+        };
+        let compatible = if let Operand::Matrix(peer) = peer {
+            // Both spans passed the overflow check. An exact source shape
+            // ensures that each original read precedes its same-cell write.
+            let same_rows = b.ins().icmp(IntCC::Equal, rows, source.rows);
+            let same_columns = b.ins().icmp(IntCC::Equal, columns, source.columns);
+            let same_shape = b.ins().band(same_rows, same_columns);
+            let source_bytes = b.ins().ishl_imm(source.len, 3);
+            let peer_bytes = b.ins().ishl_imm(peer.len, 3);
+            let source_end = b.ins().iadd(source.data, source_bytes);
+            let peer_end = b.ins().iadd(peer.data, peer_bytes);
+            let source_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, source_end, peer.data);
+            let peer_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, peer_end, source.data);
+            let disjoint = b.ins().bor(source_first, peer_first);
+            Some(b.ins().band(same_shape, disjoint))
+        } else {
+            // A scalar has no backing that can alias the matrix, and it
+            // broadcasts to exactly the matrix's input shape.
+            None
+        };
+        let automatic = if let Some(loan) = right_loan {
+            loan
+        } else {
+            let mode = b.ins().call(requires_source_allocations, &[arrays.heap]);
+            let bounded = b.inst_results(mode)[0];
+            b.ins().icmp_imm(IntCC::Equal, bounded, 0)
+        };
+        let eligible = compatible.map_or(automatic, |proof| b.ins().band(proof, automatic));
+        let source = [source.data, source.len, source.capacity, source.rows, source.columns, source.owner];
         arrays.pointwise_destination(b, &source, count, element, Some(eligible), error)?
     } else {
         arrays.allocate(b, count, element, false, error)?
