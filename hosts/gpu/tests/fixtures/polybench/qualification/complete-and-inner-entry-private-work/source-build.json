@@ -1,0 +1,163 @@
+{
+  "source_commit": "90fdf7c56f5c760bf609f85114cf877cde7d5191",
+  "compiler_sha256": "71d56e1a1854fb81466923571a21202b31d54fd537fb05d86b0c86cf8dbca3b7",
+  "prior_source": "387e37298ad71aeaeb49b786c0cfd572d549f365",
+  "build_argv": [
+    "cargo",
+    "rustc",
+    "--locked",
+    "--offline",
+    "--release",
+    "-p",
+    "mech-gpu",
+    "--features",
+    "canonical-native-program",
+    "--example",
+    "polybench_qualification",
+    "--",
+    "-Cstrip=none",
+    "-Clink-arg=-fuse-ld=/opt/homebrew/bin/ld64.lld",
+    "-Clink-arg=-Wl,-x,-S"
+  ],
+  "build_environment": {
+    "CARGO_TARGET_DIR": "/private/tmp/mech-polybench-pr1000-target",
+    "RUSTFLAGS": "-D warnings"
+  },
+  "code_build_source_commit": "90fdf7c56f5c760bf609f85114cf877cde7d5191",
+  "host_revision": "90fdf7c56f5c760bf609f85114cf877cde7d5191",
+  "build_log_sha256": "fb84346e749565d665a1399598d6fcc63314b182f912fee5b23a90a43735e544",
+  "build_transcript": "   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 1m 06s\n",
+  "accepted_training_component_identities": {
+    "gramschmidt": {
+      "original": {
+        "A": {
+          "object": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+          "entry": "5a55390bf322ad8278b43cec27a52a7f617b938a41999db21c3460a6d6fb9062",
+          "whole": "ea0f563a40d4157652d47e93d3f764b329a10a845da65ed542034b510e6b0a0e",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+          },
+          "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+          "packets": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e"
+        },
+        "B": {
+          "object": "35a13d1a921bd30639c4eebc2a214060bf7b98d44c61629547398925cbbe1702",
+          "entry": "34ce0d23d12c3678050ac3aa8153cdbffbcb23ac48b5669f097fa70a25f558eb",
+          "whole": "f6336457697a471ffd67705af5b99a22c23ee3d3e1179f85519a9c5de48c85fc",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+          },
+          "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+          "packets": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+          "entry": "5a55390bf322ad8278b43cec27a52a7f617b938a41999db21c3460a6d6fb9062",
+          "whole": "ea0f563a40d4157652d47e93d3f764b329a10a845da65ed542034b510e6b0a0e",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+          },
+          "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+          "packets": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e"
+        },
+        "B": {
+          "object": "35a13d1a921bd30639c4eebc2a214060bf7b98d44c61629547398925cbbe1702",
+          "entry": "34ce0d23d12c3678050ac3aa8153cdbffbcb23ac48b5669f097fa70a25f558eb",
+          "whole": "f6336457697a471ffd67705af5b99a22c23ee3d3e1179f85519a9c5de48c85fc",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+          },
+          "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+          "packets": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e"
+        }
+      }
+    }
+  },
+  "worker_identity_sha256": "82b10b17681403025666a7631dae38a4ab08b0c659f0a60d2b08c0bb2880dd14"
+}

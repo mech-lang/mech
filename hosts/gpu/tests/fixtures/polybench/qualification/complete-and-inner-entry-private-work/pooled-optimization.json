@@ -1,0 +1,222 @@
+{
+  "whole": {
+    "programs": {
+      "2mm": {
+        "previous_ratio": 0.8071855655429995,
+        "new_ratio": 0.7920151308012079,
+        "speedup_percent": 1.9154223387683356
+      },
+      "3mm": {
+        "previous_ratio": 0.7621750980293269,
+        "new_ratio": 0.7540707026829675,
+        "speedup_percent": 1.074752714503302
+      },
+      "atax": {
+        "previous_ratio": 0.6776535754066547,
+        "new_ratio": 0.6943449452412143,
+        "speedup_percent": -2.4039016844518035
+      },
+      "bicg": {
+        "previous_ratio": 0.5352112151067222,
+        "new_ratio": 0.5312728679284182,
+        "speedup_percent": 0.741304029633727
+      },
+      "cholesky": {
+        "previous_ratio": 0.9773533775091665,
+        "new_ratio": 0.9852064388638864,
+        "speedup_percent": -0.7970980542693074
+      },
+      "correlation": {
+        "previous_ratio": 0.8952959532498023,
+        "new_ratio": 0.8956072544595975,
+        "speedup_percent": -0.034758674435175774
+      },
+      "covariance": {
+        "previous_ratio": 0.647160165346856,
+        "new_ratio": 0.6428926235102793,
+        "speedup_percent": 0.66380320453443
+      },
+      "deriche": {
+        "previous_ratio": 0.9847782881872896,
+        "new_ratio": 0.9771835196402145,
+        "speedup_percent": 0.7772100526082681,
+        "mech_c_interval95": [
+          0.9701583293581477,
+          0.9852266913768479
+        ],
+        "speedup_interval95_percent": [
+          -0.3621938834490912,
+          1.7595699432307654
+        ]
+      },
+      "doitgen": {
+        "previous_ratio": 0.8081436310980946,
+        "new_ratio": 0.7943753468029996,
+        "speedup_percent": 1.733221499195059
+      },
+      "durbin": {
+        "previous_ratio": 0.9105666071447065,
+        "new_ratio": 0.9242492356771673,
+        "speedup_percent": -1.480404635924415
+      },
+      "gemm": {
+        "previous_ratio": 0.6911643858337979,
+        "new_ratio": 0.6961795133706575,
+        "speedup_percent": -0.7203785001627216
+      },
+      "gramschmidt": {
+        "previous_ratio": 0.9999659338398835,
+        "new_ratio": 0.9721245894707538,
+        "speedup_percent": 2.8639687413201997,
+        "mech_c_interval95": [
+          0.9482520146268351,
+          0.9820199116226744
+        ],
+        "speedup_interval95_percent": [
+          1.5726113642740014,
+          6.474686477915759
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.0057332105865169,
+        "new_ratio": 0.9878448356168481,
+        "speedup_percent": 1.8108486601034368,
+        "mech_c_interval95": [
+          0.9348464519772559,
+          1.0355576603225891
+        ],
+        "speedup_interval95_percent": [
+          -4.760554648403859,
+          6.975812275964066
+        ]
+      },
+      "nussinov": {
+        "previous_ratio": 0.9445295541492534,
+        "new_ratio": 0.9097909564868022,
+        "speedup_percent": 3.8183054486050194
+      },
+      "seidel-2d": {
+        "previous_ratio": 0.9934064483327987,
+        "new_ratio": 0.9943957793572042,
+        "speedup_percent": -0.09949067010774915
+      }
+    },
+    "previous_wins": 14,
+    "new_wins": 15,
+    "aggregate": {
+      "previous_ratio": 0.8287205611619487,
+      "new_ratio": 0.8234104390843833,
+      "speedup_percent": 0.6448937037366376
+    }
+  },
+  "entry": {
+    "programs": {
+      "2mm": {
+        "previous_ratio": 1.0375906380527737,
+        "new_ratio": 1.0119771053471063,
+        "speedup_percent": 2.531038752786996
+      },
+      "3mm": {
+        "previous_ratio": 1.0110471846671072,
+        "new_ratio": 1.0312127541568963,
+        "speedup_percent": -1.9555197905088084
+      },
+      "atax": {
+        "previous_ratio": 0.8409205933635473,
+        "new_ratio": 0.840382490257329,
+        "speedup_percent": 0.06403073748639798
+      },
+      "bicg": {
+        "previous_ratio": 0.6559056978512303,
+        "new_ratio": 0.641834355259496,
+        "speedup_percent": 2.1923635711343703
+      },
+      "cholesky": {
+        "previous_ratio": 0.8889521217361352,
+        "new_ratio": 0.8856200519888197,
+        "speedup_percent": 0.37624145250922947
+      },
+      "correlation": {
+        "previous_ratio": 0.9498299934049922,
+        "new_ratio": 0.9398930482379731,
+        "speedup_percent": 1.0572421176694435
+      },
+      "covariance": {
+        "previous_ratio": 0.8778089519389265,
+        "new_ratio": 0.8906603928823772,
+        "speedup_percent": -1.4429114672833476
+      },
+      "deriche": {
+        "previous_ratio": 0.9806832657138335,
+        "new_ratio": 0.9777564881525408,
+        "speedup_percent": 0.2993360409014434,
+        "mech_c_interval95": [
+          0.9696823419725383,
+          0.9943094581242405
+        ],
+        "speedup_interval95_percent": [
+          -1.179039325060638,
+          1.2478875738422879
+        ]
+      },
+      "doitgen": {
+        "previous_ratio": 0.7358585724493311,
+        "new_ratio": 0.7268899157026764,
+        "speedup_percent": 1.2338397538484092
+      },
+      "durbin": {
+        "previous_ratio": 1.048294636110757,
+        "new_ratio": 1.0438517160196281,
+        "speedup_percent": 0.4256275123128095
+      },
+      "gemm": {
+        "previous_ratio": 0.5961116225284605,
+        "new_ratio": 0.6295480004568473,
+        "speedup_percent": -5.311172127323561
+      },
+      "gramschmidt": {
+        "previous_ratio": 0.9467866004714484,
+        "new_ratio": 0.9331339619263114,
+        "speedup_percent": 1.4630952362888028,
+        "mech_c_interval95": [
+          0.9117834708682344,
+          0.952803004867249
+        ],
+        "speedup_interval95_percent": [
+          -1.1920053392156627,
+          4.256289109169087
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 0.7650558143580074,
+        "new_ratio": 0.7492033272030217,
+        "speedup_percent": 2.115912540613918,
+        "mech_c_interval95": [
+          0.7106854069959291,
+          0.7887054652290288
+        ],
+        "speedup_interval95_percent": [
+          -2.8063546032230824,
+          7.8857917999380245
+        ]
+      },
+      "nussinov": {
+        "previous_ratio": 0.8755453673250523,
+        "new_ratio": 0.8692749239300386,
+        "speedup_percent": 0.7213418013561013
+      },
+      "seidel-2d": {
+        "previous_ratio": 0.9892636677165095,
+        "new_ratio": 0.9880805832604448,
+        "speedup_percent": 0.11973562441240926
+      }
+    },
+    "previous_wins": 12,
+    "new_wins": 12,
+    "aggregate": {
+      "previous_ratio": 0.8688254652906033,
+      "new_ratio": 0.8667379457214547,
+      "speedup_percent": 0.24084783404874077
+    }
+  }
+}
