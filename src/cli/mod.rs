@@ -51,7 +51,6 @@ pub(crate) const STABLE_COMPUTE_BACKEND_SELECTORS: [&str; 5] =
     any(
         feature = "serve",
         feature = "bundle_web",
-        feature = "build",
         feature = "run",
         feature = "formatter",
     )
@@ -63,7 +62,6 @@ pub(crate) static CURRENT_DIR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new
     any(
         feature = "serve",
         feature = "bundle_web",
-        feature = "build",
         feature = "run",
         feature = "formatter",
     )

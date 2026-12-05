@@ -88,7 +88,7 @@ pub fn load_run_cli_config(
     load_cli_config_with_inputs(matches, run_inputs)
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(feature = "run", feature = "serve")))]
 mod config_tests {
     use super::*;
     #[cfg(feature = "run")]

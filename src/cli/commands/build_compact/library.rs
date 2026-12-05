@@ -36,11 +36,25 @@ impl LimitsSnapshot {
     }
 }
 
-fn file_digests<'a>(files: &BTreeMap<&'a str, &[u8]>) -> BTreeMap<&'a str, String> {
-    files
+type PackageFiles<'a> = BTreeMap<&'a str, &'a [u8]>;
+
+fn assemble_files<'a>(
+    mut files: PackageFiles<'a>,
+    limits: &'a LimitsSnapshot,
+) -> (PackageFiles<'a>, BTreeMap<&'a str, String>) {
+    files.insert(LIMITS_FILE, limits.bytes.as_slice());
+    let digests = files
         .iter()
         .map(|(&path, bytes)| (path, package::sha256(bytes)))
-        .collect()
+        .collect();
+    (files, digests)
+}
+
+fn emit_with_limits<T>(
+    limits: &LimitsSnapshot,
+    emit: impl FnOnce(mech_gpu::native_artifact::NativeCompileLimits) -> T,
+) -> T {
+    emit(limits.parsed)
 }
 
 pub(super) fn build(
@@ -79,14 +93,16 @@ pub(super) fn build(
         .expect("validated library limits");
     let limits = LimitsSnapshot::read(limits_path)?;
     let mut report = NativeCompilationReport::default();
-    let object = emit_checked_compact_library_object(
-        artifact,
-        sources.function_catalog(),
-        &saved.compiler,
-        limits.parsed,
-        name,
-        Some(&mut report),
-    );
+    let object = emit_with_limits(&limits, |parsed| {
+        emit_checked_compact_library_object(
+            artifact,
+            sources.function_catalog(),
+            &saved.compiler,
+            parsed,
+            name,
+            Some(&mut report),
+        )
+    });
     let report = report.json(&Value::Null);
     let object = match object {
         Ok(object) => object,
@@ -174,7 +190,6 @@ pub(super) fn build(
         (header_name.as_str(), header.as_bytes()),
         (product_source.as_str(), source.as_bytes()),
         ("compiler.mcfg", saved.text.as_bytes()),
-        (LIMITS_FILE, limits.bytes.as_slice()),
         ("source-provenance.json", provenance.as_slice()),
         ("checked-compiler-report.json", report_bytes.as_slice()),
         ("licenses/mimalloc.txt", license.as_slice()),
@@ -196,7 +211,7 @@ pub(super) fn build(
             .iter()
             .map(|(path, bytes)| (*path, bytes.as_slice())),
     );
-    let hashes = file_digests(&files);
+    let (files, hashes) = assemble_files(files, &limits);
     let c = object.contract();
     let runtime_abi: String = c.runtime_abi().iter().map(|b| format!("{b:02x}")).collect();
     let manifest = package::serialize(
@@ -434,10 +449,18 @@ mod tests {
             .unwrap()
             .replace("16384", "8192");
         fs::write(&path, replacement).unwrap();
-        assert_eq!(snapshot.parsed.max_nodes, 16384);
+        assert_eq!(
+            emit_with_limits(&snapshot, |parsed| parsed.max_nodes),
+            16384
+        );
         assert_eq!(LimitsSnapshot::read(&path).unwrap().parsed.max_nodes, 8192);
-        let files = BTreeMap::from([(LIMITS_FILE, snapshot.bytes.as_slice())]);
-        let manifest = serde_json::to_vec(&json!({"files_sha256":file_digests(&files)})).unwrap();
+        let (files, digests) = assemble_files(
+            BTreeMap::from([("compiler.mcfg", b"saved policy".as_slice())]),
+            &snapshot,
+        );
+        assert_eq!(files[LIMITS_FILE], limits);
+        assert_eq!(files["compiler.mcfg"], b"saved policy");
+        let manifest = serde_json::to_vec(&json!({"files_sha256":digests})).unwrap();
         let destination = dir.path().join("package");
         package::publish(&destination, &files, &manifest).unwrap();
         assert_eq!(fs::read(destination.join(LIMITS_FILE)).unwrap(), limits);
