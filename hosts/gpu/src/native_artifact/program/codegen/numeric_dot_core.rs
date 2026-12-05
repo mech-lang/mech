@@ -270,7 +270,7 @@ pub(super) fn emit_symmetric_rows(
     count: Value,
     vector: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false, None, false)
+    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false, None, PairLanes::Columns { indexed_left: false })
 }
 
 pub(super) const MAX_FULL_ROW_PAIRS: usize = 16;
@@ -286,7 +286,14 @@ pub(super) fn emit_register_tile(
     count: Value,
     adjacent_right_pairs: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs, None, false)
+    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs, None, PairLanes::Columns { indexed_left: false })
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum PairLanes {
+    Columns { indexed_left: bool },
+    InterleavedRows,
+    SeparateRows { stride_bytes: i32 },
 }
 
 /// The caller's checked dimensions admit this whole positive reduction.
@@ -296,11 +303,15 @@ pub(super) fn emit_peeled_register_pair(
     right: Value,
     columns: i64,
     inner: i64,
-    indexed_left: bool,
+    layout: PairLanes,
 ) -> Vec<Value> {
     let row_pitch = b.ins().iconst(types::I64, inner * 8);
     let right_pitch = b.ins().iconst(types::I64, columns * 8);
-    let step = b.ins().iconst(types::I64, 8);
+    let left_stride = match layout {
+        PairLanes::InterleavedRows => 16,
+        _ => 8,
+    };
+    let step = b.ins().iconst(types::I64, left_stride);
     let count = b.ins().iconst(types::I64, inner);
     emit_address_tile(
         b,
@@ -314,7 +325,7 @@ pub(super) fn emit_peeled_register_pair(
         false,
         true,
         Some(inner),
-        indexed_left,
+        layout,
     )
 }
 
@@ -328,7 +339,7 @@ struct RowTile {
     packs: usize,
     vector: bool,
     adjacent_right_pairs: bool,
-    indexed_left: bool,
+    layout: PairLanes,
 }
 impl RowTile {
     fn term(
@@ -339,6 +350,12 @@ impl RowTile {
         previous: &[Value],
         stream_rows: bool,
     ) -> Vec<Value> {
+        let indexed_left = match self.layout {
+            PairLanes::Columns { indexed_left } => indexed_left,
+            PairLanes::InterleavedRows | PairLanes::SeparateRows { .. } => {
+                return self.row_lane_term(b, lhs, rhs, previous);
+            }
+        };
         if stream_rows {
             // The common RHS is available before the row loads. Keep each
             // scalar load with its broadcast, multiply, and independent sum.
@@ -364,7 +381,7 @@ impl RowTile {
                 if row > 0 {
                     left_row = b.ins().iadd(left_row, self.row_pitch);
                 }
-                if self.indexed_left {
+                if indexed_left {
                     let scalar = self.left.load_at(b, left_row, false);
                     b.func.preserve_value_placement(scalar);
                     return b.ins().splat(types::F64X2, scalar);
@@ -396,7 +413,7 @@ impl RowTile {
             for (&left_term, &sum) in factors.iter().zip(group) {
                 // By-element multiplication reads its coefficient on the
                 // right. The caller replays any NaN in source operand order.
-                let (lhs, rhs) = if self.indexed_left {
+                let (lhs, rhs) = if indexed_left {
                     (right_term, left_term)
                 } else {
                     (left_term, right_term)
@@ -409,6 +426,43 @@ impl RowTile {
                     b.func.preserve_value_placement(sum);
                 }
                 sums.push(sum);
+            }
+        }
+        sums
+    }
+
+    fn row_lane_term(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        lhs: Value,
+        rhs: Value,
+        previous: &[Value],
+    ) -> Vec<Value> {
+        let factors = match self.layout {
+            PairLanes::InterleavedRows => b.ins().load(types::F64X2, MemFlags::new(), lhs, 0),
+            PairLanes::SeparateRows { stride_bytes } => {
+                b.ins().load_f64x2_strided(types::F64X2, MemFlags::new(), lhs, stride_bytes)
+            }
+            PairLanes::Columns { .. } => unreachable!("row-lane schedule required"),
+        };
+        b.func.preserve_value_placement(factors);
+        let mut sums = Vec::with_capacity(previous.len());
+        for (group, accumulators) in previous.chunks(4).enumerate() {
+            let offset = (group * 32) as i32;
+            let weights = if accumulators.len() == 4 {
+                let (first, second) = b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), rhs, offset);
+                [first, second]
+            } else {
+                let last = b.ins().load(types::F64X2, MemFlags::new(), rhs, offset);
+                [last; 2]
+            };
+            for (lane, &sum) in accumulators.iter().enumerate() {
+                let coefficient = b.ins().extractlane(weights[lane / 2], (lane % 2) as u8);
+                let scale = b.ins().splat(types::F64X2, coefficient);
+                let product = f64_arithmetic(b, NativeScalarOp::F64Mul, factors, scale);
+                let next = f64_arithmetic(b, NativeScalarOp::F64Add, sum, product);
+                b.func.preserve_value_placement(next);
+                sums.push(next);
             }
         }
         sums
@@ -429,7 +483,7 @@ fn emit_address_tile(
     stream_rows: bool,
     adjacent_right_pairs: bool,
     admitted_terms: Option<i64>,
-    indexed_left: bool,
+    layout: PairLanes,
 ) -> Vec<Value> {
     debug_assert!((1..=4).contains(&height));
     debug_assert!(!stream_rows || packs == 1);
@@ -460,7 +514,7 @@ fn emit_address_tile(
         packs,
         vector,
         adjacent_right_pairs,
-        indexed_left,
+        layout,
     };
     if let Some(terms) = admitted_terms {
         debug_assert!(terms > 0);

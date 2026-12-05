@@ -394,25 +394,84 @@ pub(in crate::native_artifact::program) fn emit_peeled_full_width_pair(
     done: Block,
 ) {
     let indexed = !matches!(operands, PairOperands::SourceOrder);
-    let sums = numeric_dot_core::emit_peeled_register_pair(b, left, right, width, inner, indexed);
+    let columns = numeric_dot_core::PairLanes::Columns { indexed_left: indexed };
+    let sums = numeric_dot_core::emit_peeled_register_pair(b, left, right, width, inner, columns);
     if let PairOperands::IndexedWithReplay(replay) = operands {
         let any_nan = nan_propagating_maximum(b, &sums);
         super::super::numeric_product_epilogues::not_nan(b, any_nan, true, replay);
     }
+    store_admitted_row_pair(b, output, width, &sums, epilogue, false);
+    b.ins().jump(done, &[]);
+}
+
+/// The interleaved bank belongs to a single private producer and consumer.
+/// A producer epilogue on this path may consume scalar leaves only.
+pub(in crate::native_artifact::program) fn emit_interleaved_row_pair(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    width: i64,
+    inner: i64,
+    epilogue: &CompactProductCell<'_>,
+    interleaved_input: bool,
+    done: Block,
+) {
+    use numeric_dot_core::PairLanes::{InterleavedRows, SeparateRows};
+    let lanes = if interleaved_input {
+        InterleavedRows
+    } else {
+        SeparateRows { stride_bytes: i32::try_from(inner * 8).expect("admitted row stride") }
+    };
+    let sums = numeric_dot_core::emit_peeled_register_pair(b, left, right, width, inner, lanes);
+    if interleaved_input {
+        store_admitted_row_pair(b, output, width, &sums, epilogue, true);
+    } else {
+        for (column_pair, values) in sums.chunks_exact(2).enumerate() {
+            let offset = (column_pair * 32) as i32;
+            let [first, second] = epilogue.apply_adjacent_pair(b, [values[0], values[1]], offset);
+            b.ins().store_f64x2_pair(MemFlags::new(), first, second, output, offset);
+        }
+    }
+    b.ins().jump(done, &[]);
+}
+
+fn store_admitted_row_pair(
+    b: &mut FunctionBuilder<'_>,
+    output: Value,
+    width: i64,
+    sums: &[Value],
+    epilogue: &CompactProductCell<'_>,
+    interleaved: bool,
+) {
     // This exact schedule writes fully admitted, private rows. Pair the
     // completed adjacent vectors before either row is exposed to a consumer.
     let mut quartets = sums.chunks_exact(4);
     for (group, accumulators) in quartets.by_ref().enumerate() {
+        let [first_low, first_high, second_low, second_high] = <[Value; 4]>::try_from(accumulators).unwrap();
+        let (first, second) = if interleaved {
+            (
+                packed_rows::interleave(b, first_low, first_high),
+                packed_rows::interleave(b, second_low, second_high),
+            )
+        } else {
+            ([first_low, first_high], [second_low, second_high])
+        };
         for row in 0..2 {
             let offset = (row as i64 * width + group as i64 * 4) * 8;
-            let pair = [accumulators[row], accumulators[row + 2]];
+            let pair = [first[row], second[row]];
             let [low, high] = epilogue.apply_adjacent_pair(b, pair, offset as i32);
             b.ins().store_f64x2_pair(MemFlags::new(), low, high, output, offset as i32);
         }
     }
     if let [first, second] = quartets.remainder() {
+        let pair = if interleaved {
+            packed_rows::interleave(b, *first, *second)
+        } else {
+            [*first, *second]
+        };
         let column = b.ins().iconst(types::I64, width - 2);
-        for (row, &sum) in [first, second].into_iter().enumerate() {
+        for (row, sum) in pair.into_iter().enumerate() {
             let row_value = b.ins().iconst(types::I64, row as i64);
             let index = (row as i64 + 1) * width - 2;
             let at = b.ins().iconst(types::I64, index);
@@ -420,7 +479,6 @@ pub(in crate::native_artifact::program) fn emit_peeled_full_width_pair(
             b.ins().store(MemFlags::new(), value, output, (index * 8) as i32);
         }
     }
-    b.ins().jump(done, &[]);
 }
 
 fn store_full_width_pair(

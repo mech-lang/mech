@@ -625,6 +625,11 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_reuse_def(rd, 4); // `rd` == `ri`.
             collector.reg_use(ri);
         }
+        Inst::VecLoadF64Lane { rd, ri, rn, .. } => {
+            collector.reg_reuse_def(rd, 1); // Keep the other lane from ri.
+            collector.reg_use(ri);
+            collector.reg_use(rn);
+        }
         Inst::VecLoadReplicate { rd, rn, .. } => {
             collector.reg_def(rd);
             collector.reg_use(rn);
@@ -1233,6 +1238,7 @@ impl MachInst for Inst {
             | &Inst::FpuLoad16 { .. }
             | &Inst::FpuLoad32 { .. }
             | &Inst::FpuLoad64 { .. }
+            | &Inst::VecLoadF64Lane { .. }
             | &Inst::FpuLoad128 { .. }
             | &Inst::FpuLoadP64 { .. }
             | &Inst::FpuLoadP128 { .. }
@@ -2766,6 +2772,11 @@ impl Inst {
                 let rd = pretty_print_vreg_vector(rd.to_reg(), VectorSize::Size8x16);
                 let ri = pretty_print_vreg_vector(ri, VectorSize::Size8x16);
                 format!("tbx {rd}, {ri}, {{ {rn}, {rn2} }}, {rm}")
+            }
+            &Inst::VecLoadF64Lane { rd, rn, idx, .. } => {
+                let rd = pretty_print_reg(rd.to_reg());
+                let rn = pretty_print_reg(rn);
+                format!("ld1 {{ {rd}.d }}[{idx}], [{rn}]")
             }
             &Inst::VecLoadReplicate { rd, rn, size, .. } => {
                 let rd = pretty_print_vreg_vector(rd.to_reg(), size);

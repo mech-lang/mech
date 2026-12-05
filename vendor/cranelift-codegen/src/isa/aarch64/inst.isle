@@ -839,6 +839,14 @@
         (size VectorSize)
         (flags MemFlags))
 
+       ;; Load one F64 lane, keeping the other lane of ri.
+       (VecLoadF64Lane
+        (rd WritableReg)
+        (ri Reg)
+        (rn Reg)
+        (idx u8)
+        (flags MemFlags))
+
        ;; Vector conditional select, 128 bit.  A synthetic instruction, which generates a 4-insn
        ;; control-flow diamond.
        (VecCSel
@@ -3907,6 +3915,12 @@
 (rule (ld1r src size flags)
       (let ((dst WritableReg (temp_writable_reg $I8X16))
             (_ Unit (emit (MInst.VecLoadReplicate dst src size flags))))
+        dst))
+
+(decl ld1_f64_lane (Reg Reg u8 MemFlags) Reg)
+(rule (ld1_f64_lane vector address lane flags)
+      (let ((dst WritableReg (temp_writable_reg $F64X2))
+            (_ Unit (emit (MInst.VecLoadF64Lane dst vector address lane flags))))
         dst))
 
 (decl pure is_pic () bool)

@@ -16,7 +16,7 @@ const MIN_COLUMNS: i64 = 12;
 pub(in crate::native_artifact::program) const SCRATCH_BYTES: usize =
     MAX_TERMS as usize * BYTES_PER_TERM as usize;
 
-fn interleave(b: &mut FunctionBuilder<'_>, a: Value, c: Value) -> [Value; 2] {
+pub(super) fn interleave(b: &mut FunctionBuilder<'_>, a: Value, c: Value) -> [Value; 2] {
     let flags = MemFlags::new().with_endianness(Endianness::Little);
     let a = b.ins().bitcast(types::I8X16, flags, a);
     let c = b.ins().bitcast(types::I8X16, flags, c);

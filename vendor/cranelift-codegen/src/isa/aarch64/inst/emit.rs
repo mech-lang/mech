@@ -2929,6 +2929,19 @@ impl Inst {
             } => {
                 sink.put4(enc_vec_float_elem(0b1001, rd, rn, rm, size, idx));
             }
+            &Inst::VecLoadF64Lane { rd, ri, rn, idx, flags } => {
+                debug_assert_eq!(rd.to_reg(), ri);
+                debug_assert!(idx < 2);
+                if let Some(trap_code) = flags.trap_code() {
+                    sink.add_trap(trap_code);
+                }
+                sink.put4(
+                    0x0d40_8400
+                        | (u32::from(idx) << 30)
+                        | (machreg_to_gpr(rn) << 5)
+                        | machreg_to_vec(rd.to_reg()),
+                );
+            }
             &Inst::VecLoadReplicate {
                 rd,
                 rn,

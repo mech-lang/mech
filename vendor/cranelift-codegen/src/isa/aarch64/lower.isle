@@ -2714,6 +2714,11 @@
 
 ;;;; Rules for loads ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+(rule (lower (load_f64x2_strided _ (little_or_native_endian flags) address (offset32 offset)))
+      (let ((first Reg (aarch64_fpuload64 (amode $F64 address 0) flags))
+            (second Reg (amode_add address offset)))
+        (ld1_f64_lane first second 1 flags)))
+
 (rule (lower (load_f64x2_pair _ (little_or_native_endian flags) address offset))
       (aarch64_loadp128 (pair_amode128 address offset) flags))
 

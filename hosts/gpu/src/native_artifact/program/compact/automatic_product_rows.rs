@@ -241,8 +241,6 @@ impl<'a> Schedule<'a> {
         let producer_matrix = self.producer.matrix_leaves(&leaves);
         let consumer_matrix = self.consumer.matrix_leaves(&leaves);
         let row_pair = b.create_block();
-        let replay = b.create_block();
-        b.set_cold_block(replay);
         let written = b.create_block();
         let done = b.create_block();
         let pairs = b.ins().iconst(types::I64, (exact.output[0] / 2) as i64);
@@ -270,28 +268,49 @@ impl<'a> Schedule<'a> {
         let consumer = CompactProductCell {
             ops: &self.consumer.epilogue.ops, inputs: &bias, transposed_left: false,
         };
-        use numeric_product::PairOperands::{Indexed, IndexedWithReplay, SourceOrder};
-        b.func.aarch64_indexed_product_loads = true;
-        // A swapped multiplication can change the payload only of a NaN.
-        // A producer NaN propagates through its arithmetic epilogue and the
-        // consumer's complete ordered sum. Check that sum before publishing
-        // this pair. Replay both products into their same private storage.
-        for (producer_operands, consumer_operands) in [
-            (Indexed, IndexedWithReplay(replay)),
-            (SourceOrder, SourceOrder),
-        ] {
+        // The target lane load needs a representable row displacement.
+        // Its address calculation and the final layout shuffles trade
+        // against a coefficient load per consumer term and the NaN guard.
+        let interleave_rows = producer_matrix.is_empty()
+            && terms <= inner + 6
+            && i32::try_from(terms * 8).is_ok();
+        if interleave_rows {
             let produced = b.create_block();
-            numeric_product::emit_peeled_full_width_pair(
-                b, left, coefficients, scratch, width as i64, terms as i64, &producer,
-                producer_operands, produced,
+            numeric_product::emit_interleaved_row_pair(
+                b, left, coefficients, scratch, width as i64, terms as i64,
+                &producer, false, produced,
             );
             b.switch_to_block(produced);
-            numeric_product::emit_peeled_full_width_pair(
-                b, scratch, right, destination, columns as i64, inner as i64, &consumer,
-                consumer_operands, written,
+            numeric_product::emit_interleaved_row_pair(
+                b, scratch, right, destination, columns as i64, inner as i64,
+                &consumer, true, written,
             );
-            if matches!(producer_operands, Indexed) {
-                b.switch_to_block(replay);
+        } else {
+            let replay = b.create_block();
+            b.set_cold_block(replay);
+            use numeric_product::PairOperands::{Indexed, IndexedWithReplay, SourceOrder};
+            b.func.aarch64_indexed_product_loads = true;
+            // A swapped multiplication can change the payload only of a NaN.
+            // A producer NaN propagates through its arithmetic epilogue and the
+            // consumer's complete ordered sum. Check that sum before publishing
+            // this pair. Replay both products into their same private storage.
+            for (producer_operands, consumer_operands) in [
+                (Indexed, IndexedWithReplay(replay)),
+                (SourceOrder, SourceOrder),
+            ] {
+                let produced = b.create_block();
+                numeric_product::emit_peeled_full_width_pair(
+                    b, left, coefficients, scratch, width as i64, terms as i64, &producer,
+                    producer_operands, produced,
+                );
+                b.switch_to_block(produced);
+                numeric_product::emit_peeled_full_width_pair(
+                    b, scratch, right, destination, columns as i64, inner as i64, &consumer,
+                    consumer_operands, written,
+                );
+                if matches!(producer_operands, Indexed) {
+                    b.switch_to_block(replay);
+                }
             }
         }
         b.switch_to_block(written);

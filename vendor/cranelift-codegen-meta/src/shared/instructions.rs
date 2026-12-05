@@ -783,6 +783,26 @@ pub(crate) fn define(
     let pair_vector: &TypeVar = &LaneType::from(types::Float::F64).by(2).into();
     ig.push(
         Inst::new(
+            "load_f64x2_strided",
+            r#"
+        Form an F64x2 vector by loading the lower lane at ``p`` and then the
+        upper lane at ``p + Offset``. Both spans must permit the same memory
+        flags. The loads are ordinary non-atomic memory reads.
+        This instruction is currently used by the AArch64 backend.
+        "#,
+            &formats.load,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("p", iAddr),
+            Operand::new("Offset", &imm.offset32),
+        ])
+        .operands_out(vec![Operand::new("vector", pair_vector)])
+        .can_load(),
+    );
+
+    ig.push(
+        Inst::new(
             "load_f64x2_pair",
             r#"
         Load two consecutive F64x2 vectors starting at ``p + Offset``.
