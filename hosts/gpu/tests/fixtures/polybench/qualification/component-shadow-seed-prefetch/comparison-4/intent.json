@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shadow-seed-prefetch-confirm-four",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/intent.md",
+      "sha256": "a72b789d341c7716633d49ca7035776684ed543162b3e76c56e3b34f28382f5a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/measured.patch",
+      "sha256": "bfc19a99ea51f28e357c58aa54163a42a3c2a47005e3d352ba7a7eef12275002"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/focused-scope.json",
+      "sha256": "4ac8c2d2963cfff77f91041582fbcbafcdda513340faf5e9db059c310672c6b6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/physical-work.json",
+      "sha256": "1fe129aadc8acef30acfcf40a7baf2160d71b449279a0954605cc127aa4c1adf"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/gram-replay/receipt.json",
+      "sha256": "5dd12a3c09524606938dc3539bd9f6574f8a597c493129a977e209ef7e2952ab"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/build.log",
+      "sha256": "7de3d9e7424d1172858875eb6083d2734d11fcdf3cbca9c7737b33534444432b"
+    }
+  ],
+  "hypothesis": "# Start proved private seed transfers earlier\n\nThe paired cache diagnostic identified constant-shape result allocation and inherited seed copies as sensitive to the pre-call sweep. Issue bounded AArch64 read hints for distinct row starts of the inherited source regions before the result group reservation. After reservation, issue write hints for the corresponding private rows. The signals can overlap independent cache misses with allocation and early copies inside the existing timed call.\n\nPrefer row spacing large enough to reach distinct 128-byte regions. Cap each prefix at eight hints and cover only fixed F64 banks with proved complete-column seeding. Keep the checked admission, copy schedule, arithmetic, and publication. The exact disassembly and reached counters should show the new hints and identical numerical code. Measure the existing whole and compiled-entry boundaries against the published Mech workers and fresh strict C.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

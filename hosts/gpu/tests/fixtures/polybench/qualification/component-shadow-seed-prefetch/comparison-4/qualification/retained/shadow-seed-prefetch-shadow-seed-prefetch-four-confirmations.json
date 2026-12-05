@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.051573385746841,
+        "new_ratio": 1.0103478279826041,
+        "speedup_percent": 4.0803331904571305,
+        "interval95_percent": [
+          1.7414841886123522,
+          6.654153544324659
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.051573385746841,
+        "new_ratio": 1.0103478279826041,
+        "speedup_percent": 4.0803331904571305,
+        "interval95_percent": [
+          1.7414841886123522,
+          6.654153544324659
+        ]
+      }
+    },
+    "campaigns": [
+      "shadow-seed-prefetch",
+      "shadow-seed-prefetch-recheck",
+      "shadow-seed-prefetch-confirm-three",
+      "shadow-seed-prefetch-confirm-four"
+    ],
+    "observation_sha256": [
+      "c9bc87280dfd60205c97311aa7ff0152c07b2a49912556d537ceaba55044615c",
+      "b8e52f3a04f215ffcc87df7c2b300fc88fcb7697645e248a20a94b11e094ebc0",
+      "e956944fbd0ba9f4bede0444104a6602958637e98bbbe889bca9b114fdff5f86",
+      "ee0e2fe629b345425e50393a369d706c15c5d448d12142d343b2530d2e824988"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 0.9969790927172675,
+        "new_ratio": 0.9893988783820982,
+        "speedup_percent": 0.7661434130150635,
+        "interval95_percent": [
+          -2.35551293909384,
+          3.4047241304520526
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9969790927172675,
+        "new_ratio": 0.9893988783820982,
+        "speedup_percent": 0.7661434130150635,
+        "interval95_percent": [
+          -2.35551293909384,
+          3.4047241304520526
+        ]
+      }
+    },
+    "campaigns": [
+      "shadow-seed-prefetch",
+      "shadow-seed-prefetch-recheck",
+      "shadow-seed-prefetch-confirm-three",
+      "shadow-seed-prefetch-confirm-four"
+    ],
+    "observation_sha256": [
+      "180fe31a9b357e88b74f2b38dcb87e91711404efbbcee1fd499455d277445882",
+      "4e9bc6d1fbad4cdc91f2207c6bd4af9f6f7c063ead942e23ca9fb934d7548fa7",
+      "08c68f7bff74a6f84778981d6647ab776324da05940f808961c17f270f065549",
+      "023db58becf293bfb8c15e773612421fd7a27ab7bfebb24f9732a0515672fb04"
+    ]
+  }
+}

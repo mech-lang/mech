@@ -1,0 +1,110 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the compiler prefetch after the optimization-only comparisons. Gram\u2013Schmidt complete calls moved from 1.052\u00d7 to 1.010\u00d7 C (+4.08%, 95% interval +1.74% to +6.65%). The compiled-entry estimate moved from 0.997\u00d7 to 0.989\u00d7 C (+0.77%, with the interval spanning zero).",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/compiler",
+      "sha256": "42dba2f0609567248c0184cc6895f8edf9a161995d053285a5b64b25dfcfe9c2"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/compiler",
+      "sha256": "2c08fbd52cf85887ba890240d75499f248878e2cde581bf7511d3c7d9589f9f6"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/intent.json",
+    "sha256": "23ed5b2952f3587e39bb4a9ebee9a84853fa477a3564be8a346ff7328e7773f3"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/plan.json",
+    "sha256": "6f9f4e03ffe243d411ef7dd47f60703f2beeb10398de7ed8dd695fb0fad02a70"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/screen-whole/result.json",
+        "sha256": "fd8638e31ff882e536f45a4cf987f429b711bfc27bc8e089e5f7b912bf1889be"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/screen-whole/observations.jsonl",
+        "sha256": "df72d27880b8531f86cacf3aedb1fd24d65c1bbde5038736789c6256bb9c16bd"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/screen-entry/result.json",
+        "sha256": "e940d83cfea7310e4a8af9deaaedd43bb3366d0fdd99e59c12df5fc5b34803af"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/screen-entry/observations.jsonl",
+        "sha256": "04cd3c2954d7de297cc0068d65dbdfa4583c36e6a3b9460208e589a247e55f6e"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/confirm-whole/result.json",
+        "sha256": "6a31d3877a9599fcbe2a6abc7b4ceb0b57e2893518482d228334b8b99640367b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/confirm-whole/observations.jsonl",
+        "sha256": "b8e52f3a04f215ffcc87df7c2b300fc88fcb7697645e248a20a94b11e094ebc0"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/confirm-entry/result.json",
+        "sha256": "3d147624c1987a6ded4314e1efd42e578c500db7eeaabf83fc9fd5a507b1673a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck/confirm-entry/observations.jsonl",
+        "sha256": "4e9bc6d1fbad4cdc91f2207c6bd4af9f6f7c063ead942e23ca9fb934d7548fa7"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/measured.patch",
+      "sha256": "bfc19a99ea51f28e357c58aa54163a42a3c2a47005e3d352ba7a7eef12275002"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/focused-scope.json",
+      "sha256": "4ac8c2d2963cfff77f91041582fbcbafcdda513340faf5e9db059c310672c6b6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/physical-work.json",
+      "sha256": "1fe129aadc8acef30acfcf40a7baf2160d71b449279a0954605cc127aa4c1adf"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/gram-replay/receipt.json",
+      "sha256": "5dd12a3c09524606938dc3539bd9f6574f8a597c493129a977e209ef7e2952ab"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/projection-7x10-reordered/receipt.json",
+      "sha256": "a9e11027aed70025ee0f3239da42ab3c809ea2cf7df9b1c269a665ed3793f393"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/projection-7x11/receipt.json",
+      "sha256": "7c78fe1ad0ef6d3e1a23acff48edab0afa0fe8bf7f84b1cfca4c9c7514bd071c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/projection-6x8-alias/receipt.json",
+      "sha256": "38757462ca287d9ec9f5c867b8f0115bb3986cddf9313a1c115085e6a41d3c70"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/shadow-seed-prefetch-four-confirmations.json",
+      "sha256": "44121532b0455c0099884f840161864fd2149ef4c1baae4f22c0f9315c01037d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/hint-crossover/actors.json",
+      "sha256": "a2f0a37d7aedab7c8734cc30d2f79bb3bb6c54345f1dd84932675d5ce7a8fd6a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/hint-crossover/summary.json",
+      "sha256": "ff627682f08359a55e7b1f44405e95443dfb6763a8d8f811e065c0c1919b828d"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
