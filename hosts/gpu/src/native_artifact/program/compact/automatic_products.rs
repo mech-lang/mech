@@ -372,7 +372,12 @@ fn body<M: Module>(
         }
         if let Some(schedule) = row_tiling {
             let rows = b.block_params(entry)[2];
-            schedule.emit(&mut b, plan, packet, out, rows, bytes, &pointers, allow_packed_rows)?;
+            let at = plan.inputs.len();
+            let shape = [
+                load(&mut b, packet, at + 1)?, load(&mut b, packet, at + 2)?,
+                load(&mut b, packet, at + 4)?, load(&mut b, packet, at + 5)?,
+            ];
+            schedule.emit(&mut b, plan, shape, out, rows, bytes, &pointers, allow_packed_rows)?;
         } else if stream_column {
             let [producer, consumer] = plan.steps.as_slice() else {
                 return Err(backend("streamed product requires two ordered products"));
@@ -530,7 +535,7 @@ fn wrapper<M: Module>(
     body: FuncId,
     streamed_body: Option<FuncId>,
     packed: Option<(FuncId, (usize, usize, usize))>,
-    row_tiled: bool,
+    row_schedule: Option<row_tiles::Schedule<'_>>,
     fallback: Option<FuncId>,
 ) -> Result<Json, NativeCompileError> {
     let signature = signature(module, 3, 2);
@@ -547,6 +552,7 @@ fn wrapper<M: Module>(
         b.switch_to_block(entry);
         let args = b.block_params(entry).to_vec();
         let normal = fallback.is_some();
+        let row_tiled = row_schedule.is_some();
         // Both admitted schedules fully overwrite the terminal product bank.
         let terminal_product_inputs = if row_tiled || packed.is_some() {
             plan.inputs.iter().filter(|port| port.matrix).try_fold(0u64, |mask, port| {
@@ -709,41 +715,56 @@ fn wrapper<M: Module>(
             }
             (function, eligible)
         });
-        let packet = frame(&mut b, ready.arguments.len() * 8)?;
-        for (i, arg) in ready.arguments.into_iter().enumerate() {
-            b.ins().store(MemFlags::new(), arg, packet, offset(i)?);
-        }
-        let kernel = module.declare_func_in_func(body, b.func);
-        if let Some((single, streamed_body)) = ready.streamed_column.zip(streamed_body) {
-            let stream = b.create_block();
-            let buffered = b.create_block();
-            let complete = b.create_block();
-            b.ins().brif(single, stream, &[], buffered, &[]);
-            b.switch_to_block(stream);
-            let streamed = module.declare_func_in_func(streamed_body, b.func);
-            b.ins().call(streamed, &[packet, pointer]);
-            b.ins().jump(complete, &[]);
-            b.switch_to_block(buffered);
-            b.ins().call(kernel, &[packet, pointer]);
-            b.ins().jump(complete, &[]);
-            b.switch_to_block(complete);
-        } else if let Some((packed_body, eligible)) = packed {
-            let alternate = b.create_block();
-            let ordinary = b.create_block();
-            let complete = b.create_block();
-            b.ins().brif(eligible, alternate, &[], ordinary, &[]);
-            b.switch_to_block(alternate);
-            let packed = module.declare_func_in_func(packed_body, b.func);
-            b.ins().call(packed, &[packet, pointer, ready.result.rows]);
-            b.ins().jump(complete, &[]);
-            b.switch_to_block(ordinary);
-            b.ins().call(kernel, &[packet, pointer]);
-            b.ins().jump(complete, &[]);
-            b.switch_to_block(complete);
-        } else if row_tiled {
-            b.ins().call(kernel, &[packet, pointer, ready.result.rows]);
+        if let Some(schedule) = row_schedule.filter(|_| inline_result) {
+            // The checked adapter already has the admitted geometry and input
+            // SSA values. The numerical schedule can consume them directly.
+            let at = plan.inputs.len();
+            let [producer_columns, producer_inner, columns, inner] =
+                [1, 2, 4, 5].map(|lane| ready.arguments[at + lane]);
+            let pointers = plan.inputs.iter().zip(&ready.arguments)
+                .map(|(port, &value)| (port.value, value)).collect();
+            let allow_packed = module.isa().name() == "aarch64" && cfg!(target_endian = "little");
+            schedule.emit(
+                &mut b, plan, [producer_columns, producer_inner, columns, inner],
+                pointer, ready.result.rows, bytes, &pointers, allow_packed,
+            )?;
         } else {
-            b.ins().call(kernel, &[packet, pointer]);
+            let packet = frame(&mut b, ready.arguments.len() * 8)?;
+            for (i, arg) in ready.arguments.into_iter().enumerate() {
+                b.ins().store(MemFlags::new(), arg, packet, offset(i)?);
+            }
+            let kernel = module.declare_func_in_func(body, b.func);
+            if let Some((single, streamed_body)) = ready.streamed_column.zip(streamed_body) {
+                let stream = b.create_block();
+                let buffered = b.create_block();
+                let complete = b.create_block();
+                b.ins().brif(single, stream, &[], buffered, &[]);
+                b.switch_to_block(stream);
+                let streamed = module.declare_func_in_func(streamed_body, b.func);
+                b.ins().call(streamed, &[packet, pointer]);
+                b.ins().jump(complete, &[]);
+                b.switch_to_block(buffered);
+                b.ins().call(kernel, &[packet, pointer]);
+                b.ins().jump(complete, &[]);
+                b.switch_to_block(complete);
+            } else if let Some((packed_body, eligible)) = packed {
+                let alternate = b.create_block();
+                let ordinary = b.create_block();
+                let complete = b.create_block();
+                b.ins().brif(eligible, alternate, &[], ordinary, &[]);
+                b.switch_to_block(alternate);
+                let packed = module.declare_func_in_func(packed_body, b.func);
+                b.ins().call(packed, &[packet, pointer, ready.result.rows]);
+                b.ins().jump(complete, &[]);
+                b.switch_to_block(ordinary);
+                b.ins().call(kernel, &[packet, pointer]);
+                b.ins().jump(complete, &[]);
+                b.switch_to_block(complete);
+            } else if row_tiled {
+                b.ins().call(kernel, &[packet, pointer, ready.result.rows]);
+            } else {
+                b.ins().call(kernel, &[packet, pointer]);
+            }
         }
         if let Some(view) = output {
             if let Some(storage) = &storage {
@@ -852,7 +873,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         math,
         streamed_body,
         packed_dispatch,
-        row_tiling.is_some(),
+        row_tiling,
         Some(fallback),
     )?;
     let direct = wrapper(
@@ -866,7 +887,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         math,
         streamed_body,
         packed_dispatch,
-        row_tiling.is_some(),
+        row_tiling,
         None,
     )?;
     let mut info = json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,

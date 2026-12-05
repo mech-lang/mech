@@ -1,6 +1,6 @@
 //! Reuse one producer row band before advancing to its next consumer rows.
 use super::super::storage::{ProductEpilogue, Step};
-use super::{Placement, Plan, frame, load};
+use super::{Placement, Plan, frame};
 use crate::native_artifact::{
     NativeCompileError,
     program::{
@@ -101,18 +101,13 @@ impl<'a> Schedule<'a> {
         self,
         b: &mut FunctionBuilder<'_>,
         plan: &Plan,
-        packet: Value,
+        [producer_columns, producer_inner, columns, inner]: [Value; 4],
         output: Value,
         rows: Value,
         bytes: usize,
         pointers: &BTreeMap<u32, Value>,
         allow_packed: bool,
     ) -> Result<(), NativeCompileError> {
-        let at = plan.inputs.len();
-        let producer_columns = load(b, packet, at + 1)?;
-        let producer_inner = load(b, packet, at + 2)?;
-        let columns = load(b, packet, at + 4)?;
-        let inner = load(b, packet, at + 5)?;
         let leaves = plan
             .inputs
             .iter()
