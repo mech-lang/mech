@@ -4,6 +4,8 @@ use sha2::{Digest, Sha256};
 
 pub(crate) const MAGIC: &[u8; 8] = b"MCCTRT01";
 pub(crate) const MAGIC_V2: &[u8; 8] = b"MCCTRT02";
+pub(crate) const MAGIC_V3: &[u8; 8] = b"MCCTRT03";
+pub(crate) const DESTINATION_HEADER: usize = 200;
 pub(crate) const ITERATION_HEADER: usize = 184;
 pub(crate) const HEADER: usize = 136;
 pub(crate) const PORT: usize = 56;
@@ -109,12 +111,13 @@ impl CompactPort {
     }
 }
 
-pub(crate) fn digest(bytes: &[u8]) -> [u8; 32] {
+pub(crate) fn digest(bytes: &[u8], version: u64) -> [u8; 32] {
     let mut hash = Sha256::new();
-    let domain = if bytes.starts_with(MAGIC_V2) {
-        b"mech.checked-compact.contract.v2\0"
-    } else {
-        b"mech.checked-compact.contract.v1\0"
+    let domain = match version {
+        1 => b"mech.checked-compact.contract.v1\0",
+        2 => b"mech.checked-compact.contract.v2\0",
+        3 => b"mech.checked-compact.contract.v3\0",
+        _ => unreachable!("validated compact contract version"),
     };
     hash.update(domain);
     hash.update(bytes);
@@ -136,6 +139,7 @@ impl<'a> CompactContract<'a> {
         let header = match (&bytes[..8], word(bytes, 8), policy) {
             (magic, VERSION, WORK_POLICY) if magic == MAGIC => HEADER,
             (magic, 2, 2) if magic == MAGIC_V2 => ITERATION_HEADER,
+            (magic, 3, 3) if magic == MAGIC_V3 => DESTINATION_HEADER,
             _ => return Err(E::Contract),
         };
         let target = host_target_tag().ok_or(E::Target)?;
@@ -181,14 +185,25 @@ impl<'a> CompactContract<'a> {
             return Err(E::Contract);
         }
         if let Some(bound) = view.iteration_work() {
-            if count != 1
-                || word(bytes, HEADER) != 0
+            let payload = word(bytes, HEADER);
+            let valid_role = |index: u64| {
+                index < count as u64
+                    && view
+                        .input(index as usize)
+                        .is_some_and(CompactPort::admits_byte_row)
+            };
+            let valid_roles = if policy == 2 {
+                count == 1 && payload == 0 && valid_role(payload)
+            } else {
+                let prefix = word(bytes, 144);
+                count >= 2 && prefix != payload && valid_role(prefix) && valid_role(payload)
+            };
+            if !valid_roles
                 || !view.uses_heap()
-                || view.input(0).is_none_or(|port| !port.admits_byte_row())
                 || !output.admits_byte_row()
                 || bound.chunk == 0
                 || bound.pass == 0
-                || wrapper_work(1, true).and_then(|w| w.checked_add(bound.pass))
+                || wrapper_work(count as u64, true).and_then(|w| w.checked_add(bound.pass))
                     != Some(view.fixed_work())
             {
                 return Err(E::Contract);
@@ -205,19 +220,29 @@ impl<'a> CompactContract<'a> {
         word(self.bytes, 64)
     }
     fn header(self) -> usize {
-        if self.format_version() == 2 {
-            ITERATION_HEADER
-        } else {
-            HEADER
+        match self.format_version() {
+            1 => HEADER,
+            2 => ITERATION_HEADER,
+            3 => DESTINATION_HEADER,
+            _ => unreachable!("validated compact contract version"),
         }
     }
     pub(super) fn iteration_work(self) -> Option<super::iteration_work::IterationWork> {
-        (self.format_version() == 2).then(|| super::iteration_work::IterationWork {
-            chunk: word(self.bytes, 144),
-            growth: word(self.bytes, 152),
-            pass: word(self.bytes, 160),
-            prefix_copies: word(self.bytes, 168),
-            span_copies: word(self.bytes, 176),
+        let (chunk, outside, growth) = match self.format_version() {
+            1 => return None,
+            2 => (144, 0, 152),
+            3 => (152, word(self.bytes, 160), 168),
+            _ => unreachable!("validated compact contract version"),
+        };
+        Some(super::iteration_work::IterationWork {
+            payload_port: word(self.bytes, HEADER) as usize,
+            prefix_port: (self.format_version() == 3).then(|| word(self.bytes, 144) as usize),
+            chunk: word(self.bytes, chunk),
+            outside_growth: outside,
+            growth: word(self.bytes, growth),
+            pass: word(self.bytes, growth + 8),
+            prefix_copies: word(self.bytes, growth + 16),
+            span_copies: word(self.bytes, growth + 24),
         })
     }
     pub fn input_count(self) -> usize {

@@ -3,6 +3,7 @@ mod admission;
 mod bounded;
 pub(in crate::native_artifact::program) mod inventory;
 mod lineage;
+mod prefix;
 pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
 mod selected_loop;
@@ -162,20 +163,16 @@ impl CheckedDefinition {
             bounded.map(|b| &b.sites),
             observation.as_deref_mut(),
         )?;
-        let policy = if bounded.is_some() {
-            2u64
-        } else {
-            contract::WORK_POLICY
+        let (magic, policy) = match bounded {
+            Some(b) if b.prefix_port.is_some() => (contract::MAGIC_V3, 3u64),
+            Some(_) => (contract::MAGIC_V2, 2),
+            None => (contract::MAGIC, contract::WORK_POLICY),
         };
         limit("stack_bytes", r.stack, self.limits.max_stack_bytes)?;
         limit("code_bytes", r.code, self.limits.max_code_bytes)?;
         let target = host_target_tag().ok_or(NativeCompileError::UnsupportedHost)?;
         let mut bytes = Vec::new();
-        bytes.extend(if bounded.is_some() {
-            contract::MAGIC_V2
-        } else {
-            contract::MAGIC
-        });
+        bytes.extend(magic);
         bytes.extend(policy.to_le_bytes());
         bytes.extend(target);
         bytes.extend(invocation_abi::fingerprint(target, policy));
@@ -199,14 +196,15 @@ impl CheckedDefinition {
         }
         if let Some(b) = bounded {
             let proof = &b.proof;
-            for word in [
-                proof.input_port as u64,
-                proof.chunk,
-                b.growth,
-                r.work,
-                r.prefixes,
-                r.spans,
-            ] {
+            bytes.extend((proof.input_port as u64).to_le_bytes());
+            if let Some(prefix) = b.prefix_port {
+                bytes.extend((prefix as u64).to_le_bytes());
+            }
+            bytes.extend(proof.chunk.to_le_bytes());
+            if b.prefix_port.is_some() {
+                bytes.extend(b.outside_growth.to_le_bytes());
+            }
+            for word in [b.growth, r.work, r.prefixes, r.spans] {
                 bytes.extend(word.to_le_bytes())
             }
             if let Some(report) = observation {
@@ -216,6 +214,11 @@ impl CheckedDefinition {
                     "length_input": proof.input_port, "span_sites": proof.spans,
                     "K": proof.chunk, "G": b.growth, "F": r.work, "Cp": r.prefixes, "Cs": r.spans
                 });
+                if let Some(prefix) = b.prefix_port {
+                    let facts = &mut report["clipped_progress"];
+                    facts["prefix_input"] = prefix.into();
+                    facts["B"] = b.outside_growth.into();
+                }
             }
         }
         for &CompactPort {
@@ -237,9 +240,14 @@ impl CheckedDefinition {
                 bytes.extend(word.to_le_bytes())
             }
         }
-        CompactContract::parse(&bytes)
+        let validated = CompactContract::parse(&bytes)
             .map_err(|_| invalid("inconsistent compiled compact contract"))?;
-        let record = adapter::record(m, &bytes, &contract::digest(&bytes), entry)?;
+        let record = adapter::record(
+            m,
+            &bytes,
+            &contract::digest(&bytes, validated.format_version()),
+            entry,
+        )?;
         m.export_record(record, &self.symbol);
         Ok(bytes)
     }

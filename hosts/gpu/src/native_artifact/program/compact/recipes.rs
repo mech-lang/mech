@@ -54,6 +54,28 @@ fn check_width(layout: &Layout, output: Value, count: usize) -> Result<(), Nativ
     }
     Ok(())
 }
+pub(super) fn uses_buffer_recipe(operation: Primitive) -> bool {
+    matches!(
+        operation,
+        Primitive::MapNew
+            | Primitive::MapInsert
+            | Primitive::MapContainsKey
+            | Primitive::MapKeyAccess
+            | Primitive::StringHistogram
+            | Primitive::StringMapKeys
+            | Primitive::StringMapValues
+            | Primitive::SequenceWithCapacity
+            | Primitive::SequenceReserve
+            | Primitive::SequenceAppend
+            | Primitive::SequenceAppendLeBytes
+            | Primitive::SequenceAppendSublist
+            | Primitive::SequenceClear
+            | Primitive::MatrixIndexedReplace
+            | Primitive::MatrixHorizontal(1..=2)
+            | Primitive::MatrixConversion
+    )
+}
+
 pub(super) fn derive(
     plan: &Plan,
     layout: &Layout,
@@ -210,26 +232,7 @@ pub(super) fn derive(
                     output: *output,
                 }
             }
-            operation @ (Primitive::MapNew
-            | Primitive::MapInsert
-            | Primitive::MapContainsKey
-            | Primitive::MapKeyAccess
-            | Primitive::StringHistogram
-            | Primitive::StringMapKeys
-            | Primitive::StringMapValues) => Recipe::Buffer {
-                operation,
-                operands: operands.clone(),
-                output: *output,
-            },
-            operation @ (Primitive::SequenceWithCapacity
-            | Primitive::SequenceReserve
-            | Primitive::SequenceAppend
-            | Primitive::SequenceAppendLeBytes
-            | Primitive::SequenceAppendSublist
-            | Primitive::SequenceClear
-            | Primitive::MatrixIndexedReplace
-            | Primitive::MatrixHorizontal(1..=2)
-            | Primitive::MatrixConversion) => Recipe::Buffer {
+            operation if uses_buffer_recipe(operation) => Recipe::Buffer {
                 operation,
                 operands: operands.clone(),
                 output: *output,

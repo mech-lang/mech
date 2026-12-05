@@ -367,6 +367,7 @@ impl TerminalAppends {
         owners: &OwnerFlow,
         initial: &BTreeMap<usize, Initial>,
         finishes: &[Option<(usize, usize, bool)>],
+        borrowed_destination: bool,
     ) -> Option<Self> {
         let [output] = flow.outputs.as_slice() else {
             return None;
@@ -523,6 +524,11 @@ impl TerminalAppends {
             })();
             match path {
                 Ok(()) => {
+                    // The terminal helper has no certified payload-span copy. These lengths
+                    // use the ordinary checked loop, whose selected copies retain provenance.
+                    if borrowed_destination && state.span.is_some() {
+                        continue;
+                    }
                     let Some(lengths) = lengths else { continue };
                     routes.push(Route {
                         lengths,

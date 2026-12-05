@@ -78,7 +78,7 @@ impl NativeCompactModule {
         // SAFETY: the caller established lifetime, provenance and extent for both immutable relocations.
         let bytes = unsafe { core::slice::from_raw_parts(self.contract, len) };
         let contract = CompactContract::parse(bytes)?;
-        if contract::digest(bytes) != unsafe { *self.binding } {
+        if contract::digest(bytes, contract.format_version()) != unsafe { *self.binding } {
             return Err(CompactLinkError::Binding);
         }
         Ok(contract)

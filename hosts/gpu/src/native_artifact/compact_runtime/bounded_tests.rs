@@ -5,9 +5,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-#[path = "../../../tests/support/compact_backing_probe.rs"]
-mod compact_backing_probe;
-use compact_backing_probe::measured;
+use super::backing_probe::measured;
 
 thread_local! {
     static DENY_AFTER: Cell<Option<usize>> = const { Cell::new(None) };

@@ -111,7 +111,7 @@ fn malformed_contract_fields_and_extents_are_rejected() {
         bytes.resize(n, 0);
         assert!(CompactContract::parse(&bytes).is_err())
     }
-    assert_ne!(digest(&good), digest(&good[..good.len() - 1]));
+    assert_ne!(digest(&good, 1), digest(&good[..good.len() - 1], 1));
 }
 
 #[test]
@@ -177,4 +177,60 @@ fn invalid_result_is_private_work_stays_charged_and_backing_is_released() {
             Some(CompactOutput::Scalar(NativeScalarValue::U64(44)))
         ));
     }
+}
+
+#[test]
+fn destination_preflight_uses_indexed_loans_and_preserves_publication() {
+    use crate::native_artifact::compact_runtime::backing_probe::measured;
+    let mut b = super::iteration_tests::v3();
+    let p = stub(b.clone(), invalid_bool);
+    let account = ManagedMemoryBudget::new(8192);
+    let mut meter = NativeWorkMeter::new(50_000).unwrap();
+    let mut out = Some(CompactOutput::Scalar(NativeScalarValue::U64(91)));
+    let payload = [5u8; 8];
+    let prefix = [9, 8];
+    let args = |extra| {
+        [
+            CompactInput::bytes(extra),
+            CompactInput::bool(true),
+            CompactInput::bytes(&prefix),
+            CompactInput::bytes(&payload),
+        ]
+    };
+    let a = [42u8; 4096];
+    assert_eq!(p.requirements(&args(&a[..1])), p.requirements(&args(&a)));
+    ENTERED.with(|v| v.set(0));
+    let mut wrong = args(&a);
+    wrong[2] = CompactInput::bytes(&[]);
+    let (refusal, probe) =
+        measured(|| p.invoke_into(&wrong, &mut meter, &account, Default::default(), &mut out));
+    assert_eq!(probe.attempts, 0);
+    assert_eq!(
+        refusal,
+        Err(CompactInvocationError::ArgumentShape {
+            index: 2,
+            columns: 0
+        })
+    );
+    b[160..168].copy_from_slice(&u64::MAX.to_le_bytes());
+    let overflowing = stub(b, invalid_bool);
+    let (refusal, probe) = measured(|| {
+        overflowing.invoke_into(
+            &args(&a),
+            &mut meter,
+            &account,
+            Default::default(),
+            &mut out,
+        )
+    });
+    assert_eq!(probe.attempts, 0);
+    assert_eq!(refusal, Err(CompactInvocationError::ResourceOverflow));
+    assert_eq!(
+        (meter.used(), account.used_bytes(), ENTERED.with(Cell::get)),
+        (0, 0, 0)
+    );
+    assert!(matches!(
+        out,
+        Some(CompactOutput::Scalar(NativeScalarValue::U64(91)))
+    ));
 }

@@ -66,6 +66,9 @@ pub struct ScratchAudit {
 // cannot be a legal packed level-12 match/header.
 const CACHE_WORDS: usize = 1_500_513;
 
+#[cfg(all(test, feature = "canonical-native-program-runtime"))]
+#[path = "../../../tests/support/compact_backing_probe.rs"]
+pub(in crate::native_artifact) mod backing_probe;
 #[cfg(feature = "canonical-native-program-runtime")]
 mod bounded;
 #[cfg(all(test, feature = "canonical-native-program-runtime"))]
