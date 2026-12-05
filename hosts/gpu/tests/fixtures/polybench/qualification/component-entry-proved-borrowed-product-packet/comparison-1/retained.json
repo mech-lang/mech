@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the checked F64 loan entry and paired SIMD loads on their complete-call evidence. 2mm complete call moved from 0.876\u00d7 to 0.825\u00d7 C (+6.11%, 95% interval +2.09% to +10.12%). Compiled entry moved from 1.171\u00d7 to 1.135\u00d7 C (+3.21%, 95% interval -1.27% to +9.17%).",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/compiler",
+      "sha256": "9ca3b92ad3b6bbf0f53914147d9249eb62019d13a76684f80eeb3dc1dc28c9e6"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/compiler",
+      "sha256": "c6bf38533a33460a8fcb85cf67f447b8fead2c69618567628920ef7e4f31ec35"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/intent.json",
+    "sha256": "90db0cc10d562242bfeb548999b3625dc5009a0e187d2b333c5d40729c461bd4"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/plan.json",
+    "sha256": "007acbf9a6b2f4ede21f519c09528a53f9f88fec89d200d2a7bfc8df6a1a2058"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/screen-whole/result.json",
+        "sha256": "dc36c11e39cc4215d89a8b269a725923a2708d3fc8a6070d24301e8e8fdbfaf6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/screen-whole/observations.jsonl",
+        "sha256": "c9be05bac71263da725c94f414d100c7a0079433a83d677fec5b063858dfc94d"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/screen-entry/result.json",
+        "sha256": "7df26fca54b7707a5bd2639727b9b3ed15f8dff224e3bfc4024f3a5d86c54aa4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/screen-entry/observations.jsonl",
+        "sha256": "98786458668bb5507931dd9b0d187b4f8ca763fe82373c0b79452a79ed63c112"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/confirm-whole/result.json",
+        "sha256": "f31ac320af648fbb90936341c9435618433c5e0cd900d472c3fa46a7f5f1ef4c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/confirm-whole/observations.jsonl",
+        "sha256": "82d7d9f142a4a09b492d82d67fc8f58ae72da6c4ba7df36aee387a11532995b4"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/confirm-entry/result.json",
+        "sha256": "07961635071791e19d52a9b20070c57be77c139a7483ccdb59a6c1bdf23896d8"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet/confirm-entry/observations.jsonl",
+        "sha256": "9f68627a3d82c3b6b69663c94bcbb393607e9899c07b8215070213344c8a5c07"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/physical.json",
+      "sha256": "4dc2a08884eef9c75d2b0434b9f21fd5cbff918ce0f0482aa0abd8a9aeffe6a5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/edge-2mm/qualification.json",
+      "sha256": "e2fd0f9d3627e208c484807a0d7896e91cd0fb250422f0aa8f85828d803f69bc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/candidate.patch",
+      "sha256": "606bef49f86b60118153d4e58f35e30834a7a40df2ff869686566617c471a342"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/absolute-ratios.json",
+      "sha256": "0636df6fe9a3294eadbe6148980be66e1d9bb980f76957d463199e2b907d53fa"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/paired-load-sites.txt",
+      "sha256": "cbd91cdba3348178fa87e56abd4e1d96506db346eb2288be4284b9014a52fd94"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/entry-proved-borrowed-product-packet-four-confirmations.json",
+      "sha256": "7bbe977551cf130914358a0137b176bcccb6d238d57bb5cb38dd81feeb9060e2"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

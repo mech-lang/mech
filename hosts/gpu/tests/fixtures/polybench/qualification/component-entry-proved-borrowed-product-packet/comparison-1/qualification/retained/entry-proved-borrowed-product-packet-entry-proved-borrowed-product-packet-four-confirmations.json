@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 0.8758993738686309,
+        "new_ratio": 0.8254326951898069,
+        "speedup_percent": 6.113966526031445,
+        "interval95_percent": [
+          2.092287667022208,
+          10.120087358752317
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8758993738686309,
+        "new_ratio": 0.8254326951898069,
+        "speedup_percent": 6.113966526031445,
+        "interval95_percent": [
+          2.092287667022208,
+          10.120087358752317
+        ]
+      }
+    },
+    "campaigns": [
+      "entry-proved-borrowed-product-packet",
+      "entry-proved-borrowed-product-packet-recheck",
+      "entry-proved-borrowed-product-packet-confirm-three",
+      "entry-proved-borrowed-product-packet-confirm-four"
+    ],
+    "observation_sha256": [
+      "82d7d9f142a4a09b492d82d67fc8f58ae72da6c4ba7df36aee387a11532995b4",
+      "9d73345981b50b870e5e325d483f060fd62171784cd18878b5772dc81ee55bc6",
+      "40422e03741f6ddd8be89fd044821f58467e021f20f1dc5e6e4ad54984d0a2a5",
+      "0b2337027b8ed2962bae78d822cdd8ec102e2313755ca60f28e52e440c74428b"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.170980773086777,
+        "new_ratio": 1.1346039558721999,
+        "speedup_percent": 3.2061246592969272,
+        "interval95_percent": [
+          -1.2665479885200281,
+          9.165296829095215
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.170980773086777,
+        "new_ratio": 1.1346039558721999,
+        "speedup_percent": 3.2061246592969272,
+        "interval95_percent": [
+          -1.2665479885200281,
+          9.165296829095215
+        ]
+      }
+    },
+    "campaigns": [
+      "entry-proved-borrowed-product-packet",
+      "entry-proved-borrowed-product-packet-recheck",
+      "entry-proved-borrowed-product-packet-confirm-three",
+      "entry-proved-borrowed-product-packet-confirm-four"
+    ],
+    "observation_sha256": [
+      "9f68627a3d82c3b6b69663c94bcbb393607e9899c07b8215070213344c8a5c07",
+      "56a4f79f0c9922776f572a3d44d9b6135cee6746a49d6f4f3b254debffc544d9",
+      "9ad1ff4a080d8506477bca7b2476651b605aba83a916401ef0e225f6e9482e30",
+      "ed83f4e529b8207e65aee672834c6df56d35e20971dc1ee60a4739771006a913"
+    ]
+  }
+}
