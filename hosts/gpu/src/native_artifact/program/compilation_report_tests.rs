@@ -704,7 +704,7 @@ mod qualified {
                 .collect()
         );
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/native/compact-compiler-regression.mec");
+            .join("../../libraries/mechdeflate/mechdeflate.mec");
         assert_eq!(
             base["codec_source"],
             "hosts/gpu/tests/fixtures/native/compact-compiler-regression.mec"

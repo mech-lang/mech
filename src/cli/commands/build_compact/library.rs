@@ -1,0 +1,403 @@
+//! Static packaging for a checked two-loan module.
+use super::{
+    BuildOptions, CliOutcome, PreparedBuildInput, PreparedBuildOrigin, SavedConfig, build_error,
+    package, provenance,
+};
+use mech_build::{
+    CargoInvocation, GeneratedDependency, NativeProjectManifest,
+    render_native_static_library_manifest,
+};
+use mech_core::MResult;
+use mech_gpu::native_artifact::{NativeCompilationReport, emit_checked_compact_library_object};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+
+const ALLOCATOR_SOURCE: &str = "libraries/mechdeflate/vendor/mimalloc";
+const OWNER_RECORDS: &str = "12";
+const ALLOCATOR_FLAGS: &[&str] = &["-O3", "-DNDEBUG", "-DMI_STATIC_LIB"];
+const LINK_FLAGS: &[&str] = &["-liconv", "-lresolv"];
+
+pub(super) fn build(
+    options: &BuildOptions,
+    prepared: &PreparedBuildInput,
+    saved: &SavedConfig,
+    output: &Path,
+) -> MResult<CliOutcome> {
+    let PreparedBuildOrigin::CanonicalSource {
+        _artifact: artifact,
+        _sources: sources,
+        ..
+    } = &prepared.origin
+    else {
+        return build_error("compact library builds require retained canonical source");
+    };
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return build_error("compact static-library packaging currently supports Apple arm64");
+    }
+    let name = Path::new(&options.paths[0])
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| b.is_ascii_alphabetic() || b == b'_' || i != 0 && b.is_ascii_digit())
+    {
+        return build_error("compact library source basename must be a C identifier");
+    }
+    let limits_path = options
+        .native_compile_limits
+        .as_deref()
+        .expect("validated library limits");
+    let limits = super::super::cranelift::compile_limits(Some(limits_path))?;
+    let mut report = NativeCompilationReport::default();
+    let object = emit_checked_compact_library_object(
+        artifact,
+        sources.function_catalog(),
+        &saved.compiler,
+        limits,
+        name,
+        Some(&mut report),
+    );
+    let report = report.json(&Value::Null);
+    let object = match object {
+        Ok(object) => object,
+        Err(err) => {
+            if !report["checked_admission_inventory"].is_null() {
+                eprintln!(
+                    "[Checked admission inventory] {}",
+                    report["checked_admission_inventory"]
+                );
+            }
+            return build_error(format!("compiling checked compact library: {err}"));
+        }
+    };
+    let ports: Vec<_> = artifact
+        .inputs()
+        .iter()
+        .map(|p| mech_engine::decode_source_input_name(&p.name).unwrap_or_else(|| p.name.clone()))
+        .collect();
+    let [a, b] = ports.as_slice() else {
+        return build_error("compact library expects two source inputs");
+    };
+    let input_index = match (a.as_str(), b.as_str()) {
+        ("input", "output") => 0,
+        ("output", "input") => 1,
+        _ => return build_error("compact library expects the input and output source ports"),
+    };
+    let selected = package::verify_selected_profiles(&saved.pins, &report)?;
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize()?;
+    let allocator = workspace.join(ALLOCATOR_SOURCE);
+    let work = tempfile::tempdir()?;
+    let work = work.path();
+    let header = include_str!("library.h")
+        .replace("PACKAGE_MACRO", &name.to_ascii_uppercase())
+        .replace("PACKAGE_NAME", name);
+    let runtime = include_str!("library_runtime.rs")
+        .replace("PACKAGE_NAME", name)
+        .replace("MODULE_SYMBOL", object.module_symbol())
+        .replace("INPUT_INDEX", &input_index.to_string())
+        .replace("PREFIX_INDEX", &(1 - input_index).to_string());
+    let linked = archive(
+        work,
+        &workspace,
+        &allocator,
+        name,
+        &runtime,
+        &header,
+        object.object_bytes(),
+    )?;
+    let source = sources
+        .roots()
+        .first()
+        .expect("prepared source root")
+        .document()
+        .source()
+        .to_contiguous_string();
+    let data = fs::read(limits_path)?;
+    let provenance = provenance(artifact, Some(sources))?;
+    let report_bytes = package::serialize(
+        serde_json::to_vec_pretty(&report),
+        "checked compiler report",
+    )?;
+    let license = fs::read(allocator.join("LICENSE"))?;
+    let source_notices = include_bytes!("../../../../libraries/mechdeflate/SOURCE-NOTICES.md");
+    let example = format!(
+        "# Linking the {name} static library\n\ncc -std=c11 -Iinclude consumer.c lib/lib{name}.a {} -o consumer\n\nSee the C header for the versioned entry points and the integration guide for ownership and limits.\n",
+        LINK_FLAGS.join(" "),
+    );
+    let lib_name = format!("lib/lib{name}.a");
+    let header_name = format!("include/{name}.h");
+    let product_source = format!("source/{name}.mec");
+    let mut profile_files = BTreeMap::new();
+    let mut profiles = BTreeMap::new();
+    for (path, pin) in &saved.pins {
+        let bytes = fs::read(path)?;
+        if package::sha256(&bytes) != pin.sha256 {
+            return build_error(format!("unverified saved profile {}", pin.relative));
+        }
+        profile_files.insert(pin.relative.as_str(), bytes);
+        profiles.insert(pin.relative.as_str(), json!({
+            "sha256": pin.sha256,
+            "status": if selected.contains_key(pin.relative.as_str()) { "resolved" } else { "not_selected" },
+        }));
+    }
+    let mut files: BTreeMap<&str, &[u8]> = [
+        (lib_name.as_str(), linked.bytes.as_slice()),
+        (header_name.as_str(), header.as_bytes()),
+        (product_source.as_str(), source.as_bytes()),
+        ("compiler.mcfg", saved.text.as_bytes()),
+        ("native-compile-limits.json", data.as_slice()),
+        ("source-provenance.json", provenance.as_slice()),
+        ("checked-compiler-report.json", report_bytes.as_slice()),
+        ("licenses/mimalloc.txt", license.as_slice()),
+        ("licenses/source-notices.md", source_notices.as_slice()),
+        ("build/Cargo.toml", linked.manifest.as_bytes()),
+        ("build/Cargo.lock", linked.lockfile.as_slice()),
+        ("build/src/lib.rs", runtime.as_bytes()),
+        ("build/binding-link-map.txt", linked.link_map.as_slice()),
+        ("README.md", example.as_bytes()),
+        (
+            "CONSUMER.md",
+            include_bytes!("../../../../libraries/mechdeflate/CONSUMER.md").as_slice(),
+        ),
+    ]
+    .into_iter()
+    .collect();
+    files.extend(
+        profile_files
+            .iter()
+            .map(|(path, bytes)| (*path, bytes.as_slice())),
+    );
+    let hashes: BTreeMap<_, _> = files
+        .iter()
+        .map(|(&path, bytes)| (path, package::sha256(bytes)))
+        .collect();
+    let c = object.contract();
+    let runtime_abi: String = c.runtime_abi().iter().map(|b| format!("{b:02x}")).collect();
+    let manifest = package::serialize(
+        serde_json::to_vec_pretty(&json!({
+            "schema":"mech.compact-library-package.v1",
+            "library": name,
+            "sources": {"program": product_source, "pairing": super::RETAINED_SOURCE_PAIRING},
+            "compiler_sha256": package::compiler_sha256()?,
+            "target": report["target_triple"],
+            "module": {"symbol": object.module_symbol(), "sha256": package::sha256(object.object_bytes()),
+                "transport_version":2, "contract_version":c.format_version(), "work_policy":c.work_policy_version(),
+                "runtime_abi_sha256":runtime_abi,
+                "fixed_work":c.fixed_work(), "mutation_sites":c.append_site_count(), "native_stack_bytes":c.native_stack_bytes(),
+                "source_ports":ports, "input_index":input_index},
+            "runtime": {"toolchain":mech_build::NATIVE_RUST_TOOLCHAIN, "features":["canonical-native-program-runtime"],
+                "inline_owner_records":12, "unmerged_archive_sha256": linked.runtime_sha256,
+                "allocator":{"name":"mimalloc", "version":"2.1.7", "revision":"8c532c32c3c96e5ba1f2283e032f69ead8add00f",
+                "c_flags": ALLOCATOR_FLAGS, "c_compiler": linked.cc, "object_sha256": linked.allocator_sha256,
+                "source_sha256": file_hashes(&allocator)?}},
+            "link_flags": LINK_FLAGS,
+            "profiles": profiles,
+            "files_sha256": hashes
+        })),
+        "compact library manifest",
+    )?;
+    package::publish(output, &files, &manifest)?;
+    println!(
+        "[Output] Checked compact library written to {}",
+        output.display()
+    );
+    Ok(CliOutcome::success())
+}
+
+fn execute(command: &mut Command, purpose: &str) -> MResult<Output> {
+    let result = command.output()?;
+    if !result.status.success() {
+        return build_error(format!(
+            "{purpose} failed ({})\n{}\n{}",
+            result.status,
+            String::from_utf8_lossy(&result.stderr),
+            String::from_utf8_lossy(&result.stdout)
+        ));
+    }
+    Ok(result)
+}
+
+struct LibraryArchive {
+    bytes: Vec<u8>,
+    manifest: String,
+    lockfile: Vec<u8>,
+    link_map: Vec<u8>,
+    runtime_sha256: String,
+    allocator_sha256: String,
+    cc: String,
+}
+
+fn archive(
+    work: &Path,
+    workspace: &Path,
+    allocator: &Path,
+    name: &str,
+    runtime: &str,
+    header: &str,
+    object: &[u8],
+) -> MResult<LibraryArchive> {
+    let manifest_path = work.join("Cargo.toml");
+    let package_name = "mech-compact-library-host";
+    let manifest = render_native_static_library_manifest(
+        &NativeProjectManifest::new(
+            package_name,
+            package_name,
+            vec![
+                GeneratedDependency::workspace(
+                    "mech-core",
+                    "mech_core",
+                    "src/core",
+                    [] as [&str; 0],
+                )?,
+                GeneratedDependency::workspace(
+                    "mech-gpu",
+                    "mech_gpu",
+                    "hosts/gpu",
+                    ["canonical-native-program-runtime"],
+                )?,
+            ],
+        )?,
+        work,
+        workspace,
+    )?;
+    fs::create_dir(work.join("src"))?;
+    fs::write(&manifest_path, &manifest)?;
+    fs::copy(workspace.join("Cargo.lock"), work.join("Cargo.lock"))?;
+    fs::write(work.join("src/lib.rs"), runtime)?;
+    fs::write(work.join("program.o"), object)?;
+    fs::write(work.join(format!("{name}.h")), header)?;
+    execute(
+        &mut CargoInvocation::resolve_lockfile(&manifest_path, true)
+            .with_current_dir(work)
+            .command(),
+        "resolving runtime lockfile",
+    )?;
+    let cargo =
+        CargoInvocation::build_static_library(&manifest_path, package_name, work.join("target"))?
+            .with_current_dir(work);
+    let result = execute(
+        cargo
+            .command()
+            .env("MECH_INLINE_OWNER_RECORDS", OWNER_RECORDS)
+            .env("CARGO_BUILD_JOBS", "1"),
+        "building runtime-only archive",
+    )?;
+    let mut runtime_seen = false;
+    for row in result
+        .stdout
+        .split(|&b| b == b'\n')
+        .filter(|line| !line.is_empty())
+    {
+        let message: Value = serde_json::from_slice(row).or_else(|e| build_error(e.to_string()))?;
+        if message["reason"] != "compiler-artifact" {
+            continue;
+        }
+        if let Some(crate_name) = message["target"]["name"].as_str() {
+            if crate_name == "mech_syntax" || crate_name.starts_with("cranelift_") {
+                return build_error(format!(
+                    "compiler dependency {crate_name} in the library runtime"
+                ));
+            }
+            if crate_name == "mech_gpu" {
+                runtime_seen = message["features"].as_array().is_some_and(|v| {
+                    v.iter()
+                        .any(|feature| feature == "canonical-native-program-runtime")
+                        && !v
+                            .iter()
+                            .any(|feature| feature == "canonical-native-program")
+                });
+            }
+        }
+    }
+    if !runtime_seen {
+        return build_error("runtime-only dependency was absent");
+    }
+    let cc = execute(
+        Command::new("cc").arg("--version"),
+        "identifying the C compiler",
+    )?;
+    execute(
+        Command::new("cc")
+            .current_dir(work)
+            .args(ALLOCATOR_FLAGS)
+            .arg("-I")
+            .arg(allocator.join("include"))
+            .arg("-c")
+            .arg(allocator.join("src/static.c"))
+            .args(["-o", "allocator.o"]),
+        "building pinned allocator",
+    )?;
+    let archive = format!("lib{name}.a");
+    let runtime_archive = "target/release/libmech_compact_library_host.a";
+    execute(
+        Command::new("libtool").current_dir(work).args([
+            "-static",
+            "-o",
+            &archive,
+            runtime_archive,
+            "allocator.o",
+            "program.o",
+        ]),
+        "assembling checked library",
+    )?;
+    let verify = format!(
+        "#include \"{name}.h\"\nint main(void) {{ {name}_context_v1 *ctx; {name}_status_v1 status = {name}_context_create_v1(1, 1, 1, &ctx); if (status.class_code) return 1; {name}_context_destroy_v1(ctx); return 0; }}\n"
+    );
+    fs::write(work.join("verify.c"), verify)?;
+    execute(
+        Command::new("cc")
+            .current_dir(work)
+            .args(["-std=c11", "verify.c", &archive])
+            .args(LINK_FLAGS)
+            .args(["-Wl,-map,binding-link-map.txt", "-o", "verify"]),
+        "linking the C binding check",
+    )?;
+    execute(
+        &mut Command::new(work.join("verify")),
+        "checking linked module identity",
+    )?;
+    Ok(LibraryArchive {
+        bytes: fs::read(work.join(&archive))?,
+        manifest,
+        lockfile: fs::read(work.join("Cargo.lock"))?,
+        link_map: fs::read(work.join("binding-link-map.txt"))?,
+        runtime_sha256: package::sha256(&fs::read(work.join(runtime_archive))?),
+        allocator_sha256: package::sha256(&fs::read(work.join("allocator.o"))?),
+        cc: String::from_utf8_lossy(&cc.stdout).trim().to_owned(),
+    })
+}
+
+fn file_hashes(root: &Path) -> MResult<BTreeMap<PathBuf, String>> {
+    let mut files = BTreeMap::new();
+    let mut pending = vec![root.to_owned()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if kind.is_file() {
+                files.insert(
+                    entry
+                        .path()
+                        .strip_prefix(root)
+                        .expect("allocator tree")
+                        .to_owned(),
+                    package::sha256(&fs::read(entry.path())?),
+                );
+            } else {
+                return build_error("non-regular input in the pinned allocator tree");
+            }
+        }
+    }
+    Ok(files)
+}

@@ -10,7 +10,10 @@ use mech_engine::{
         lower_native_program_artifact_with_definition_table_limit,
     },
 };
-use mech_gpu::native_artifact::{NativeCompilationReport, NativeCompileError};
+use mech_gpu::native_artifact::{
+    NativeCompilationReport, NativeCompileError, NativeCompilerConfiguration,
+    emit_checked_compact_library_object,
+};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 
@@ -169,6 +172,38 @@ fn refuses_uncertified_countdown_and_changing_loans() {
                 result.err()
             );
         }
+    }
+}
+
+#[test]
+fn library_refuses_multiple_checked_tails() {
+    let source = r#"+> sequence
+scan(xs<[u8]>, remaining<u64>, total<u64>) => (out<u64>) :=
+  row := [x | x <- xs, x != 0u8]
+  n := total + sequence/length(row)
+  out := ((remaining == 0u64)? | true => n | false => scan(xs, remaining - 1u64, n)).
+a := scan(input<[u8]>, 2u64, 0u64)
+b := scan(output<[u8]>, 1u64, 0u64)
+[7u8 | x <- 0u64..(a + b)]
+"#;
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    for artifact in prepared("multiple_tails", source) {
+        let result = emit_checked_compact_library_object(
+            &artifact,
+            &catalog,
+            &config,
+            limits(&artifact),
+            "multiple_tails",
+            None,
+        );
+        assert!(matches!(
+            result,
+            Err(NativeCompileError::InvalidPlan {
+                node: None,
+                reason: "checked countdown composition admits only one outermost Tail"
+            })
+        ));
     }
 }
 
@@ -391,7 +426,14 @@ fn schedule(name: &str, artifact: &ProgramArtifact, words: &[u64], out: &mut Str
 
 #[test]
 fn linked_checked_countdown_preserves_work_and_private_ownership() {
-    let mut modules = PROGRAMS.map(|(name, _)| name).to_vec();
+    let retained =
+        std::env::var_os("MECH_TEST_COMPACT_PARENT_COUNTDOWN_OBJECTS").map(PathBuf::from);
+    let programs = if retained.is_some() {
+        &PROGRAMS[..4]
+    } else {
+        &PROGRAMS[..]
+    };
+    let mut modules: Vec<_> = programs.iter().map(|&(name, _)| name).collect();
     modules.push("map64");
     let link = format!(
         r#"fn main() {{
@@ -410,7 +452,7 @@ fn linked_checked_countdown_preserves_work_and_private_ownership() {
     )
     .unwrap();
 
-    let linked: Vec<_> = PROGRAMS
+    let linked: Vec<_> = programs
         .iter()
         .map(|&(name, source)| (name, prepared(name, source)))
         .collect();
@@ -436,6 +478,35 @@ fn linked_checked_countdown_preserves_work_and_private_ownership() {
         let mut cases = String::from("fn linked_cases() {\n");
         for (name, pair) in &linked {
             let artifact = &pair[index];
+            if let Some(root) = &retained {
+                let base = root.join(form).join(name);
+                let raw = fs::read(base.with_extension("o")).unwrap();
+                let bytecode = fs::read(base.with_extension("mbc")).unwrap();
+                let receipt: Value =
+                    serde_json::from_slice(&fs::read(base.with_extension("json")).unwrap())
+                        .unwrap();
+                assert_eq!(receipt["object"].as_str(), Some(digest(&raw).as_str()));
+                assert_eq!(
+                    receipt["bytecode"].as_str(),
+                    Some(digest(&bytecode).as_str())
+                );
+                assert_eq!(
+                    bytecode,
+                    encode_program_artifact_bytecode_v1(artifact).unwrap()
+                );
+                let (contract, words) = contract_work(&raw, artifact.inputs().len());
+                assert_eq!(
+                    receipt["contract"].as_str(),
+                    Some(digest(contract).as_str())
+                );
+                println!(
+                    "countdown-retained form={form} program={name} sha256={}",
+                    digest(&raw)
+                );
+                schedule(name, artifact, &words, &mut cases);
+                fs::write(host.project().join(format!("{name}.o")), raw).unwrap();
+                continue;
+            }
             let mut report = NativeCompilationReport::default();
             let object = checked(name, artifact, Some(&mut report));
             assert_eq!(
@@ -447,18 +518,7 @@ fn linked_checked_countdown_preserves_work_and_private_ownership() {
             );
             let raw = object.object_bytes();
             let bytecode = encode_program_artifact_bytecode_v1(artifact).unwrap();
-            let start = raw.windows(8).position(|w| w == b"MCCTRT07").unwrap();
-            let read = |offset| {
-                u64::from_le_bytes(raw[start + offset..start + offset + 8].try_into().unwrap())
-            };
-            let (k, b) = (read(136) as usize, read(144) as usize);
-            let end = 176 + k * 64 + b * 32;
-            let contract_end = end + (object.contract().input_count() + 1) * 56;
-            assert_eq!(
-                (read(152), read(176), read(184), read(192)),
-                (u64::MAX, 0, u64::MAX, 4)
-            );
-            let words: Vec<_> = (136..end).step_by(8).map(read).collect();
+            let (contract, words) = contract_work(raw, object.contract().input_count());
             let details = report.json(&Value::Null);
             let attempt = details["object_attempts"]
                 .as_array()
@@ -467,7 +527,7 @@ fn linked_checked_countdown_preserves_work_and_private_ownership() {
                 .unwrap();
             let facts = json!({
                 "program":name, "object":digest(raw), "bytecode":digest(&bytecode),
-                "contract":digest(&raw[start..start+contract_end]),
+                "contract":digest(contract),
                 "countdown":attempt["checked_resources"]["countdown"],
                 "collection_composition":attempt["checked_resources"]["collection_composition"],
                 "selected":attempt["checked_resources"],
@@ -500,4 +560,20 @@ fn linked_checked_countdown_preserves_work_and_private_ownership() {
         host.write_driver_with_constants(driver, &cases);
         host.run(form);
     }
+}
+fn contract_work(raw: &[u8], inputs: usize) -> (&[u8], Vec<u64>) {
+    let start = raw.windows(8).position(|w| w == b"MCCTRT07").unwrap();
+    let read =
+        |offset| u64::from_le_bytes(raw[start + offset..start + offset + 8].try_into().unwrap());
+    let (k, b) = (read(136) as usize, read(144) as usize);
+    let end = 176 + k * 64 + b * 32;
+    let contract_end = end + (inputs + 1) * 56;
+    assert_eq!(
+        (read(152), read(176), read(184), read(192)),
+        (u64::MAX, 0, u64::MAX, 4)
+    );
+    (
+        &raw[start..start + contract_end],
+        (136..end).step_by(8).map(read).collect(),
+    )
 }

@@ -35,6 +35,7 @@ const _: () = {
     assert!(offset_of!(NativeCompactModule, entry) == 56);
 };
 pub struct LinkedCompactProgram {
+    pub(super) capacity_aware: bool,
     pub(super) contract: CompactContract<'static>,
     pub(super) entry: AdapterEntry,
 }
@@ -50,7 +51,12 @@ impl LinkedCompactProgram {
     ) -> Result<Self, CompactLinkError> {
         // SAFETY: the binding precondition covers these process-lifetime data relocations.
         let contract = unsafe { module.inspect() }?;
+        let capacity_aware = module.version == 2;
+        if capacity_aware && !contract.byte_pair() {
+            return Err(CompactLinkError::Contract);
+        }
         Ok(Self {
+            capacity_aware,
             contract,
             entry: module.entry,
         })
@@ -65,7 +71,11 @@ impl NativeCompactModule {
     /// The data relocations must refer to initialized immutable memory of the indicated extent
     /// for this borrow. Inspecting them alone grants no authority to call the adapter.
     unsafe fn inspect(&self) -> Result<CompactContract<'_>, CompactLinkError> {
-        if &self.magic != MODULE_MAGIC || self.version != 1 || self.pointer_bits != 64 {
+        if !matches!(
+            (&self.magic, self.version),
+            (MODULE_MAGIC, 1) | (b"MECHCOMPACTMODV2", 2)
+        ) || self.pointer_bits != 64
+        {
             return Err(CompactLinkError::Header);
         }
         let len = usize::try_from(self.contract_len)
@@ -77,7 +87,7 @@ impl NativeCompactModule {
         }
         // SAFETY: the caller established lifetime, provenance and extent for both immutable relocations.
         let bytes = unsafe { core::slice::from_raw_parts(self.contract, len) };
-        let contract = CompactContract::parse(bytes)?;
+        let contract = CompactContract::parse_linked(bytes, self.version)?;
         if contract::digest(bytes, contract.format_version()) != unsafe { *self.binding } {
             return Err(CompactLinkError::Binding);
         }

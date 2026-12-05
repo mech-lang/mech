@@ -6,13 +6,28 @@ use core::mem::{align_of, offset_of, size_of};
 use sha2::{Digest, Sha256};
 
 pub(in crate::native_artifact) fn fingerprint(target: [u8; 8], work_policy: u64) -> [u8; 32] {
+    fingerprint_for(target, work_policy, 1, RECORDS)
+}
+
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) const LIBRARY_OWNER_RECORDS: usize = 12;
+
+pub(in crate::native_artifact) const BYTE_PAIR_CAPACITY_OFFSET: usize = 48;
+pub(in crate::native_artifact) const BYTE_PAIR_PACKET_BYTES: usize = 64;
+
+pub(in crate::native_artifact) fn fingerprint_for(
+    target: [u8; 8],
+    work_policy: u64,
+    adapter_version: u64,
+    owner_records: usize,
+) -> [u8; 32] {
     let mut hash = Sha256::new();
     hash.update(b"mech.compact-runtime.abi.v1\0");
     hash.update(1u64.to_le_bytes());
     hash.update(target);
     let mut word = |v: usize| hash.update((v as u64).to_le_bytes());
     // Adapter, argument, status and view revisions, in transcript order.
-    for revision in [1, 1, 1, 1] {
+    for revision in [adapter_version as usize, adapter_version as usize, 1, 1] {
         word(revision);
     }
     macro_rules! layout {
@@ -41,10 +56,29 @@ pub(in crate::native_artifact) fn fingerprint(target: [u8; 8], work_policy: u64)
     for index in 0..6 {
         word(index * size_of::<u64>())
     }
-    layout!(OwnerStorage; records);
-    for value in [RECORDS, BOUNDED_OWNERS, 1] {
+    if adapter_version == 2 {
+        word(BYTE_PAIR_PACKET_BYTES);
+        word(BYTE_PAIR_CAPACITY_OFFSET);
+        word(BYTE_PAIR_CAPACITY_OFFSET + size_of::<u64>());
+    }
+    word(size_of::<Owner>() * owner_records);
+    word(align_of::<OwnerStorage>());
+    word(offset_of!(OwnerStorage, records));
+    for value in [owner_records, BOUNDED_OWNERS, 1] {
         word(value)
     }
     hash.update(work_policy.to_le_bytes());
     hash.finalize().into()
+}
+
+pub(in crate::native_artifact) fn linked_fingerprint(
+    target: [u8; 8],
+    policy: u64,
+    version: u64,
+) -> [u8; 32] {
+    if version == 1 {
+        fingerprint(target, policy)
+    } else {
+        fingerprint_for(target, policy, version, RECORDS)
+    }
 }

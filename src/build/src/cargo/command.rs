@@ -130,10 +130,38 @@ impl CargoInvocation {
         release: bool,
         offline: bool,
     ) -> MResult<Self> {
+        Self::library(
+            "test",
+            manifest_path,
+            package,
+            features,
+            target_dir,
+            release,
+            offline,
+        )
+    }
+
+    pub fn build_static_library(
+        manifest_path: impl AsRef<Path>,
+        package: &str,
+        target_dir: impl AsRef<Path>,
+    ) -> MResult<Self> {
+        Self::library("build", manifest_path, package, &[], target_dir, true, true)
+    }
+
+    fn library(
+        action: &str,
+        manifest_path: impl AsRef<Path>,
+        package: &str,
+        features: &[&str],
+        target_dir: impl AsRef<Path>,
+        release: bool,
+        offline: bool,
+    ) -> MResult<Self> {
         validate_project_binary_name(package)?;
         let mut arguments = vec![
             OsString::from(format!("+{NATIVE_RUST_TOOLCHAIN}")),
-            OsString::from("test"),
+            OsString::from(action),
             OsString::from("--manifest-path"),
             manifest_path.as_ref().as_os_str().to_owned(),
             OsString::from("--package"),

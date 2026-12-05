@@ -669,7 +669,47 @@ pub fn emit_checked_compact_object(
     module_name: &str,
     report: Option<&mut NativeCompilationReport>,
 ) -> Result<CheckedCompactObject, NativeCompileError> {
-    let symbol = checked_entry::symbol(module_name)?;
+    emit_checked(
+        artifact,
+        catalog,
+        configuration,
+        limits,
+        module_name,
+        report,
+        false,
+    )
+}
+
+/// Emit the capacity-aware static-library module for two U8 loans.
+pub fn emit_checked_compact_library_object(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    configuration: &NativeCompilerConfiguration,
+    limits: NativeCompileLimits,
+    module_name: &str,
+    report: Option<&mut NativeCompilationReport>,
+) -> Result<CheckedCompactObject, NativeCompileError> {
+    emit_checked(
+        artifact,
+        catalog,
+        configuration,
+        limits,
+        module_name,
+        report,
+        true,
+    )
+}
+
+fn emit_checked(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    configuration: &NativeCompilerConfiguration,
+    limits: NativeCompileLimits,
+    module_name: &str,
+    report: Option<&mut NativeCompilationReport>,
+    capacity_aware: bool,
+) -> Result<CheckedCompactObject, NativeCompileError> {
+    let symbol = checked_entry::symbol(module_name, capacity_aware)?;
     // Check public source sizes before lowering allocates native tables. The expanded plan
     // is checked again before compact preparation and argument-packet construction.
     for (dimension, count, bound) in [
@@ -708,7 +748,7 @@ pub fn emit_checked_compact_object(
         &profiles,
         &mut measurements,
         limits,
-        Some(&symbol),
+        Some((&symbol, capacity_aware)),
     );
     measurements.finish_inputs(inputs, &profiles);
     let (bytes, _, contract) = result?;
@@ -716,6 +756,7 @@ pub fn emit_checked_compact_object(
         bytes,
         symbol,
         contract.expect("checked emission includes its validated contract"),
+        capacity_aware,
     ))
 }
 
@@ -728,7 +769,7 @@ fn compile_compact(
     selected_profiles: &SelectedProfiles,
     measurements: &mut Measurements<'_>,
     limits: NativeCompileLimits,
-    symbol: Option<&str>,
+    symbol: Option<(&str, bool)>,
 ) -> Result<CompactEmission, NativeCompileError> {
     host_supported()?;
     eprintln!("compact-stage: canonical lowering");
@@ -745,7 +786,7 @@ fn compile_compact(
         lowered.plan().blocks().len(),
         lowered.plan().values().len()
     );
-    let mut checked = if let Some(symbol) = symbol {
+    let mut checked = if let Some((symbol, capacity_aware)) = symbol {
         let plan = lowered.plan();
         crate::native_artifact::codegen::control::preflight_counts(
             plan.blocks().len(),
@@ -755,7 +796,7 @@ fn compile_compact(
             limits,
         )?;
         Some(
-            CheckedDefinition::new(plan, symbol, limits).inspect_err(|_| {
+            CheckedDefinition::new(plan, symbol, limits, capacity_aware).inspect_err(|_| {
                 if let Some(report) = measurements.0.as_deref_mut() {
                     report.admission_inventory = Some(checked_entry::inventory::inspect(plan));
                 }

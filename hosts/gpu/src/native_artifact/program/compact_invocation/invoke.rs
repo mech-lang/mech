@@ -1,7 +1,10 @@
 use super::*;
 use crate::native_artifact::{
     NativeExecutionPhase, NativeWorkMeter,
-    compact_runtime::{Heap, NativeStatus, OwnerStorage, View},
+    compact_runtime::{
+        Heap, NativeStatus, OwnerStorage, View,
+        invocation_abi::{BYTE_PAIR_CAPACITY_OFFSET, BYTE_PAIR_PACKET_BYTES},
+    },
 };
 use core::ffi::c_void;
 use mech_core::ManagedMemoryBudget;
@@ -81,6 +84,38 @@ impl LinkedCompactProgram {
         limits: CompactInvocationLimits,
         output: &mut Option<CompactOutput>,
     ) -> Result<CompactInvocationReport, Error> {
+        if self.capacity_aware {
+            let [input, prefix] = inputs else {
+                return Err(Error::ArgumentCount {
+                    expected: 2,
+                    actual: inputs.len(),
+                });
+            };
+            let packet = CapacityPacket {
+                inputs: [*input, *prefix],
+                capacities: [input.payload[1], prefix.payload[1]],
+            };
+            return self.invoke_prepared(
+                inputs,
+                core::ptr::from_ref(&packet).cast(),
+                work,
+                memory,
+                limits,
+                output,
+            );
+        }
+        self.invoke_prepared(inputs, inputs.as_ptr(), work, memory, limits, output)
+    }
+
+    fn invoke_prepared(
+        &self,
+        inputs: &[CompactInput<'_>],
+        transport: *const CompactInput<'_>,
+        work: &mut NativeWorkMeter,
+        memory: &ManagedMemoryBudget,
+        limits: CompactInvocationLimits,
+        output: &mut Option<CompactOutput>,
+    ) -> Result<CompactInvocationReport, Error> {
         let req = self.requirements(inputs)?;
         if req.native_stack_bytes > limits.max_native_stack_bytes {
             return Err(Error::StackLimit {
@@ -91,11 +126,11 @@ impl LinkedCompactProgram {
         work.check_memory_budget(memory)?;
         work.charge(NativeExecutionPhase::Setup, req.work)?;
         let staged = if req.uses_heap {
-            self.with_heap(inputs, work, memory)?
+            self.with_heap(transport, work, memory)?
         } else {
             work.bind_memory_budget(memory)?;
             let mut words = [0; 6];
-            self.enter(core::ptr::null_mut(), inputs, &mut words)?;
+            self.enter(core::ptr::null_mut(), transport, &mut words)?;
             self.scalar(words[0])?
         };
         *output = Some(staged);
@@ -119,13 +154,13 @@ impl LinkedCompactProgram {
     fn enter(
         &self,
         heap: *mut c_void,
-        inputs: &[CompactInput<'_>],
+        transport: *const CompactInput<'_>,
         words: &mut View,
     ) -> Result<(), Error> {
         // SAFETY: the checked adapter reads exactly these typed records during the shared loan;
         // it cannot retain inputs. The fresh output and optional bounded heap are exclusive.
         let NativeStatus { status, origin } =
-            unsafe { (self.entry)(heap, inputs.as_ptr().cast(), words.as_mut_ptr()) };
+            unsafe { (self.entry)(heap, transport.cast(), words.as_mut_ptr()) };
         if status == 0 {
             Ok(())
         } else {
@@ -135,7 +170,7 @@ impl LinkedCompactProgram {
     #[inline(never)]
     fn with_heap(
         &self,
-        inputs: &[CompactInput<'_>],
+        transport: *const CompactInput<'_>,
         work: &mut NativeWorkMeter,
         memory: &ManagedMemoryBudget,
     ) -> Result<CompactOutput, Error> {
@@ -144,7 +179,7 @@ impl LinkedCompactProgram {
         let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, memory)
             .map_err(|_| Error::SetupAllocation)?;
         work.bind_memory_budget(memory)?;
-        self.enter((&mut heap as *mut Heap).cast(), inputs, &mut words)?;
+        self.enter((&mut heap as *mut Heap).cast(), transport, &mut words)?;
         let port = self.contract.output();
         let result = if let Some(shape) = port.shape {
             if !shape.accepts(words[3], words[4]) || words[1] != words[4] {
@@ -174,5 +209,69 @@ impl LinkedCompactProgram {
         // Dropping the bounded heap discards every still-registered private owner before publication.
         drop(heap);
         Ok(result)
+    }
+}
+
+/// A shared initialized byte prefix and the actual capacity of its allocation.
+#[derive(Clone, Copy)]
+pub struct CompactByteLoan<'a> {
+    input: CompactInput<'a>,
+    capacity: u64,
+}
+
+impl<'a> CompactByteLoan<'a> {
+    /// # Safety
+    /// The allocation containing the slice must have at least `capacity` bytes
+    /// starting at its first byte. Only the initialized slice may be read.
+    pub unsafe fn new(bytes: &'a [u8], capacity: usize) -> Option<Self> {
+        (bytes.len() <= capacity && capacity <= isize::MAX as usize).then_some(Self {
+            input: CompactInput::bytes(bytes),
+            capacity: capacity as u64,
+        })
+    }
+}
+
+#[repr(C)]
+struct CapacityPacket<'a> {
+    inputs: [CompactInput<'a>; 2],
+    capacities: [u64; 2],
+}
+const _: () = {
+    assert!(core::mem::size_of::<CapacityPacket>() == BYTE_PAIR_PACKET_BYTES);
+    assert!(core::mem::offset_of!(CapacityPacket, capacities) == BYTE_PAIR_CAPACITY_OFFSET);
+};
+
+/// The capacity-aware invocation API of a bound static-library module.
+pub struct CompactByteInvocation<'a>(&'a LinkedCompactProgram);
+
+impl LinkedCompactProgram {
+    pub fn byte_loans(&self) -> Option<CompactByteInvocation<'_>> {
+        self.capacity_aware.then_some(CompactByteInvocation(self))
+    }
+}
+
+impl CompactByteInvocation<'_> {
+    /// Capacity determines the backing reservation. The work policy continues
+    /// to count initialized bytes and does not read or initialize unused space.
+    pub fn invoke_into(
+        &self,
+        loans: [CompactByteLoan<'_>; 2],
+        work: &mut NativeWorkMeter,
+        memory: &ManagedMemoryBudget,
+        limits: CompactInvocationLimits,
+        output: &mut Option<CompactOutput>,
+    ) -> Result<CompactInvocationReport, Error> {
+        let packet = CapacityPacket {
+            inputs: loans.map(|loan| loan.input),
+            capacities: loans.map(|loan| loan.capacity),
+        };
+        self.0.invoke_prepared(
+            &packet.inputs,
+            core::ptr::from_ref(&packet).cast(),
+            work,
+            memory,
+            limits,
+            output,
+        )
     }
 }

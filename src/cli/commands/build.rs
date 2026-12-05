@@ -24,6 +24,7 @@ pub(crate) enum BuildEmit {
     CargoProject,
     Plan,
     CompactArtifact,
+    CompactLibrary,
 }
 
 impl TryFrom<BuildEmit> for NativeEmit {
@@ -35,7 +36,7 @@ impl TryFrom<BuildEmit> for NativeEmit {
             BuildEmit::Bytecode => NativeEmit::Bytecode,
             BuildEmit::CargoProject => NativeEmit::CargoProject,
             BuildEmit::Plan => NativeEmit::Plan,
-            BuildEmit::CompactArtifact => {
+            BuildEmit::CompactArtifact | BuildEmit::CompactLibrary => {
                 return build_error("compact artifacts require the configured compact compiler");
             }
         })
@@ -97,15 +98,15 @@ pub(crate) fn command() -> Command {
             Arg::new("build_emit")
                 .long("emit")
                 .value_name("EMIT")
-                .value_parser(["native", "bytecode", "cargo-project", "plan", "compact-artifact"])
+                .value_parser(["native", "bytecode", "cargo-project", "plan", "compact-artifact", "compact-library"])
                 .default_value("native")
-                .help("Artifact to emit: native, bytecode, cargo-project, plan, or compact-artifact."),
+                .help("Artifact to emit: native, bytecode, cargo-project, plan, compact-artifact, or compact-library."),
         )
         .arg(
             Arg::new("compiler_config")
                 .long("compiler-config")
                 .value_name("PATH")
-                .help("Explicit Mech compiler profile for --emit compact-artifact."),
+                .help("Explicit Mech compiler profile for --emit compact-artifact or --emit compact-library."),
         )
         .arg(
             Arg::new("build_name")
@@ -296,7 +297,7 @@ impl BuildOptions {
             trace: root.trace,
             rounds_per_step: root.rounds_per_step.unwrap_or(10_000),
         };
-        if emit == BuildEmit::CompactArtifact {
+        if matches!(emit, BuildEmit::CompactArtifact | BuildEmit::CompactLibrary) {
             return Ok(options);
         }
         if options.emit == BuildEmit::CargoProject && options.keep_project {
@@ -334,7 +335,10 @@ fn prepare_build_input(
     } else {
         let loaded_config = load_build_config(options, None)?;
         validate_prepared_build_config(loaded_config.as_ref(), binary_name, native_planning)?;
-        let source_roots = if options.emit == BuildEmit::CompactArtifact {
+        let source_roots = if matches!(
+            options.emit,
+            BuildEmit::CompactArtifact | BuildEmit::CompactLibrary
+        ) {
             vec![std::path::absolute(&options.paths[0])?]
         } else {
             discover_source_roots(&options.paths)?
@@ -411,7 +415,10 @@ fn validate_prepared_build_config(
 }
 
 pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
-    if options.emit == BuildEmit::CompactArtifact {
+    if matches!(
+        options.emit,
+        BuildEmit::CompactArtifact | BuildEmit::CompactLibrary
+    ) {
         validate_compact_options(&options)?;
         #[cfg(feature = "cranelift_build")]
         return compact::run(options);
@@ -419,7 +426,7 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
         return run_cranelift(options);
     }
     if options.compiler_config.is_some() {
-        return build_error("`--compiler-config` requires `--emit compact-artifact`");
+        return build_error("`--compiler-config` requires `--emit compact-artifact` or `--emit compact-library`");
     }
     if options.cranelift {
         return run_cranelift(options);
@@ -585,6 +592,7 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
 }
 
 fn validate_compact_options(options: &BuildOptions) -> MResult<()> {
+    let emit = build_emit_name(options.emit);
     for (present, name) in [
         (options.config_path.is_some(), "--config"),
         (options.target.is_some(), "--target"),
@@ -593,7 +601,7 @@ fn validate_compact_options(options: &BuildOptions) -> MResult<()> {
         (options.keep_project, "--keep-project"),
         (options.offline, "--offline"),
         (
-            options.native_compile_limits.is_some(),
+            options.emit == BuildEmit::CompactArtifact && options.native_compile_limits.is_some(),
             "--native-compile-limits",
         ),
         (options.native_scalar, "--scalar"),
@@ -603,9 +611,7 @@ fn validate_compact_options(options: &BuildOptions) -> MResult<()> {
         (options.trace, "--trace"),
     ] {
         if present {
-            return build_error(format!(
-                "`--emit compact-artifact` does not accept `{name}`"
-            ));
+            return build_error(format!("`--emit {emit}` does not accept `{name}`"));
         }
     }
     for (present, name) in [
@@ -613,9 +619,13 @@ fn validate_compact_options(options: &BuildOptions) -> MResult<()> {
         (options.no_config, "--no-config"),
         (options.compiler_config.is_some(), "--compiler-config"),
         (options.output_path.is_some(), "--out"),
+        (
+            options.emit == BuildEmit::CompactArtifact || options.native_compile_limits.is_some(),
+            "--native-compile-limits",
+        ),
     ] {
         if !present {
-            return build_error(format!("`--emit compact-artifact` requires `{name}`"));
+            return build_error(format!("`--emit {emit}` requires `{name}`"));
         }
     }
     if options.paths.len() != 1
@@ -623,10 +633,19 @@ fn validate_compact_options(options: &BuildOptions) -> MResult<()> {
             .extension()
             .and_then(|extension| extension.to_str())
             .is_some_and(|extension| {
-                extension.eq_ignore_ascii_case("mec") || extension.eq_ignore_ascii_case("mecb")
+                extension.eq_ignore_ascii_case("mec")
+                    || (options.emit == BuildEmit::CompactArtifact
+                        && extension.eq_ignore_ascii_case("mecb"))
             })
     {
-        return build_error("`--emit compact-artifact` requires one .mec or .mecb file");
+        return build_error(format!(
+            "`--emit {emit}` requires one {} file",
+            if options.emit == BuildEmit::CompactLibrary {
+                ".mec"
+            } else {
+                ".mec or .mecb"
+            }
+        ));
     }
     Ok(())
 }
@@ -688,6 +707,7 @@ fn build_emit_name(emit: BuildEmit) -> &'static str {
         BuildEmit::CargoProject => "cargo-project",
         BuildEmit::Plan => "plan",
         BuildEmit::CompactArtifact => "compact-artifact",
+        BuildEmit::CompactLibrary => "compact-library",
     }
 }
 
@@ -698,6 +718,7 @@ fn parse_emit(value: &str) -> MResult<BuildEmit> {
         "cargo-project" => Ok(BuildEmit::CargoProject),
         "plan" => Ok(BuildEmit::Plan),
         "compact-artifact" => Ok(BuildEmit::CompactArtifact),
+        "compact-library" => Ok(BuildEmit::CompactLibrary),
         _ => build_error(format!("unsupported build emit `{value}`")),
     }
 }

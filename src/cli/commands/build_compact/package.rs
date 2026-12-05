@@ -13,7 +13,7 @@ use super::config::{ProfilePins, SavedConfig};
 
 const MANIFEST: &str = "manifest.json";
 
-struct SelectedProfile<'a> {
+pub(super) struct SelectedProfile<'a> {
     bytes: Vec<u8>,
     compiler_sha256: &'a str,
     packaged_sha256: String,
@@ -82,7 +82,7 @@ pub(super) fn write(
     publish(output, &files, &manifest)
 }
 
-fn serialize(result: serde_json::Result<Vec<u8>>, product: &str) -> MResult<Vec<u8>> {
+pub(super) fn serialize(result: serde_json::Result<Vec<u8>>, product: &str) -> MResult<Vec<u8>> {
     result
         .map_err(|err| format!("serializing {product}: {err}"))
         .or_else(build_error)
@@ -96,11 +96,11 @@ fn report_string<'a>(value: &'a Json, field: &str) -> MResult<&'a str> {
         .or_else(build_error)
 }
 
-fn sha256(bytes: &[u8]) -> String {
+pub(super) fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn compiler_sha256() -> MResult<String> {
+pub(super) fn compiler_sha256() -> MResult<String> {
     let path = std::env::current_exe()?;
     let mut hash = Sha256::new();
     File::open(&path)
@@ -110,7 +110,7 @@ fn compiler_sha256() -> MResult<String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
-fn verify_selected_profiles<'a>(
+pub(super) fn verify_selected_profiles<'a>(
     pins: &'a ProfilePins,
     report: &'a Json,
 ) -> MResult<BTreeMap<&'a str, SelectedProfile<'a>>> {
@@ -236,7 +236,11 @@ fn manifest(
     )
 }
 
-fn publish(output: &Path, files: &BTreeMap<&str, &[u8]>, manifest: &[u8]) -> MResult<()> {
+pub(super) fn publish(
+    output: &Path,
+    files: &BTreeMap<&str, &[u8]>,
+    manifest: &[u8],
+) -> MResult<()> {
     fs::create_dir(output)
         .map_err(|err| {
             format!(

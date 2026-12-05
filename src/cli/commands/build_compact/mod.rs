@@ -1,5 +1,6 @@
 //! Saved configuration and publication for the experimental compact object route.
 mod config;
+mod library;
 mod package;
 
 #[cfg(test)]
@@ -61,6 +62,9 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
         usize::from(is_bytecode_source_path(input)),
         true,
     )?;
+    if options.emit == super::BuildEmit::CompactLibrary {
+        return library::build(&options, &prepared, &saved, output);
+    }
     let emission = compile(&prepared, &saved.compiler)?;
     package::write(output, &prepared.bytecode, &saved, &emission)?;
     println!(

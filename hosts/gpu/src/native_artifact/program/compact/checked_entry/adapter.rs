@@ -1,5 +1,8 @@
 use super::{Root, invalid};
-use crate::native_artifact::{CompactPort, NativeCompileError, compiler::backend};
+use crate::native_artifact::{
+    CompactPort, NativeCompileError, compact_runtime::invocation_abi::BYTE_PAIR_CAPACITY_OFFSET,
+    compiler::backend,
+};
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, StackSlotData, StackSlotKind, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataDescription, DataId, FuncId, Module};
@@ -8,6 +11,7 @@ pub(super) fn define<M: Module>(
     m: &mut M,
     root: &Root,
     ports: &[CompactPort],
+    capacity_aware: bool,
 ) -> Result<FuncId, NativeCompileError> {
     let mut ctx = m.make_context();
     let sig = &mut ctx.func.signature;
@@ -46,7 +50,17 @@ pub(super) fn define<M: Module>(
         b.ins().stack_store(payload, slot, dst);
         if port.kind.element_bytes().is_some() {
             let len = b.ins().load(types::I64, MemFlags::trusted(), args, src);
-            for (i, v) in [len, len, one, len, zero].into_iter().enumerate() {
+            let capacity = if capacity_aware {
+                b.ins().load(
+                    types::I64,
+                    MemFlags::trusted(),
+                    args,
+                    BYTE_PAIR_CAPACITY_OFFSET as i32 + i as i32 * 8,
+                )
+            } else {
+                len
+            };
+            for (i, v) in [len, capacity, one, len, zero].into_iter().enumerate() {
                 b.ins().stack_store(v, slot, dst + (i as i32 + 1) * 8);
             }
         }
@@ -81,12 +95,18 @@ pub(super) fn record<M: Module>(
     contract: &[u8],
     digest: &[u8; 32],
     entry: FuncId,
+    capacity_aware: bool,
 ) -> Result<DataId, NativeCompileError> {
     let data = local(m, contract)?;
     let binding = local(m, digest)?;
     let mut record = vec![0; 64];
-    record[..16].copy_from_slice(b"MECHCOMPACTMODV1");
-    record[16..24].copy_from_slice(&1u64.to_le_bytes());
+    let magic = if capacity_aware {
+        b"MECHCOMPACTMODV2"
+    } else {
+        b"MECHCOMPACTMODV1"
+    };
+    record[..16].copy_from_slice(magic);
+    record[16..24].copy_from_slice(&(1 + u64::from(capacity_aware)).to_le_bytes());
     record[24..32].copy_from_slice(&64u64.to_le_bytes());
     record[40..48].copy_from_slice(&(contract.len() as u64).to_le_bytes());
     let mut desc = DataDescription::new();

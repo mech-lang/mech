@@ -239,6 +239,7 @@ fn later_denial(
     );
 }
 
+#[allow(dead_code)] // The retained v7 objects predate this witness.
 fn later_addition_overflow(
     program: LinkedCompactProgram,
     bad: &[CompactInput<'_>],

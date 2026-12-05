@@ -172,6 +172,38 @@ pub struct CompactContract<'a> {
 }
 impl<'a> CompactContract<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Result<Self, CompactLinkError> {
+        Self::parse_with(bytes, |target, policy| {
+            invocation_abi::linked_fingerprint(target, policy, 1)
+        })
+    }
+
+    pub(super) fn parse_linked(bytes: &'a [u8], version: u64) -> Result<Self, CompactLinkError> {
+        if version == 1 {
+            return Self::parse(bytes);
+        }
+        Self::parse_with(bytes, |target, policy| {
+            invocation_abi::linked_fingerprint(target, policy, version)
+        })
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn parse_library(
+        bytes: &'a [u8],
+    ) -> Result<Self, CompactLinkError> {
+        Self::parse_with(bytes, |target, policy| {
+            invocation_abi::fingerprint_for(
+                target,
+                policy,
+                2,
+                invocation_abi::LIBRARY_OWNER_RECORDS,
+            )
+        })
+    }
+
+    fn parse_with(
+        bytes: &'a [u8],
+        fingerprint: impl FnOnce([u8; 8], u64) -> [u8; 32],
+    ) -> Result<Self, CompactLinkError> {
         use CompactLinkError as E;
         if bytes.len() < HEADER {
             return Err(E::Contract);
@@ -194,7 +226,7 @@ impl<'a> CompactContract<'a> {
         if bytes[16..24] != target || word(bytes, 56) != BASELINE {
             return Err(E::Target);
         }
-        if bytes[24..56] != invocation_abi::fingerprint(target, policy) {
+        if bytes[24..56] != fingerprint(target, policy) {
             return Err(E::RuntimeAbi);
         }
         if word(bytes, 72) > 1 {
@@ -281,6 +313,12 @@ impl<'a> CompactContract<'a> {
         Ok(view)
     }
     /// Embedded checked-contract format version.
+    pub fn runtime_abi(self) -> [u8; 32] {
+        self.bytes[24..56]
+            .try_into()
+            .expect("validated contract header")
+    }
+
     pub fn format_version(self) -> u64 {
         word(self.bytes, 8)
     }
@@ -345,6 +383,13 @@ impl<'a> CompactContract<'a> {
     pub(super) fn composition_work(self) -> Option<CompositionWork<'a>> {
         CompositionWork::read(self.bytes)
     }
+    pub(super) fn byte_pair(self) -> bool {
+        self.input_count() == 2
+            && self.inputs().all(CompactPort::admits_byte_row)
+            && self.output().admits_byte_row()
+            && self.uses_heap()
+    }
+
     pub fn input_count(self) -> usize {
         word(self.bytes, 80) as usize
     }

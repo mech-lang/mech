@@ -978,9 +978,8 @@ mod tests {
     fn encoder_fixture_contains_the_frozen_legacy_values_and_five_pins() {
         use sha2::{Digest, Sha256};
 
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/compiler/compact-profile-package");
-        let bytes = fs::read_to_string(path.join("encoder.mcfg")).unwrap();
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("libraries/mechdeflate");
+        let bytes = fs::read_to_string(path.join("compiler.mcfg")).unwrap();
         let config = lower_text(&bytes, &path).unwrap();
         assert_eq!(config.legacy.len() - 3, 224);
         assert_eq!(config.pins.len(), 5);

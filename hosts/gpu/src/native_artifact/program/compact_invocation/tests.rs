@@ -74,7 +74,11 @@ unsafe extern "C" fn invalid_owned(
 }
 fn stub(bytes: Vec<u8>, entry: AdapterEntry) -> LinkedCompactProgram {
     let contract = CompactContract::parse(Box::leak(bytes.into_boxed_slice())).unwrap();
-    LinkedCompactProgram { contract, entry }
+    LinkedCompactProgram {
+        contract,
+        entry,
+        capacity_aware: false,
+    }
 }
 #[test]
 fn malformed_contract_fields_and_extents_are_rejected() {

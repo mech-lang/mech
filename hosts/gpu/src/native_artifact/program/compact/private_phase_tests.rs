@@ -146,7 +146,7 @@ fn private_fixed_nested_contract_declines_growing_storage() {
 
 #[test]
 fn private_immutable_default_views_require_the_exact_fixed_source_loan() {
-    let source = include_str!("../../../../tests/fixtures/native/compact-compiler-regression.mec");
+    let source = include_str!("../../../../../../libraries/mechdeflate/mechdeflate.mec");
     for artifact in artifacts(source) {
         let prepared = prepared(&artifact);
         let layout = Layout::derive(prepared.plan()).unwrap();

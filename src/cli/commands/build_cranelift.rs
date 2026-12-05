@@ -86,7 +86,7 @@ pub(super) fn provenance(
     }))
     .map_err(native_error)
 }
-fn compile_limits(path: Option<&Path>) -> MResult<NativeCompileLimits> {
+pub(super) fn compile_limits(path: Option<&Path>) -> MResult<NativeCompileLimits> {
     match path {
         None => Ok(NativeCompileLimits::default()),
         Some(path) => serde_json::from_slice(&fs::read(path)?).map_err(native_error),

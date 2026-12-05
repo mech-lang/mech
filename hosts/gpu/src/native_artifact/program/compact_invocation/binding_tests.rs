@@ -35,6 +35,9 @@ fn incompatible_module_header_or_binding_never_creates_a_handle() {
         record.magic = *MODULE_MAGIC;
         record.version = 2;
         assert_eq!(inspect(&record), Err(CompactLinkError::Header));
+        record.magic = *b"MECHCOMPACTMODV2";
+        assert_eq!(inspect(&record), Err(CompactLinkError::RuntimeAbi));
+        record.magic = *MODULE_MAGIC;
         record.version = 1;
         record.pointer_bits = 32;
         assert_eq!(inspect(&record), Err(CompactLinkError::Header));

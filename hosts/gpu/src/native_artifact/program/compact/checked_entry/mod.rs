@@ -40,17 +40,20 @@ pub struct CheckedCompactObject {
     bytes: Vec<u8>,
     symbol: String,
     contract: Vec<u8>,
+    capacity_aware: bool,
 }
 impl CheckedCompactObject {
     pub(in crate::native_artifact::program) fn new(
         bytes: Vec<u8>,
         symbol: String,
         contract: Vec<u8>,
+        capacity_aware: bool,
     ) -> Self {
         Self {
             bytes,
             symbol,
             contract,
+            capacity_aware,
         }
     }
     pub fn object_bytes(&self) -> &[u8] {
@@ -60,7 +63,12 @@ impl CheckedCompactObject {
         &self.symbol
     }
     pub fn contract(&self) -> CompactContract<'_> {
-        CompactContract::parse(&self.contract).expect("checked at emission")
+        if self.capacity_aware {
+            CompactContract::parse_library(&self.contract)
+        } else {
+            CompactContract::parse(&self.contract)
+        }
+        .expect("checked at emission")
     }
 }
 pub(super) fn invalid(reason: &'static str) -> NativeCompileError {
@@ -68,6 +76,7 @@ pub(super) fn invalid(reason: &'static str) -> NativeCompileError {
 }
 pub(in crate::native_artifact::program) fn symbol(
     name: &str,
+    capacity_aware: bool,
 ) -> Result<String, NativeCompileError> {
     if name.is_empty()
         || name.len() > 64
@@ -78,7 +87,8 @@ pub(in crate::native_artifact::program) fn symbol(
     {
         return Err(invalid("invalid checked compact module name"));
     }
-    Ok(format!("mech_compact_{name}_v1"))
+    let version = if capacity_aware { 2 } else { 1 };
+    Ok(format!("mech_compact_{name}_v{version}"))
 }
 pub(in crate::native_artifact::program) struct Root {
     pub function: FuncId,
@@ -91,6 +101,7 @@ pub(in crate::native_artifact::program) struct Root {
 pub(in crate::native_artifact::program) struct CheckedDefinition {
     pub symbol: String,
     limits: NativeCompileLimits,
+    capacity_aware: bool,
     admission: admission::Admission,
     pub(super) flow: super::flow::Flow,
     loop_plan: Option<CheckedLoop>,
@@ -116,11 +127,22 @@ impl CheckedDefinition {
         plan: &Plan,
         symbol: &str,
         limits: NativeCompileLimits,
+        capacity_aware: bool,
     ) -> Result<Self, NativeCompileError> {
         let (admission, flow) = admission::derive(plan)?;
+        if capacity_aware
+            && (admission.inputs.len() != 2
+                || !admission.inputs.iter().all(|port| port.admits_byte_row())
+                || !admission.output.admits_byte_row())
+        {
+            return Err(invalid(
+                "compact library requires two borrowed U8 rows and one owned U8 row",
+            ));
+        }
         Ok(Self {
             symbol: symbol.to_owned(),
             limits,
+            capacity_aware,
             admission,
             flow,
             root: None,
@@ -216,7 +238,7 @@ impl CheckedDefinition {
         if next != root.input_words || root.heap_abi != !a.append_sites.is_empty() {
             return Err(invalid("unsupported selected root ABI"));
         }
-        let entry = adapter::define(m, &root, &a.inputs)?;
+        let entry = adapter::define(m, &root, &a.inputs, self.capacity_aware)?;
         let loop_plan = self.loop_plan.as_ref();
         let r = m.resource_totals(
             entry,
@@ -244,7 +266,17 @@ impl CheckedDefinition {
         bytes.extend(magic);
         bytes.extend(policy.to_le_bytes());
         bytes.extend(target);
-        bytes.extend(invocation_abi::fingerprint(target, policy));
+        let fingerprint = if self.capacity_aware {
+            invocation_abi::fingerprint_for(
+                target,
+                policy,
+                2,
+                invocation_abi::LIBRARY_OWNER_RECORDS,
+            )
+        } else {
+            invocation_abi::fingerprint(target, policy)
+        };
+        bytes.extend(fingerprint);
         let n = a.inputs.len() as u64;
         let overhead = contract::wrapper_work(n, a.uses_heap())
             .ok_or_else(|| invalid("wrapper work overflow"))?;
@@ -352,13 +384,18 @@ impl CheckedDefinition {
                 bytes.extend(word.to_le_bytes())
             }
         }
-        let validated = CompactContract::parse(&bytes)
-            .map_err(|_| invalid("inconsistent compiled compact contract"))?;
+        let validated = if self.capacity_aware {
+            CompactContract::parse_library(&bytes)
+        } else {
+            CompactContract::parse(&bytes)
+        }
+        .map_err(|_| invalid("inconsistent compiled compact contract"))?;
         let record = adapter::record(
             m,
             &bytes,
             &contract::digest(&bytes, validated.format_version()),
             entry,
+            self.capacity_aware,
         )?;
         m.export_record(record, &self.symbol);
         Ok(bytes)

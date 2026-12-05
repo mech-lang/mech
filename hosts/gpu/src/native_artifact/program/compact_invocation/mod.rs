@@ -5,6 +5,7 @@ pub(in crate::native_artifact::program) mod collection_work;
 pub(in crate::native_artifact::program) mod composition_work;
 pub(in crate::native_artifact::program) mod contract;
 mod invoke;
+pub use invoke::{CompactByteInvocation, CompactByteLoan};
 #[cfg(test)]
 mod iteration_tests;
 pub(in crate::native_artifact::program) mod iteration_work;

@@ -249,10 +249,17 @@ fn reachable_loop_bulk_operation_and_provider_are_refused() {
 #[test]
 fn valid_symbols_and_compile_limits_are_checked() {
     for valid in ["a", "_x9", &"a".repeat(64)] {
-        assert!(symbol(valid).is_ok());
+        assert_eq!(
+            symbol(valid, false).unwrap(),
+            format!("mech_compact_{valid}_v1")
+        );
+        assert_eq!(
+            symbol(valid, true).unwrap(),
+            format!("mech_compact_{valid}_v2")
+        );
     }
     for invalid in ["", "7x", "x.y", "é", &"x".repeat(65)] {
-        assert!(symbol(invalid).is_err());
+        assert!(symbol(invalid, false).is_err());
     }
     let a = artifact("left<u64> + right<u64>\n");
     let config = NativeCompilerConfiguration::capture([]);
