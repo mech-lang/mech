@@ -17,7 +17,8 @@ use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
-    NativeIterationAction as Action, NativeMatchAction as Scalar, NativeScalarOp as Op,
+    NativeBufferFrameLane, NativeIterationAction as Action, NativeMatchAction as Scalar,
+    NativeScalarKind, NativeScalarOp as Op,
 };
 use std::collections::{BTreeMap, BTreeSet};
 #[path = "numeric_phase_paired_cells.rs"]
@@ -207,7 +208,32 @@ pub(in crate::native_artifact) fn emit(
     let slots = super::readonly_numeric::slots(code, proof, region.words, shadow)?;
     let register_words = slots.len();
     let fresh = super::readonly_numeric::fresh_words(code, proof, shadow, &slots)?;
-    let words = native.words(b, code, proof, site, slots.clone())?;
+    let mut f64_slots = BTreeSet::new();
+    if private.is_some_and(|contract| contract.permits(proof) && contract.reflected.is_some()) {
+        let metadata = program.metadata();
+        let frames = &metadata.buffer_frames;
+        for frame in &proof.frames {
+            let Some(fields) = frames.fields_at(frame.value as usize) else { continue };
+            for (path, word) in &frame.scalar_paths {
+                let Some((&leaf, parents)) = path.split_last() else { continue };
+                let fields = parents.iter().try_fold(fields, |fields, &at| {
+                    frames.children(*fields.get(at)?)
+                });
+                if let Some(field) = fields.and_then(|fields| fields.get(leaf))
+                    && matches!(field.lane(), NativeBufferFrameLane::Scalar { kind: NativeScalarKind::F64, .. })
+                {
+                    f64_slots.insert(shadow + *word);
+                }
+            }
+        }
+        f64_slots.extend(slots.iter().copied().filter(|&word| {
+            metadata.plan.values().get(word).is_some_and(
+                |value| value.scalar_kind() == Some(NativeScalarKind::F64)
+            )
+        }));
+        f64_slots.retain(|word| slots.contains(word));
+    }
+    let words = native.words(b, code, proof, site, slots.clone(), &f64_slots)?;
     let shadow_phase = private.and_then(|phase| phase.shadow.as_ref());
     if let Some(phase) = shadow_phase {
         use cranelift_codegen::ir::{StackSlotData, StackSlotKind};

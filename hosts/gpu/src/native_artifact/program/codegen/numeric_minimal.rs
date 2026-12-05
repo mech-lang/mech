@@ -327,6 +327,7 @@ impl<'a> Boundary<'a> {
         proof: &Proof,
         header: usize,
         slots: BTreeSet<usize>,
+        f64_slots: &BTreeSet<usize>,
     ) -> Result<Words, NativeCompileError> {
         let mut constants = constants(code)?;
         constants.extend(self.input_constants.iter().map(|(&word, &value)| (self.shadow + word, value)));
@@ -358,11 +359,12 @@ impl<'a> Boundary<'a> {
             )));
         }
         let zero = b.ins().iconst(types::I64, 0);
-        Words::new_with_regions_and_initial(
+        Words::new_with_f64_homes(
             b,
             zero,
             code,
             slots,
+            f64_slots,
             |b, slot| {
                 let value = if let Some(at) = slot
                     .checked_sub(self.shadow)
@@ -388,7 +390,6 @@ impl<'a> Boundary<'a> {
                 };
                 Ok(Some(value))
             },
-            |_| MemFlags::new(),
         )
     }
     pub fn handoff(
