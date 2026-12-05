@@ -1,19 +1,13 @@
 use mech_core::ManagedMemoryBudget;
 use mech_gpu::native_artifact::{
     CompactInput as Input, CompactInvocationError as Error, CompactInvocationLimits as Limits,
-    CompactOutput as Output, LinkedCompactProgram as Program, NativeCompactModule,
+    CompactOutput as Output, LinkedCompactProgram as Program,
     NativeScalarValue, NativeWorkMeter as Meter, compact_runtime::ALLOCATION,
 };
 mod compact_backing_probe;
 use compact_backing_probe::{infrastructure, measured};
 const BUDGET: u64 = 8 * 1024 * 1024;
-macro_rules! bind {
-    ($s:ident) => {{
-        unsafe extern "C" { static $s: NativeCompactModule; }
-        // SAFETY: the test links this exact compiler-emitted module and adapter for the life of the process.
-        unsafe { Program::from_compiled_module(&$s) }.unwrap()
-    }};
-}
+include!("compact_module_binding.rs");
 fn module(name: &str) -> (Program, &'static [u8], [u64; 8]) {
     match name {
         "stored" => (bind!(mech_compact_stored_v1), STORED_PORTS, STORED_WORDS),

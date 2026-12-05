@@ -2,22 +2,13 @@ use mech_core::ManagedMemoryBudget;
 use mech_gpu::native_artifact::{
     CompactInput as I, CompactInvocationError as Error, CompactInvocationLimits as Limits,
     CompactInvocationReport, CompactOutput as O, LinkedCompactProgram as Program,
-    NativeCompactModule, NativeScalarValue as S, NativeWorkMeter as Meter,
+    NativeScalarValue as S, NativeWorkMeter as Meter,
     compact_runtime::ALLOCATION,
 };
 mod compact_backing_probe;
 use compact_backing_probe::measured;
 
-macro_rules! linked {
-    ($symbol:ident) => {{
-        unsafe extern "C" {
-            static $symbol: NativeCompactModule;
-        }
-        // SAFETY: the witness build links the unchanged checked object defining this exact
-        // module and its private adapter and data against this runtime for the process lifetime.
-        unsafe { Program::from_compiled_module(&$symbol) }.unwrap()
-    }};
-}
+include!("compact_module_binding.rs");
 fn scalar(out: &Option<O>) -> S {
     match out {
         Some(O::Scalar(s)) => *s,
@@ -48,10 +39,10 @@ fn call(
     )
 }
 fn scalar_calls() {
-    let uint = linked!(mech_compact_uint_v1);
-    let signed = linked!(mech_compact_signed_v1);
-    let sum = linked!(mech_compact_sum_v1);
-    let less = linked!(mech_compact_less_v1);
+    let uint = bind!(mech_compact_uint_v1);
+    let signed = bind!(mech_compact_signed_v1);
+    let sum = bind!(mech_compact_sum_v1);
+    let less = bind!(mech_compact_less_v1);
     let m = ManagedMemoryBudget::new(0);
     let mut out = Some(O::Scalar(S::U64(91)));
     let good = [I::u64(20), I::u64(22), I::u64(2)];
@@ -182,8 +173,8 @@ fn scalar_calls() {
     );
 }
 fn read_only() {
-    let lengths = linked!(mech_compact_lengths_v1);
-    let read = linked!(mech_compact_read_v1);
+    let lengths = bind!(mech_compact_lengths_v1);
+    let read = bind!(mech_compact_read_v1);
     let data = [11, 22, 33, 44, 55];
     let mut w = Meter::new(100000).unwrap();
     let m = ManagedMemoryBudget::new(0);
@@ -226,8 +217,8 @@ fn read_only() {
     );
 }
 fn owned() {
-    let append = linked!(mech_compact_append_v1);
-    let serial = linked!(mech_compact_serial_v1);
+    let append = bind!(mech_compact_append_v1);
+    let serial = bind!(mech_compact_serial_v1);
     let budget = ManagedMemoryBudget::new(64 * 1024);
     let infrastructure = compact_backing_probe::infrastructure(&budget);
     assert_eq!(budget.used_bytes(), 0);

@@ -1,23 +1,14 @@
 use mech_core::ManagedMemoryBudget;
 use mech_gpu::native_artifact::{
     CompactInput, CompactInvocationError as Error, CompactInvocationLimits as Limits,
-    CompactOutput, LinkedCompactProgram as Program, NativeCompactModule, NativeScalarValue,
+    CompactOutput, LinkedCompactProgram as Program, NativeScalarValue,
     NativeWorkMeter as Meter, compact_runtime::ALLOCATION,
 };
 mod compact_backing_probe;
 use compact_backing_probe::measured;
 use std::path::Path;
 const BUDGET: u64 = 8 * 1024 * 1024;
-macro_rules! bind {
-    ($name:ident) => {{
-        unsafe extern "C" {
-            static $name: NativeCompactModule;
-        }
-        // SAFETY: the test links this genuine unchanged module and its local code and data
-        // for the process lifetime, against the runtime which verified the contract.
-        unsafe { Program::from_compiled_module(&$name) }.unwrap()
-    }};
-}
+include!("compact_module_binding.rs");
 fn data(n: usize) -> Vec<u8> {
     (0..n).map(|i| ((i + 3) & 255) as u8).collect()
 }

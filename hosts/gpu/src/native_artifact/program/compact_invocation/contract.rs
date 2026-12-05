@@ -1,10 +1,15 @@
-use super::CompactLinkError;
+use super::{
+    CompactLinkError,
+    collection_work::{Atom, CollectionWork, Extent},
+};
 use crate::native_artifact::{compact_runtime::invocation_abi, identity::host_target_tag};
 use sha2::{Digest, Sha256};
 
 pub(crate) const MAGIC: &[u8; 8] = b"MCCTRT01";
 pub(crate) const MAGIC_V2: &[u8; 8] = b"MCCTRT02";
 pub(crate) const MAGIC_V3: &[u8; 8] = b"MCCTRT03";
+pub(crate) const MAGIC_V4: &[u8; 8] = b"MCCTRT04";
+const COLLECTION_HEADER: usize = 200;
 pub(crate) const DESTINATION_HEADER: usize = 200;
 pub(crate) const ITERATION_HEADER: usize = 184;
 pub(crate) const HEADER: usize = 136;
@@ -117,6 +122,7 @@ pub(crate) fn digest(bytes: &[u8], version: u64) -> [u8; 32] {
         1 => b"mech.checked-compact.contract.v1\0",
         2 => b"mech.checked-compact.contract.v2\0",
         3 => b"mech.checked-compact.contract.v3\0",
+        4 => b"mech.checked-compact.contract.v4\0",
         _ => unreachable!("validated compact contract version"),
     };
     hash.update(domain);
@@ -140,6 +146,7 @@ impl<'a> CompactContract<'a> {
             (magic, VERSION, WORK_POLICY) if magic == MAGIC => HEADER,
             (magic, 2, 2) if magic == MAGIC_V2 => ITERATION_HEADER,
             (magic, 3, 3) if magic == MAGIC_V3 => DESTINATION_HEADER,
+            (magic, 4, 4) if magic == MAGIC_V4 => COLLECTION_HEADER,
             _ => return Err(E::Contract),
         };
         let target = host_target_tag().ok_or(E::Target)?;
@@ -209,6 +216,18 @@ impl<'a> CompactContract<'a> {
                 return Err(E::Contract);
             }
         }
+        if policy == 4 {
+            let work = view.collection_work().ok_or(E::Contract)?;
+            if !view.uses_heap()
+                || !output.admits_byte_row()
+                || view.append_site_count() != 1
+                || work.pass == 0
+                || wrapper_work(count as u64, true).and_then(|w| w.checked_add(work.pass))
+                    != Some(view.fixed_work())
+            {
+                return Err(E::Contract);
+            }
+        }
         Ok(view)
     }
     /// Embedded checked-contract format version.
@@ -224,12 +243,13 @@ impl<'a> CompactContract<'a> {
             1 => HEADER,
             2 => ITERATION_HEADER,
             3 => DESTINATION_HEADER,
+            4 => COLLECTION_HEADER,
             _ => unreachable!("validated compact contract version"),
         }
     }
     pub(super) fn iteration_work(self) -> Option<super::iteration_work::IterationWork> {
         let (chunk, outside, growth) = match self.format_version() {
-            1 => return None,
+            1 | 4 => return None,
             2 => (144, 0, 152),
             3 => (152, word(self.bytes, 160), 168),
             _ => unreachable!("validated compact contract version"),
@@ -243,6 +263,42 @@ impl<'a> CompactContract<'a> {
             pass: word(self.bytes, growth + 8),
             prefix_copies: word(self.bytes, growth + 16),
             span_copies: word(self.bytes, growth + 24),
+        })
+    }
+    pub(super) fn collection_work(self) -> Option<CollectionWork> {
+        if self.format_version() != 4 {
+            return None;
+        }
+        let atom = |tag, payload| {
+            if tag == 0 {
+                return Some(Atom::Literal(payload));
+            }
+            let index = usize::try_from(payload).ok()?;
+            let port = self.input(index)?;
+            match tag {
+                1 if port.kind == CompactPortKind::U64 => Some(Atom::Input(index)),
+                2 if port.admits_byte_row() => Some(Atom::Length(index)),
+                _ => None,
+            }
+        };
+        let domain = word(self.bytes, 136);
+        let start = atom(word(self.bytes, 144), word(self.bytes, 152))?;
+        let end = atom(word(self.bytes, 160), word(self.bytes, 168))?;
+        let maximum = word(self.bytes, 176);
+        let extent = match (domain, start, end, maximum) {
+            (1, Atom::Length(port), Atom::Literal(0), 0) => Extent::Bytes(port),
+            (2 | 3, start, end, 1..) => Extent::Range {
+                start,
+                end,
+                inclusive: domain == 3,
+                maximum,
+            },
+            _ => return None,
+        };
+        Some(CollectionWork {
+            extent,
+            pass: word(self.bytes, 184),
+            prefix_copies: word(self.bytes, 192),
         })
     }
     pub fn input_count(self) -> usize {

@@ -1,5 +1,8 @@
 use super::super::{flow::Flow, layout::Layout, recipes::Recipe};
-use super::{admission::bytes, provenance::LoopSites};
+use super::{
+    admission::bytes,
+    provenance::{LoopDomain, LoopSites},
+};
 use crate::native_artifact::{
     NativeCompileError,
     program::prepare::{PreparedNativeProgram, numeric_phase::clipped_progress::ClippedProgress},
@@ -308,7 +311,14 @@ impl Bounded {
             iteration,
             proof.header,
             proof.latch,
-            seed,
+            match seed {
+                Some(site) => LoopDomain::EmptySeededTail {
+                    constructor: u32::try_from(site).map_err(|_| {
+                        refuse(plan, site, "bounded compact constructor site overflow")
+                    })?,
+                },
+                None => LoopDomain::BorrowedPrefixTail,
+            },
             proof.spans.clone(),
             mutations,
             actions.len(),

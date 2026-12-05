@@ -234,3 +234,61 @@ fn destination_preflight_uses_indexed_loans_and_preserves_publication() {
         Some(CompactOutput::Scalar(NativeScalarValue::U64(91)))
     ));
 }
+
+#[test]
+fn collection_preflight_validates_later_arguments_before_extent_work() {
+    use crate::native_artifact::compact_runtime::backing_probe::measured;
+    use CompactInvocationError as Error;
+    let p = stub(
+        super::collection_tests::v4([2, 0, 0, 1, 0, u64::MAX]),
+        invalid_bool,
+    );
+    ENTERED.with(|n| n.set(0));
+    let m = ManagedMemoryBudget::new(8 * 1024 * 1024);
+    let mut meter = NativeWorkMeter::new(1).unwrap();
+    let mut previous = Some(CompactOutput::Scalar(NativeScalarValue::U64(91)));
+    let good = [
+        CompactInput::u64(u64::MAX),
+        CompactInput::bytes(&[]),
+        CompactInput::bool(false),
+        CompactInput::bytes(&[1]),
+    ];
+    let mut bad_kind = good;
+    bad_kind[3] = CompactInput::bool(false);
+    let mut bad_shape = good;
+    bad_shape[3] = CompactInput::bytes(&[]);
+    for (inputs, want) in [
+        (&good[..], Error::ResourceOverflow),
+        (
+            &bad_kind,
+            Error::ArgumentKind {
+                index: 3,
+                expected: CompactPortKind::U8,
+            },
+        ),
+        (
+            &bad_shape,
+            Error::ArgumentShape {
+                index: 3,
+                columns: 0,
+            },
+        ),
+        (
+            &good[..3],
+            Error::ArgumentCount {
+                expected: 4,
+                actual: 3,
+            },
+        ),
+    ] {
+        let (r, backing) =
+            measured(|| p.invoke_into(inputs, &mut meter, &m, Default::default(), &mut previous));
+        assert_eq!(r, Err(want));
+        assert_eq!((backing.attempts, meter.used(), m.used_bytes()), (0, 0, 0));
+        assert!(matches!(
+            previous,
+            Some(CompactOutput::Scalar(NativeScalarValue::U64(91)))
+        ));
+    }
+    assert_eq!(ENTERED.with(Cell::get), 0);
+}

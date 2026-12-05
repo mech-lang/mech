@@ -1,4 +1,4 @@
-use super::super::provenance;
+use super::super::provenance::{self, LoopDomain};
 use super::*;
 use crate::native_artifact::{
     codegen::{backend, compilation_inputs::CompilationInputs},
@@ -12,7 +12,7 @@ fn sites() -> LoopSites {
         3,
         1,
         4,
-        Some(0),
+        LoopDomain::EmptySeededTail { constructor: 0 },
         BTreeSet::from([2]),
         BTreeSet::from([1, 2]),
         6,
@@ -39,54 +39,76 @@ fn full_kind_and_site_membership_control_extent_provenance() {
 
 #[test]
 fn missing_duplicate_misdirected_or_erased_cycle_markers_refuse() {
-    for case in 0..6 {
-        let p = sites();
-        let mut ctx = Context::new();
-        ctx.func.signature.params.push(AbiParam::new(types::I64));
-        let mut frontend = FunctionBuilderContext::new();
-        let mut b = FunctionBuilder::new(&mut ctx.func, &mut frontend);
-        let entry = b.create_block();
-        let head = b.create_block();
-        let latch = b.create_block();
-        let nested = b.create_block();
-        let exit = b.create_block();
-        b.switch_to_block(entry);
-        b.append_block_params_for_function_params(entry);
-        let arg = b.block_params(entry)[0];
-        let enter = b.ins().jump(head, &[]);
-        if case == 2 {
-            b.func.set_srcloc(enter, p.header(1).unwrap());
-        }
-        b.switch_to_block(head);
-        let header = b.ins().brif(arg, latch, &[], exit, &[]);
-        if case != 1 {
-            b.func.set_srcloc(header, p.header(1).unwrap());
-        }
-        b.switch_to_block(latch);
-        if case == 4 {
-            b.ins().brif(arg, nested, &[], latch, &[]);
-            b.switch_to_block(nested);
-        }
-        let back = b.ins().jump(head, &[]);
-        if case != 5 {
-            b.func.set_srcloc(
-                back,
-                if case == 3 {
-                    SourceLoc::new(provenance::LATCH | 4)
-                } else {
-                    p.latch(4, 1).unwrap()
-                },
+    let collection = LoopSites::new(
+        3,
+        1,
+        4,
+        LoopDomain::MaterializedCollection,
+        BTreeSet::new(),
+        BTreeSet::from([2]),
+        6,
+    )
+    .unwrap();
+    for p in [sites(), collection] {
+        for case in 0..6 {
+            let mut ctx = Context::new();
+            ctx.func.signature.params.push(AbiParam::new(types::I64));
+            let mut frontend = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut ctx.func, &mut frontend);
+            let entry = b.create_block();
+            let head = b.create_block();
+            let latch = b.create_block();
+            let nested = b.create_block();
+            let exit = b.create_block();
+            b.switch_to_block(entry);
+            b.append_block_params_for_function_params(entry);
+            let arg = b.block_params(entry)[0];
+            let enter = b.ins().jump(head, &[]);
+            if case == 2 {
+                b.func.set_srcloc(enter, p.header(1).unwrap());
+            }
+            b.switch_to_block(head);
+            let header = b.ins().brif(arg, latch, &[], exit, &[]);
+            if case != 1 {
+                b.func.set_srcloc(header, p.header(1).unwrap());
+            }
+            b.switch_to_block(latch);
+            if case == 4 {
+                b.ins().brif(arg, nested, &[], latch, &[]);
+                b.switch_to_block(nested);
+            }
+            let back = b.ins().jump(head, &[]);
+            if case != 5 {
+                b.func.set_srcloc(
+                    back,
+                    if case == 3 {
+                        SourceLoc::new(provenance::LATCH | 4)
+                    } else {
+                        p.latch(4, 1).unwrap()
+                    },
+                );
+            }
+            b.switch_to_block(exit);
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+            let result = selected_loop::selected(&ctx.func, entry);
+            let reason = match case {
+                0 => {
+                    assert_eq!(result.unwrap().1.unwrap().id, p.iteration);
+                    continue;
+                }
+                1 | 5 => "generated cycle lacks certified header or backedge",
+                2 => "duplicated generated loop marker",
+                3 => "generated backedge does not target its certified header",
+                4 => "additional generated CFG cycle",
+                _ => unreachable!(),
+            };
+            assert!(
+                matches!(result, Err(Error::InvalidPlan { reason: r, .. }) if r == reason),
+                "case {case}"
             );
         }
-        b.switch_to_block(exit);
-        b.ins().return_(&[]);
-        b.seal_all_blocks();
-        b.finalize();
-        assert_eq!(
-            selected_loop::selected(&ctx.func, entry).is_ok(),
-            case == 0,
-            "case {case}"
-        );
     }
 }
 
@@ -229,7 +251,16 @@ fn retained_cyclic_helper_counts_physical_calls_to_a_shared_copy_body() {
             ..
         })
     ));
-    let empty = LoopSites::new(3, 1, 4, Some(0), BTreeSet::new(), BTreeSet::new(), 6).unwrap();
+    let empty = LoopSites::new(
+        3,
+        1,
+        4,
+        LoopDomain::EmptySeededTail { constructor: 0 },
+        BTreeSet::new(),
+        BTreeSet::new(),
+        6,
+    )
+    .unwrap();
     assert!(
         module
             .resource_totals(root, &empty.mutations, Some(&empty), None)

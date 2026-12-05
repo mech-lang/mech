@@ -1,6 +1,6 @@
 use super::{
     super::{flow::successors, layout::Layout, recipes},
-    bounded,
+    bounded, collection_inventory,
 };
 use crate::native_artifact::program::prepare::numeric_phase::clipped_progress::ClippedProgress;
 use mech_engine::native_artifact::{
@@ -77,7 +77,7 @@ fn layout_family(body: &mech_core::SchemaBody) -> String {
     }
 }
 
-fn operation_label(action: &Action) -> String {
+pub(super) fn operation_label(action: &Action) -> String {
     match action {
         Action::LibraryCall { template, .. } => format!("{:?}", template.primitive()),
         Action::Scalar(Scalar::Primitive { op, .. }) => format!("{op:?}"),
@@ -208,6 +208,7 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
     let mut layout_counts = BTreeMap::new();
     let mut buffer_transitions = BTreeMap::new();
     let mut unsupported_transitions = BTreeMap::new();
+    let mut collection_bodies = BTreeMap::<u32, collection_inventory::Body>::new();
     let ports = plan.inputs().iter().enumerate().map(|(index, port)| {
         json!({"port":index, "value":port.value().get(), "name":port.name(), "entry_fact":if super::admission::bytes(port.ty().definition().body()) {"borrowed byte row"} else {"input"}})
     }).collect::<Vec<_>>();
@@ -231,21 +232,28 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
             );
         }
         let Ok(layout) = &layout else { continue };
-        let result = recipes::derive(plan, layout, site)
-            .map_err(|e| e.to_string())
-            .and_then(|recipe| {
-                let class = bounded::classify(plan, site, &recipe);
-                if let recipes::Recipe::Buffer { operation, .. } = &recipe
-                    && class.is_err()
-                {
-                    count(
-                        &mut unsupported_transitions,
-                        format!("{operation:?}"),
-                        origin.clone(),
-                    );
-                }
-                class.map_err(str::to_owned)
-            });
+        let recipe = recipes::derive(plan, layout, site);
+        if let Some(id) = b.iteration()
+            && matches!(plan.iterations()[id as usize], Loop::Collection(_))
+        {
+            collection_bodies
+                .entry(id)
+                .or_default()
+                .observe(plan, site, recipe.as_ref());
+        }
+        let result = recipe.map_err(|e| e.to_string()).and_then(|recipe| {
+            let class = bounded::classify(plan, site, &recipe);
+            if let recipes::Recipe::Buffer { operation, .. } = &recipe
+                && class.is_err()
+            {
+                count(
+                    &mut unsupported_transitions,
+                    format!("{operation:?}"),
+                    origin.clone(),
+                );
+            }
+            class.map_err(str::to_owned)
+        });
         match result {
             Ok(class) => count(&mut layout_counts, format!("{class:?}"), origin),
             Err(reason) => count(&mut families, format!("{label}: {reason}"), origin),
@@ -254,6 +262,7 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
     let mut loops = Vec::new();
     let mut loop_gaps = BTreeMap::new();
     let mut nested = 0;
+    let mut collection_layers = BTreeMap::<&str, BTreeMap<String, u64>>::new();
     for (id, l) in plan.iterations().iter().enumerate() {
         let common = l.as_ref();
         let h = common.header() as usize;
@@ -279,16 +288,57 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
                         "status":"established", "input_port":p.input_port, "K":p.chunk, "cursor_field":p.cursor_field, "guard":p.guard
                     }))
             }
+            (_, Loop::Collection(_)) => Err((h, "local cursor, entry extent and composition are reported separately")),
             (Err(_), _) => Err((h, "semantic buffer frames unavailable")),
-            _ => Err((h, "counted or collection iteration requires another bound")),
+            _ => Err((h, "counted iteration requires another bound")),
         }.unwrap_or_else(|(site, reason)| {
             let origin = json!({"site":site, "source":plan.blocks()[site].origin()});
             count(&mut loop_gaps, reason.into(), origin.clone());
             json!({"status":"unresolved", "obligation":reason, "at":origin})
         });
+        let collection = if let Loop::Collection(generator) = l {
+            let id = id as u32;
+            let report = collection_inventory::inspect(
+                &facts,
+                layout.as_ref().ok(),
+                id,
+                generator,
+                collection_bodies.get(&id),
+            );
+            for layer in [
+                "local_cursor",
+                "entry_extent",
+                "body",
+                "composition",
+                "whole_entry",
+                "selected_code",
+            ] {
+                let status = report[layer]["status"]
+                    .as_str()
+                    .expect("collection layer status");
+                *collection_layers
+                    .entry(layer)
+                    .or_default()
+                    .entry(status.to_owned())
+                    .or_insert(0) += 1;
+            }
+            let result = if report["yield"]["byte_builder"] == true {
+                "U8 builder"
+            } else {
+                "requires another builder or layout"
+            };
+            *collection_layers
+                .entry("yield")
+                .or_default()
+                .entry(result.into())
+                .or_insert(0) += 1;
+            Some(report)
+        } else {
+            None
+        };
         loops.push(json!({
             "id":id, "kind":kind, "depth":depth, "parent":common.parent(), "header":h,
-            "backedges":[[common.latch(),h]], "origin":common.origin(), "canonical_values":l, "proof":proof
+            "backedges":[[common.latch(),h]], "origin":common.origin(), "canonical_values":l, "proof":proof, "collection_analysis":collection
         }));
     }
     let cycles: Vec<_> = scc
@@ -300,7 +350,7 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         "total_values":plan.values().len(),
         "recipe_analysis":match &layout { Ok(_) => json!({"status":"assessed"}), Err(e) => json!({"status":"not assessed","dependency":e.to_string()}) },
         "reachable_value_layouts":value_layouts,"reachable_values":values.len(),"total_operations":total_operations,"reachable_operations":operation_counts,"layout_and_action_counts":layout_counts,"unsupported_action_families":families,
-        "total_loops":plan.iterations().len(),"reachable_loops":loops.len(),"loops":loops,"nested_loops":nested,"loop_bound_families":loop_gaps,
+        "total_loops":plan.iterations().len(),"reachable_loops":loops.len(),"loops":loops,"nested_loops":nested,"loop_bound_families":loop_gaps,"collection_proof_layers":collection_layers,
         "ownership":{"public_inputs":ports,"buffer_transition_sites":buffer_transitions,"unsupported_transition_families":unsupported_transitions,
             "whole_program_lineage":"not assessed","dependency":"checked layouts, one certified loop and consistent destination ownership are required for whole-program lineage"},
         "work_resources":{"status":"not assessed","dependency":"source extent and accumulator lineage must be certified before collecting selected code"},

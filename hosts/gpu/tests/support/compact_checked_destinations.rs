@@ -387,6 +387,29 @@ fn linked_generic_and_stored_destinations() {
         include_str!("compact_backing_probe.rs"),
     )
     .unwrap();
+    let parent =
+        std::env::var_os("MECH_TEST_COMPACT_PARENT_DESTINATION_OBJECTS").map(PathBuf::from);
+    if let Some(parent) = &parent {
+        for form in ["source", "bytecode"] {
+            let dir = parent.join(form);
+            super::compact_linked_host::check_retained(
+                &dir,
+                names
+                    .iter()
+                    .map(|name| format!("{name}.o"))
+                    .chain(["origins-and-roles.rs".to_owned()]),
+            );
+            let constants = fs::read_to_string(dir.join("origins-and-roles.rs")).unwrap();
+            host.write_driver_with_constants(driver, &constants);
+            for name in &names {
+                let file = format!("{name}.o");
+                fs::copy(dir.join(&file), host.project().join(&file)).unwrap();
+            }
+            let label = format!("parent-{form}");
+            host.run(&label);
+            check_outputs(&host, &label, &schedule);
+        }
+    }
     let mut originals = BTreeMap::new();
     for (i, form) in ["source", "bytecode"].into_iter().enumerate() {
         let mut constants =
@@ -464,6 +487,15 @@ fn linked_generic_and_stored_destinations() {
                 assert_eq!(originals[name], (raw.to_vec(), facts.clone()));
             }
             println!("destination-object form={form} {facts}");
+            if let Some(parent) = &parent {
+                let dir = parent.join(form);
+                assert_eq!(raw, fs::read(dir.join(format!("{name}.o"))).unwrap());
+                assert_eq!(mbc, fs::read(dir.join(format!("{name}.mbc"))).unwrap());
+                println!(
+                    "v3-compatible form={form} witness={name} object={}",
+                    digest(raw)
+                );
+            }
             fs::write(host.project().join(format!("{name}.o")), raw).unwrap();
             if let Some(d) = &dest {
                 fs::write(d.join(format!("{name}.o")), raw).unwrap();
@@ -474,6 +506,12 @@ fn linked_generic_and_stored_destinations() {
                 )
                 .unwrap();
             }
+        }
+        if let Some(parent) = &parent {
+            assert_eq!(
+                constants,
+                fs::read_to_string(parent.join(form).join("origins-and-roles.rs")).unwrap(),
+            );
         }
         host.write_driver_with_constants(driver, &constants);
         if let Some(d) = &dest {
