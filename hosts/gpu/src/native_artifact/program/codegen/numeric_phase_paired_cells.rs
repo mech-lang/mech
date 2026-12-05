@@ -169,18 +169,14 @@ impl Run {
         let row = words.read(b, self.stationary as usize);
         let column = words.read(b, self.column as usize);
         let next = b.ins().iadd_imm(column, 1);
-        let count = b.ins().iadd_imm(column, -1);
         let minimum = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, column, 2);
         let last_column = columns.saturating_sub(1).min(self.maximum) as i64;
         let maximum = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, column, last_column);
         let row_in_span = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, row, rows as i64);
         let follows = b.ins().icmp(IntCC::UnsignedLessThan, next, row);
-        let even = b.ins().band_imm(count, 1);
-        let paired = b.ins().icmp_imm(IntCC::Equal, even, 0);
         let fits = b.ins().band(minimum, maximum);
         let fits = b.ins().band(fits, row_in_span);
         let fits = b.ins().band(fits, follows);
-        let fits = b.ins().band(fits, paired);
         let admitted = b.create_block();
         b.ins().brif(fits, admitted, &[], ordinary, &[]);
         b.switch_to_block(admitted);
@@ -313,9 +309,8 @@ impl Run {
         pitch: i32,
         ordinary: Block,
     ) -> Value {
-        let pairs = b.ins().ushr_imm(count, 1);
         let prefixes = paired_terms::emit_contiguous_four_rows(
-            b, moving, common, pairs, pitch, self.shared_is_left,
+            b, moving, common, count, pitch, self.shared_is_left,
         );
         let bytes = b.ins().ishl_imm(count, 3);
         let targets = b.ins().iadd(common, bytes);

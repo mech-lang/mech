@@ -219,15 +219,14 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
     <[Value; 2]>::try_from(b.block_params(done)).unwrap()
 }
 
-/// Four validated adjacent rows share the same contiguous prefix. The caller
-/// provides a positive pair count and a row pitch suitable for vector loads
-/// from one moving address. Accumulator lanes hold independent rows and each
-/// lane adds the low term before the high term.
+/// Four validated adjacent rows share the same positive contiguous prefix.
+/// Accumulator lanes hold independent rows. A trailing scalar contributes one
+/// ordered term per row, including prefixes with no complete pair.
 pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     b: &mut FunctionBuilder<'_>,
     moving: Value,
     shared: Value,
-    pairs: Value,
+    count: Value,
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
@@ -236,18 +235,29 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
         let bytes = (first..first + 8).chain(second..second + 8).collect::<Vec<_>>();
         b.func.dfg.immediates.push(ConstantData::from(bytes))
     });
+    let pairs = b.ins().ushr_imm(count, 1);
+    let odd = b.ins().band_imm(count, 1);
     let body = b.create_block();
+    let tail = b.create_block();
+    let scalar = b.create_block();
     let done = b.create_block();
     for _ in 0..3 {
         b.append_block_param(body, types::I64);
     }
     for _ in 0..2 {
+        b.append_block_param(tail, types::I64);
+    }
+    for _ in 0..2 {
         b.append_block_param(body, types::F64X2);
+        b.append_block_param(tail, types::F64X2);
         b.append_block_param(done, types::F64X2);
     }
     let zero = b.ins().f64const(0.0);
     let zero = b.ins().splat(types::F64X2, zero);
-    b.ins().jump(body, &[moving, shared, pairs, zero, zero].map(Into::into));
+    b.ins().brif(
+        pairs, body, &[moving, shared, pairs, zero, zero].map(Into::into),
+        tail, &[moving, shared, zero, zero].map(Into::into),
+    );
     b.switch_to_block(body);
 
     let [moving, shared, remaining, sum01, sum23] =
@@ -275,9 +285,27 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
         remaining,
         body,
         &[moving, shared, remaining, sum01, sum23].map(Into::into),
-        done,
-        &[sum01, sum23].map(Into::into),
+        tail,
+        &[moving, shared, sum01, sum23].map(Into::into),
     );
+    b.switch_to_block(tail);
+    let [moving, shared, sum01, sum23] =
+        <[Value; 4]>::try_from(b.block_params(tail)).unwrap();
+    b.ins().brif(odd, scalar, &[], done, &[sum01, sum23].map(Into::into));
+    b.switch_to_block(scalar);
+    let common = b.ins().load(types::F64, MemFlags::new(), shared, 0);
+    let common = b.ins().splat(types::F64X2, common);
+    let totals = [sum01, sum23].into_iter().enumerate().map(|(pair, sum)| {
+        let at = pair as i32 * 2 * pitch;
+        let first = b.ins().load(types::F64, MemFlags::new(), moving, at);
+        let second = b.ins().load(types::F64, MemFlags::new(), moving, at + pitch);
+        let input = b.ins().splat(types::F64X2, first);
+        let input = b.ins().insertlane(input, second, 1);
+        let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
+        let term = f64_arithmetic(b, F64Mul, left, right);
+        f64_arithmetic(b, F64Add, sum, term)
+    }).collect::<Vec<_>>();
+    b.ins().jump(done, &[totals[0].into(), totals[1].into()]);
     b.switch_to_block(done);
     let [sum01, sum23] = <[Value; 2]>::try_from(b.block_params(done)).unwrap();
     [
