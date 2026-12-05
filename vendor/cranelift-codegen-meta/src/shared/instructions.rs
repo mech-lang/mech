@@ -3921,6 +3921,19 @@ pub(crate) fn define(
 
     ig.push(
         Inst::new(
+            "prefetch_read",
+            r#"
+        Hint that the byte address will be read. A target may ignore the hint.
+        The operation does not access or change source memory or trap.
+        "#,
+            &formats.unary,
+        )
+        .operands_in(vec![Operand::new("addr", iAddr)])
+        .other_side_effects(),
+    );
+
+    ig.push(
+        Inst::new(
             "prefetch_write",
             r#"
         Hint that the byte address will be written. A target may ignore the

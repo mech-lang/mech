@@ -353,6 +353,9 @@
        ;; ish".  This instruction is sequentially consistent.
        (Fence)
 
+       ;; L1 cache hint for a future read.
+       (PrefetchRead (rn Reg) (imm UImm12Scaled))
+
        ;; L1 cache hint for a future store.
        (PrefetchWrite (rn Reg))
 

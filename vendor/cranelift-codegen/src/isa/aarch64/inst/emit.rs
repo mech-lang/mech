@@ -1877,6 +1877,9 @@ impl Inst {
             &Inst::Fence {} => {
                 sink.put4(enc_dmb_ish()); // dmb ish
             }
+            &Inst::PrefetchRead { rn, imm } => {
+                sink.put4(0xf9800000 | (imm.bits() << 10) | (machreg_to_gpr(rn) << 5));
+            }
             &Inst::PrefetchWrite { rn } => {
                 sink.put4(0xf9800010 | (machreg_to_gpr(rn) << 5));
             }

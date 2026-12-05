@@ -2577,6 +2577,14 @@
 (rule (lower (fence))
       (side_effect (aarch64_fence)))
 
+;;;; Rules for cache hints
+(rule 1 (lower (prefetch_read (iadd _ base (i64_from_iconst offset))))
+      (if-let scaled (uimm12_scaled_from_i64 offset $I64))
+      (side_effect (SideEffectNoResult.Inst (MInst.PrefetchRead base scaled))))
+(rule (lower (prefetch_read address))
+      (if-let zero (uimm12_scaled_from_i64 0 $I64))
+      (side_effect (SideEffectNoResult.Inst (MInst.PrefetchRead address zero))))
+
 ;;;; Rules for `prefetch_write`
 (rule (lower (prefetch_write address))
       (side_effect (SideEffectNoResult.Inst (MInst.PrefetchWrite address))))

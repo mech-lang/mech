@@ -313,6 +313,19 @@ impl ShadowPhase {
             let group = [first, second, third];
             let lengths = group.map(|bank| b.ins().iconst(types::I64, bank.elements as i64));
             let inputs = group.map(|bank| read(b, arrays[bank.array].0));
+            let hints = seed
+                .filter(|seed| seed.complete.is_some())
+                .filter(|_| cfg!(all(target_arch = "aarch64", target_os = "macos"))
+                    && module.isa().name() == "aarch64")
+                .map(|seed| group.map(|bank| inherited_seed_rows(seed, bank)));
+            if let Some(hints) = &hints {
+                for (old, offsets) in inputs.into_iter().zip(hints) {
+                    for &offset in offsets {
+                        let address = b.ins().iadd_imm(old, offset);
+                        b.ins().prefetch_read(address);
+                    }
+                }
+            }
             let denied = b.create_block();
             b.append_block_param(denied, types::I64);
             b.set_cold_block(denied);
@@ -325,6 +338,14 @@ impl ShadowPhase {
             // identical original inputs on an empty-heap or allocation refusal.
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
+            if let Some(hints) = &hints {
+                for ([data, _], offsets) in backing.into_iter().zip(hints) {
+                    for &offset in offsets {
+                        let address = b.ins().iadd_imm(data, offset);
+                        b.ins().prefetch_write(address);
+                    }
+                }
+            }
             for (((bank, len), old), [data, owner]) in
                 group.into_iter().zip(lengths).zip(inputs).zip(backing)
             {
@@ -463,6 +484,32 @@ impl Staged {
         b.def_var(replayed, yes);
         b.ins().jump(fallback, &[]);
     }
+}
+
+// Select a small lookahead over addresses the shadow copy will visit.
+// The current shape and capacity checks admit both full source spans.
+// The group reservation admits the new spans before any write hint.
+fn inherited_seed_rows(seed: &ProjectionSeed, bank: Bank) -> Vec<i64> {
+    const LINE_SPACING: u64 = 128;
+    const MAX_ROWS_HINTED: usize = 8;
+    let first_row = if bank.array == seed.residual {
+        0
+    } else if Some(bank.array) == seed.upper {
+        1
+    } else {
+        return Vec::new();
+    };
+    let [rows, columns] = bank.shape;
+    let pitch = columns * 8;
+    if pitch == 0 || bank.elements * 8 < 4 * LINE_SPACING {
+        return Vec::new();
+    }
+    let row_step = LINE_SPACING.div_ceil(pitch);
+    (first_row..rows)
+        .step_by(row_step as usize)
+        .take(MAX_ROWS_HINTED)
+        .map(|row| (row * pitch) as i64)
+        .collect()
 }
 
 fn copy_first_column(
