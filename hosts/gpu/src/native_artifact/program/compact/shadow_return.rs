@@ -11,13 +11,14 @@ use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeAggregateWord as Word, NativeIterationAction as Action,
     NativeIterationTerminator as Term, NativeMatchAction as Scalar,
-    NativeMatchTerminator as Branch, NativeProgramArtifactPlan as Plan,
+    NativeMatchTerminator as Branch, NativeMatchValue, NativeProgramArtifactPlan as Plan,
     NativeScalarAggregateAction as Aggregate,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum Source {
+pub(super) enum Source {
+    Packet(usize),
     Staged(usize),
     Constant(u64),
 }
@@ -75,58 +76,10 @@ impl ShadowReturn {
             }
             let block = plan.blocks().get(site)?;
             let recipe = recipes.get(site)?;
-            let lookup = |word| available.get(&word).copied();
-            let slot = |value| layout.slot(value);
-            let replacement = match recipe {
-                Recipe::Aggregate(Aggregate::Copy { source, output }) => {
-                    let count = layout.ty(output.get()).words;
-                    Some((
-                        slot(output.get()),
-                        (0..count)
-                            .map(|i| lookup(slot(source.get()) + i))
-                            .collect::<Vec<_>>(),
-                    ))
-                }
-                Recipe::Aggregate(Aggregate::Project {
-                    source,
-                    offset,
-                    guards,
-                    output,
-                }) => {
-                    let base = slot(source.get());
-                    if guards.iter().any(|&(word, ordinal)| {
-                        lookup(base + word) != Some(Source::Constant(u64::from(ordinal)))
-                    }) {
-                        return None;
-                    }
-                    let count = layout.ty(output.get()).words;
-                    Some((
-                        slot(output.get()),
-                        (0..count).map(|i| lookup(base + offset + i)).collect(),
-                    ))
-                }
-                Recipe::Aggregate(Aggregate::Pack { output, words }) => {
-                    let lanes = words
-                        .iter()
-                        .map(|&word| match word {
-                            Word::Scalar(value) => lookup(slot(value.get())),
-                            Word::Field(value, index) => lookup(slot(value.get()) + index),
-                            Word::Constant(raw) => Some(Source::Constant(raw)),
-                        })
-                        .collect();
-                    Some((slot(output.get()), lanes))
-                }
-                Recipe::None if matches!(block.action(), Action::Scalar(Scalar::None)) => None,
-                _ => return None,
-            };
-            if let Some((destination, lanes)) = replacement {
-                for (word, source) in (destination..).zip(lanes) {
-                    if let Some(source) = source {
-                        available.insert(word, source);
-                    } else {
-                        available.remove(&word);
-                    }
-                }
+            if !copy_recipe(recipe, layout, &mut available)?
+                && !matches!(block.action(), Action::Scalar(Scalar::None))
+            {
+                return None;
             }
             match block.terminator() {
                 Term::Scalar(Branch::Complete) if flow.complete[site] => break,
@@ -190,5 +143,77 @@ impl ShadowReturn {
         let zero = b.ins().iconst(types::I64, 0);
         b.ins().return_(&[zero, zero]);
         Ok(())
+    }
+}
+
+// Follow the same compact aggregate recipes on either side of a staged phase.
+// Unknown lanes are erased when a later copy replaces their current value.
+pub(super) fn copy_recipe(
+    recipe: &Recipe,
+    layout: &Layout,
+    available: &mut BTreeMap<usize, Source>,
+) -> Option<bool> {
+    match recipe {
+        Recipe::Aggregate(Aggregate::Copy { source, output }) => {
+            copy_words(layout, available, *source, 0, *output);
+        }
+        Recipe::Aggregate(Aggregate::Project {
+            source,
+            offset,
+            guards,
+            output,
+        }) => {
+            let base = layout.slot(source.get());
+            if guards.iter().any(|&(word, ordinal)| {
+                available.get(&(base + word)) != Some(&Source::Constant(u64::from(ordinal)))
+            }) {
+                return None;
+            }
+            copy_words(layout, available, *source, *offset, *output);
+        }
+        Recipe::Aggregate(Aggregate::Pack { output, words }) => {
+            let lanes = words
+                .iter()
+                .map(|&word| match word {
+                    Word::Scalar(value) => available.get(&layout.slot(value.get())).copied(),
+                    Word::Field(value, index) => {
+                        available.get(&(layout.slot(value.get()) + index)).copied()
+                    }
+                    Word::Constant(raw) => Some(Source::Constant(raw)),
+                })
+                .collect();
+            replace_words(available, layout.slot(output.get()), lanes);
+        }
+        _ => return Some(false),
+    }
+    Some(true)
+}
+
+pub(super) fn copy_words(
+    layout: &Layout,
+    available: &mut BTreeMap<usize, Source>,
+    source: NativeMatchValue,
+    offset: usize,
+    output: NativeMatchValue,
+) {
+    let base = layout.slot(source.get()) + offset;
+    let count = layout.ty(output.get()).words;
+    let lanes = (base..base + count)
+        .map(|word| available.get(&word).copied())
+        .collect();
+    replace_words(available, layout.slot(output.get()), lanes);
+}
+
+fn replace_words(
+    available: &mut BTreeMap<usize, Source>,
+    destination: usize,
+    lanes: Vec<Option<Source>>,
+) {
+    for (word, source) in (destination..).zip(lanes) {
+        if let Some(source) = source {
+            available.insert(word, source);
+        } else {
+            available.remove(&word);
+        }
     }
 }

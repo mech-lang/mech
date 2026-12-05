@@ -48,6 +48,9 @@ mod seeded_histograms;
 mod shadow_phase;
 #[path = "shadow_return.rs"]
 mod shadow_return;
+#[path = "shadow_entry.rs"]
+mod shadow_entry;
+pub(super) use shadow_entry::ShadowEntry;
 pub(super) use shadow_return::ShadowReturn;
 pub(in crate::native_artifact) use private::{HANDOFF as PRIVATE_HANDOFF, PrivatePhase};
 pub(super) use seeded_histograms::{define_seeded_histograms, prove_seeded_histograms};
@@ -833,7 +836,8 @@ impl Phase {
         }
         let staged = shadow.map(|shadow| {
             shadow.stage(
-                module, b, words, storage, &self.arrays, shadow_replay.unwrap(), fallback, error,
+                module, b, |b, word| words.read(b, word), storage, &self.arrays,
+                shadow_replay.unwrap(), fallback, error,
                 self.projection_seed.as_ref(),
             )
         }).transpose()?;
@@ -843,7 +847,7 @@ impl Phase {
         let (input_words, output_words) = self.packet_words();
         let input = packets.input_for_call(input_words, output_words)?;
         for (at, &slot) in self.inputs.iter().enumerate() {
-            let value = if let Some(staged) = &staged { staged.word(b, words, slot) } else { words.read(b, slot) };
+            let value = if let Some(staged) = &staged { staged.word(b, |b, word| words.read(b, word), slot) } else { words.read(b, slot) };
             b.ins().stack_store(value, input, offset(at)?);
         }
         if !self
@@ -863,12 +867,8 @@ impl Phase {
                     .stack_store(capacity, input, offset(self.inputs.len() + writable + at)?);
             }
         }
-        if let Some(source) = staged.as_ref().and_then(|stage| stage.initial_residual) {
-            b.ins().stack_store(source, input, offset(self.inputs.len())?);
-        }
-        if let Some(covered) = staged.as_ref().and_then(|stage| stage.residual_coverage) {
-            let word = b.ins().uextend(types::I64, covered);
-            b.ins().stack_store(word, input, offset(self.inputs.len() + 1)?);
+        if let Some(stage) = &staged {
+            stage.write_suffix(b, input, self.inputs.len())?;
         }
         let prior = self
             .output_owners
@@ -1296,7 +1296,7 @@ impl Phase {
             .map(|(_, from)| match *from {
                 Output::Stack(at) => packets.read_output(b, at),
                 Output::Word(at) => Ok(if let Some(staged) = staged {
-                    staged.word(b, words, at)
+                    staged.word(b, |b, word| words.read(b, word), at)
                 } else {
                     words.read(b, at)
                 }),

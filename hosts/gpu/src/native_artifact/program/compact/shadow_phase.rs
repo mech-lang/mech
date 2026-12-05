@@ -245,9 +245,20 @@ impl ShadowPhase {
             };
             require(b, empty, fallback);
         }
+        self.guard_geometry(b, |b, word| words.read(b, word), arrays, fallback);
+        Ok(())
+    }
+
+    pub(super) fn guard_geometry(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        read: impl Fn(&mut FunctionBuilder<'_>, usize) -> Value,
+        arrays: &[(usize, bool)],
+        fallback: Block,
+    ) {
         for bank in self.banks.iter().filter(|bank| bank.local_offset.is_none()) {
             let base = arrays[bank.array].0;
-            let [ptr, len, cap, rows, cols] = [0, 1, 2, 3, 4].map(|n| words.read(b, base + n));
+            let [ptr, len, cap, rows, cols] = [0, 1, 2, 3, 4].map(|n| read(b, base + n));
             let enough = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, len, cap);
             let nonnull = b.ins().icmp_imm(IntCC::NotEqual, ptr, 0);
             let bytes = b.ins().iconst(types::I64, (bank.elements * 8) as i64);
@@ -265,14 +276,13 @@ impl ShadowPhase {
             }
             require(b, valid, fallback);
         }
-        Ok(())
     }
 
     pub(super) fn stage<M: Module>(
         &self,
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
-        words: &Words,
+        read: impl Fn(&mut FunctionBuilder<'_>, usize) -> Value,
         storage: &Arrays,
         arrays: &[(usize, bool)],
         replayed: Variable,
@@ -281,8 +291,8 @@ impl ShadowPhase {
         seed: Option<&ProjectionSeed>,
     ) -> Result<Staged, NativeCompileError> {
         let complete = seed.and_then(|seed| seed.complete).map(|(counter, limit, columns)| {
-            let counter = words.read(b, counter);
-            let limit = words.read(b, limit);
+            let counter = read(b, counter);
+            let limit = read(b, limit);
             let first = b.ins().icmp_imm(IntCC::Equal, counter, 1);
             let all_columns = b.ins().icmp_imm(IntCC::Equal, limit, columns as i64);
             b.ins().band(first, all_columns)
@@ -302,7 +312,7 @@ impl ShadowPhase {
         {
             let group = [first, second, third];
             let lengths = group.map(|bank| b.ins().iconst(types::I64, bank.elements as i64));
-            let inputs = group.map(|bank| words.read(b, arrays[bank.array].0));
+            let inputs = group.map(|bank| read(b, arrays[bank.array].0));
             let denied = b.create_block();
             b.append_block_param(denied, types::I64);
             b.set_cold_block(denied);
@@ -328,7 +338,7 @@ impl ShadowPhase {
         ))?;
         for bank in banks {
             let base = arrays[bank.array].0;
-            let old = words.read(b, base);
+            let old = read(b, base);
             let len = b.ins().iconst(types::I64, bank.elements as i64);
             let denied = b.create_block();
             b.append_block_param(denied, types::I64);
@@ -413,11 +423,29 @@ impl Staged {
         self.views[&slot]
     }
 
-    pub fn word(&self, b: &mut FunctionBuilder<'_>, words: &Words, slot: usize) -> Value {
-        self.views
-            .get(&slot)
-            .copied()
-            .unwrap_or_else(|| words.read(b, slot))
+    pub fn word(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        read: impl FnOnce(&mut FunctionBuilder<'_>, usize) -> Value,
+        slot: usize,
+    ) -> Value {
+        self.views.get(&slot).copied().unwrap_or_else(|| read(b, slot))
+    }
+
+    pub(super) fn write_suffix(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        packet: cranelift_codegen::ir::StackSlot,
+        start: usize,
+    ) -> Result<(), NativeCompileError> {
+        if let Some(source) = self.initial_residual {
+            b.ins().stack_store(source, packet, offset(start)?);
+        }
+        if let Some(covered) = self.residual_coverage {
+            let word = b.ins().uextend(types::I64, covered);
+            b.ins().stack_store(word, packet, offset(start + 1)?);
+        }
+        Ok(())
     }
 
     pub fn abandon(
@@ -545,7 +573,7 @@ fn copy_seed_bytes(b: &mut FunctionBuilder<'_>, [from, to]: [Value; 2], bytes: i
     [b.ins().iadd_imm(from, bytes), b.ins().iadd_imm(to, bytes)]
 }
 
-fn require(b: &mut FunctionBuilder<'_>, condition: Value, fallback: Block) {
+pub(super) fn require(b: &mut FunctionBuilder<'_>, condition: Value, fallback: Block) {
     let next = b.create_block();
     b.ins().brif(condition, next, &[], fallback, &[]);
     b.switch_to_block(next);

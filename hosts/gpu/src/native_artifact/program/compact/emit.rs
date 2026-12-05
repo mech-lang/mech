@@ -783,6 +783,18 @@ fn define_entry<M: Module>(
             input_words = inputs.len();
             ports.clear();
         }
+        let shadow_entry = if worker.is_none() && workers.is_empty() && !partitioned && !observe
+            && route_sites.is_empty() && !route_locations && shared.classes.is_empty()
+            && compiler_inputs.var_os("MECH_COMPACT_PROFILE_PHASE_CALLS").is_none()
+            && let [phase] = phases.as_slice()
+        {
+            phases::ShadowEntry::derive(phase, plan, &flow, actions, layout, &inputs, initial)
+        } else {
+            None
+        };
+        let emitted_phases: Vec<_> = phases.iter().copied().filter(|phase| {
+            shadow_entry.as_ref().is_none_or(|entry| entry.header() != phase.header)
+        }).collect();
         let ordinary_symbol = worker.map(|w| w.symbol.as_str()).unwrap_or(if memory {
             "mech_compact_closed_v2"
         } else {
@@ -854,6 +866,8 @@ fn define_entry<M: Module>(
             super::numeric_matrices::automatic::DYNAMIC
         } else if terminal_appends.is_some() {
             "mech_compact_closed_checked"
+        } else if shadow_entry.is_some() {
+            "mech_compact_shadow_replay"
         } else if shared_product_entry.is_some() {
             super::numeric_matrices::shared_products::REPLAY
         } else {
@@ -1091,7 +1105,7 @@ fn define_entry<M: Module>(
                 .iter()
                 .map(|proof| super::overwrite_reuse::State::declare(module, &mut b, proof, zero))
                 .collect::<Result<Vec<_>, _>>()?;
-            let shadow_replay: BTreeMap<_, _> = phases.iter()
+            let shadow_replay: BTreeMap<_, _> = emitted_phases.iter()
                 .filter(|phase| phase.has_shadow())
                 .map(|phase| {
                     let variable = b.declare_var(types::I64);
@@ -1347,7 +1361,7 @@ fn define_entry<M: Module>(
                     }
                 }
             }
-            for phase in &phases {
+            for phase in &emitted_phases {
                 for destination in phase.destinations() {
                     remaining[destination] += 1;
                 }
@@ -1848,7 +1862,7 @@ fn define_entry<M: Module>(
                         }
                     }
                 }
-                if let Some(phase) = phases.iter().find(|phase| phase.header == site) {
+                if let Some(phase) = emitted_phases.iter().find(|phase| phase.header == site) {
                     let shadow_return = if worker.is_none() && !partitioned && classes.is_empty() {
                         phases::ShadowReturn::derive(phase, plan, &flow, actions, layout)
                     } else {
@@ -2871,7 +2885,7 @@ fn define_entry<M: Module>(
                 .declare_function(
                     checked_symbol,
                     if worker.is_some() || is_helper || terminal_appends.is_some() || automatic.is_some()
-                        || shared_product_entry.is_some()
+                        || shared_product_entry.is_some() || shadow_entry.is_some()
                     {
                         Linkage::Local
                     } else {
@@ -2922,6 +2936,9 @@ fn define_entry<M: Module>(
         let code_bytes = compiled.code_info().total_size;
         let stack_bytes = compiled_stack_bytes(&compiled.buffer)?;
         eprintln!("compact-stage: machine code complete");
+        let shadow_report = shadow_entry.as_ref().map(|entry| {
+            entry.define(module, symbol, &signature, function)
+        }).transpose()?;
         let terminal_report = if let Some((_, report)) = early_entry {
             Some(report)
         } else {
@@ -2956,6 +2973,15 @@ fn define_entry<M: Module>(
         )).transpose()?.flatten();
         Ok({
             let mut report = serde_json::json!({"private_indexed_chains":chains.iter().map(|chain|chain.summary()).collect::<Vec<_>>(),"phase_call_storage":phase_geometry.map(|g|g.summary()),"symbol":symbol,"buffer_result_sites":buffer_results.iter().enumerate().filter_map(|(site, value)|value.map(|(source, destination, allowed)|serde_json::json!({"site":site,"source_owner_slot":source,"result_owner_slot":destination,"consume":consuming[site],"can_finish_source":allowed}))).collect::<Vec<_>>(),"omitted_copy_owner_lanes":omitted_copy_owners,"prechange_retirement_sites":retire_before_change.iter().enumerate().filter_map(|(site, slots)|(!slots.is_empty()).then_some(serde_json::json!({"site":site,"slots":slots}))).collect::<Vec<_>>(),"source_error_origins":"cold-return constants","owner_transfer_lanes":transfers.iter().map(Vec::len).sum::<usize>(),"owner_transfer_sites":transfers.iter().enumerate().filter_map(|(site, lanes)|(!lanes.is_empty()).then_some(serde_json::json!({"site":site,"lanes":lanes}))).collect::<Vec<_>>(),"phase_observer":observe,"word_pack_sites":packs.iter().map(|p|serde_json::json!({"first":p.first,"last":p.last,"width":p.width,"next":p.next})).collect::<Vec<_>>(),"word_collections":word_kernels.iter().map(|k|&k.summary).collect::<Vec<_>>(),"numeric_phases":phases.iter().map(|p|p.summary(&owner_flow)).collect::<Vec<_>>(),"concrete_heap_context":memory,"inputs":ports,"input_words":input_words,"output_words":output_words,"output_types":flow.outputs.iter().map(|&v|layout.ty(v).summary()).collect::<Vec<_>>(),"code_bytes":code_bytes,"stack_bytes":stack_bytes,"source_blocks":plan.blocks().len(),"reachable_blocks":cfg_reachable.iter().filter(|&&v|v).count(),"all_path_initialization_proved":true,"calls":calls,"guarded_consuming_sites":consuming.iter().enumerate().filter_map(|(site, &yes)| yes.then_some(site)).collect::<Vec<_>>(),"cleanup":cleanup,"origins":plan.blocks().iter().map(|b|b.origin()).collect::<Vec<_>>(),"typed_ir_version":crate::native_artifact::program::image::identity::NATIVE_PROGRAM_TYPED_IR_VERSION,"contract":"Diagnostic typed closed computation; ordinary exact resource/admission/recovery contract omitted. Not NoLimits or qualified ordinary entry."});
+            if let Some(entry) = shadow_report {
+                direct_shadow_returns.push(shadow_entry.as_ref().expect("emitted shadow entry").header());
+                report["code_bytes"] = entry["code_bytes"].clone();
+                report["stack_bytes"] = entry["stack_bytes"].clone();
+                report["shadow_entry"] = serde_json::json!({
+                    "ordinary_entry": entry,
+                    "checked_replay": {"symbol": checked_symbol, "code_bytes": code_bytes, "stack_bytes": stack_bytes},
+                });
+            }
             if !direct_shadow_returns.is_empty() {
                 report["direct_shadow_returns"] = serde_json::json!(direct_shadow_returns);
             }
