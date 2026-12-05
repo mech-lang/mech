@@ -145,26 +145,64 @@ impl ProductCell for CompactProductCell<'_> {
         index: Value,
         vector: bool,
     ) -> Value {
+        let kind = if vector { types::F64X2 } else { types::F64 };
+        self.evaluate(b, product, |b, at| {
+            let (word, scalar) = self.inputs[at];
+            if scalar {
+                let v = b.ins().bitcast(types::F64, MemFlags::new(), word);
+                if vector { b.ins().splat(kind, v) } else { v }
+            } else {
+                let ptr = address(b, word, index);
+                b.ins().load(kind, MemFlags::new(), ptr, 0)
+            }
+        })
+    }
+}
+
+impl CompactProductCell<'_> {
+    fn evaluate(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        product: Value,
+        mut load: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
+    ) -> Value {
         let mut values = vec![product];
         let mut loaded = vec![None; self.inputs.len()];
-        let kind = if vector { types::F64X2 } else { types::F64 };
         for &(op, operands) in self.ops {
             let [a, c] = operands.map(|input| match input {
                 Source::Node(at) => values[at],
-                Source::External(at) => *loaded[at].get_or_insert_with(|| {
-                    let (word, scalar) = self.inputs[at];
-                    if scalar {
-                        let v = b.ins().bitcast(types::F64, MemFlags::new(), word);
-                        if vector { b.ins().splat(kind, v) } else { v }
-                    } else {
-                        let ptr = address(b, word, index);
-                        b.ins().load(kind, MemFlags::new(), ptr, 0)
-                    }
-                }),
+                Source::External(at) => *loaded[at].get_or_insert_with(|| load(b, at)),
             });
             values.push(f64_arithmetic(b, op, a, c));
         }
         *values.last().expect("product accumulator")
+    }
+
+    /// The fixed row schedule admits both adjacent packs in the same row.
+    /// Fetch each exact matrix leaf once for the two ordered epilogues.
+    pub(super) fn apply_adjacent_pair(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        products: [Value; 2],
+        offset: i32,
+    ) -> [Value; 2] {
+        let mut leaves = vec![None; self.inputs.len()];
+        [0, 1].map(|lane| self.evaluate(b, products[lane], |b, at| {
+            let values = leaves[at].get_or_insert_with(|| {
+                let (word, scalar) = self.inputs[at];
+                if scalar {
+                    let word = b.ins().bitcast(types::F64, MemFlags::new(), word);
+                    let pack = b.ins().splat(types::F64X2, word);
+                    [pack; 2]
+                } else {
+                    let (low, high) = b.ins().load_f64x2_pair(
+                        types::F64X2, MemFlags::new(), word, offset,
+                    );
+                    [low, high]
+                }
+            });
+            values[lane]
+        }))
     }
 }
 

@@ -716,6 +716,11 @@ impl<'a> Verifier<'a> {
             } if opcode.can_store() => {
                 self.verify_is_address(inst, p, errors)?;
             }
+            StorePair {
+                args: [_, _, p], ..
+            } => {
+                self.verify_is_address(inst, p, errors)?;
+            }
             StoreNoOffset {
                 opcode,
                 args: [_, p],
@@ -1879,7 +1884,8 @@ impl<'a> Verifier<'a> {
         let inst_data = &self.func.dfg.insts[inst];
 
         match *inst_data {
-            ir::InstructionData::Store { flags, .. } => {
+            ir::InstructionData::Store { flags, .. }
+            | ir::InstructionData::StorePair { flags, .. } => {
                 if flags.readonly() {
                     errors.fatal((
                         inst,

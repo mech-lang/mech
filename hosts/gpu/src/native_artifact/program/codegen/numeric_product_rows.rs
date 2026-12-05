@@ -1,6 +1,7 @@
 //! Bounded row register tiles share RHS loads and k control. Each scalar or
 //! column-SIMD accumulator keeps its original +0 and ordered dot product.
 use super::*;
+use super::super::numeric_product_epilogues::CompactProductCell;
 fn tile(
     b: &mut FunctionBuilder<'_>,
     left: Value,
@@ -371,11 +372,32 @@ pub(in crate::native_artifact::program) fn emit_peeled_full_width_pair(
     output: Value,
     width: i64,
     inner: i64,
-    epilogue: &dyn ProductCell,
+    epilogue: &CompactProductCell<'_>,
     done: Block,
 ) {
     let sums = numeric_dot_core::emit_peeled_register_pair(b, left, right, width, inner);
-    store_full_width_pair(b, output, width, &sums, epilogue, done);
+    // This exact schedule writes fully admitted, private rows. Pair the
+    // completed adjacent vectors before either row is exposed to a consumer.
+    let mut quartets = sums.chunks_exact(4);
+    for (group, accumulators) in quartets.by_ref().enumerate() {
+        for row in 0..2 {
+            let offset = (row as i64 * width + group as i64 * 4) * 8;
+            let pair = [accumulators[row], accumulators[row + 2]];
+            let [low, high] = epilogue.apply_adjacent_pair(b, pair, offset as i32);
+            b.ins().store_f64x2_pair(MemFlags::new(), low, high, output, offset as i32);
+        }
+    }
+    if let [first, second] = quartets.remainder() {
+        let column = b.ins().iconst(types::I64, width - 2);
+        for (row, &sum) in [first, second].into_iter().enumerate() {
+            let row_value = b.ins().iconst(types::I64, row as i64);
+            let index = (row as i64 + 1) * width - 2;
+            let at = b.ins().iconst(types::I64, index);
+            let value = epilogue.apply(b, sum, row_value, column, at, true);
+            b.ins().store(MemFlags::new(), value, output, (index * 8) as i32);
+        }
+    }
+    b.ins().jump(done, &[]);
 }
 
 fn store_full_width_pair(

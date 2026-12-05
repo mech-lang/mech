@@ -1432,7 +1432,8 @@ impl<'func, I: VCodeInst> Lower<'func, I> {
             &InstructionData::AtomicRmw { flags, .. } => Some(flags),
             &InstructionData::Load { flags, .. }
             | &InstructionData::LoadNoOffset { flags, .. }
-            | &InstructionData::Store { flags, .. } => Some(flags),
+            | &InstructionData::Store { flags, .. }
+            | &InstructionData::StorePair { flags, .. } => Some(flags),
             &InstructionData::StoreNoOffset { flags, .. } => Some(flags),
             _ => None,
         }

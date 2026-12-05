@@ -824,6 +824,26 @@ pub(crate) fn define(
         .can_store(),
     );
 
+    ig.push(
+        Inst::new(
+            "store_f64x2_pair",
+            r#"
+        Store two F64x2 vectors at ``p + Offset`` and ``p + Offset + 16``.
+        The whole span must support the supplied flags. Lower addresses
+        receive the first vector. This instruction is used by AArch64.
+        "#,
+            &formats.store_pair,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("lo", pair_vector),
+            Operand::new("hi", pair_vector),
+            Operand::new("p", iAddr),
+            Operand::new("Offset", &imm.offset32),
+        ])
+        .can_store(),
+    );
+
     let iExt8 = &TypeVar::new(
         "iExt8",
         "An integer type with more than 8 bits",
