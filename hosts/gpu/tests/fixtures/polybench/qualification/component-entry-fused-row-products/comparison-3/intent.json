@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "entry-fused-row-products-retained-confirm-three",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/intent.md",
+      "sha256": "5ef269f96d7bc5ef08145a3824882b4266649f1ed0e59e5e9c4086b6d18820ea"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/measured.patch",
+      "sha256": "e6b7d0c6faf66fefb4e82d8427ec87d0ea7c672616e7ca2aaa8d4dffdc2de60e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/qualification/edges.json",
+      "sha256": "57a260ba55f76aed2bfc4c3f30752e68ec72720747aa623f0058306643f09231"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/physical-2mm.json",
+      "sha256": "20ea14c83dfbb012765e1aeb425bc1bc38acb74d9caa1293d61cbe28bbc9f69c"
+    }
+  ],
+  "hypothesis": "# Pass admitted geometry directly to ordered computations\n\nThe two-product row schedule can run inside its checked ordinary entry using the inputs and geometry already in SSA. Keep the previous favorable coefficient schedule and remove the arithmetic packet, its stores and reloads, and the separate numerical call. The direct-output ABI keeps its independently linked numerical body.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
