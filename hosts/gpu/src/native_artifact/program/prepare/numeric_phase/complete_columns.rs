@@ -21,7 +21,6 @@ pub(in crate::native_artifact) struct CompleteColumns {
     pub tag: u32,
     pub columns: u64,
     pub validates_residual: bool,
-    pub defers_first_residual_column: bool,
     pub normalization_fold: Option<usize>,
 }
 
@@ -165,15 +164,6 @@ impl CompleteColumns {
                     _ => false,
                 })
         });
-        // The fold reads only its pivot column and the fused writer reads
-        // only the suffix. The first pivot reads the original input, so the
-        // first column of the destination can wait until publication.
-        let defers_first_residual_column = validates_residual
-            && !proof.actions.iter().any(|(_, action)| matches!(
-                action,
-                Operation::Read { array, .. } | Operation::CellRead { array, .. }
-                if *array == group.data
-            ));
         let norm = (|| {
             let fold_site = residual_fold?;
             let Operation::Reduce { fold } = proof.action(fold_site)? else { return None };
@@ -236,7 +226,6 @@ impl CompleteColumns {
             tag,
             columns: group.columns,
             validates_residual,
-            defers_first_residual_column,
             normalization_fold,
         })
     }

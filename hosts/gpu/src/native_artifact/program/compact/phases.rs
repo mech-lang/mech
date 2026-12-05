@@ -2234,7 +2234,6 @@ pub(super) fn define<M: Module>(
                 upper: coverage.upper,
                 complete,
                 validates_residual: coverage.validates_residual,
-                defers_first_residual_column: coverage.defers_first_residual_column,
             })
         } else {
             None
