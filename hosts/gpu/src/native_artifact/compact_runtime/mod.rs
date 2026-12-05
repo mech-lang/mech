@@ -72,6 +72,8 @@ mod bounded;
 mod bounded_tests;
 mod fixed_transform;
 mod gap_kernel;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub(in crate::native_artifact) mod invocation_abi;
 mod owner_registry;
 mod owner_storage;
 mod small_scratch;

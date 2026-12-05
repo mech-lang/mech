@@ -1,4 +1,5 @@
 //! Compile the same checked numeric plan under an explicit entry contract.
+use super::super::checked_entry::resources::ResourceModule;
 use super::super::profile_inputs::SelectedProfiles;
 use super::super::{
     arrays::ArrayImports,
@@ -167,7 +168,7 @@ impl General {
         }
     }
 
-    pub(super) fn define<M: Module>(
+    pub(super) fn define<M: ResourceModule>(
         self,
         module: &mut M,
         bodies: Option<&mut PhaseBodies>,
@@ -213,6 +214,7 @@ impl General {
                 let symbol = input.symbol.clone();
                 let input_words = input.input_words;
                 let output_words = input.output_words;
+                let checked = pool.checked;
                 let ticket = pool.submit_work(move |isa| {
                     let mut cleanup = optimize_phase(
                         &mut built,
@@ -237,7 +239,7 @@ impl General {
                     }
                     cleanup.append_previous = None;
                     let (ready, facts) = built.into_ready(function);
-                    let machine = ready.compile(isa)?;
+                    let machine = ready.compile(isa, checked)?;
                     Ok(DeferredMachine {
                         machine,
                         facts,
@@ -311,7 +313,7 @@ impl GeneralPending {
             .map(|pending| VectorCompilation(VectorJob::Pending(pending)))
     }
 
-    pub(super) fn finish<M: Module>(
+    pub(super) fn finish<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<(Compiled, DefinedFunction), NativeCompileError> {
@@ -336,7 +338,7 @@ impl GeneralPending {
 }
 
 impl VectorCompilation {
-    pub(super) fn finish<M: Module>(
+    pub(super) fn finish<M: ResourceModule>(
         self,
         module: &mut M,
         general: &DefinedFunction,
@@ -370,7 +372,7 @@ impl Prepared {
         self.details.composed
     }
 
-    pub(super) fn define<M: Module>(
+    pub(super) fn define<M: ResourceModule>(
         self,
         module: &mut M,
         bodies: Option<&mut PhaseBodies>,
@@ -396,12 +398,15 @@ impl Prepared {
 }
 
 impl Pending {
-    pub(super) fn finish<M: Module>(self, module: &mut M) -> Result<Compiled, NativeCompileError> {
+    pub(super) fn finish<M: ResourceModule>(
+        self,
+        module: &mut M,
+    ) -> Result<Compiled, NativeCompileError> {
         self.finish_with_definition(module)
             .map(|(compiled, _)| compiled)
     }
 
-    fn finish_with_definition<M: Module>(
+    fn finish_with_definition<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<(Compiled, DefinedFunction), NativeCompileError> {
@@ -448,7 +453,7 @@ impl Details {
     }
 }
 
-pub(super) fn define<M: Module>(
+pub(super) fn define<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -493,7 +498,7 @@ pub(super) fn define<M: Module>(
     .define(module, bodies)
 }
 
-pub(super) fn prepare<M: Module>(
+pub(super) fn prepare<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -541,7 +546,7 @@ pub(super) fn prepare<M: Module>(
     }
 }
 
-pub(super) fn prepare_general<M: Module>(
+pub(super) fn prepare_general<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -771,7 +776,7 @@ pub(super) fn refused_general_bounds(
     Some(entry_bounds(proof, &bounds))
 }
 
-fn prepare_impl<M: Module>(
+fn prepare_impl<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,

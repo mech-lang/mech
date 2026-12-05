@@ -1,0 +1,89 @@
+use super::{CompactContract, CompactInput, CompactLinkError, contract};
+use crate::native_artifact::compact_runtime::NativeStatus;
+use core::ffi::c_void;
+
+pub(crate) const MODULE_MAGIC: &[u8; 16] = b"MECHCOMPACTMODV1";
+pub(super) type AdapterEntry =
+    unsafe extern "C" fn(*mut c_void, *const CompactInput<'static>, *mut u64) -> NativeStatus;
+
+#[repr(C)]
+pub struct NativeCompactModule {
+    magic: [u8; 16],
+    version: u64,
+    pointer_bits: u64,
+    contract: *const u8,
+    contract_len: u64,
+    binding: *const [u8; 32],
+    entry: AdapterEntry,
+}
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<NativeCompactModule>() == 64 && align_of::<NativeCompactModule>() == 8);
+    assert!(
+        offset_of!(NativeCompactModule, magic) == 0
+            && offset_of!(NativeCompactModule, version) == 16
+    );
+    assert!(
+        offset_of!(NativeCompactModule, pointer_bits) == 24
+            && offset_of!(NativeCompactModule, contract) == 32
+    );
+    assert!(
+        offset_of!(NativeCompactModule, contract_len) == 40
+            && offset_of!(NativeCompactModule, binding) == 48
+    );
+    assert!(offset_of!(NativeCompactModule, entry) == 56);
+};
+pub struct LinkedCompactProgram {
+    pub(super) contract: CompactContract<'static>,
+    pub(super) entry: AdapterEntry,
+}
+impl LinkedCompactProgram {
+    /// Bind one compiler-emitted module and verify its contract and runtime layout.
+    ///
+    /// # Safety
+    /// The record, immutable data and executable adapter must be genuine, unchanged parts of the
+    /// same checked compiler object, linked to the matching runtime and live for the process.
+    /// The caller establishes pointer provenance, valid extents and executable identity.
+    pub unsafe fn from_compiled_module(
+        module: &'static NativeCompactModule,
+    ) -> Result<Self, CompactLinkError> {
+        // SAFETY: the binding precondition covers these process-lifetime data relocations.
+        let contract = unsafe { module.inspect() }?;
+        Ok(Self {
+            contract,
+            entry: module.entry,
+        })
+    }
+    pub fn contract(&self) -> CompactContract<'_> {
+        self.contract
+    }
+}
+
+impl NativeCompactModule {
+    /// # Safety
+    /// The data relocations must refer to initialized immutable memory of the indicated extent
+    /// for this borrow. Inspecting them alone grants no authority to call the adapter.
+    unsafe fn inspect(&self) -> Result<CompactContract<'_>, CompactLinkError> {
+        if &self.magic != MODULE_MAGIC || self.version != 1 || self.pointer_bits != 64 {
+            return Err(CompactLinkError::Header);
+        }
+        let len = usize::try_from(self.contract_len)
+            .ok()
+            .filter(|n| *n <= isize::MAX as usize && *n >= contract::HEADER + contract::PORT)
+            .ok_or(CompactLinkError::Contract)?;
+        if self.contract.is_null() || self.binding.is_null() {
+            return Err(CompactLinkError::Binding);
+        }
+        // SAFETY: the caller established lifetime, provenance and extent for both immutable relocations.
+        let bytes = unsafe { core::slice::from_raw_parts(self.contract, len) };
+        let contract = CompactContract::parse(bytes)?;
+        if contract::digest(bytes) != unsafe { *self.binding } {
+            return Err(CompactLinkError::Binding);
+        }
+        Ok(contract)
+    }
+}
+#[cfg(test)]
+#[path = "binding_tests.rs"]
+mod tests;

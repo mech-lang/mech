@@ -4,7 +4,7 @@ use super::*;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use cfg_cleanup::bounded_byte_histogram::{self, Admission, ByteGrouping};
 
-pub(super) fn prepare<M: Module>(
+pub(super) fn prepare<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     context: &mut Context,
