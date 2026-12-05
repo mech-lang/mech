@@ -1,0 +1,27 @@
+{
+  "aggregate": {
+    "previous_ratio": 1.0001978634520547,
+    "new_ratio": 0.983553703959625,
+    "speedup_percent": 1.6922471467926137,
+    "speedup_interval95": [
+      0.9545454545454547,
+      1.0672
+    ]
+  },
+  "programs": {
+    "durbin": {
+      "previous_ratio": 1.0001978634520547,
+      "new_ratio": 0.983553703959625,
+      "speedup_percent": 1.6922471467926137,
+      "speedup_interval95": [
+        0.9545454545454547,
+        1.0672
+      ]
+    }
+  },
+  "coverage": 1,
+  "population": 1,
+  "observations": 72,
+  "observations_sha256": "21c63d183d42b758463e67d9927cbda041bc92af61d4e50a25b0cba14f1fa0d2",
+  "plan_sha256": "062a90a88054eba4d912539de8a465003e95f74cb3d4168a13d400b521b9e6cf"
+}

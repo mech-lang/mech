@@ -1,0 +1,26 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer",
+  "arm": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/full-candidate/arm/arm.json",
+  "programs": [
+    "durbin"
+  ],
+  "qualification_scope": [
+    "durbin"
+  ],
+  "components": {
+    "durbin": [
+      "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-four",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-five",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-six",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-eight"
+    ]
+  },
+  "description": "the proved unit cutoff transfer",
+  "work": "The compiler proves that each continuing constructor follows the reflected update and increments the same cutoff by one. The ordered dot reuses the carried prefix immediately. The source variant that advances by two retains its dynamic check. Retain the proved unit cutoff transfer. Eight matched comparisons put the compiled-entry point estimate below C, with the absolute interval spanning parity. durbin complete call moved from 0.941\u00d7 to 0.937\u00d7 C (+0.52%, 95% interval -2.26% to +3.48%). Compiled entry moved from 1.011\u00d7 to 0.994\u00d7 C (+1.77%, 95% interval -0.79% to +4.26%).",
+  "decision": "Retain the proved unit cutoff transfer. Eight matched comparisons put the compiled-entry point estimate below C, with the absolute interval spanning parity. durbin complete call moved from 0.941\u00d7 to 0.937\u00d7 C (+0.52%, 95% interval -2.26% to +3.48%). Compiled entry moved from 1.011\u00d7 to 0.994\u00d7 C (+1.77%, 95% interval -0.79% to +4.26%).",
+  "source": "3fabdbadb2d26f1e0a96fdcbdea85ca0ce59af60"
+}

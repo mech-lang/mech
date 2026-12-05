@@ -1,0 +1,294 @@
+{
+  "original": {
+    "object_sha256": "25ecb2084c9796cc06fe6fc5ccb7de79bf0364702dcda63fdada7d4af6a9d53a",
+    "results": {
+      "system": {
+        "calls": 48,
+        "sha256": "2102d49792e26e1d8715636adee08c0b862dbbff3e7d77e7410482d13116fdc1"
+      },
+      "bounded": {
+        "calls": 47,
+        "sha256": "e388bb08273a5aebba2955cea16940b0205df2120fdbe03122418d63a58ec994"
+      },
+      "denied": {
+        "calls": 47,
+        "sha256": "51c5b2c865cb936bb59f392ed7170bb7a6b4c2233c37f8d21f836fa1992877c2"
+      }
+    },
+    "phase_plans": [
+      {
+        "actual_unit_append_growth": true,
+        "bit_counts": 0,
+        "cleanup": {
+          "adjacent_addresses_reused": 0,
+          "after_blocks": 137,
+          "after_instructions": 523,
+          "before_blocks": 215,
+          "before_instructions": 834,
+          "bitwise_constant_branches": 0,
+          "boolean_conditions_simplified": 2,
+          "boolean_phi_values": 2,
+          "constant_branches_removed": 0,
+          "current_predicate_branches": 0,
+          "dead_instructions_removed": 47,
+          "dead_loads_removed": 0,
+          "dead_parameters_removed": 2,
+          "enabled": true,
+          "fixed_point": true,
+          "identity_edges": 0,
+          "inverse_bitcasts_removed": 7,
+          "known_width_branches_removed": 0,
+          "local_phi_parameters_removed": 2,
+          "local_phi_preheaders": 0,
+          "loop_edges": 1,
+          "neutral_operations_removed": 17,
+          "ordered_capture_spans": 0,
+          "pre_codegen_data_passes": 0,
+          "rounds": 1,
+          "selected_home_constant_operands": 0,
+          "selected_home_merge_parameters": 0,
+          "selected_increment_guards_removed": 0,
+          "selected_range_branches_removed": 1,
+          "unsigned_intervals_combined": 0,
+          "window_bounds_combined": 0
+        },
+        "code_bytes": 1812,
+        "exit": 111,
+        "fixed_length_entry_gate": true,
+        "fixed_writable_capacities": 1,
+        "header": 4,
+        "input_words": 7,
+        "invariant_input_views": [
+          0
+        ],
+        "opposing_vector_folds": [
+          32
+        ],
+        "ordered_folds": [
+          {
+            "maximum_terms": 40,
+            "site": 32,
+            "source_header": 37
+          }
+        ],
+        "output_words": 4,
+        "phase_entry_bounds": [],
+        "private_compact_packet": true,
+        "private_fixed_nested": {
+          "cold_exports": [
+            {
+              "owner_outputs": 1,
+              "scalar_words": 2,
+              "site": 32
+            },
+            {
+              "owner_outputs": 1,
+              "scalar_words": 3,
+              "site": 53
+            }
+          ],
+          "loops": [
+            4
+          ],
+          "ordinary_funding_guard_unchanged": true,
+          "unique_fixed_writable_gate": true
+        },
+        "private_write_sites": [
+          [
+            15,
+            0,
+            8
+          ]
+        ],
+        "proved_reflected_cutoff_transfer": true,
+        "proven_changed_writes": [],
+        "proven_scalar_read_guards": [
+          [
+            49,
+            1,
+            31
+          ]
+        ],
+        "read_pack_sites": [],
+        "reflected_maps": [
+          {
+            "bank_elements": 40,
+            "publication": "load old partner pair before either write",
+            "site": 53,
+            "source_header": 58
+          }
+        ],
+        "reflected_prefix_dot": {
+          "capture": 1,
+          "capture_first": true,
+          "capture_shape": [
+            40,
+            40,
+            1
+          ],
+          "cutoff": 31,
+          "forward": 0,
+          "maximum": 40,
+          "site": 32
+        },
+        "selected_success_words": 0,
+        "stack_bytes": 784,
+        "symbol": "mech_compact_numeric_4",
+        "tagged_entry": {
+          "captured_scalars": [
+            2
+          ],
+          "ordinal": 1
+        },
+        "unique_writable_owner_gate": true,
+        "wider_equal_loops": []
+      }
+    ]
+  },
+  "decoded": {
+    "object_sha256": "25ecb2084c9796cc06fe6fc5ccb7de79bf0364702dcda63fdada7d4af6a9d53a",
+    "results": {
+      "system": {
+        "calls": 48,
+        "sha256": "2102d49792e26e1d8715636adee08c0b862dbbff3e7d77e7410482d13116fdc1"
+      },
+      "bounded": {
+        "calls": 47,
+        "sha256": "e388bb08273a5aebba2955cea16940b0205df2120fdbe03122418d63a58ec994"
+      },
+      "denied": {
+        "calls": 47,
+        "sha256": "51c5b2c865cb936bb59f392ed7170bb7a6b4c2233c37f8d21f836fa1992877c2"
+      }
+    },
+    "phase_plans": [
+      {
+        "actual_unit_append_growth": true,
+        "bit_counts": 0,
+        "cleanup": {
+          "adjacent_addresses_reused": 0,
+          "after_blocks": 137,
+          "after_instructions": 523,
+          "before_blocks": 215,
+          "before_instructions": 834,
+          "bitwise_constant_branches": 0,
+          "boolean_conditions_simplified": 2,
+          "boolean_phi_values": 2,
+          "constant_branches_removed": 0,
+          "current_predicate_branches": 0,
+          "dead_instructions_removed": 47,
+          "dead_loads_removed": 0,
+          "dead_parameters_removed": 2,
+          "enabled": true,
+          "fixed_point": true,
+          "identity_edges": 0,
+          "inverse_bitcasts_removed": 7,
+          "known_width_branches_removed": 0,
+          "local_phi_parameters_removed": 2,
+          "local_phi_preheaders": 0,
+          "loop_edges": 1,
+          "neutral_operations_removed": 17,
+          "ordered_capture_spans": 0,
+          "pre_codegen_data_passes": 0,
+          "rounds": 1,
+          "selected_home_constant_operands": 0,
+          "selected_home_merge_parameters": 0,
+          "selected_increment_guards_removed": 0,
+          "selected_range_branches_removed": 1,
+          "unsigned_intervals_combined": 0,
+          "window_bounds_combined": 0
+        },
+        "code_bytes": 1812,
+        "exit": 111,
+        "fixed_length_entry_gate": true,
+        "fixed_writable_capacities": 1,
+        "header": 4,
+        "input_words": 7,
+        "invariant_input_views": [
+          0
+        ],
+        "opposing_vector_folds": [
+          32
+        ],
+        "ordered_folds": [
+          {
+            "maximum_terms": 40,
+            "site": 32,
+            "source_header": 37
+          }
+        ],
+        "output_words": 4,
+        "phase_entry_bounds": [],
+        "private_compact_packet": true,
+        "private_fixed_nested": {
+          "cold_exports": [
+            {
+              "owner_outputs": 1,
+              "scalar_words": 2,
+              "site": 32
+            },
+            {
+              "owner_outputs": 1,
+              "scalar_words": 3,
+              "site": 53
+            }
+          ],
+          "loops": [
+            4
+          ],
+          "ordinary_funding_guard_unchanged": true,
+          "unique_fixed_writable_gate": true
+        },
+        "private_write_sites": [
+          [
+            15,
+            0,
+            8
+          ]
+        ],
+        "proved_reflected_cutoff_transfer": true,
+        "proven_changed_writes": [],
+        "proven_scalar_read_guards": [
+          [
+            49,
+            1,
+            31
+          ]
+        ],
+        "read_pack_sites": [],
+        "reflected_maps": [
+          {
+            "bank_elements": 40,
+            "publication": "load old partner pair before either write",
+            "site": 53,
+            "source_header": 58
+          }
+        ],
+        "reflected_prefix_dot": {
+          "capture": 1,
+          "capture_first": true,
+          "capture_shape": [
+            40,
+            40,
+            1
+          ],
+          "cutoff": 31,
+          "forward": 0,
+          "maximum": 40,
+          "site": 32
+        },
+        "selected_success_words": 0,
+        "stack_bytes": 784,
+        "symbol": "mech_compact_numeric_4",
+        "tagged_entry": {
+          "captured_scalars": [
+            2
+          ],
+          "ordinal": 1
+        },
+        "unique_writable_owner_gate": true,
+        "wider_equal_loops": []
+      }
+    ]
+  }
+}

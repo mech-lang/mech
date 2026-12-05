@@ -1,0 +1,86 @@
+{
+  "whole": {
+    "cases": {
+      "durbin": {
+        "previous_ratio": 0.9414084715318752,
+        "new_ratio": 0.9365368529983907,
+        "speedup_percent": 0.5201737142417562,
+        "interval95_percent": [
+          -2.258852038410719,
+          3.477103867017406
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9414084715318752,
+        "new_ratio": 0.9365368529983907,
+        "speedup_percent": 0.5201737142417562,
+        "interval95_percent": [
+          -2.258852038410719,
+          3.477103867017406
+        ]
+      }
+    },
+    "campaigns": [
+      "entry-reflected-cutoff-transfer",
+      "entry-reflected-cutoff-transfer-recheck",
+      "entry-reflected-cutoff-transfer-confirm-three",
+      "entry-reflected-cutoff-transfer-confirm-four",
+      "entry-reflected-cutoff-transfer-confirm-five",
+      "entry-reflected-cutoff-transfer-confirm-six",
+      "entry-reflected-cutoff-transfer-confirm-seven",
+      "entry-reflected-cutoff-transfer-confirm-eight"
+    ],
+    "observation_sha256": [
+      "6380e0be5b099190d80a65e29f9e15ef6241d22332073f13c919ec58f6896fc5",
+      "17bc172e8198d36b78105ff2973bce3486f775679e01067758d5545aea8542ae",
+      "7f1f0576cfd79492d71684bc9abaecae2cdd05bb08db0cc0145b55e822c95155",
+      "d1c5e3b213352afeb8996b34792d37dc247661fcfeef7e16025e42e36f01811c",
+      "35f2e41ab3d2d8ca93c3ef748c975e811e438b61adcef2fd84ebc9e0e3cb25b3",
+      "0a988ebfa3bc1c9ae2ddafe1eec77b32a1f668c9ae3e1cf190e4f5aaa12c3d10",
+      "0f012a33df5d1719a3dca7e62c5040504e72651994b71a3df424925a594eeacb",
+      "19ee396e6954556dc383f887830f926d8f12ad2f91e5b9b3b735f5a6647d3538"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "durbin": {
+        "previous_ratio": 1.0112833851610668,
+        "new_ratio": 0.9937414964239444,
+        "speedup_percent": 1.765236613369603,
+        "interval95_percent": [
+          -0.7895506941803632,
+          4.263123323196183
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.0112833851610668,
+        "new_ratio": 0.9937414964239444,
+        "speedup_percent": 1.765236613369603,
+        "interval95_percent": [
+          -0.7895506941803632,
+          4.263123323196183
+        ]
+      }
+    },
+    "campaigns": [
+      "entry-reflected-cutoff-transfer",
+      "entry-reflected-cutoff-transfer-recheck",
+      "entry-reflected-cutoff-transfer-confirm-three",
+      "entry-reflected-cutoff-transfer-confirm-four",
+      "entry-reflected-cutoff-transfer-confirm-five",
+      "entry-reflected-cutoff-transfer-confirm-six",
+      "entry-reflected-cutoff-transfer-confirm-seven",
+      "entry-reflected-cutoff-transfer-confirm-eight"
+    ],
+    "observation_sha256": [
+      "ecfc4b9ced6332331fbf9d95914ae9efdfdd7b7a8af20e0adae5227e596a91ff",
+      "3d6b8f605f542ceca56db86d83589ef94a2bd8cd8c9a3cd7916f37495bb50505",
+      "cc6123ecde8c5051ad47e77f981613f21852a92e479784ee5a2d454780ffb9a5",
+      "21c63d183d42b758463e67d9927cbda041bc92af61d4e50a25b0cba14f1fa0d2",
+      "ebdf018839d8ada5adb8904278d2acc8f3f5d801c44e6be8f8173a5f7fd6b3e4",
+      "1c07839927dcefec1f01f27546b4ac4e94b362242e23246ce947d64d5d09fc4c",
+      "7f9df72d5147ab3b605cb44abb81a026927c7004473565e047c60adff50c6417",
+      "cf6695a270133f86d4a60d68e9e8f99587bc9d33363c7d4f45a6275470c2da10"
+    ]
+  }
+}
