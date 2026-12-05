@@ -1,0 +1,1 @@
+Form the first ordered contribution from +0 before entering a proved positive two-row reduction. Remove repeated copies of the vector zero into the accumulator registers while preserving the original addition, rounding, and operand order. Leave geometry and storage unchanged.

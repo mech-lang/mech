@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "entry-borrowed-terminal-epilogue-confirm-four",
+  "optimization_cases": [
+    "gemm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/intent.md",
+      "sha256": "80605f8331acae932a91db72c778442ed7f4b34a18aab53eabc64089a174eb77"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/candidate.patch",
+      "sha256": "0ba5ef231fde910082d131fdc702e58c63a47965c76c58802b61fea194b0c9c6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/edge-gemm/qualification.json",
+      "sha256": "71e620e400a62f3e93d6b32844e929c74b7b778fbfee5c5b6ede9554494b4d91"
+    }
+  ],
+  "hypothesis": "A complete terminal ordered product and its pointwise epilogue already write every output cell. Bind the existing disjoint F64 loans to the compact entry and reuse the inline output owner in the caller's exclusive heap. Remove raw owner and span revalidation and the separately allocated result backing where the inline owner is available. Preserve checked geometry and the numerical body. Compare the same clocks and strict C.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
