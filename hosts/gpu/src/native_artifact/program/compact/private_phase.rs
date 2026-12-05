@@ -30,6 +30,7 @@ pub(in crate::native_artifact) struct ReflectedMap {
     pub post: crate::native_artifact::program::prepare::numeric_phase::post_write::PostWrite,
     pub recipe: crate::native_artifact::program::prepare::numeric_phase::paired_maps::Recipe,
     pub prefix: Option<numeric_compact::ReflectedPrefix>,
+    pub continuation: Option<crate::native_artifact::program::prepare::numeric_phase::post_write::Continuation>,
 }
 
 impl ReflectedMap {
@@ -128,7 +129,16 @@ impl PrivatePhase {
         let prefix = controls.enabled(OptimizationPass::OrderedMapDots)
             .then(|| numeric_compact::ReflectedPrefix::derive(prepared.plan(), proof, &post))
             .flatten();
-        Some(ReflectedMap { post, recipe, prefix })
+        let continuation = prefix.as_ref().and_then(|prefix| {
+            let (site, cutoff, capture, cells, max_terms) = prefix.continuation_span();
+            post.continuation(
+                &prepared.plan().facts(),
+                &prepared.metadata().buffer_frames,
+                &prepared.metadata().scalar_aggregates,
+                &region.tail, proof, site, cutoff, capture, cells, max_terms, recipe.cutoff,
+            )
+        });
+        Some(ReflectedMap { post, recipe, prefix, continuation })
     }
 
     /// A rejected summary exposes the exact current word/owner packet; every

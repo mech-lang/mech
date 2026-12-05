@@ -79,6 +79,11 @@ impl CompilationInputs {
             .map_err(VarError::NotUnicode)
     }
 
+    #[cfg(feature = "canonical-native-program")]
+    pub fn has_diagnostic_environment(&self) -> bool {
+        self.0.values.keys().any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
+    }
+
     pub fn aarch64_options(&self) -> Aarch64CompilationOptions {
         let bytes = self.var("MECH_ARM64_REUSE_I8_DEFINITIONS").ok();
         let words = self.var("MECH_ARM64_REUSE_I32_ARITHMETIC").ok();

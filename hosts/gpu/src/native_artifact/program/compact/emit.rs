@@ -374,6 +374,17 @@ fn nonowner_field_homes(
     eligible
 }
 
+/// A checked owner test allows the fast entry to use the borrowed-input
+/// values directly. The other entry retains the full owner protocol.
+#[derive(Clone, Copy)]
+enum InputOwnership {
+    Ordinary,
+    OwnedFallback,
+    Borrowed(FuncId),
+}
+
+const OWNED_ENTRY_FALLBACK: &str = "mech_compact_owned_input_fallback";
+
 fn define_entry<M: Module>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
@@ -676,7 +687,7 @@ fn define_entry<M: Module>(
     } else {
         BTreeMap::new()
     };
-    let emit_body = |module: &mut M,
+    let emit_body = |module: &mut M, input_ownership: InputOwnership,
                      #[cfg(feature = "early-region-emission")] unit: Option<
         super::early_units::View<'_>,
     >|
@@ -862,7 +873,9 @@ fn define_entry<M: Module>(
         };
         let reuse_dividends = !partitioned && !is_helper && automatic.is_none()
             && division_reuses.iter().any(Option::is_some);
-        let checked_symbol = if automatic.is_some() {
+        let checked_symbol = if matches!(input_ownership, InputOwnership::OwnedFallback) {
+            OWNED_ENTRY_FALLBACK
+        } else if automatic.is_some() {
             super::numeric_matrices::automatic::DYNAMIC
         } else if terminal_appends.is_some() {
             "mech_compact_closed_checked"
@@ -994,6 +1007,33 @@ fn define_entry<M: Module>(
             let input = b.block_params(entry)[usize::from(memory)];
             let output = b.block_params(entry)[1 + usize::from(memory)];
             let zero = b.ins().iconst(types::I64, 0);
+            let mut borrowed_slots = BTreeSet::new();
+            if let InputOwnership::Borrowed(replay) = input_ownership {
+                let [heap, input, output] = b.block_params(entry) else {
+                    return Err(backend("borrowed input entry requires the compact heap ABI"));
+                };
+                let [heap, input, output] = [*heap, *input, *output];
+                let mut owners = zero;
+                for &value in &flow.inputs {
+                    for &lane in &layout.ty(value).owners {
+                        let slot = layout.slot(value) + lane;
+                        let index = inputs[&slot];
+                        let owner = b.ins().load(types::I64, MemFlags::new(), input, offset(index)?);
+                        owners = b.ins().bor(owners, owner);
+                        borrowed_slots.insert(slot);
+                    }
+                }
+                let borrowed = b.create_block();
+                let owned = b.create_block();
+                b.set_cold_block(owned);
+                b.ins().brif(owners, owned, &[], borrowed, &[]);
+                b.switch_to_block(owned);
+                let replay = module.declare_func_in_func(replay, b.func);
+                let returned = b.ins().call(replay, &[heap, input, output]);
+                let values = b.inst_results(returned).to_vec();
+                b.ins().return_(&values);
+                b.switch_to_block(borrowed);
+            }
             let arrays = if memory {
                 let heap = b.block_params(entry)[0];
                 let mut arrays = Arrays::new(compiler_inputs, module, &mut b, heap, observe)?;
@@ -1148,7 +1188,9 @@ fn define_entry<M: Module>(
                 if unit.is_some_and(|u| u.helper && u.split.zero_inputs.contains(&slot)) {
                     return Ok(Some(zero));
                 }
-                let value = if let Some(&at) = inputs.get(&slot) {
+                let value = if borrowed_slots.contains(&slot) {
+                    zero
+                } else if let Some(&at) = inputs.get(&slot) {
                     b.ins()
                         .load(types::I64, MemFlags::new(), input, offset(at)?)
                 } else if let Some(initial) = initial.get(&slot) {
@@ -2886,6 +2928,7 @@ fn define_entry<M: Module>(
                     checked_symbol,
                     if worker.is_some() || is_helper || terminal_appends.is_some() || automatic.is_some()
                         || shared_product_entry.is_some() || shadow_entry.is_some()
+                        || matches!(input_ownership, InputOwnership::OwnedFallback)
                     {
                         Linkage::Local
                     } else {
@@ -3122,6 +3165,7 @@ fn define_entry<M: Module>(
     if let Some(split) = &early {
         let helper = emit_body(
             module,
+            InputOwnership::Ordinary,
             Some(super::early_units::View {
                 split,
                 helper: true,
@@ -3129,6 +3173,7 @@ fn define_entry<M: Module>(
         )?;
         let mut root = emit_body(
             module,
+            InputOwnership::Ordinary,
             Some(super::early_units::View {
                 split,
                 helper: false,
@@ -3142,11 +3187,38 @@ fn define_entry<M: Module>(
         root["early_source_region"] = summary;
         return Ok(root);
     }
+    let split_owners = cfg!(all(target_arch = "aarch64", target_os = "macos"))
+        && memory && worker.is_none() && workers.is_empty() && !observe
+        && route_sites.is_empty() && !route_locations && !use_seed
+        && shared.classes.is_empty()
+        && !compiler_inputs.has_diagnostic_environment()
+        && matches!(phases.as_slice(), [phase] if phase.uses_reflected_updates());
+    let input_ownership = if split_owners {
+        // The reflected phase stays shared. Its first source write can create
+        // a unique bank on either route. Only initial owner work is versioned.
+        emit_body(
+            module, InputOwnership::OwnedFallback,
+            #[cfg(feature = "early-region-emission")]
+            None,
+        )?;
+        let mut signature = module.make_signature();
+        signature.params = vec![AbiParam::new(types::I64); 3];
+        signature.returns = vec![AbiParam::new(types::I64); 2];
+        let owned = module.declare_function(OWNED_ENTRY_FALLBACK, Linkage::Local, &signature)
+            .map_err(backend)?;
+        InputOwnership::Borrowed(owned)
+    } else {
+        InputOwnership::Ordinary
+    };
     let mut report = emit_body(
         module,
+        input_ownership,
         #[cfg(feature = "early-region-emission")]
         None,
     )?;
+    if split_owners {
+        report["initial_owner_fallback"] = serde_json::json!(OWNED_ENTRY_FALLBACK);
+    }
     if let Some(function) = reduction_function {
         widening_reduction::define(module, function)?;
     }

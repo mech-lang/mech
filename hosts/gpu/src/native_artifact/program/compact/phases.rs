@@ -338,6 +338,10 @@ fn compact_view_lifetime_rejects_covered_aliases_and_interior_phase_handoffs() {
 }
 
 impl Phase {
+    pub(super) fn uses_reflected_updates(&self) -> bool {
+        self.private.as_ref().is_some_and(|phase| phase.reflected.is_some())
+    }
+
     pub(super) fn supports_terminal_group(&self) -> bool {
         !self.observe && self.private.as_ref().and_then(|phase| phase.shadow.as_ref())
             .is_some_and(|shadow| shadow.banks.iter().filter(|bank| bank.local_offset.is_none()).count() == 3)

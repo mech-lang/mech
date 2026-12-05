@@ -189,19 +189,18 @@ pub(super) fn emit_private(
     recipe: &Recipe,
     base: Value,
     elements: u64,
+    bounded: bool,
     miss: Block,
     dot: Option<ReflectedDotUpdate<'_>>,
     stores: impl FnMut(&mut FunctionBuilder<'_>, i64),
 ) -> Result<Vec<LoopBound>, NativeCompileError> {
     let cutoff = words.read(b, recipe.cutoff as usize);
-    let low = b
-        .ins()
-        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, cutoff, 2);
-    let high = b
-        .ins()
-        .icmp_imm(IntCC::UnsignedLessThanOrEqual, cutoff, elements as i64);
-    let valid = b.ins().band(low, high);
-    require(b, valid, miss);
+    if !bounded {
+        let low = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, cutoff, 2);
+        let high = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, cutoff, elements as i64);
+        let valid = b.ins().band(low, high);
+        require(b, valid, miss);
+    }
     let mut captures = BTreeMap::new();
     for node in recipe.active.values.iter().chain(&recipe.endpoint.values) {
         if let CellValue::Capture(id) = *node {

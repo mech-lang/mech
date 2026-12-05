@@ -6,8 +6,10 @@ use crate::native_artifact::program::prepare::{
     readonly_numeric::{ArrayStorage, Proof},
 };
 use mech_engine::native_artifact::{
-    NativeBufferFrames, NativeProgramFacts, NativeScalarAggregates, NativeTailLoop,
+    NativeBufferFrames, NativeIterationAction as Action, NativeMatchAction as Scalar,
+    NativeProgramFacts, NativeScalarAggregates, NativeScalarOp, NativeTailLoop,
 };
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) struct PostWrite {
@@ -22,7 +24,111 @@ pub(in crate::native_artifact) struct PostWrite {
     pub extents: [u64; 2],
 }
 
+/// Facts after the compact caller admits the post-write tag and both spans.
+pub(in crate::native_artifact) struct Continuation {
+    pub prefix_site: usize,
+    pub max_terms: u64,
+    pub successors: BTreeMap<usize, u32>,
+    pub bounded_reads: BTreeSet<usize>,
+    pub bounded_increments: BTreeSet<usize>,
+    pub map_bounded: bool,
+}
+
 impl PostWrite {
+    pub fn continuation(
+        self,
+        facts: &NativeProgramFacts<'_>,
+        frames: &NativeBufferFrames,
+        aggregates: &NativeScalarAggregates,
+        tail: &NativeTailLoop,
+        proof: &Proof,
+        prefix_site: usize,
+        cutoff: u32,
+        capture: usize,
+        capture_cells: u64,
+        max_terms: u64,
+        map_cutoff: u32,
+    ) -> Option<Continuation> {
+        let plan = facts.plan();
+        let forest = Forest::derive(plan, tail).ok()?;
+        let root = forest.loops.first()?;
+        let [definition] = facts.definition_sites(cutoff).ok()? else {
+            return None;
+        };
+        if plan.blocks()[definition.site()? as usize].iteration() != Some(root.iteration) {
+            return None;
+        }
+        let source = Source { facts, frames, tail, iteration: root.iteration };
+        let flow = Flow {
+            plan,
+            facts,
+            frames,
+            aggregates,
+            forest: &forest,
+            loop_: root,
+        };
+        let tags = source.constructors(source.tail.next())?.into_iter()
+            .map(|next| next.tag.map(u64::from))
+            .collect::<Option<BTreeSet<_>>>()?;
+        // The entry tag is checked by the caller. Every later tag comes
+        // from one of these source constructors at a latch.
+        if !tags.contains(&u64::from(self.recurring_tag)) {
+            return None;
+        }
+        let max_terms = max_terms.min(self.elements.checked_sub(1)?)
+            .min(capture_cells.checked_sub(1)?);
+        if max_terms == 0 {
+            return None;
+        }
+        let mut result = Continuation {
+            prefix_site,
+            max_terms,
+            successors: BTreeMap::new(),
+            bounded_reads: BTreeSet::new(),
+            bounded_increments: BTreeSet::new(),
+            map_bounded: false,
+        };
+        for &site in &proof.sites {
+            let reaching: Vec<_> = tags.iter().copied()
+                .filter(|&tag| flow.reaches(site, None, Some(tag)))
+                .collect();
+            let Some(&first) = reaching.first() else { continue };
+            if let Some(next) = flow.known_successor(site, Some(first), None)
+                && reaching.iter().skip(1).all(|&tag| {
+                    flow.known_successor(site, Some(tag), None) == Some(next)
+                })
+            {
+                result.successors.insert(site, next);
+            }
+            // Each use consumes the very same bound word. This proof only
+            // crosses source edges after the prefix's successful admission.
+            if reaching.iter().any(|&tag| {
+                flow.reaches(site, Some((prefix_site, usize::MAX)), Some(tag))
+            }) {
+                continue;
+            }
+            if site == self.map_site && cutoff == map_cutoff {
+                result.map_bounded = true;
+            }
+            if matches!(proof.action(site), Some(Operation::Read { array, index, .. })
+                        if *array == capture && *index == cutoff)
+            {
+                result.bounded_reads.insert(site);
+            }
+            if let Action::Scalar(Scalar::Primitive {
+                op: NativeScalarOp::U64Add, operands, ..
+            }) = plan.blocks()[site].action()
+                && let [left, right] = operands.as_ref()
+                && ((left.get() == cutoff && source.constant(*right) == Some(1))
+                    || (right.get() == cutoff && source.constant(*left) == Some(1)))
+            {
+                result.bounded_increments.insert(site);
+            }
+        }
+        (result.map_bounded || !result.bounded_reads.is_empty()
+            || !result.bounded_increments.is_empty()).then_some(result)
+    }
+
     pub fn derive(
         facts: &NativeProgramFacts<'_>,
         frames: &NativeBufferFrames,

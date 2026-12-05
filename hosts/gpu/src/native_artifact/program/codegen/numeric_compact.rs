@@ -440,6 +440,7 @@ pub(in crate::native_artifact) fn emit(
         .extend(phase_entry_bounds.iter().map(|&(array, _)| array));
     let reflected = private.filter(|contract| contract.permits(proof))
         .and_then(|contract| contract.reflected.as_ref());
+    let continuation = reflected.and_then(|map| map.continuation.as_ref());
     let carry_setup_start = b.func.dfg.num_insts();
     let reflected_carry = reflected
         .filter(|_| cfg!(target_arch = "aarch64") && shadow_phase.is_none())
@@ -474,6 +475,7 @@ pub(in crate::native_artifact) fn emit(
         hoisted_pack_addresses: Vec::new(),
         proven_boolean_successors: boolean_successors
             .iter()
+            .chain(continuation.into_iter().flat_map(|proof| proof.successors.iter()))
             .map(|(&site, &next)| (site, next))
             .collect(),
         proven_projection_guards: Vec::new(),
@@ -749,6 +751,15 @@ pub(in crate::native_artifact) fn emit(
                     boundaries.insert(miss);
                     miss
                 };
+                let admitted_ordinal = if let Some(bounds) = continuation.filter(|bounds| bounds.prefix_site == site) {
+                    let prefix = reflected.and_then(|map| map.prefix.as_ref())
+                        .ok_or_else(|| backend("bounded reflected continuation lost its prefix"))?;
+                    // The failed extent enters the original fold before any
+                    // other operation in this recurrence step.
+                    Some(prefix.require_cutoff(b, &words, bounds.max_terms, miss))
+                } else {
+                    None
+                };
                 let fixed_column = private_bank_views.as_ref()
                     .filter(|_| controls.enabled(OptimizationPass::OrderedMapDots))
                     .and_then(|banks| super::numeric_phase_reductions::column_fold::ColumnSquare::derive(
@@ -776,7 +787,10 @@ pub(in crate::native_artifact) fn emit(
                         b.set_cold_block(ordinary);
                         let complete = b.create_block();
                         let carried = reflected_carry.as_ref().map(|(_, carry)| carry);
-                        dot.emit(b, &words, shadow, &program.metadata().plan, proof, fold, private, carried, ordinary)?;
+                        dot.emit(
+                            b, &words, shadow, &program.metadata().plan, proof, fold, private,
+                            admitted_ordinal, carried, ordinary,
+                        )?;
                         b.ins().jump(complete, &[]);
                         b.switch_to_block(ordinary);
                         report.opposing_vector_folds.push(site);
@@ -914,7 +928,8 @@ pub(in crate::native_artifact) fn emit(
                     prefix.update(b, &words, shadow, proof, carry)
                 });
                 super::numeric_paired_maps::emit_private(
-                    b, &words, &map.recipe, base, map.post.elements, miss, next_dot,
+                    b, &words, &map.recipe, base, map.post.elements,
+                    continuation.is_some_and(|bounds| bounds.map_bounded), miss, next_dot,
                     |b, cells| {
                         if let Some(call) = native.storage.and_then(|storage| storage.map_stores(b, site, cells)) {
                             report.store_observers.insert(call);
@@ -1128,7 +1143,8 @@ pub(in crate::native_artifact) fn emit(
                 let length = words.read(b, view + 1);
                 let ordinal = b.ins().iadd_imm(index, -1);
                 if let Operation::Read { array, index, .. } = operation
-                    && (traversal.read(site, *array, *index)
+                    && (continuation.is_some_and(|bounds| bounds.bounded_reads.contains(&site))
+                        || traversal.read(site, *array, *index)
                         || (compiler_inputs
                             .var_os("MECH_PHASE_ASSERTION_FLOORS")
                             .is_some()
@@ -1346,8 +1362,9 @@ pub(in crate::native_artifact) fn emit(
                         .collect::<Vec<_>>();
                     let value = if let Some(&known) = traversal.predicates.get(&site) {
                         b.ins().iconst(types::I64, i64::from(known))
-                    } else if version.is_some_and(|v| !v.captures.is_empty())
-                        && traversal.arithmetic(site, *op, operands)
+                    } else if continuation.is_some_and(|bounds| bounds.bounded_increments.contains(&site))
+                        || (version.is_some_and(|v| !v.captures.is_empty())
+                            && traversal.arithmetic(site, *op, operands))
                     {
                         report.proven_scalar_arithmetic.push(site);
                         primitive(
@@ -1416,6 +1433,7 @@ pub(in crate::native_artifact) fn emit(
                     .successors
                     .get(&site)
                     .or_else(|| boolean_successors.get(&site))
+                    .or_else(|| continuation.and_then(|proof| proof.successors.get(&site)))
                     .map_or(code.blocks()[site].terminator(), |&next| {
                         mech_engine::native_artifact::NativeIterationTerminator::Scalar(
                             mech_engine::native_artifact::NativeMatchTerminator::Jump(next),

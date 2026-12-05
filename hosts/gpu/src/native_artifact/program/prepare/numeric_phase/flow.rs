@@ -53,22 +53,7 @@ impl Flow<'_, '_> {
                 pending.push(child.exit);
                 continue;
             }
-            let term = self.plan.blocks()[site].terminator();
-            let known = match term {
-                Term::Scalar(Branch::Branch { condition, yes, no }) => self
-                    .boolean(condition, tag, predicate)
-                    .map(|b| if b { yes } else { no }),
-                Term::Scalar(Branch::LiteralBranch {
-                    left,
-                    right,
-                    yes,
-                    no,
-                }) => self
-                    .boolean(left, tag, predicate)
-                    .zip(self.boolean(right, tag, predicate))
-                    .map(|(a, b)| if a == b { yes } else { no }),
-                _ => None,
-            };
+            let known = self.known_successor(site, tag, predicate);
             let successors = known.map_or_else(
                 || {
                     self.forest
@@ -88,6 +73,24 @@ impl Flow<'_, '_> {
         }
         false
     }
+    pub(super) fn known_successor(
+        &self,
+        site: usize,
+        tag: Option<u64>,
+        predicate: Option<(u32, bool)>,
+    ) -> Option<u32> {
+        match self.plan.blocks()[site].terminator() {
+            Term::Scalar(Branch::Branch { condition, yes, no }) => self
+                .boolean(condition, tag, predicate)
+                .map(|b| if b { yes } else { no }),
+            Term::Scalar(Branch::LiteralBranch { left, right, yes, no }) => self
+                .boolean(left, tag, predicate)
+                .zip(self.boolean(right, tag, predicate))
+                .map(|(a, b)| if a == b { yes } else { no }),
+            _ => None,
+        }
+    }
+
     fn boolean(
         &self,
         mut value: NativeMatchValue,

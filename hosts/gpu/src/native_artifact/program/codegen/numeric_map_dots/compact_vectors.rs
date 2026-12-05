@@ -131,6 +131,24 @@ impl ReflectedPrefix {
         (root == self.capture).then_some(self.capture_shape)
     }
 
+    pub fn continuation_span(&self) -> (usize, u32, usize, u64, u64) {
+        (self.site as usize, self.cutoff, self.capture, self.capture_shape[0], self.maximum)
+    }
+
+    pub fn require_cutoff(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        maximum: u64,
+        miss: Block,
+    ) -> Value {
+        let cutoff = words.read(b, self.cutoff as usize);
+        let ordinal = b.ins().iadd_imm(cutoff, -2);
+        let in_span = b.ins().icmp_imm(IntCC::UnsignedLessThan, ordinal, maximum as i64);
+        require(b, in_span, miss);
+        ordinal
+    }
+
     /// The update and dot use the same cutoff and exclusive bank. The full
     /// capture span also covers the forwarded terms of cutoff + 1.
     pub fn can_forward(&self, post: &PostWrite, map_cutoff: u32) -> bool {
@@ -155,15 +173,15 @@ impl ReflectedPrefix {
         words: &Words,
         shadow: usize,
         proof: &Proof,
+        admitted_ordinal: Option<Value>,
         carried: Option<&ReflectedDotCarry>,
         miss: Block,
     ) -> Value {
         let cutoff = words.read(b, self.cutoff as usize);
         // Excludes cutoff <= 1 and proves both one-based endpoints. The
         // reverse stream starts at index cutoff - 1, or byte (cutoff - 2)*8.
-        let ordinal = b.ins().iadd_imm(cutoff, -2);
-        let in_span = b.ins().icmp_imm(IntCC::UnsignedLessThan, ordinal, self.maximum as i64);
-        require(b, in_span, miss);
+        let ordinal = admitted_ordinal
+            .unwrap_or_else(|| self.require_cutoff(b, words, self.maximum, miss));
         let count = b.ins().iadd_imm(ordinal, 1);
         let forward = words.read(b, shadow + proof.view(self.forward));
         let capture = words.read(b, shadow + proof.view(self.capture));
@@ -228,6 +246,7 @@ impl OpposingDot {
         proof: &Proof,
         fold: &Fold,
         private: &PrivatePhase,
+        admitted_ordinal: Option<Value>,
         carried: Option<&ReflectedDotCarry>,
         miss: Block,
     ) -> Result<(), NativeCompileError> {
@@ -238,7 +257,7 @@ impl OpposingDot {
             .and_then(|map| map.prefix.as_ref())
             .filter(|prefix| private.shadow.is_none() && prefix.site == source.entry)
         {
-            let value = prefix.emit(b, words, shadow, proof, carried, miss);
+            let value = prefix.emit(b, words, shadow, proof, admitted_ordinal, carried, miss);
             finite(b, value, false, miss);
             let bits = b.ins().bitcast(types::I64, MemFlags::new(), value);
             words.write(b, scalar as usize, bits);
