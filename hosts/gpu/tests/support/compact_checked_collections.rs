@@ -377,6 +377,9 @@ fn linked_byte_maps_filters_and_ranges() {
             host.run(&label);
             check_outputs(&host, &label, &cases);
         }
+        if std::env::var_os("MECH_TEST_COMPACT_RETAINED_ONLY").is_some() {
+            return;
+        }
     }
     let mut original = BTreeMap::new();
     let prepared: Vec<_> = PROGRAMS

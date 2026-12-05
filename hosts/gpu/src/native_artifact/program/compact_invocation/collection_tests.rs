@@ -614,3 +614,58 @@ fn composed_work_rejects_each_overflowing_term() {
         assert_eq!(probe.attempts, 0, "{obligation}");
     }
 }
+
+#[test]
+fn countdown_contract_prices_the_terminal_pass_and_validates_private_tables() {
+    let check = |extent, want| {
+        let mut bytes = composition_record(
+            &[[0, u64::MAX, 4, 1, 0, 0, 0, 0], range(1, 0, extent)],
+            &[[1, 1, 6, 2]],
+            u64::MAX,
+            512 * (1 + 6 + 1 + 6 + 1),
+        );
+        bytes[..8].copy_from_slice(contract::MAGIC_V7);
+        set(&mut bytes, 8, 7);
+        set(&mut bytes, 64, 7);
+        set(&mut bytes, 96, 1);
+        let out = bytes.len() - contract::PORT;
+        bytes[out..].fill(0);
+        set(&mut bytes, out, 2);
+        bytes[24..56].copy_from_slice(&invocation_abi::fingerprint(host_target_tag().unwrap(), 7));
+        let (parsed, probe) = measured(|| CompactContract::parse(&bytes));
+        assert_eq!(probe.attempts, 0);
+        let c = parsed.unwrap();
+        let work = c.composition_work().unwrap();
+        let (needed, probe) = measured(|| work.required(c.fixed_work(), &[CompactInput::u64(2)]));
+        assert_eq!(needed, Some(c.fixed_work() + want));
+        assert_eq!(probe.attempts, 0);
+        assert_eq!(
+            work.required(c.fixed_work(), &[CompactInput::u64(u64::MAX)]),
+            None
+        );
+        bytes
+    };
+    // Three Tail visits, with two U16 values per private build.
+    let bytes = check(2, 9 * 17 + 2 * 10 * (2 * 2 * 2));
+    // No child visits. The Tail still executes three times.
+    check(0, 3 * 17);
+    for (offset, bad) in [
+        (152, 0), // publishes a builder
+        (176, 1), // Tail has a parent
+        (184, 0), // Tail has a builder
+        (208, 1), // seed port is absent
+        (216, 1), // second atom is nonzero
+        (232, 1), // maximum is nonzero
+        (240, 0), // child has no parent
+        (256, 4), // non-root countdown
+        (304, 0), // builder claims the Tail
+        (312, 0), // builder ends at the Tail
+    ] {
+        let mut corrupted = bytes.clone();
+        set(&mut corrupted, offset, bad);
+        assert!(
+            CompactContract::parse(&corrupted).is_err(),
+            "offset {offset}"
+        );
+    }
+}

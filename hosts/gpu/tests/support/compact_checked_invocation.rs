@@ -70,6 +70,9 @@ fn linked_source_and_decoded_checked_calls() {
             }
             host.run(&format!("parent-{form}"));
         }
+        if std::env::var_os("MECH_TEST_COMPACT_RETAINED_ONLY").is_some() {
+            return;
+        }
     }
     let config = configuration();
     let catalog = mech_stdlib::source_catalog();

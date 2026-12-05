@@ -118,6 +118,9 @@ fn linked_stored_and_framing_programs() {
             host.run(&label);
             check_iteration_outputs(&host, &label);
         }
+        if std::env::var_os("MECH_TEST_COMPACT_RETAINED_ONLY").is_some() {
+            return;
+        }
     }
     let sources = [
         ("stored", stored()),

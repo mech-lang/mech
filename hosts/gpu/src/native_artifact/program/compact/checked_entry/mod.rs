@@ -4,6 +4,7 @@ mod bounded;
 mod collection;
 mod collection_forest;
 mod collection_inventory;
+pub(super) mod countdown;
 mod extent;
 pub(in crate::native_artifact::program) mod inventory;
 mod lineage;
@@ -11,6 +12,7 @@ mod loop_regions;
 mod prefix;
 pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
+pub(super) mod selected_countdown;
 mod selected_loop;
 
 /// Route threading must retain both sides of a certified iteration boundary.
@@ -145,13 +147,20 @@ impl CheckedDefinition {
                         actions,
                     )?,
                 )),
-                Some(admission::SourceLoop::Composition) => Some(CheckedLoop::Composition(
+                Some(
+                    source @ (admission::SourceLoop::Composition
+                    | admission::SourceLoop::Countdown(_)),
+                ) => Some(CheckedLoop::Composition(
                     collection_forest::CollectionForest::derive(
                         prepared.plan(),
                         &self.flow,
                         layout,
                         actions,
                         self.admission.output.kind,
+                        match source {
+                            admission::SourceLoop::Countdown(id) => Some(id),
+                            _ => None,
+                        },
                     )?,
                 )),
                 None => None,
@@ -222,6 +231,9 @@ impl CheckedDefinition {
                 (contract::MAGIC_V5, 5)
             }
             Some(CheckedLoop::Collection(_)) => (contract::MAGIC_V4, 4),
+            Some(CheckedLoop::Composition(forest)) if forest.countdown().is_some() => {
+                (contract::MAGIC_V7, 7)
+            }
             Some(CheckedLoop::Composition(_)) => (contract::MAGIC_V6, 6),
             None => (contract::MAGIC, contract::WORK_POLICY),
         };
