@@ -1,0 +1,18 @@
+{
+  "optimization": {
+    "previous": [
+      "bicg",
+      "doitgen",
+      "nussinov"
+    ],
+    "current": [
+      "bicg",
+      "doitgen",
+      "nussinov"
+    ]
+  },
+  "holdout": {
+    "previous": [],
+    "current": []
+  }
+}
