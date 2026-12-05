@@ -1,0 +1,6 @@
+{
+  "matches": 60,
+  "published_arm": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/full-candidate/arm/arm.json",
+  "published_arm_sha256": "43ce87d0f54c66b8a139f76ed2216acf50acb90874bc3e6df757ebde20ae421b",
+  "baseline_arm_sha256": "43ce87d0f54c66b8a139f76ed2216acf50acb90874bc3e6df757ebde20ae421b"
+}
