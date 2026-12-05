@@ -1,0 +1,6 @@
+{
+  "matches": 60,
+  "published_arm": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/full-candidate/arm/arm.json",
+  "published_arm_sha256": "51283b05177257ab7ccf1fc4246f651483dfc6f0ba99938c3c9737b65f8cc9e9",
+  "baseline_arm_sha256": "51283b05177257ab7ccf1fc4246f651483dfc6f0ba99938c3c9737b65f8cc9e9"
+}

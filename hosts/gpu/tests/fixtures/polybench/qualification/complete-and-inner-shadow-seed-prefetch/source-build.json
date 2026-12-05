@@ -1,0 +1,163 @@
+{
+  "source_commit": "caaa6376264b1053f4b37e30c378798d2dcaec79",
+  "compiler_sha256": "2c08fbd52cf85887ba890240d75499f248878e2cde581bf7511d3c7d9589f9f6",
+  "prior_source": "9af9be6b9da8d54ed44a0ed70b0483341d8f1c22",
+  "build_argv": [
+    "cargo",
+    "rustc",
+    "--locked",
+    "--offline",
+    "--release",
+    "-p",
+    "mech-gpu",
+    "--features",
+    "canonical-native-program",
+    "--example",
+    "polybench_qualification",
+    "--",
+    "-Cstrip=none",
+    "-Clink-arg=-fuse-ld=/opt/homebrew/bin/ld64.lld",
+    "-Clink-arg=-Wl,-x,-S"
+  ],
+  "build_environment": {
+    "CARGO_TARGET_DIR": "/private/tmp/mech-polybench-pr1000-target",
+    "RUSTFLAGS": "-D warnings"
+  },
+  "code_build_source_commit": "caaa6376264b1053f4b37e30c378798d2dcaec79",
+  "host_revision": "caaa6376264b1053f4b37e30c378798d2dcaec79",
+  "build_log_sha256": "7de3d9e7424d1172858875eb6083d2734d11fcdf3cbca9c7737b33534444432b",
+  "build_transcript": "   Compiling cranelift-codegen-meta v0.131.3 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/vendor/cranelift-codegen-meta)\n   Compiling cranelift-codegen v0.131.3 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/vendor/cranelift-codegen)\n   Compiling cranelift-module v0.131.3\n   Compiling cranelift-native v0.131.3\n   Compiling cranelift-jit v0.131.3\n   Compiling cranelift-object v0.131.3\n   Compiling cranelift-frontend v0.131.3 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/vendor/cranelift-frontend)\n   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 2m 22s\n",
+  "accepted_training_component_identities": {
+    "gramschmidt": {
+      "original": {
+        "A": {
+          "object": "753563113a2421242eb48ca2eaec6e850bb96f40f91630835035df08b4d1aeba",
+          "entry": "1cb1218b662500d5d9af4132b8f1b9f737f4d1b8030dc8944b47025a5fad5290",
+          "whole": "f0a42f0d798604e22574b6d327d658e5a51b8fb651393abcd2d8644c01d86137",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+          },
+          "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+          "packets": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e"
+        },
+        "B": {
+          "object": "a4bc585351dfe157feebdadad7f67048c9b38892a9bda074aabe3b8d04817d15",
+          "entry": "d207926cfc4d79bb7536d5c8f4ef5093fd1ea2b0e56e47cab0811bd6cb423c5d",
+          "whole": "e4589efbfe5533a1b68d93b38a90c6f8fe138316197aa2f2862d5044bbaf4219",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+          },
+          "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+          "packets": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "753563113a2421242eb48ca2eaec6e850bb96f40f91630835035df08b4d1aeba",
+          "entry": "1cb1218b662500d5d9af4132b8f1b9f737f4d1b8030dc8944b47025a5fad5290",
+          "whole": "f0a42f0d798604e22574b6d327d658e5a51b8fb651393abcd2d8644c01d86137",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+          },
+          "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+          "packets": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e"
+        },
+        "B": {
+          "object": "a4bc585351dfe157feebdadad7f67048c9b38892a9bda074aabe3b8d04817d15",
+          "entry": "d207926cfc4d79bb7536d5c8f4ef5093fd1ea2b0e56e47cab0811bd6cb423c5d",
+          "whole": "e4589efbfe5533a1b68d93b38a90c6f8fe138316197aa2f2862d5044bbaf4219",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+          },
+          "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+          "packets": "4698dacf9e72c269ae103e61f7b3e1ee0b59c9a87c04c6de541b89c321b4a41e"
+        }
+      }
+    }
+  },
+  "worker_identity_sha256": "f920cb1d4c693fdeb7121cfc44470d0f108b537a5aaab4db4f64f725751bfa0f"
+}

@@ -1,0 +1,90 @@
+{
+  "source": "caaa6376264b1053f4b37e30c378798d2dcaec79",
+  "test": "complete_level12_compression_matches_pinned_bytes",
+  "forms": {
+    "original": {
+      "cases": [
+        {
+          "name": "empty",
+          "compressed_bytes": 5
+        },
+        {
+          "name": "one-stored",
+          "compressed_bytes": 6
+        },
+        {
+          "name": "seven-stored-prefix",
+          "compressed_bytes": 12
+        },
+        {
+          "name": "eight-literals",
+          "compressed_bytes": 10
+        },
+        {
+          "name": "eight-overlap",
+          "compressed_bytes": 5
+        },
+        {
+          "name": "320-overlap",
+          "compressed_bytes": 7
+        },
+        {
+          "name": "eight-literals-prefix",
+          "compressed_bytes": 10
+        },
+        {
+          "name": "128-biased-dynamic",
+          "compressed_bytes": 65
+        },
+        {
+          "name": "32-high-entropy-stored",
+          "compressed_bytes": 37
+        }
+      ],
+      "native_accepted": true
+    },
+    "decoded": {
+      "cases": [
+        {
+          "name": "empty",
+          "compressed_bytes": 5
+        },
+        {
+          "name": "one-stored",
+          "compressed_bytes": 6
+        },
+        {
+          "name": "seven-stored-prefix",
+          "compressed_bytes": 12
+        },
+        {
+          "name": "eight-literals",
+          "compressed_bytes": 10
+        },
+        {
+          "name": "eight-overlap",
+          "compressed_bytes": 5
+        },
+        {
+          "name": "320-overlap",
+          "compressed_bytes": 7
+        },
+        {
+          "name": "eight-literals-prefix",
+          "compressed_bytes": 10
+        },
+        {
+          "name": "128-biased-dynamic",
+          "compressed_bytes": 65
+        },
+        {
+          "name": "32-high-entropy-stored",
+          "compressed_bytes": 37
+        }
+      ],
+      "native_accepted": true
+    }
+  },
+  "log_sha256": "ea8907ee5f3d562eed8ef80223b6d128c453dd7c72dfc14cebbda78bc570669b",
+  "pinned_reference": "hosts/gpu/tests/fixtures/native/deflate-compress-reference.json"
+}
