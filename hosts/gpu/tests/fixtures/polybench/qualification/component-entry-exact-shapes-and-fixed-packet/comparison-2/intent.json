@@ -1,0 +1,37 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "entry-exact-shapes-and-fixed-packet-recheck",
+  "optimization_cases": [
+    "2mm",
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/intent.md",
+      "sha256": "0c6ef53d11d1d8070188001fae11157919d80287dc8dea49e430a749fa948dd9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/measured.patch",
+      "sha256": "4b5cfc4ede42ac19071de4836d35ebe772aef728e2feb9e8a21c290a3539034e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/physical.json",
+      "sha256": "9acadde55d96e475b24e18899969654c7ae3b7e19f86af66db61ec9fc49728a6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/edge-2mm/qualification.json",
+      "sha256": "cd0f31168e79f8c4e6a5eae1d45e5a64a957c8b5369dce612d432aa8bc3485bc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/edge-durbin/receipt.json",
+      "sha256": "6697ba9b09ca36a948f7f916534b6ab11ddc3f006a17e393d2a998ba6c75f77f"
+    }
+  ],
+  "hypothesis": "# Exact dense epilogues and fixed reflected packets\n\nUse the already admitted geometry at scalar and exact-matrix epilogues inside the ordinary row-product entry. The direct-output routine retains its source-order error reporting.\n\nKeep the reflected loop's invariant view metadata with the caller. The fixed callee receives the remaining seven packet values and retains its checked cold exports. The source programs, ordinary inputs and both timing boundaries keep their existing definitions.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet",
+  "arm": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/full-candidate/arm/arm.json",
+  "programs": [
+    "2mm",
+    "durbin"
+  ],
+  "qualification_scope": [
+    "2mm",
+    "durbin"
+  ],
+  "components": {
+    "2mm": [
+      "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet",
+      "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four"
+    ],
+    "durbin": [
+      "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet",
+      "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four"
+    ]
+  },
+  "description": "reuse of admitted shapes and fixed reflected view metadata",
+  "work": "An ordinary dense row-product entry now uses short exact-shape checks at scalar and exact-matrix epilogues. The compiler reuses the element count from an admitted operand. The reflected phase keeps validated capacity, owner and shape words in its caller. Durbin passes 7 packet words in place of 15 and reserves 4 output words in place of 11. The phase keeps its source-order arithmetic and checked cold exports. Retain the exact epilogue admission and fixed reflected packet on their complete-call evidence. 2mm complete call moved from 0.980\u00d7 to 0.916\u00d7 C (+6.95%, 95% interval +3.67% to +11.48%). Compiled entry moved from 1.161\u00d7 to 1.123\u00d7 C (+3.38%, 95% interval -0.26% to +7.81%). durbin complete call moved from 0.997\u00d7 to 0.961\u00d7 C (+3.75%, 95% interval +0.63% to +7.35%). Compiled entry moved from 1.087\u00d7 to 1.095\u00d7 C (-0.75%, 95% interval -3.38% to +3.02%).",
+  "decision": "Retain the exact epilogue admission and fixed reflected packet on their complete-call evidence. 2mm complete call moved from 0.980\u00d7 to 0.916\u00d7 C (+6.95%, 95% interval +3.67% to +11.48%). Compiled entry moved from 1.161\u00d7 to 1.123\u00d7 C (+3.38%, 95% interval -0.26% to +7.81%). durbin complete call moved from 0.997\u00d7 to 0.961\u00d7 C (+3.75%, 95% interval +0.63% to +7.35%). Compiled entry moved from 1.087\u00d7 to 1.095\u00d7 C (-0.75%, 95% interval -3.38% to +3.02%).",
+  "source": "11486e29a4e63d0fa223343659b5ffac354016e2"
+}

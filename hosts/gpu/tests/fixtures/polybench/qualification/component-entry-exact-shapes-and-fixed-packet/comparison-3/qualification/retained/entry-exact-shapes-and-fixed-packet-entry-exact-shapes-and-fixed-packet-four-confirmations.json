@@ -1,0 +1,88 @@
+{
+  "whole": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 0.9797722539165826,
+        "new_ratio": 0.916137831383422,
+        "speedup_percent": 6.945944196744813,
+        "interval95_percent": [
+          3.6685820009683345,
+          11.481676749922155
+        ]
+      },
+      "durbin": {
+        "previous_ratio": 0.9967931428354276,
+        "new_ratio": 0.9608093328353612,
+        "speedup_percent": 3.7451561689016533,
+        "interval95_percent": [
+          0.6295753316581276,
+          7.34593920421629
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9882460545048793,
+        "new_ratio": 0.9382077480796779,
+        "speedup_percent": 5.333393006785525,
+        "interval95_percent": [
+          3.132179181671413,
+          8.296348559159084
+        ]
+      }
+    },
+    "campaigns": [
+      "entry-exact-shapes-and-fixed-packet",
+      "entry-exact-shapes-and-fixed-packet-recheck",
+      "entry-exact-shapes-and-fixed-packet-confirm-three",
+      "entry-exact-shapes-and-fixed-packet-confirm-four"
+    ],
+    "observation_sha256": [
+      "08184aa3a7651af2e707b03e9231e91a22bbedd78a322fc6cb0554d3ff90ec6f",
+      "eb1f50a674ad7ff21d9260a36bb60822188d52dd04578eb825c4c014104ac60c",
+      "80e5d7b43ce56ae09437e09205913468c8469fbb11b38a2076830ee4f009d3ea",
+      "9b4a6148e06576ff014cda6037e0add0d2508192a69516706aca466ec67ed02f"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.1606877848589754,
+        "new_ratio": 1.1227932878621396,
+        "speedup_percent": 3.375019908516652,
+        "interval95_percent": [
+          -0.25804700193268193,
+          7.808794880542869
+        ]
+      },
+      "durbin": {
+        "previous_ratio": 1.087226951416868,
+        "new_ratio": 1.0954134639704998,
+        "speedup_percent": -0.7473445254140398,
+        "interval95_percent": [
+          -3.37662911728982,
+          3.015172455219939
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1233570411400915,
+        "new_ratio": 1.1090188838698343,
+        "speedup_percent": 1.2928686317968952,
+        "interval95_percent": [
+          -0.9137847851463987,
+          4.200591207448889
+        ]
+      }
+    },
+    "campaigns": [
+      "entry-exact-shapes-and-fixed-packet",
+      "entry-exact-shapes-and-fixed-packet-recheck",
+      "entry-exact-shapes-and-fixed-packet-confirm-three",
+      "entry-exact-shapes-and-fixed-packet-confirm-four"
+    ],
+    "observation_sha256": [
+      "5649651eccf5965efe7cd0f83fad1d22206dc08d268a926ef00cbba6a35fa3ac",
+      "ccc76d44980b41f7196623213f3085b4b006cb3711f681a120959a431b477faf",
+      "b5869f9aae753b79fabdf41b9db5682ce4b223d3945c5221b168e8cce255f790",
+      "cac123d7fd10d4ba12309e5ec3746e7d17473002dacb859fe93ef0d93e01ce2c"
+    ]
+  }
+}
