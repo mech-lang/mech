@@ -32,7 +32,6 @@ impl<'p> SameCell<'p> {
             || region.reduction.is_some()
             || !region.nested.is_empty()
             || region.matrices.get(matrix)?.width != 8
-            || region.rectangle.as_ref()?.fixed()?[0] != 1
         {
             return None;
         }
@@ -40,19 +39,39 @@ impl<'p> SameCell<'p> {
         let [_, rows, columns] = super::super::numeric_map::fixed_geometry(
             plan.values().get(value as usize)?.definition().body(),
         )?;
-        if region.rectangle.as_ref()?.fixed()?[2] != rows {
-            return None;
-        }
+        let rectangular = region.rectangle.is_some();
+        let maximum = if let Some(rectangle) = &region.rectangle {
+            let [first, _, inner] = rectangle.fixed()?;
+            if first != 1 || inner != rows {
+                return None;
+            }
+            [columns, rows]
+        } else {
+            // A row-to-column vector transpose has the same physical scalar
+            // order as the producer. A flat coordinate still names its cell.
+            let transposed = region.transpose.is_some();
+            match (rows, columns, transposed) {
+                (rows, 1, true) => [rows, 1],
+                (1, columns, false) => [columns, 1],
+                _ => return None,
+            }
+        };
         let recipe = CellProgram::derive(plan, region)?;
+        let coordinate = |index: &Index, axis| {
+            index.expr == Expr::Coordinate(axis)
+                && index.dependencies == [axis == 0, axis == 1]
+        };
         if recipe.paths.is_empty()
             || recipe.paths.iter().any(|path| {
                 path.reads.iter().any(|read| {
-                    read.matrix == matrix
-                        && (read.indices.len() != 2
-                            || read.indices[0].expr != Expr::Coordinate(1)
-                            || read.indices[0].dependencies != [false, true]
-                            || read.indices[1].expr != Expr::Coordinate(0)
-                            || read.indices[1].dependencies != [true, false])
+                    if read.matrix != matrix {
+                        return false;
+                    }
+                    !match (read.indices.as_slice(), rectangular) {
+                        ([row, column], true) => coordinate(row, 1) && coordinate(column, 0),
+                        ([linear], false) => coordinate(linear, 0),
+                        _ => false,
+                    }
                 })
             })
         {
@@ -63,7 +82,7 @@ impl<'p> SameCell<'p> {
             region,
             matrix,
             recipe,
-            maximum: [columns, rows],
+            maximum,
         })
     }
     pub(in crate::native_artifact::program::codegen) fn column_copy_source(
@@ -534,8 +553,10 @@ fn emit_inner(
     if transaction.is_some() {
         let first = b.ins().icmp_imm(IntCC::Equal, start, 1);
         require(b, first, slow);
-        let inner_first = b.ins().icmp_imm(IntCC::Equal, inner_start, 1);
-        require(b, inner_first, slow);
+        if region.rectangle.is_some() {
+            let inner_first = b.ins().icmp_imm(IntCC::Equal, inner_start, 1);
+            require(b, inner_first, slow);
+        }
     }
     if let Some(maximum) = maximum {
         for (actual, limit) in [(source_count, maximum[0]), (inner_count, maximum[1])] {
@@ -563,8 +584,13 @@ fn emit_inner(
             let (_, _, rows, columns) = matrices[at];
             let same = b.ins().icmp(IntCC::Equal, pointer, output);
             let length = b.ins().icmp(IntCC::Equal, cells, count);
-            let rows = b.ins().icmp(IntCC::Equal, rows, inner_count);
-            let columns = b.ins().icmp(IntCC::Equal, columns, source_count);
+            let (expected_rows, expected_columns) = if region.transpose.is_some() {
+                (source_count, inner_count)
+            } else {
+                (inner_count, source_count)
+            };
+            let rows = b.ins().icmp(IntCC::Equal, rows, expected_rows);
+            let columns = b.ins().icmp(IntCC::Equal, columns, expected_columns);
             let geometry = b.ins().band(rows, columns);
             let same = b.ins().band(same, length);
             let same = b.ins().band(same, geometry);

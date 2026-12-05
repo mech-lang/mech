@@ -1,0 +1,186 @@
+{
+  "adi": {
+    "previous": {
+      "entry_bytes": 51840,
+      "entry_stack_bytes": 7888,
+      "numeric_phases": [],
+      "storage": {
+        "requests": 1620,
+        "requested_bytes": 5062400,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 6400,
+        "peak_payload_bytes": 19360
+      }
+    },
+    "current": {
+      "entry_bytes": 69260,
+      "entry_stack_bytes": 9040,
+      "numeric_phases": [],
+      "storage": {
+        "requests": 1620,
+        "requested_bytes": 5062400,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 6400,
+        "peak_payload_bytes": 19360
+      }
+    }
+  },
+  "fdtd-2d": {
+    "previous": {
+      "entry_bytes": 1060,
+      "entry_stack_bytes": 320,
+      "numeric_phases": [
+        {
+          "header": 5,
+          "code_bytes": 6220,
+          "stack_bytes": 6976,
+          "direct_private_maps": [
+            {
+              "bank": 1,
+              "cells": 600,
+              "placement": "same-cell",
+              "site": 17
+            },
+            {
+              "bank": 0,
+              "cells": 600,
+              "placement": "same-cell",
+              "site": 57
+            }
+          ]
+        }
+      ],
+      "storage": {
+        "requests": 3,
+        "requested_bytes": 14400,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 14400
+      }
+    },
+    "current": {
+      "entry_bytes": 1060,
+      "entry_stack_bytes": 320,
+      "numeric_phases": [
+        {
+          "header": 5,
+          "code_bytes": 6584,
+          "stack_bytes": 2224,
+          "direct_private_maps": [
+            {
+              "bank": 1,
+              "cells": 600,
+              "placement": "same-cell",
+              "site": 17
+            },
+            {
+              "bank": 0,
+              "cells": 600,
+              "placement": "same-cell",
+              "site": 57
+            },
+            {
+              "bank": 2,
+              "cells": 600,
+              "placement": "same-cell",
+              "site": 121
+            }
+          ]
+        }
+      ],
+      "storage": {
+        "requests": 3,
+        "requested_bytes": 14400,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 14400
+      }
+    }
+  },
+  "jacobi-1d": {
+    "previous": {
+      "entry_bytes": 5924,
+      "entry_stack_bytes": 608,
+      "numeric_phases": [
+        {
+          "header": 5,
+          "code_bytes": 1808,
+          "stack_bytes": 1904,
+          "direct_private_maps": [
+            {
+              "bank": 0,
+              "cells": 30,
+              "placement": "alternating",
+              "site": 69
+            }
+          ]
+        }
+      ],
+      "storage": {
+        "requests": 2,
+        "requested_bytes": 480,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 480
+      }
+    },
+    "current": {
+      "entry_bytes": 5924,
+      "entry_stack_bytes": 608,
+      "numeric_phases": [
+        {
+          "header": 5,
+          "code_bytes": 9640,
+          "stack_bytes": 1792,
+          "direct_private_maps": [
+            {
+              "bank": 1,
+              "cells": 30,
+              "placement": "same-cell",
+              "site": 16
+            },
+            {
+              "bank": 0,
+              "cells": 30,
+              "placement": "alternating",
+              "site": 69
+            }
+          ]
+        }
+      ],
+      "storage": {
+        "requests": 2,
+        "requested_bytes": 480,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 480
+      }
+    }
+  },
+  "jacobi-2d": {
+    "previous": {
+      "entry_bytes": 12284,
+      "entry_stack_bytes": 1968,
+      "numeric_phases": [],
+      "storage": {
+        "requests": 40,
+        "requested_bytes": 288000,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 21600
+      }
+    },
+    "current": {
+      "entry_bytes": 78360,
+      "entry_stack_bytes": 3744,
+      "numeric_phases": [],
+      "storage": {
+        "requests": 40,
+        "requested_bytes": 288000,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 21600
+      }
+    }
+  }
+}

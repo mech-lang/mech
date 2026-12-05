@@ -61,7 +61,57 @@ enum Tag {
     Bound(u32),
     Bool(bool),
     Predicate(CellPredicate),
+    Chain(PredicateChain),
     Float(FloatComparison),
+}
+// Up to four comparisons in one conjunction or disjunction. A succession
+// of conditions can still express mixed Boolean expressions through the CFG.
+#[derive(Clone, Copy)]
+struct PredicateChain {
+    tests: [Option<CellPredicate>; 4],
+    conjunction: bool,
+}
+impl PredicateChain {
+    fn derive(left: Tag, right: Tag, conjunction: bool) -> Option<Tag> {
+        let terms = |tag| match tag {
+            Tag::Predicate(test) => Some([Some(test), None, None, None]),
+            Tag::Chain(chain) if chain.conjunction == conjunction => Some(chain.tests),
+            _ => None,
+        };
+        if let (Tag::Bool(value), other) | (other, Tag::Bool(value)) = (left, right)
+            && matches!(other, Tag::Bool(_) | Tag::Predicate(_) | Tag::Chain(_))
+        {
+            return Some(if value == conjunction { other } else { Tag::Bool(value) });
+        }
+        let mut tests = [None; 4];
+        for (index, term) in terms(left)?.into_iter().chain(terms(right)?).flatten().enumerate() {
+            *tests.get_mut(index)? = Some(term);
+        }
+        Some(Tag::Chain(Self { tests, conjunction }))
+    }
+
+    fn inverted(self) -> Self {
+        Self {
+            tests: self.tests.map(|test| test.map(CellPredicate::inverted)),
+            conjunction: !self.conjunction,
+        }
+    }
+
+    fn paths(self) -> Vec<(bool, Vec<CellPredicate>)> {
+        let mut paths = Vec::new();
+        let mut prefix = Vec::new();
+        // On disagreement, select the first failing conjunction term or
+        // the first successful disjunction term. The windows are disjoint.
+        for test in self.tests.into_iter().flatten() {
+            let agree = if self.conjunction { test } else { test.inverted() };
+            let mut disagreement = prefix.clone();
+            disagreement.push(agree.inverted());
+            paths.push((!self.conjunction, disagreement));
+            prefix.push(agree);
+        }
+        paths.push((self.conjunction, prefix));
+        paths
+    }
 }
 #[derive(Clone, Copy, Eq, PartialEq)]
 struct FloatComparison {
@@ -167,6 +217,10 @@ impl Path {
                     Some(match (*op, tags) {
                         (BoolNot, [Tag::Bool(v)]) => Tag::Bool(!v),
                         (BoolNot, [Tag::Predicate(p)]) => Tag::Predicate(p.inverted()),
+                        (BoolNot, [Tag::Chain(chain)]) => Tag::Chain(chain.inverted()),
+                        (BoolAnd | BoolOr, [left, right]) => {
+                            PredicateChain::derive(*left, *right, *op == BoolAnd)?
+                        }
                         (BoolNot, [Tag::Float(p)]) => Tag::Float(p.inverted()),
                         (BoolEq | BoolNe, [Tag::Bool(a), Tag::Bool(b)]) => {
                             Tag::Bool((a == b) == (*op == BoolEq))
@@ -179,6 +233,10 @@ impl Path {
                         } else {
                             p.inverted()
                         }),
+                        (
+                            BoolEq | BoolNe,
+                            [Tag::Chain(chain), Tag::Bool(v)] | [Tag::Bool(v), Tag::Chain(chain)],
+                        ) => Tag::Chain(if *v == (*op == BoolEq) { *chain } else { chain.inverted() }),
                         (
                             BoolEq | BoolNe,
                             [Tag::Float(p), Tag::Bool(v)] | [Tag::Bool(v), Tag::Float(p)],
@@ -225,6 +283,9 @@ impl Path {
                     (Tag::Bool(a), Tag::Bool(b)) => Tag::Bool(a == b),
                     (Tag::Predicate(p), Tag::Bool(v)) | (Tag::Bool(v), Tag::Predicate(p)) => {
                         Tag::Predicate(if v { p } else { p.inverted() })
+                    }
+                    (Tag::Chain(chain), Tag::Bool(v)) | (Tag::Bool(v), Tag::Chain(chain)) => {
+                        Tag::Chain(if v { chain } else { chain.inverted() })
                     }
                     (Tag::Float(p), Tag::Bool(v)) | (Tag::Bool(v), Tag::Float(p)) => {
                         Tag::Float(if v { p } else { p.inverted() })
@@ -531,6 +592,34 @@ impl CellProgram {
                                 pending.push(other);
                                 path.at = yes;
                                 path.edges.push((site, yes));
+                            }
+                            Tag::Chain(chain) => {
+                                if path.choice.is_some() {
+                                    return None;
+                                }
+                                for (truth, predicates) in chain.paths() {
+                                    let mut branch = path.clone();
+                                    let mut reachable = true;
+                                    for predicate in predicates {
+                                        match branch.normalize(Tag::Predicate(predicate)) {
+                                            Tag::Bool(false) => {
+                                                reachable = false;
+                                                break;
+                                            }
+                                            Tag::Bool(true) => {}
+                                            _ => branch.predicates.push(predicate),
+                                        }
+                                    }
+                                    if reachable {
+                                        if branch.predicates.len() > 4 || pending.len() + paths.len() >= 8 {
+                                            return None;
+                                        }
+                                        branch.at = if truth { yes } else { no };
+                                        branch.edges.push((site, branch.at));
+                                        pending.push(branch);
+                                    }
+                                }
+                                break;
                             }
                             Tag::Predicate(p) => {
                                 if path.choice.is_some()
