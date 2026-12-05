@@ -1,0 +1,64 @@
+{
+  "original": {
+    "regions": [
+      {
+        "generator": 35,
+        "pointwise": {
+          "producer": 190,
+          "push": 191
+        },
+        "intermediate_vector_reads_removed": 2048,
+        "intermediate_vector_writes_removed": 2048,
+        "intermediate_bytes_removed": 65536
+      },
+      {
+        "generator": 200,
+        "pointwise": {
+          "producer": 355,
+          "push": 356
+        },
+        "intermediate_vector_reads_removed": 2048,
+        "intermediate_vector_writes_removed": 2048,
+        "intermediate_bytes_removed": 65536
+      }
+    ],
+    "removed_bytes": 131072,
+    "before_object": "df95038a733fb2335270d0f07d0798847044bd7886606cefea3ec9d01a9e04fb",
+    "after_object": "7ab2014c9978d9f56f7e06c4b7225deb489c9f7b0d5218d510c30aa3921eb01f",
+    "before_code_bytes": 39212,
+    "after_code_bytes": 39520,
+    "before_stack_bytes": 42352,
+    "after_stack_bytes": 42336
+  },
+  "decoded": {
+    "regions": [
+      {
+        "generator": 35,
+        "pointwise": {
+          "producer": 190,
+          "push": 191
+        },
+        "intermediate_vector_reads_removed": 2048,
+        "intermediate_vector_writes_removed": 2048,
+        "intermediate_bytes_removed": 65536
+      },
+      {
+        "generator": 200,
+        "pointwise": {
+          "producer": 355,
+          "push": 356
+        },
+        "intermediate_vector_reads_removed": 2048,
+        "intermediate_vector_writes_removed": 2048,
+        "intermediate_bytes_removed": 65536
+      }
+    ],
+    "removed_bytes": 131072,
+    "before_object": "df95038a733fb2335270d0f07d0798847044bd7886606cefea3ec9d01a9e04fb",
+    "after_object": "7ab2014c9978d9f56f7e06c4b7225deb489c9f7b0d5218d510c30aa3921eb01f",
+    "before_code_bytes": 39212,
+    "after_code_bytes": 39520,
+    "before_stack_bytes": 42352,
+    "after_stack_bytes": 42336
+  }
+}

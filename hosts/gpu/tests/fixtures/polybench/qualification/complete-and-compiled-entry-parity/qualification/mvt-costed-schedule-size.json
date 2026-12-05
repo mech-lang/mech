@@ -1,0 +1,60 @@
+{
+  "original": {
+    "previous": {
+      "code_bytes": 3632,
+      "guarded_matrix_shape": [
+        40,
+        40
+      ],
+      "stack_bytes": 336,
+      "symbol": "mech_compact_borrowed_f64_inputs_v1"
+    },
+    "exact": {
+      "code_bytes": 1712,
+      "guarded_matrix_shape": [
+        40,
+        40
+      ],
+      "stack_bytes": 352,
+      "symbol": "mech_compact_borrowed_f64_inputs_v1"
+    },
+    "alternate": {
+      "code_bytes": 1424,
+      "guarded_matrix_shape": [
+        12,
+        14
+      ],
+      "stack_bytes": 320,
+      "symbol": "mech_compact_borrowed_f64_inputs_v1"
+    }
+  },
+  "decoded": {
+    "previous": {
+      "code_bytes": 3632,
+      "guarded_matrix_shape": [
+        40,
+        40
+      ],
+      "stack_bytes": 336,
+      "symbol": "mech_compact_borrowed_f64_inputs_v1"
+    },
+    "exact": {
+      "code_bytes": 1712,
+      "guarded_matrix_shape": [
+        40,
+        40
+      ],
+      "stack_bytes": 352,
+      "symbol": "mech_compact_borrowed_f64_inputs_v1"
+    },
+    "alternate": {
+      "code_bytes": 1424,
+      "guarded_matrix_shape": [
+        12,
+        14
+      ],
+      "stack_bytes": 320,
+      "symbol": "mech_compact_borrowed_f64_inputs_v1"
+    }
+  }
+}

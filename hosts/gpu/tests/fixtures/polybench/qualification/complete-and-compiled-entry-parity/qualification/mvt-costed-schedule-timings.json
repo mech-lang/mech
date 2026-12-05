@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 0.9093654056709898,
+        "new_ratio": 0.9682455484079691,
+        "speedup_percent": -6.081116802839171,
+        "interval95_percent": [
+          -12.47261264809303,
+          -1.762764909294534
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9093654056709898,
+        "new_ratio": 0.9682455484079691,
+        "speedup_percent": -6.081116802839171,
+        "interval95_percent": [
+          -12.47261264809303,
+          -1.762764909294534
+        ]
+      }
+    },
+    "campaigns": [
+      "costed-shared-matrix-vector-schedules",
+      "costed-shared-matrix-vector-schedules-recheck",
+      "costed-shared-matrix-vector-schedules-confirm-three",
+      "costed-shared-matrix-vector-schedules-confirm-four"
+    ],
+    "observation_sha256": [
+      "d66a6f42255affffab98315ac8ae154025e9c32da72d2bded4718c781fbc8245",
+      "f7d601f257891000961773291896fd338dd6e9d81bf60b6c3fcbf40fc21e5276",
+      "f428bf744b69062e3f11bd101e7ca7bdfacd7650d9d80bce31212df607443d7e",
+      "cc2eca453b21c1de0a19ae6eccc8e4df7c8f5e9821ee47c1b45d7098519948ca"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 0.7531782216365033,
+        "new_ratio": 0.8030011857546346,
+        "speedup_percent": -6.2045940905192225,
+        "interval95_percent": [
+          -13.138995406462417,
+          0.543285787599701
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.7531782216365033,
+        "new_ratio": 0.8030011857546346,
+        "speedup_percent": -6.2045940905192225,
+        "interval95_percent": [
+          -13.138995406462417,
+          0.543285787599701
+        ]
+      }
+    },
+    "campaigns": [
+      "costed-shared-matrix-vector-schedules",
+      "costed-shared-matrix-vector-schedules-recheck",
+      "costed-shared-matrix-vector-schedules-confirm-three",
+      "costed-shared-matrix-vector-schedules-confirm-four"
+    ],
+    "observation_sha256": [
+      "c15a279cc3cf3a92d59988b72ebec9026d9e83467a04946353ef0a40ff408ece",
+      "1b1c3d5bb5ccf4e188e62800685befaadef5d6219659f0d12b1492c73fc7257a",
+      "dac75bd8f3280cf2dde4b380fecbfa93b95e78cfe689836e250da35f14b0cc07",
+      "87111b2270f7b10c1c7914d2f8053f0c72cc159f84e29016b8ba84b276342207"
+    ]
+  }
+}

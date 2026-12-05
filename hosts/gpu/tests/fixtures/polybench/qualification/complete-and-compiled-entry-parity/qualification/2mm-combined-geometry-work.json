@@ -1,0 +1,136 @@
+{
+  "2mm": {
+    "original": {
+      "previous_object": "6f91675f2e2e54d5760f60f978ea6d1ea32d98b7c5ef0285927083abe86db978",
+      "object": "1a7da5bd51ace4497fec1a29a50b937a6b962f0b0238a30b8864bf44567f32e7",
+      "before": {
+        "instructions": 806,
+        "integer_adds": 18,
+        "vector_register_offset_accesses": 0,
+        "shape_vector_xors": 4,
+        "condition_materializations": 2,
+        "calls": 1,
+        "simd_pair_stores": 40,
+        "simd_single_stores": 4,
+        "simd_pair_loads": 64,
+        "simd_single_loads": 12,
+        "conditional_transfers": 8,
+        "status_materializations": 0
+      },
+      "after": {
+        "instructions": 800,
+        "integer_adds": 18,
+        "vector_register_offset_accesses": 0,
+        "shape_vector_xors": 4,
+        "condition_materializations": 0,
+        "calls": 1,
+        "simd_pair_stores": 40,
+        "simd_single_stores": 4,
+        "simd_pair_loads": 64,
+        "simd_single_loads": 12,
+        "conditional_transfers": 8,
+        "status_materializations": 0
+      },
+      "measured_symbols": [
+        "mech_compact_borrowed_f64_packet_v1",
+        "mech_compact_borrowed_f64_packet_v1"
+      ],
+      "admission_until_reservation": {
+        "before": {
+          "instructions": 67,
+          "integer_adds": 0,
+          "vector_register_offset_accesses": 0,
+          "shape_vector_xors": 4,
+          "condition_materializations": 2,
+          "calls": 1,
+          "simd_pair_stores": 0,
+          "simd_single_stores": 0,
+          "simd_pair_loads": 0,
+          "simd_single_loads": 8,
+          "conditional_transfers": 1,
+          "status_materializations": 0
+        },
+        "after": {
+          "instructions": 61,
+          "integer_adds": 0,
+          "vector_register_offset_accesses": 0,
+          "shape_vector_xors": 4,
+          "condition_materializations": 0,
+          "calls": 1,
+          "simd_pair_stores": 0,
+          "simd_single_stores": 0,
+          "simd_pair_loads": 0,
+          "simd_single_loads": 8,
+          "conditional_transfers": 1,
+          "status_materializations": 0
+        }
+      }
+    },
+    "decoded": {
+      "previous_object": "6f91675f2e2e54d5760f60f978ea6d1ea32d98b7c5ef0285927083abe86db978",
+      "object": "1a7da5bd51ace4497fec1a29a50b937a6b962f0b0238a30b8864bf44567f32e7",
+      "before": {
+        "instructions": 806,
+        "integer_adds": 18,
+        "vector_register_offset_accesses": 0,
+        "shape_vector_xors": 4,
+        "condition_materializations": 2,
+        "calls": 1,
+        "simd_pair_stores": 40,
+        "simd_single_stores": 4,
+        "simd_pair_loads": 64,
+        "simd_single_loads": 12,
+        "conditional_transfers": 8,
+        "status_materializations": 0
+      },
+      "after": {
+        "instructions": 800,
+        "integer_adds": 18,
+        "vector_register_offset_accesses": 0,
+        "shape_vector_xors": 4,
+        "condition_materializations": 0,
+        "calls": 1,
+        "simd_pair_stores": 40,
+        "simd_single_stores": 4,
+        "simd_pair_loads": 64,
+        "simd_single_loads": 12,
+        "conditional_transfers": 8,
+        "status_materializations": 0
+      },
+      "measured_symbols": [
+        "mech_compact_borrowed_f64_packet_v1",
+        "mech_compact_borrowed_f64_packet_v1"
+      ],
+      "admission_until_reservation": {
+        "before": {
+          "instructions": 67,
+          "integer_adds": 0,
+          "vector_register_offset_accesses": 0,
+          "shape_vector_xors": 4,
+          "condition_materializations": 2,
+          "calls": 1,
+          "simd_pair_stores": 0,
+          "simd_single_stores": 0,
+          "simd_pair_loads": 0,
+          "simd_single_loads": 8,
+          "conditional_transfers": 1,
+          "status_materializations": 0
+        },
+        "after": {
+          "instructions": 61,
+          "integer_adds": 0,
+          "vector_register_offset_accesses": 0,
+          "shape_vector_xors": 4,
+          "condition_materializations": 0,
+          "calls": 1,
+          "simd_pair_stores": 0,
+          "simd_single_stores": 0,
+          "simd_pair_loads": 0,
+          "simd_single_loads": 8,
+          "conditional_transfers": 1,
+          "status_materializations": 0
+        }
+      }
+    }
+  }
+}
