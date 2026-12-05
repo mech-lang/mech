@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Advance the earlier matched 2mm compiled-entry improvement and reduced entry code size to full fixed-split confirmation. Complete calls retained the local parity win and had a slower point estimate. The complete-call and compiled-entry gain intervals include zero.",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/single-branch-product-geometry/compiler",
+      "sha256": "e8cc2527e9fcc4fd2108f66a9ca6296dc9b17cf78fc40a40385c45b6c353b3b2"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/compiler",
+      "sha256": "01f4d053cc7ef38a4937f5db4239d7a9dfa19cf4459af5dbc42e8eadc59eb99a"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/intent.json",
+    "sha256": "2f75977d4577c3c75d4224c6f8cff8382f88be49a00f56552fef13d9971d88c3"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/plan.json",
+    "sha256": "3a59eecc38367d8e4921dccac0fea4da13544e70385d0fd6fa2418c0178da5e4"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/screen-whole/result.json",
+        "sha256": "df5b604095ff27e9759b5e4cec216d8800b585a83d76c87298e06afdf4fd0901"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/screen-whole/observations.jsonl",
+        "sha256": "a8b1d29a35fca560d7ec3651553e8a92da4f65afe4f97582a730c9111de872aa"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/screen-entry/result.json",
+        "sha256": "ec7a0f2f7f833ff4723ba133524d7bf4d320166bebfcd2b89d6030e1e5f832f4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/screen-entry/observations.jsonl",
+        "sha256": "ec88c561c0d3f72780f0de00b3aecbfa0894042d3ccd458757b21253808c6084"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/confirm-whole/result.json",
+        "sha256": "12daff809d02ca74e8e8b480fcc94f1edc0dd3f4a4d6de52ac0a7c7acbc0649c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/confirm-whole/observations.jsonl",
+        "sha256": "62570e2604d6c5becdef09416caf44b69d98d0cc306a63d209e5c540d7d86653"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/confirm-entry/result.json",
+        "sha256": "f868af29f19a30e02db5101c9edf76e11a586583e9c4c167779873bc888ea447"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/studies/direct-aarch64-row-factor-load-confirm-three/confirm-entry/observations.jsonl",
+        "sha256": "579252d42682ef0956177ffd68c6a82f823c4c923eca0cea00557519c2a7bb0e"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/candidate.patch",
+      "sha256": "4849e74a0dd7ddddf6612be9ae8df4d41ce46a491d520710e94568a69e9b2b62"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/physical.json",
+      "sha256": "aea5d226ba5d2bfec2aa11ee01f4dfeda3c79e7e547268d0cf957dc4c2a7ec0c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/edge-2mm/qualification.json",
+      "sha256": "bd7e7b5eee0b1f738930fe53c35481d05ff452b30f6b7b2c3336d413e0373d61"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/edge-2mm-alternate/qualification.json",
+      "sha256": "81a47a1cd3f33dbc1708d9c532497fd952fdffd940502d45c96b8e84667aadd8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/direct-aarch64-row-factor-load-four-confirmations.json",
+      "sha256": "76057e307c393223603363190bd9540622895e38a0e0255bc9224244b566e767"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

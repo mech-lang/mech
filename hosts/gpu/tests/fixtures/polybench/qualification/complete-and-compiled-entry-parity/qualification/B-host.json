@@ -1,0 +1,11 @@
+{
+  "files": {
+    "scripts/qualify-polybench-compact-call.py": "7c0904c504e24febfb6fdf05b651163e6bb3e3cf7172be0b85d210fc66bb331c",
+    "scripts/qualify-polybench-automatic-storage.py": "e764dd2b540c7d28cae78b32c45eb4940db7bcb5519e3bcf7f37d8e4317099d4",
+    "scripts/polybench_compact/worker.rs": "570efb84c63d01252360d644e8c3d21017f29ede966cd30372318467159f08c3",
+    "scripts/polybench_compact/automatic.rs": "961946782c4c132eb421e761eec267713362782bdb8e9fd7c5f56db2c3b5d9e5",
+    "src/core/tests/support/allocation_probe.rs": "64b2897e42f5324ca5d3857a7c1f142797441b687fdde7bb9dc68e673c975730"
+  },
+  "runtime_tree": "ae96f3b1250b05f36bbe448a3fac0babd7e37c3473c877a1ae4611ee507c1cd8",
+  "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)\nbinary: rustc\ncommit-hash: ec818fda361ca216eb186f5cf45131bd9c776bb4\ncommit-date: 2026-03-02\nhost: aarch64-apple-darwin\nrelease: 1.96.0-nightly\nLLVM version: 22.1.0\n"
+}

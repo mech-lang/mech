@@ -1,0 +1,7 @@
+{
+  "object_matches": 60,
+  "host_relinks": {},
+  "published_arm": "/private/tmp/mech-polybench-optimization/both-clock-parity/exact-shared-matvec-geometry/full-candidate/arm/arm.json",
+  "published_arm_sha256": "8b3e01124e47995513586b3990399f8c8dda9b8164010cea34e61d25e6feb39d",
+  "baseline_arm_sha256": "8b3e01124e47995513586b3990399f8c8dda9b8164010cea34e61d25e6feb39d"
+}
