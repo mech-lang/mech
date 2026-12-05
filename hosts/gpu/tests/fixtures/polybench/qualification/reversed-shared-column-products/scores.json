@@ -1,0 +1,74 @@
+{
+  "baseline": {
+    "whole": {
+      "previous_ratio": 5.528557453162815,
+      "new_ratio": 5.529618661072183,
+      "speedup_percent": -0.019191339844804034,
+      "speedup_interval95": [
+        0.984618166121179,
+        1.0212281172738045
+      ],
+      "previous_wins": 0,
+      "current_wins": 0
+    },
+    "entry": {
+      "previous_ratio": 5.3936269071674205,
+      "new_ratio": 5.392315263549822,
+      "speedup_percent": 0.024324312535362047,
+      "speedup_interval95": [
+        0.9813025871971829,
+        1.0191587325337426
+      ],
+      "previous_wins": 0,
+      "current_wins": 0
+    }
+  },
+  "focused": {
+    "whole": {
+      "previous_ratio": 1.765832482124617,
+      "new_ratio": 0.6598569969356486,
+      "speedup_percent": 167.60835913312695,
+      "speedup_interval95": [
+        2.371056241426612,
+        2.9324270291883243
+      ],
+      "previous_wins": 0,
+      "current_wins": 1
+    },
+    "entry": {
+      "previous_ratio": 2.3588995252434506,
+      "new_ratio": 1.0452544303714335,
+      "speedup_percent": 125.67706547823101,
+      "speedup_interval95": [
+        2.05241553520682,
+        2.578769692423106
+      ],
+      "previous_wins": 0,
+      "current_wins": 0
+    }
+  },
+  "integration": {
+    "whole": {
+      "previous_ratio": 5.549645105105583,
+      "new_ratio": 5.193107959577103,
+      "speedup_percent": 6.865583159521171,
+      "speedup_interval95": [
+        1.0568890430462954,
+        1.0887268183399954
+      ],
+      "previous_wins": 0,
+      "current_wins": 1
+    },
+    "entry": {
+      "previous_ratio": 5.46684739367912,
+      "new_ratio": 5.206827932472202,
+      "speedup_percent": 4.99381705289923,
+      "speedup_interval95": [
+        1.029183352677674,
+        1.066101151882191
+      ],
+      "previous_wins": 0,
+      "current_wins": 0
+    }
+  }
+}

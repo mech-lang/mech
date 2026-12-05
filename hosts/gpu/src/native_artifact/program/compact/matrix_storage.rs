@@ -76,12 +76,67 @@ pub(in crate::native_artifact::program::compact) struct ProductEpilogue {
     pub ops: Vec<(NativeScalarOp, [Source; 2])>,
 }
 
+/// Two source-ordered matrix-vector products consumed by one pointwise result.
+#[derive(Clone, Debug)]
+pub(in crate::native_artifact::program::compact) struct CombinedVector {
+    pub matrices: [u32; 2],
+    pub vector: u32,
+    pub ops: Vec<(NativeScalarOp, [Source; 2])>,
+}
+
+impl CombinedVector {
+    fn derive(steps: &[Step], ports: &[Port]) -> Option<Self> {
+        if !(3..=MAX_NODES).contains(&steps.len())
+            || ports.len() > MAX_INPUTS
+            || steps[..steps.len() - 1]
+                .iter()
+                .enumerate()
+                .any(|(index, step)| step.last_use <= index)
+        {
+            return None;
+        }
+        let matrix_port = |value| ports.iter().any(|p| p.value == value && p.matrix);
+        let mut nodes: BTreeMap<_, _> = ports.iter().enumerate()
+            .filter(|(_, p)| !p.matrix)
+            .map(|(at, p)| (p.value, Source::External(at)))
+            .collect();
+        let mut products = Vec::with_capacity(2);
+        let mut ops = Vec::new();
+        for step in steps {
+            let [left, right] = step.operands;
+            let output = match step.op {
+                Op::Product if !step.transposed_left && step.transpose_checks.is_empty()
+                    && matrix_port(left) && matrix_port(right) && products.len() < 2
+                    && step.fixed_shape.is_none_or(|[_, columns]| columns == 1) => {
+                    let slot = products.len();
+                    products.push([left, right]);
+                    Source::Node(slot)
+                }
+                Op::Broadcast(primitive) if matches!(
+                    primitive, NativeScalarOp::F64Add | NativeScalarOp::F64Sub
+                        | NativeScalarOp::F64Mul | NativeScalarOp::F64Div
+                ) => {
+                    let slot = ops.len() + 2;
+                    ops.push((primitive, [*nodes.get(&left)?, *nodes.get(&right)?]));
+                    Source::Node(slot)
+                }
+                _ => return None,
+            };
+            nodes.insert(step.output, output);
+        }
+        let [[left, vector], [right, shared]] = products.try_into().ok()?;
+        (vector == shared && matches!(steps.last()?.op, Op::Broadcast(_)))
+            .then_some(Self { matrices: [left, right], vector, ops })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(in crate::native_artifact::program::compact) struct Plan {
     pub inputs: Vec<Port>,
     pub steps: Vec<Step>,
     /// Ordered cell operations keyed by the product that computes them.
     pub epilogues: BTreeMap<usize, ProductEpilogue>,
+    pub combined_vector: Option<CombinedVector>,
     /// Canonical source value and the (possibly aliased) published result.
     pub result: u32,
     pub output_value: u32,
@@ -510,9 +565,20 @@ impl Plan {
             return None;
         }
         let epilogues = product_epilogues(&steps, &graph.inputs);
-        for (&first, epilogue) in &epilogues {
-            for step in &mut steps[first..epilogue.last] {
+        let combined_vector = epilogues
+            .is_empty()
+            .then(|| CombinedVector::derive(&steps, &graph.inputs))
+            .flatten();
+        if combined_vector.is_some() {
+            let last = steps.len() - 1;
+            for step in &mut steps[..last] {
                 step.placement = Placement::Cell;
+            }
+        } else {
+            for (&first, epilogue) in &epilogues {
+                for step in &mut steps[first..epilogue.last] {
+                    step.placement = Placement::Cell;
+                }
             }
         }
         let mut slots = Vec::<(usize, Option<usize>)>::new();
@@ -559,6 +625,7 @@ impl Plan {
         Some(Self {
             inputs: graph.inputs,
             epilogues,
+            combined_vector,
             steps,
             result,
             output_value: *output_value,

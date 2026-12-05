@@ -846,7 +846,9 @@ fn define_entry<M: Module>(
             ))
             .flatten();
         let storage_refusal = storage_plan.as_ref().and_then(super::numeric_matrices::automatic::refusal);
-        let automatic = storage_plan.as_ref().filter(|_| storage_refusal.is_none());
+        let automatic = storage_plan.as_ref().filter(|plan| {
+            storage_refusal.is_none() && (!observe || plan.combined_vector.is_none())
+        });
         let shared_products = (worker.is_none() && workers.is_empty() && memory && !partitioned
             && !is_helper && !observe && phases.is_empty() && terminal_appends.is_none()
             && route_sites.is_empty() && !route_locations && automatic.is_none())

@@ -9,7 +9,7 @@ use crate::native_artifact::{
     NativeCompileError,
     codegen::compilation_inputs::CompilationInputs,
     compact_runtime::INVALID,
-    compiler::{backend, compiled_stack_bytes, guard, offset},
+    compiler::{backend, compiled_stack_bytes, f64_arithmetic, guard, offset},
     program::{
         codegen::{
             numeric_minimal::UNSUPPORTED, numeric_product,
@@ -19,6 +19,7 @@ use crate::native_artifact::{
             arrays::{self, Arrays},
             layout::Layout,
         },
+        prepare::numeric_product_epilogues::Source,
     },
 };
 use cranelift_codegen::ir::{
@@ -48,7 +49,7 @@ pub(in crate::native_artifact::program::compact) const DYNAMIC: &str =
     "mech_compact_closed_dynamic";
 
 pub(in crate::native_artifact::program::compact) fn refusal(plan: &Plan) -> Option<&'static str> {
-    if plan.epilogues.is_empty()
+    if plan.epilogues.is_empty() && plan.combined_vector.is_none()
         && (!plan.steps.iter().all(|s| matches!(s.op, Op::Product))
             || !plan.inputs.iter().all(|p| p.matrix))
     {
@@ -421,7 +422,32 @@ fn body<M: Module>(
         for (i, p) in plan.inputs.iter().enumerate() {
             pointers.insert(p.value, load(&mut b, packet, i)?);
         }
-        if let Some(schedule) = row_tiling {
+        if let Some(combined) = &plan.combined_vector {
+            let at = plan.inputs.len();
+            let rows = load(&mut b, packet, at)?;
+            let inner = load(&mut b, packet, at + 2)?;
+            let matrices = combined.matrices.map(|value| pointers[&value]);
+            let column = pointers[&combined.vector];
+            let scalars: Vec<_> = plan.inputs.iter().map(|port| {
+                (!port.matrix).then(|| {
+                    b.ins().bitcast(types::F64, MemFlags::new(), pointers[&port.value])
+                })
+            }).collect();
+            let done = b.create_block();
+            numeric_product::emit_shared_column(
+                &mut b, matrices, column, out, rows, inner, done, |b, mut values| {
+                    for &(op, sources) in &combined.ops {
+                        let [left, right] = sources.map(|source| match source {
+                            Source::External(at) => scalars[at].expect("proved scalar epilogue input"),
+                            Source::Node(at) => values[at],
+                        });
+                        values.push(f64_arithmetic(b, op, left, right));
+                    }
+                    *values.last().expect("proved result cell")
+                },
+            );
+            b.switch_to_block(done);
+        } else if let Some(schedule) = row_tiling {
             let rows = b.block_params(entry)[2];
             let at = plan.inputs.len();
             let shape = [
@@ -614,8 +640,11 @@ fn wrapper<M: Module>(
         let args = b.block_params(entry).to_vec();
         let normal = fallback.is_some();
         let row_tiled = row_schedule.is_some();
-        // Both admitted schedules fully overwrite the terminal product bank.
-        let terminal_product_inputs = if row_tiled || packed.is_some() || (borrowed_f64 && terminal_epilogue(plan)) {
+        let combined = plan.combined_vector.is_some();
+        // Each admitted schedule below fully overwrites the terminal product bank.
+        let terminal_product_inputs = if row_tiled || packed.is_some()
+            || (borrowed_f64 && (terminal_epilogue(plan) || combined))
+        {
             product_matrix_fields(plan)
         } else {
             None
@@ -626,11 +655,11 @@ fn wrapper<M: Module>(
             && cfg!(all(target_arch = "aarch64", target_os = "macos"))
             && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64;
         let bounded_route = fallback
-            .filter(|_| !inline_result && plan.steps.iter().any(|s| s.transposed_left))
+            .filter(|_| combined || (!inline_result && plan.steps.iter().any(|s| s.transposed_left)))
             .map(|id| (b.create_block(), module.declare_func_in_func(id, b.func)));
         if let Some((target, _)) = bounded_route {
-            // Caller-funded source allocations retain their original order
-            // and failure origins on the newly admitted transpose route.
+            // Preserve the order and failure origins of caller-funded source
+            // allocations when the faster schedule omits intermediates.
             let mode = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
             let mode = module.declare_func_in_func(mode, b.func);
             let call = b.ins().call(mode, &[args[0]]);
@@ -649,10 +678,23 @@ fn wrapper<M: Module>(
         let ready = if let Some((exact, mismatch)) = exact.zip(mismatch) {
             exact.prepare(&mut b, plan, input, mismatch)?
         } else {
-            prepare(&mut b, plan, input, bytes, !normal, inline_result && row_tiled, borrowed_f64, &mut errors)?
+            prepare(
+                &mut b, plan, input, bytes, !normal, combined || (inline_result && row_tiled),
+                borrowed_f64, &mut errors,
+            )?
         };
         let origin = plan.steps.last().unwrap().site;
         let error = checked_site(&mut b, &mut errors, origin);
+        if combined {
+            let at = plan.inputs.len();
+            let first_count = ready.arguments[at];
+            let second_count = ready.arguments[at + 3];
+            let columns = ready.arguments[at + 1];
+            let one_column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+            let same_rows = b.ins().icmp(IntCC::Equal, first_count, second_count);
+            let compatible = b.ins().band(one_column, same_rows);
+            guard(&mut b, compatible, error, UNSUPPORTED);
+        }
         let allocation_error = b.create_block();
         b.append_block_param(allocation_error, types::I64);
         b.set_cold_block(allocation_error);
@@ -980,8 +1022,15 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
+    if plan.combined_vector.is_some() {
+        info["combined_vector_products"] = json!({
+            "shared_input": true, "required_columns": 1, "intermediate_buffers": 0,
+        });
+        info["direct_refusals"]["combined_vector_geometry"] = json!(UNSUPPORTED);
+    }
     let borrowable = row_tiling.is_some()
         || terminal_epilogue(plan)
+        || plan.combined_vector.is_some()
         || (packed.is_some() && product_matrix_fields(plan).is_some());
     if borrowable && !observe
         && cfg!(all(target_arch = "aarch64", target_os = "macos"))

@@ -36,6 +36,41 @@ pub(in crate::native_artifact::program) fn emit_epilogue_row_band(
     )
 }
 
+/// Evaluate two independent ordered products of one borrowed column.
+pub(in crate::native_artifact::program) fn emit_shared_column(
+    b: &mut FunctionBuilder<'_>,
+    matrices: [Value; 2],
+    column: Value,
+    output: Value,
+    rows: Value,
+    inner: Value,
+    done: Block,
+    mut finish: impl FnMut(&mut FunctionBuilder<'_>, Vec<Value>) -> Value,
+) {
+    let head = b.create_block();
+    for _ in 0..4 {
+        b.append_block_param(head, types::I64);
+    }
+    let pitch = b.ins().imul_imm(inner, 8);
+    let step = b.ins().iconst(types::I64, 8);
+    let initial = [matrices[0].into(), matrices[1].into(), output.into(), rows.into()];
+    b.ins().brif(rows, head, &initial, done, &[]);
+    b.switch_to_block(head);
+    let params = b.block_params(head);
+    let [left, right, destination, remaining] = [params[0], params[1], params[2], params[3]];
+    let sources = [left, right].map(|pointer| Stream { pointer, step, vector: false });
+    let shared = Stream { pointer: column, step, vector: false };
+    let sums = numeric_dot_core::emit(b, &sources, shared, inner, false);
+    let value = finish(b, sums);
+    b.ins().store(MemFlags::new(), value, destination, 0);
+    let left = b.ins().iadd(left, pitch);
+    let right = b.ins().iadd(right, pitch);
+    let destination = b.ins().iadd_imm(destination, 8);
+    let remaining = b.ins().iadd_imm(remaining, -1);
+    let next = [left.into(), right.into(), destination.into(), remaining.into()];
+    b.ins().brif(remaining, head, &next, done, &[]);
+}
+
 fn cell(
     b: &mut FunctionBuilder<'_>,
     left: Value,
