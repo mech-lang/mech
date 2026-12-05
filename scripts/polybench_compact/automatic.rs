@@ -97,16 +97,20 @@ fn whole(label: &str, bindings: &Bindings, expected: &[u64], timed: bool) {
     );
     let cleanup_start = timed.then(Instant::now);
     allocations.track(|| {
-        for leaf in OUTPUTS {
-            if let Output::Matrix(offset, _, _) = *leaf {
-                let owner = output[offset + 5] as *mut Owner;
-                if !owner.is_null() {
-                    // SAFETY: the output was consumed above and the caller releases its returned reference.
-                    assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owner) }, 0);
+        if !cfg!(feature = "compact-native-terminal-pair") {
+            for leaf in OUTPUTS {
+                if let Output::Matrix(offset, _, _) = *leaf {
+                    let owner = output[offset + 5] as *mut Owner;
+                    if !owner.is_null() {
+                        // SAFETY: the caller has consumed the view and owns this reference.
+                        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owner) }, 0);
+                    }
                 }
             }
+            heap.discard_private();
         }
-        heap.discard_private();
+        // All views have been consumed. The terminal-pair port closes their
+        // complete invocation and reclaims any remaining ordinary storage.
         drop(heap);
     });
     drop(storage);

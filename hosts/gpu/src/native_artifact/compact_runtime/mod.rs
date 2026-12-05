@@ -524,7 +524,7 @@ impl Drop for Heap<'_> {
     fn drop(&mut self) {
         // A failed private transaction publishes no roots. Generated values
         // and views cannot escape this lifetime; discard all remaining scratch.
-        self.discard_private();
+        self.discard_invocation();
     }
 }
 
@@ -1829,3 +1829,14 @@ impl Owner {
 
 /// Number of F64 cells in the inline payload of an automatic heap.
 pub const INLINE_F64_CELLS: usize = 128;
+
+impl Heap<'_> {
+    #[inline(always)]
+    fn discard_invocation(&mut self) {
+        #[cfg(feature = "compact-native-terminal-pair")]
+        if f64_output_pair::discard_complete_inline_pair(self) {
+            return;
+        }
+        self.discard_private();
+    }
+}

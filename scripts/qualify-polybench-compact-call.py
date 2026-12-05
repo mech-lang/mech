@@ -51,7 +51,13 @@ def compact_runtime_flags(obj):
 
 
 def compact_runtime_link(command, obj):
-    return [command[0], *compact_runtime_flags(obj), *command[1:]]
+    flags = compact_runtime_flags(obj)
+    if ("--cfg", "automatic_storage") in zip(command, command[1:]):
+        exports = subprocess.check_output(["nm", "-g", obj], text=True).splitlines()
+        if any(len(line.split()) == 3 and line.split()[-1].lstrip("_")
+               == "mech_compact_terminal_f64_pair_lifetime_v1" for line in exports):
+            flags.extend(["--cfg", 'feature="compact-native-terminal-pair"'])
+    return [command[0], *flags, *command[1:]]
 
 
 def word(value):

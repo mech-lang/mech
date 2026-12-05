@@ -18,6 +18,7 @@ default = []
 # Standalone compact links request this ABI when the Object imports it.
 compact-native-paired-outputs = []
 compact-native-inline-pair = ["compact-native-paired-outputs"]
+compact-native-terminal-pair = ["compact-native-inline-pair"]
 compact-native-inline-single = ["compact-native-inline-pair"]
 compact-native-inline-wide = ["compact-native-inline-single"]
 compact-native-grouped-outputs = ["compact-native-paired-outputs"]

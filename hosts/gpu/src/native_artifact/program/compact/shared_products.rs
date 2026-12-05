@@ -26,6 +26,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::native_artifact::program::compact) const REPLAY: &str =
     "mech_compact_shared_product_replay";
+const TERMINAL_PAIR: &str = "mech_compact_terminal_f64_pair_lifetime_v1";
+
+pub(in crate::native_artifact::program::compact) fn define_terminal_pair_lifetime<M: Module>(
+    module: &mut M,
+) -> Result<(), NativeCompileError> {
+    let capability = module.declare_data(TERMINAL_PAIR, Linkage::Export, false, false).map_err(backend)?;
+    let mut version = cranelift_module::DataDescription::new();
+    version.define(vec![1].into_boxed_slice());
+    module.define_data(capability, &version).map_err(backend)
+}
 
 enum ViewSource<'a> {
     Packet { value: Value, offsets: &'a BTreeMap<usize, usize> },
@@ -311,7 +321,8 @@ impl Plan {
             "fields":self.fields.iter().map(|field| json!({"product":field.product,
                 "bias":field.bias.map(|bias|bias.site),"output_offset":field.packet_offset})).collect::<Vec<_>>(),
             "schedule":"one matrix traversal, ordered forward and transposed products, two private output banks",
-            "output_backing":"one aligned backing with independent output owners and automatic inline placement when eligible"})
+            "output_backing":"one aligned backing with independent output owners and automatic inline placement when eligible",
+            "terminal_pair_lifetime":TERMINAL_PAIR})
     }
 
     /// An eligible call returns directly. No input is written. The ordinary

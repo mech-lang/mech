@@ -1099,3 +1099,88 @@ mod inline_wide_tests {
         assert!(!unsafe { disjoint_product_inputs(overflow.as_ptr(), 1, 1024, 2048) });
     }
 }
+
+/// Closing a complete invocation can retire its two inline owners together.
+/// Each recognized tag belongs to an in-place record with no allocated backing.
+#[cfg(feature = "compact-native-terminal-pair")]
+#[inline(always)]
+pub(super) fn discard_complete_inline_pair(heap: &mut Heap<'_>) -> bool {
+    let (Some(first), Some(tagged)) = (NonNull::new(heap.first_owner), heap.registry.0) else {
+        return false;
+    };
+    let sibling = first.as_ptr().wrapping_add(1);
+    if tagged.addr().get() != (sibling as usize | 1) {
+        return false;
+    }
+    let second = tagged.as_ptr().map_addr(|addr| addr & !1).cast::<Owner>();
+    // SAFETY: the first slot and the exact unexpanded secondary slot are
+    // registered for this heap, and remain live until their removal below.
+    let [left, right] = unsafe { [first.as_ref(), &*second] };
+    if [left.alignment_and_mapping, right.alignment_and_mapping] != INLINE_TAGS
+        || [left.slot, right.slot] != [0, 1]
+        || [left.references, right.references] != [1, 1]
+        || heap.counters.live_payload_bytes != ((left.capacity + right.capacity) * size_of::<f64>()) as u64
+    {
+        return false;
+    }
+    heap.first_owner = ptr::null_mut();
+    heap.registry.0 = None;
+    heap.counters.live_payload_bytes = 0;
+    // SAFETY: both validated inline owners were removed together. Their loan
+    // is still borrowed by the heap and releases no independent allocation.
+    unsafe {
+        first.as_ptr().drop_in_place();
+        second.drop_in_place();
+    }
+    true
+}
+
+#[cfg(all(test, feature = "compact-native-terminal-pair"))]
+mod terminal_pair_tests {
+    use super::*;
+    use crate::native_artifact::compact_runtime::{OwnerStorage, mech_compact_release_owner};
+
+    #[test]
+    fn finish_reclaims_a_complete_pair_and_preserves_single_lane_release() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let allocate = |heap: &mut Heap<'_>| unsafe {
+            mech_compact_allocate_owned_inline_f64_output_pair(heap, 4, 5)
+        };
+        let first = allocate(&mut heap);
+        assert!(!first.is_null());
+        assert!(discard_complete_inline_pair(&mut heap));
+        assert!(heap.first_owner.is_null() && heap.registry.is_none());
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+        assert_eq!(heap.counters.payload_requests, 2);
+        let first = allocate(&mut heap);
+        assert!(!first.is_null());
+        let second = unsafe { first.add(1) };
+        let data = unsafe { (*second).data.cast::<u64>() };
+        unsafe { data.write(19) };
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, first) }, 0);
+        assert!(!discard_complete_inline_pair(&mut heap));
+        assert_eq!(unsafe { data.read() }, 19);
+        heap.discard_invocation();
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+    }
+
+    #[test]
+    fn finish_uses_full_cleanup_for_heap_backing_and_expanded_registries() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        for lengths in [[4, 5], [256, 5]] {
+            let pair = unsafe { mech_compact_allocate_owned_inline_f64_output_pair(
+                &mut heap, lengths[0], lengths[1],
+            ) };
+            assert!(!pair.is_null());
+            if lengths[0] == 4 {
+                heap.allocate(1, size_of::<f64>(), align_of::<f64>(), true).unwrap();
+            }
+            assert!(!discard_complete_inline_pair(&mut heap));
+            heap.discard_invocation();
+            assert_eq!(heap.counters.live_payload_bytes, 0);
+            assert!(heap.first_owner.is_null());
+        }
+    }
+}
