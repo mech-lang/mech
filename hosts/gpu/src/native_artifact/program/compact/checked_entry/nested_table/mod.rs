@@ -1,0 +1,415 @@
+//! Checked per-activation progress and private U8 table replacement.
+mod shapes;
+
+use super::{admission, bounded::refuse, collection};
+use crate::native_artifact::{CompactPortKind, NativeCompileError};
+use mech_engine::native_artifact::{
+    NativeCollectionPrimitive as Primitive, NativeControlLoop as Loop,
+    NativeIterationAction as Action, NativeIterationTerminator as Term,
+    NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeMatchValue as Value,
+    NativeProgramFacts as Facts, NativeProgramReadRole as Read, NativeScalarKind as Kind,
+    NativeScalarOp as Op, NativeTailLoop as Tail,
+};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+use shapes::{Initializer, Shape};
+
+type Missing = (u32, &'static str);
+const PROGRESS: &str = "checked byte-table Tail requires a guarded checked unit increment";
+const WRITE: &str = "checked byte-table write selector exceeds initialized row length";
+const OWNER: &str = "checked byte-table Tail must carry and return the updated private row";
+const READ: &str = "checked byte-table write requires a guarded U8 read with zero fallback";
+
+#[derive(Serialize)]
+pub(super) struct Proof {
+    tail: u32,
+    parent: Option<u32>,
+    initialize: u32,
+    header: u32,
+    backedge: [u32; 2],
+    exit: u32,
+    seed: u64,
+    cursor_lane: u32,
+    cap_lane: u32,
+    cap: u64,
+    guard_branches: BTreeSet<u32>,
+    increment: u32,
+    initializer: Initializer,
+    row_lane: u32,
+    carrier_frame: Option<(usize, usize)>,
+    row: Value,
+    input: Value,
+    offset_add: u32,
+    write: u32,
+    selector_upper_bound: u64,
+    returned: Value,
+    result: Value,
+    downstream: Downstream,
+    owner_retirement_candidates: Vec<Value>,
+    work: Work,
+}
+
+#[derive(Serialize)]
+struct Work {
+    active_visits: u64,
+    active_writes: u64,
+    terminal_visits: u64,
+    maximum_active_body_sites: usize,
+    terminal_body_sites: usize,
+    total_visits: u64,
+    maximum_copy_bytes_per_write: u64,
+    maximum_total_write_copy_bytes: u64,
+    maximum_write_backing_allocations: u64,
+    write_allocation_extent: &'static str,
+    selected_machine_work: Option<u64>,
+    parent_activations: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct Downstream {
+    first_use: Option<u32>,
+    first_use_sites: BTreeSet<u32>,
+    tail_consumers: Vec<u32>,
+    consuming_read_sites: BTreeSet<u32>,
+    public_output: bool,
+}
+
+enum Decision {
+    Certified(Proof),
+    Refused(Missing),
+}
+
+/// The same decisions drive refusal and the attached compiler report. They
+/// grant local planning authority only. No loop is removed from entry costing.
+pub(super) struct Planning {
+    decisions: BTreeMap<u32, Decision>,
+    consumed: BTreeSet<u32>,
+    outstanding: Vec<(u32, &'static str)>,
+    first_outstanding: Option<Missing>,
+}
+
+impl Planning {
+    pub(super) fn derive(facts: &Facts<'_>, frames: &super::BufferFrames) -> Option<Self> {
+        let plan = facts.plan();
+        let mut writes = BTreeMap::<u32, Vec<u32>>::new();
+        let parents: BTreeSet<_> = plan
+            .iterations()
+            .iter()
+            .filter(|i| facts.is_reachable(i.as_ref().header()) == Ok(true))
+            .filter_map(|i| i.as_ref().parent())
+            .collect();
+        for (site, block) in plan.blocks().iter().enumerate() {
+            if let Some(id) = block.iteration()
+                && !parents.contains(&id)
+                && matches!(plan.iterations()[id as usize], Loop::Tail(_))
+                && let Action::LibraryCall {
+                    template, operands, ..
+                } = block.action()
+                && template.primitive() == Primitive::MatrixIndexedReplace
+                && let Some(&destination) = operands.first()
+                && admission::bytes(
+                    plan.values()[destination.get() as usize]
+                        .definition()
+                        .body(),
+                )
+                && facts.is_reachable(site as u32) == Ok(true)
+            {
+                writes.entry(id).or_default().push(site as u32);
+            }
+        }
+        if writes.is_empty() {
+            return None;
+        }
+        let shape = Shape::new(facts, super::buffer_frames(facts, frames).as_ref().ok());
+        let buffer_calls = facts.unsigned_buffer_calls();
+        let decisions = writes
+            .into_iter()
+            .map(|(id, sites)| {
+                let Loop::Tail(tail) = &plan.iterations()[id as usize] else {
+                    unreachable!()
+                };
+                let decision = match sites.as_slice() {
+                    &[site] => prove(&shape, id, tail, site, &buffer_calls),
+                    _ => Err((
+                        tail.header(),
+                        "checked byte-table Tail requires one indexed write site",
+                    )),
+                };
+                (
+                    id,
+                    match decision {
+                        Ok(proof) => Decision::Certified(proof),
+                        Err(error) => Decision::Refused(error),
+                    },
+                )
+            })
+            .collect();
+        Some(Self {
+            decisions,
+            consumed: BTreeSet::new(),
+            outstanding: Vec::new(),
+            first_outstanding: None,
+        })
+    }
+
+    pub(super) fn admit(&mut self, facts: &Facts<'_>) -> NativeCompileError {
+        let plan = facts.plan();
+        for (id, loop_) in plan.iterations().iter().enumerate() {
+            let id = id as u32;
+            let Loop::Tail(tail) = loop_ else { continue };
+            if facts.is_reachable(tail.header()) != Ok(true) {
+                continue;
+            }
+            match self.decisions.get(&id) {
+                Some(Decision::Certified(_)) => {
+                    self.consumed.insert(id);
+                }
+                Some(Decision::Refused(reason)) => self.outstanding.push(*reason),
+                None if tail.parent().is_some() => self.outstanding.push((
+                    tail.header(),
+                    "checked entry still requires a proof for an enclosing or sibling nested Tail",
+                )),
+                None => {}
+            }
+        }
+        // A local copy bound and a machine-independent visit count cannot be
+        // encoded as an entry contract without composition and selected costs.
+        let first = self.outstanding.first().copied().unwrap_or_else(|| {
+            (self.decisions.values().find_map(|d| match d {
+                Decision::Certified(p) => Some(p.header),
+                _ => None,
+            }).unwrap_or(plan.entry()),
+            "checked byte-table entry still requires whole-entry ownership, work composition and selected-code costs")
+        });
+        self.first_outstanding = Some(first);
+        refuse(plan, first.0 as usize, first.1)
+    }
+
+    pub(super) fn report(&self, facts: &Facts<'_>) -> serde_json::Value {
+        use serde_json::json;
+        let origin = |site: u32| facts.plan().blocks()[site as usize].origin();
+        let rows: Vec<_> = self.decisions.iter().map(|(&id, decision)| match decision {
+            Decision::Certified(proof) => json!({
+                "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+                "source":origin(proof.header), "write_source":origin(proof.write),
+                "offset_source":origin(proof.offset_add), "proof":proof,
+            }),
+            Decision::Refused((site, reason)) => json!({
+                "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
+            }),
+        }).collect();
+        let obligation = |(site, reason)| {
+            let backedge = facts
+                .plan()
+                .iterations()
+                .iter()
+                .find(|loop_| loop_.as_ref().header() == site)
+                .map(|loop_| [loop_.as_ref().latch(), site]);
+            json!({"site":site, "source":origin(site), "reason":reason, "backedge":backedge})
+        };
+        let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
+        json!({"regions":rows, "uncertified_nested_regions":outstanding,
+            "first_outstanding":self.first_outstanding.map(obligation),
+            "whole_entry":{"ownership_composition":"pending", "branch_composition":"pending",
+                           "parent_activations":"pending where nested", "selected_code":"not reached"}})
+    }
+}
+
+fn prove(
+    shape: &Shape<'_, '_>,
+    id: u32,
+    tail: &Tail,
+    write: u32,
+    buffers: &[Option<mech_engine::native_artifact::NativeUnsignedBufferCall>],
+) -> Result<Proof, Missing> {
+    let header = tail.header();
+    let paths = shape.tail_paths(id, tail)?;
+    let terminal = &paths.terminal;
+    let [read, fallback] = &paths.active;
+    let (rank, cap) = paths.rank;
+    let fail = || (header, PROGRESS);
+    let cursor_lane = shape.lane(tail.carrier(), rank).ok_or_else(fail)?;
+    let cap_lane = shape.lane(tail.carrier(), cap).ok_or_else(fail)?;
+    let seed = shape
+        .pack(tail.seed(), tail.initialize())
+        .ok_or_else(fail)?;
+    if shape.u64(*seed.get(cursor_lane as usize).ok_or_else(fail)?) != Some(0) {
+        return Err(fail());
+    }
+    let max = shape
+        .upper_cap(
+            *seed.get(cap_lane as usize).ok_or_else(fail)?,
+            tail.parent(),
+            tail.initialize(),
+        )
+        .ok_or((
+            tail.initialize(),
+            "checked byte-table Tail requires a finite invariant call-site cap",
+        ))?;
+    let visits = max.checked_add(1).ok_or_else(fail)?;
+
+    let Action::LibraryCall {
+        operands,
+        output: updated,
+        ..
+    } = shape.action(write)
+    else {
+        unreachable!()
+    };
+    let &[row, mark, selector] = operands.as_ref() else {
+        return Err((write, OWNER));
+    };
+    if shape.kind(mark) != Some(Kind::U8) {
+        return Err((write, OWNER));
+    }
+    let row_lane = shape.lane(tail.carrier(), row).ok_or((write, OWNER))?;
+    let initializer =
+        shape.initializer(*seed.get(row_lane as usize).ok_or((write, OWNER))?, tail)?;
+    let (input, start, offset_add) =
+        shape.read_and_fallback(read, fallback, paths.read_test, rank, write, selector)?;
+    // Widening U8 (or the zero fallback), then adding one, gives the exact
+    // index domain without consulting either input payload or row capacity.
+    let selector_upper_bound = u64::from(u8::MAX) + 1;
+    if initializer.yields < selector_upper_bound {
+        return Err((write, WRITE));
+    }
+
+    let input_lane = shape.lane(tail.carrier(), input).ok_or((write, READ))?;
+    let start_lane = shape
+        .lane(tail.carrier(), start)
+        .ok_or((offset_add, READ))?;
+    let roles = [row_lane, input_lane, start_lane, cap_lane, cursor_lane];
+    if seed.len() != roles.len()
+        || roles.iter().copied().collect::<BTreeSet<_>>().len() != roles.len()
+    {
+        return Err((header, OWNER));
+    }
+    let loan = shape
+        .borrowed_row(seed[input_lane as usize], tail.initialize())
+        .ok_or((header, READ))?;
+    let mut increment = None;
+    for path in &paths.active {
+        let next = shape.path_pack(path, tail.next()).ok_or_else(fail)?;
+        if next.len() != seed.len() || !path.contains(&write) {
+            return Err((write, OWNER));
+        }
+        for (lane, value) in [(input_lane, input), (start_lane, start), (cap_lane, cap)] {
+            if shape.resolve(path, next[lane as usize]) != value {
+                return Err((tail.latch(), PROGRESS));
+            }
+        }
+        let step = shape.resolve(path, next[cursor_lane as usize]);
+        let (site, args) = shape.scalar_in(path, step, Op::U64Add).ok_or_else(fail)?;
+        if !shape.plus_one(args, rank) || increment.replace(site).is_some_and(|old| old != site) {
+            return Err((site, PROGRESS));
+        }
+        if shape.resolve(path, next[row_lane as usize]) != *updated {
+            return Err((tail.latch(), OWNER));
+        }
+    }
+    if terminal.contains(&write)
+        || shape.resolve(terminal, tail.returned()) != row
+        || !matches!(shape.action(tail.exit()), Action::Scalar(Scalar::Copy { source, output })
+            if (*source, *output) == (tail.returned(), tail.result()))
+    {
+        return Err((tail.finish(), OWNER));
+    }
+    let first_use_sites = shape.first_uses(tail.result(), tail.exit());
+    let first_use = (first_use_sites.len() == 1).then(|| *first_use_sites.first().unwrap());
+    let mut consumers = BTreeSet::new();
+    let mut consuming_reads = BTreeSet::new();
+    let mut public_output = false;
+    for role in shape
+        .facts
+        .read_roles(tail.result())
+        .map_err(|e| (tail.exit(), e))?
+    {
+        match *role {
+            Read::Output(_) => public_output = true,
+            Read::LoopSeed(id) => {
+                consumers.insert(id);
+            }
+            Read::Action(site) => {
+                if let Action::LibraryCall {
+                    template,
+                    output,
+                    operands,
+                } = shape.action(site)
+                    && matches!(template.primitive(), Primitive::CompositePack(_))
+                {
+                    for role in shape.facts.read_roles(*output).map_err(|e| (site, e))? {
+                        if let Read::LoopSeed(id) = *role {
+                            consumers.insert(id);
+                            if let Loop::Tail(consumer) = &shape.plan().iterations()[id as usize] {
+                                for (lane, value) in operands.iter().enumerate() {
+                                    if *value == tail.result() {
+                                        consuming_reads
+                                            .extend(shape.consumer_reads(consumer, lane as u32));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let buffer = buffers
+        .get(write as usize)
+        .and_then(Option::as_ref)
+        .ok_or((write, OWNER))?;
+    if buffer.source() != Some(row) {
+        return Err((write, OWNER));
+    }
+    let bytes = initializer.yields;
+    Ok(Proof {
+        tail: id,
+        parent: tail.parent(),
+        initialize: tail.initialize(),
+        header,
+        backedge: [tail.latch(), header],
+        exit: tail.exit(),
+        seed: 0,
+        cursor_lane,
+        cap_lane,
+        cap: max,
+        guard_branches: paths.branches,
+        increment: increment.expect("two checked active paths"),
+        initializer,
+        row_lane,
+        carrier_frame: shape.frames.and_then(|frames| frames.slot(tail.carrier())),
+        row,
+        input: loan,
+        offset_add,
+        write,
+        selector_upper_bound,
+        returned: tail.returned(),
+        result: tail.result(),
+        downstream: Downstream {
+            first_use,
+            first_use_sites,
+            tail_consumers: consumers.into_iter().collect(),
+            consuming_read_sites: consuming_reads,
+            public_output,
+        },
+        owner_retirement_candidates: buffer.owned_source_slots().to_vec(),
+        work: Work {
+            active_visits: max,
+            active_writes: max,
+            terminal_visits: 1,
+            maximum_active_body_sites: read.len().max(fallback.len()),
+            terminal_body_sites: terminal.len(),
+            total_visits: visits,
+            maximum_copy_bytes_per_write: bytes,
+            maximum_total_write_copy_bytes: bytes
+                .checked_mul(max)
+                .ok_or((write, "checked byte-table copy bound overflows"))?,
+            maximum_write_backing_allocations: max,
+            write_allocation_extent: "retained initializer capacity, with the current owner live until funded replacement",
+            selected_machine_work: None,
+            parent_activations: None,
+        },
+    })
+}

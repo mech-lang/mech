@@ -795,13 +795,26 @@ fn compile_compact(
             plan.values().len(),
             limits,
         )?;
-        Some(
-            CheckedDefinition::new(plan, symbol, limits, capacity_aware).inspect_err(|_| {
-                if let Some(report) = measurements.0.as_deref_mut() {
-                    report.admission_inventory = Some(checked_entry::inventory::inspect(plan));
+        let mut nested_tables = None;
+        let facts = plan.facts();
+        let frames = checked_entry::BufferFrames::new();
+        let checked = CheckedDefinition::new(
+            &facts,
+            &frames,
+            symbol,
+            limits,
+            capacity_aware,
+            &mut nested_tables,
+        );
+        Some(checked.inspect_err(|_| {
+            if let Some(report) = measurements.0.as_deref_mut() {
+                let mut inventory = checked_entry::inventory::inspect(&facts, &frames);
+                if let Some(tables) = nested_tables {
+                    inventory["nested_byte_tables"] = tables;
                 }
-            })?,
-        )
+                report.admission_inventory = Some(inventory);
+            }
+        })?)
     } else {
         None
     };

@@ -12,8 +12,7 @@ use mech_core::{
 use mech_engine::native_artifact::{
     NativeCollectionPrimitive as Op, NativeIterationAction as Action,
     NativeIterationTerminator as Term, NativeMatchAction as Scalar,
-    NativeMatchTerminator as Branch, NativeMatchValue, NativeProgramArtifactPlan as Plan,
-    NativeScalarKind,
+    NativeMatchTerminator as Branch, NativeMatchValue, NativeScalarKind,
 };
 use std::collections::{BTreeSet, VecDeque};
 
@@ -142,7 +141,12 @@ pub(super) fn port_in(
     })
 }
 
-pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileError> {
+pub(super) fn derive_with_nested_tables(
+    facts: &mech_engine::native_artifact::NativeProgramFacts<'_>,
+    frames: &super::BufferFrames,
+    report: &mut Option<serde_json::Value>,
+) -> Result<(Admission, Flow), NativeCompileError> {
+    let plan = facts.plan();
     if let Some(node) = plan
         .observations()
         .iter()
@@ -165,7 +169,11 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
             "checked compact invocation requires one public output",
         ));
     };
-    let facts = plan.facts();
+    if let Some(mut planning) = super::nested_table::Planning::derive(facts, frames) {
+        let refusal = planning.admit(facts);
+        *report = Some(planning.report(facts));
+        return Err(refusal);
+    }
     let generator = plan
         .iterations()
         .iter()
@@ -266,7 +274,7 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
             result.cycle = Some(SourceLoop::Composition);
             return Ok((result, Flow::derive(plan)?));
         }
-        let source = collection::structure(&facts, id)?;
+        let source = collection::structure(facts, id)?;
         if !result.output.admits_row() || result.output.kind != source.element {
             return Err(invalid(
                 "checked collection requires the builder's public row kind",

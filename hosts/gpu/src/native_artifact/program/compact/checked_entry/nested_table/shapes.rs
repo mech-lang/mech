@@ -1,0 +1,760 @@
+use super::*;
+use crate::native_artifact::program::prepare::collection_progress::CollectionProgress;
+use mech_core::ValueData;
+use mech_engine::native_artifact::{
+    NativeBufferFrameOperation as FrameOp, NativeBufferFrames, NativeCollectionSource as Source,
+    NativeProgramArtifactPlan as Plan, NativeStructuralStep,
+};
+
+pub(super) type Site = u32;
+pub(super) struct Shape<'a, 'p> {
+    pub facts: &'a Facts<'p>,
+    pub frames: Option<&'a NativeBufferFrames>,
+    literals: BTreeMap<u32, &'p ValueData>,
+    backedges: BTreeSet<(Site, Site)>,
+}
+pub(super) struct Paths {
+    pub rank: (Value, Value),
+    pub terminal: Vec<Site>,
+    pub active: [Vec<Site>; 2],
+    pub branches: BTreeSet<Site>,
+    pub read_test: Value,
+}
+#[derive(Serialize)]
+pub(super) struct Initializer {
+    collection: u32,
+    cursor: u32,
+    begin: Site,
+    header: Site,
+    push: Site,
+    finish: Site,
+    pub yields: u64,
+    visits: u64,
+    maximum_copy_bytes_per_push: u64,
+}
+
+impl<'a, 'p> Shape<'a, 'p> {
+    pub(super) fn new(facts: &'a Facts<'p>, frames: Option<&'a NativeBufferFrames>) -> Self {
+        Self {
+            facts,
+            frames,
+            backedges: facts
+                .plan()
+                .iterations()
+                .iter()
+                .map(|loop_| {
+                    let loop_ = loop_.as_ref();
+                    (loop_.latch(), loop_.header())
+                })
+                .collect(),
+            literals: facts
+                .plan()
+                .constants()
+                .iter()
+                .map(|c| (c.value().get(), c.constant().data()))
+                .collect(),
+        }
+    }
+    pub(super) fn plan(&self) -> &'p Plan {
+        self.facts.plan()
+    }
+    pub(super) fn action(&self, site: Site) -> &'p Action {
+        self.plan().blocks()[site as usize].action()
+    }
+    fn term(&self, site: Site) -> Term {
+        self.plan().blocks()[site as usize].terminator()
+    }
+    fn scope(&self, site: Site) -> Option<u32> {
+        self.plan().blocks()[site as usize].iteration()
+    }
+    pub(super) fn kind(&self, value: Value) -> Option<Kind> {
+        self.plan().values()[value.get() as usize].scalar_kind()
+    }
+    pub(super) fn u64(&self, v: Value) -> Option<u64> {
+        match self.literals.get(&v.get())? {
+            ValueData::U64(n) => Some(*n),
+            _ => None,
+        }
+    }
+    fn site(&self, value: Value) -> Option<Site> {
+        let [def] = self.facts.definition_sites(value.get()).ok()? else {
+            return None;
+        };
+        def.site()
+    }
+    fn branch(&self, site: Site) -> Option<(Value, Site, Site)> {
+        let predicate = match self.term(site) {
+            Term::Scalar(Branch::Branch { condition, .. }) => condition,
+            Term::Scalar(Branch::LiteralBranch { left, right, .. }) => {
+                if self.literals.contains_key(&right.get()) {
+                    left
+                } else {
+                    right
+                }
+            }
+            _ => return None,
+        };
+        let (no, yes) = self.facts.boolean_branch_edges(site, predicate)?;
+        Some((predicate, no, yes))
+    }
+    fn primitive(&self, value: Value, op: Op) -> Option<(Site, &'p [Value])> {
+        let site = self.site(value)?;
+        let Action::Scalar(Scalar::Primitive {
+            op: actual,
+            operands,
+            output,
+        }) = self.action(site)
+        else {
+            return None;
+        };
+        (*actual == op && *output == value).then_some((site, operands.as_ref()))
+    }
+    pub(super) fn scalar_in(
+        &self,
+        path: &[Site],
+        value: Value,
+        op: Op,
+    ) -> Option<(Site, &'p [Value])> {
+        let (site, args) = self.primitive(value, op)?;
+        path.contains(&site).then_some((site, args))
+    }
+    pub(super) fn plus_one(&self, args: &[Value], source: Value) -> bool {
+        matches!(args, &[a, b] if a == source && self.u64(b) == Some(1)
+            || b == source && self.u64(a) == Some(1))
+    }
+    pub(super) fn lane(&self, carrier: Value, value: Value) -> Option<u32> {
+        let site = self.site(value)?;
+        let Action::Structural {
+            source,
+            path,
+            output,
+            ..
+        } = self.action(site)
+        else {
+            return None;
+        };
+        let [NativeStructuralStep::TupleItem { ordinal }] = path.as_ref() else {
+            return None;
+        };
+        if *source != carrier || *output != value {
+            return None;
+        }
+        // Reuse the exact frame projection where the generic owner analysis
+        // supplied one. A raw canonical projection remains a checked alias.
+        if let Some(frame) = self.frames.and_then(|frames| frames.action(site as usize))
+            && let FrameOp::Project {
+                source,
+                ordinal: framed,
+                output,
+            } = frame.operation()
+            && (*source != carrier || *output != value || *framed != *ordinal as usize)
+        {
+            return None;
+        }
+        Some(*ordinal)
+    }
+    fn pack_at(&self, site: Site, value: Value) -> Option<&'p [Value]> {
+        let Action::LibraryCall {
+            template,
+            operands,
+            output,
+        } = self.action(site)
+        else {
+            return None;
+        };
+        (*output == value && matches!(template.primitive(), Primitive::CompositePack(_)))
+            .then_some(operands)
+    }
+    pub(super) fn pack(&self, mut value: Value, mut frontier: Site) -> Option<&'p [Value]> {
+        let mut seen = BTreeSet::new();
+        while seen.insert(value.get()) {
+            let site = self.site(value)?;
+            if !self.current_precedes(&[site], frontier, self.scope(frontier)) {
+                return None;
+            }
+            if let Some(args) = self.pack_at(site, value) {
+                return Some(args);
+            }
+            value = self.facts.unique_identity_copy(value)?;
+            frontier = site;
+        }
+        None
+    }
+    pub(super) fn path_pack(&self, path: &[Site], value: Value) -> Option<&'p [Value]> {
+        let value = self.resolve(path, value);
+        let site = self.site(value)?;
+        if !path.contains(&site) {
+            return None;
+        }
+        self.pack_at(site, value)
+    }
+    pub(super) fn resolve(&self, path: &[Site], mut value: Value) -> Value {
+        for &site in path.iter().rev() {
+            if let Action::Scalar(Scalar::Copy { source, output }) = self.action(site)
+                && *output == value
+            {
+                value = *source;
+            }
+        }
+        value
+    }
+
+    // Walk predecessors in one activation. A whole-graph dominator can be
+    // stale after a parent backedge. An entry from another scope, a cycle or
+    // an alternative that missed every producer invalidates the local fact.
+    fn current_precedes(&self, producers: &[Site], frontier: Site, scope: Option<u32>) -> bool {
+        let mut states = BTreeMap::new();
+        let mut pending = vec![(frontier, false)];
+        while let Some((site, after)) = pending.pop() {
+            if producers.contains(&site) {
+                continue;
+            }
+            if after {
+                states.insert(site, true);
+                continue;
+            }
+            if let Some(&done) = states.get(&site) {
+                if !done {
+                    return false;
+                }
+                continue;
+            }
+            let Ok(preds) = self.facts.predecessors(site) else {
+                return false;
+            };
+            if !self.facts.lexical_ancestor(scope, self.scope(site)) || preds.is_empty() {
+                return false;
+            }
+            if !preds.iter().copied().any(|p| {
+                self.facts.is_reachable(p) == Ok(true) && !self.backedges.contains(&(p, site))
+            }) {
+                return false;
+            }
+            states.insert(site, false);
+            pending.push((site, true));
+            pending.extend(
+                preds
+                    .iter()
+                    .copied()
+                    .filter(|&p| {
+                        self.facts.is_reachable(p) == Ok(true)
+                            && !self.backedges.contains(&(p, site))
+                    })
+                    .map(|p| (p, false)),
+            );
+        }
+        true
+    }
+    pub(super) fn upper_cap(&self, value: Value, scope: Option<u32>, init: Site) -> Option<u64> {
+        if let Some(bound) = self.u64(value) {
+            return Some(bound);
+        }
+        let [a, b] = self.facts.definition_sites(value.get()).ok()? else {
+            return None;
+        };
+        let [mut a, mut b] = [a.site()?, b.site()?];
+        let copy = |site| match self.action(site) {
+            Action::Scalar(Scalar::Copy { source, output }) if *output == value => Some(*source),
+            _ => None,
+        };
+        if self.u64(copy(a)?).is_none() {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let constant = copy(a)?;
+        let bound = self.u64(constant)?;
+        let other = copy(b)?;
+        if !self.current_precedes(&[a, b], init, scope) {
+            return None;
+        }
+        let mut next = b;
+        let mut seen = BTreeSet::new();
+        while seen.insert(next) && self.scope(next) == scope {
+            let &[pred] = self.facts.predecessors(next).ok()? else {
+                return None;
+            };
+            if let Some((predicate, _, yes)) = self.branch(pred) {
+                let (test, operands) = self.primitive(predicate, Op::U64Lt)?;
+                return (yes == next
+                    && operands == [other, constant]
+                    && self.current_precedes(&[test], pred, scope))
+                .then_some(bound);
+            }
+            if self.term(pred) != Term::Scalar(Branch::Jump(next)) {
+                break;
+            }
+            next = pred;
+        }
+        None
+    }
+
+    fn corridor(&self, mut site: Site, end: Site, scope: Option<u32>) -> bool {
+        let mut visited = BTreeSet::new();
+        while site != end {
+            if self.scope(site) != scope || !visited.insert(site) {
+                return false;
+            }
+            let Term::Scalar(Branch::Jump(next)) = self.term(site) else {
+                return false;
+            };
+            if !matches!(
+                self.action(site),
+                Action::Scalar(Scalar::None)
+                    | Action::CollectionBegin { .. }
+                    | Action::PrepareU64Range { .. }
+            ) {
+                return false;
+            }
+            site = next;
+        }
+        true
+    }
+    pub(super) fn initializer(&self, seed: Value, tail: &Tail) -> Result<Initializer, Missing> {
+        let bad = (
+            tail.initialize(),
+            "checked byte-table seed must be a fresh zero row of known initialized length",
+        );
+        let plan = self.plan();
+        let (id, builder) = plan
+            .collections()
+            .iter()
+            .enumerate()
+            .find(|(_, c)| c.output() == seed)
+            .ok_or(bad)?;
+        let &[id_of_cursor] = builder.generators() else {
+            return Err(bad);
+        };
+        let Loop::Collection(cursor) = &plan.iterations()[id_of_cursor as usize] else {
+            return Err(bad);
+        };
+        let Source::U64Range(range) = cursor.source() else {
+            return Err(bad);
+        };
+        let progress = CollectionProgress::derive(self.facts, id_of_cursor)?;
+        let [start, end] = *range.operands();
+        let yields = self.u64(end).ok_or(bad)?;
+        let visits = yields.checked_add(1).ok_or(bad)?;
+        if self.u64(start) != Some(0)
+            || range.template().primitive() != Primitive::RangeInclusive
+            || visits
+                > crate::native_artifact::program::prepare::collection_progress::range_maximum()
+            || builder.parent() != tail.parent()
+            || cursor.parent() != tail.parent()
+            || collection::verify_builder(plan, id as u32).ok() != Some(CompactPortKind::U8)
+            || !self.corridor(builder.begin(), range.prepare(), tail.parent())
+            || !self.corridor(range.prepare(), progress.initialize, tail.parent())
+            || self.facts.predecessors(progress.exit).ok() != Some(&[progress.header])
+            || !self.current_precedes(&[builder.begin()], progress.initialize, tail.parent())
+            || !self.corridor(progress.exit, builder.finish(), tail.parent())
+            || !self.current_precedes(&[progress.exit], builder.finish(), tail.parent())
+            || !self.current_precedes(&[builder.finish()], tail.initialize(), tail.parent())
+        {
+            return Err(bad);
+        }
+        let Action::CollectionPush { value, .. } = self.action(builder.push()) else {
+            return Err(bad);
+        };
+        if !matches!(self.literals.get(&value.get()), Some(ValueData::U8(0))) {
+            return Err(bad);
+        }
+        let element = cursor.element().ok_or(bad)?;
+        for emit in [true, false] {
+            let mut visited = BTreeSet::new();
+            let mut site = progress.body;
+            let mut saw_test = false;
+            let mut saw_push = false;
+            while site != progress.latch {
+                if self.scope(site) != Some(id_of_cursor) || !visited.insert(site) {
+                    return Err(bad);
+                }
+                match self.action(site) {
+                    Action::CollectionElement { .. } if site == progress.body => {}
+                    Action::CollectionPush { .. } if site == builder.push() && emit && saw_test => {
+                        saw_push = true;
+                    }
+                    Action::Scalar(Scalar::None | Scalar::Primitive { op: Op::U64Lt, .. }) => {}
+                    _ => return Err(bad),
+                }
+                if let Term::Scalar(Branch::Jump(next)) = self.term(site) {
+                    site = next;
+                } else {
+                    let (test, no, yes) = self.branch(site).ok_or(bad)?;
+                    let (comparison, args) = self.primitive(test, Op::U64Lt).ok_or(bad)?;
+                    if args != [element, end] || !visited.contains(&comparison) {
+                        return Err(bad);
+                    }
+                    saw_test = true;
+                    site = if emit { yes } else { no };
+                }
+            }
+            if !saw_test || saw_push != emit {
+                return Err(bad);
+            }
+        }
+        Ok(Initializer {
+            collection: id as u32,
+            cursor: id_of_cursor,
+            begin: builder.begin(),
+            header: progress.header,
+            push: builder.push(),
+            finish: builder.finish(),
+            visits,
+            yields,
+            maximum_copy_bytes_per_push: yields,
+        })
+    }
+
+    pub(super) fn tail_paths(&self, id: u32, tail: &Tail) -> Result<Paths, Missing> {
+        let bad = (tail.header(), PROGRESS);
+        let jump_to = |end| Term::Scalar(Branch::Jump(end));
+        let preds = self
+            .facts
+            .predecessors(tail.header())
+            .map_err(|e| (tail.header(), e))?;
+        if preds.len() != 2
+            || !preds.contains(&tail.initialize())
+            || !preds.contains(&tail.latch())
+            || self.term(tail.initialize()) != jump_to(tail.header())
+            || self.term(tail.header())
+                != (Term::TailHeader {
+                    iteration: id,
+                    body: tail.body(),
+                })
+            || self.term(tail.latch()) != jump_to(tail.header())
+            || self.term(tail.finish()) != jump_to(tail.exit())
+            || !matches!(self.action(tail.initialize()), Action::Initialize { iteration } if *iteration == id)
+            || !matches!(self.action(tail.latch()), Action::Latch { iteration } if *iteration == id)
+        {
+            return Err(bad);
+        }
+        let mut site = tail.body();
+        let mut seen = BTreeSet::new();
+        while self.scope(site) == Some(id) && seen.insert(site) {
+            if let Term::Scalar(Branch::Jump(next)) = self.term(site) {
+                site = next;
+            } else {
+                break;
+            }
+        }
+        let (test, _, _) = self.branch(site).ok_or(bad)?;
+        let (cmp, args) = self.primitive(test, Op::U64Lt).ok_or(bad)?;
+        let &[index, cap] = args else {
+            return Err(bad);
+        };
+        if self.lane(tail.carrier(), index).is_none()
+            || self.lane(tail.carrier(), cap).is_none()
+            || !seen.contains(&cmp)
+        {
+            return Err(bad);
+        }
+        let mut branches = BTreeSet::new();
+        let mut read_test = None;
+        let mut visit = |active, readable| {
+            let mut site = tail.body();
+            let mut path = Vec::new();
+            let mut seen = BTreeSet::new();
+            let stop = if active { tail.latch() } else { tail.finish() };
+            let mut guarded = false;
+            while site != stop {
+                if self.scope(site) != Some(id) || !seen.insert(site) {
+                    return Err((site, PROGRESS));
+                }
+                path.push(site);
+                match self.action(site) {
+                    Action::Scalar(
+                        Scalar::None
+                        | Scalar::Copy { .. }
+                        | Scalar::Primitive {
+                            op: Op::U64Lt | Op::U64Add | Op::U8ToU64,
+                            ..
+                        },
+                    ) => {}
+                    Action::Structural { source, .. } if *source == tail.carrier() => {}
+                    Action::LibraryCall { template, .. }
+                        if matches!(
+                            template.primitive(),
+                            Primitive::SequenceLength
+                                | Primitive::MatrixScalarAccess
+                                | Primitive::MatrixIndexedReplace
+                                | Primitive::CompositePack(_)
+                        ) => {}
+                    _ => return Err((site, OWNER)),
+                }
+                if let Term::Scalar(Branch::Jump(next)) = self.term(site) {
+                    site = next;
+                } else {
+                    let (test, no, yes) = self.branch(site).ok_or((site, PROGRESS))?;
+                    let (cmp, args) = self.primitive(test, Op::U64Lt).ok_or((site, PROGRESS))?;
+                    if !seen.contains(&cmp) {
+                        return Err((site, PROGRESS));
+                    }
+                    let truth = if args == [index, cap] {
+                        branches.insert(site);
+                        guarded = true;
+                        active
+                    } else {
+                        if !active || read_test.replace(test).is_some_and(|old| old != test) {
+                            return Err((site, READ));
+                        }
+                        readable
+                    };
+                    site = if truth { yes } else { no };
+                }
+            }
+            if !guarded {
+                return Err(bad);
+            }
+            Ok(path)
+        };
+        let terminal = visit(false, false)?;
+        if terminal != visit(false, true)? {
+            return Err((tail.finish(), PROGRESS));
+        }
+        let active = [visit(true, true)?, visit(true, false)?];
+        Ok(Paths {
+            rank: (index, cap),
+            terminal,
+            active,
+            branches,
+            read_test: read_test.ok_or((tail.header(), READ))?,
+        })
+    }
+
+    fn before<'q>(&self, path: &'q [Site], site: Site) -> Option<&'q [Site]> {
+        Some(&path[..path.iter().position(|&s| s == site)?])
+    }
+
+    fn library_in(
+        &self,
+        path: &[Site],
+        value: Value,
+        op: Primitive,
+    ) -> Option<(Site, &'p [Value])> {
+        let site = self.site(value)?;
+        let Action::LibraryCall {
+            template,
+            operands,
+            output,
+        } = self.action(site)
+        else {
+            return None;
+        };
+        (*output == value && template.primitive() == op && path.contains(&site))
+            .then_some((site, operands.as_ref()))
+    }
+
+    pub(super) fn read_and_fallback(
+        &self,
+        read: &[Site],
+        fallback: &[Site],
+        test: Value,
+        rank: Value,
+        write: Site,
+        selector: Value,
+    ) -> Result<(Value, Value, Site), Missing> {
+        let bad = (write, READ);
+        let read = self.before(read, write).ok_or(bad)?;
+        let fallback = self.before(fallback, write).ok_or(bad)?;
+        let (selector_site, args) = self.scalar_in(read, selector, Op::U64Add).ok_or(bad)?;
+        let &[a, b] = args else { return Err(bad) };
+        let selected_byte = if self.u64(b) == Some(1) {
+            a
+        } else if self.u64(a) == Some(1) {
+            b
+        } else {
+            return Err(bad);
+        };
+        let read = self.before(read, selector_site).ok_or(bad)?;
+        let fallback = self.before(fallback, selector_site).ok_or(bad)?;
+        let widened = self.resolve(read, selected_byte);
+        let zero = self.resolve(fallback, selected_byte);
+        if self.u64(zero) != Some(0) {
+            return Err(bad);
+        }
+        let (widen, &[byte]) = self.scalar_in(read, widened, Op::U8ToU64).ok_or(bad)? else {
+            return Err(bad);
+        };
+        let read_before_widen = self.before(read, widen).ok_or(bad)?;
+        let (read_site, &[input, one_based]) = self
+            .library_in(read_before_widen, byte, Primitive::MatrixScalarAccess)
+            .ok_or(bad)?
+        else {
+            return Err(bad);
+        };
+        if self.kind(byte) != Some(Kind::U8) {
+            return Err(bad);
+        }
+        let read_before_access = self.before(read, read_site).ok_or(bad)?;
+        let (cmp, &[offset, len]) = self
+            .scalar_in(read_before_access, test, Op::U64Lt)
+            .ok_or(bad)?
+        else {
+            return Err(bad);
+        };
+        let guard_before_access = read_before_access.iter().any(|&site| {
+            self.branch(site).is_some_and(|(predicate, _, yes)| {
+                predicate == test
+                    && read
+                        .iter()
+                        .position(|&s| s == site)
+                        .and_then(|p| read.get(p + 1))
+                        == Some(&yes)
+            })
+        });
+        let fallback_guard = fallback.iter().any(|&site| {
+            self.branch(site).is_some_and(|(predicate, no, _)| {
+                predicate == test
+                    && fallback
+                        .iter()
+                        .position(|&s| s == site)
+                        .and_then(|p| fallback.get(p + 1))
+                        == Some(&no)
+            })
+        });
+        if !guard_before_access || !fallback_guard {
+            return Err(bad);
+        }
+        let before_cmp = self.before(read_before_access, cmp).ok_or(bad)?;
+        let (_, len_args) = self
+            .library_in(before_cmp, len, Primitive::SequenceLength)
+            .ok_or(bad)?;
+        let (_, index_args) = self
+            .scalar_in(read_before_access, one_based, Op::U64Add)
+            .ok_or(bad)?;
+        if len_args != [input] || !self.plus_one(index_args, offset) || !fallback.contains(&cmp) {
+            return Err(bad);
+        }
+        let (offset_add, &[a, b]) = self.scalar_in(before_cmp, offset, Op::U64Add).ok_or(bad)?
+        else {
+            return Err(bad);
+        };
+        if !fallback.contains(&offset_add) {
+            return Err(bad);
+        }
+        let start = if a == rank {
+            b
+        } else if b == rank {
+            a
+        } else {
+            return Err(bad);
+        };
+        Ok((input, start, offset_add))
+    }
+
+    pub(super) fn borrowed_row(&self, mut row: Value, mut frontier: Site) -> Option<Value> {
+        let mut seen = BTreeSet::new();
+        while seen.insert(row.get()) {
+            if self
+                .plan()
+                .inputs()
+                .iter()
+                .any(|p| p.value() == row && admission::bytes(p.ty().definition().body()))
+            {
+                return Some(row);
+            }
+            let definition = self.site(row)?;
+            let scope = self.scope(frontier);
+            if !self.current_precedes(&[definition], frontier, scope) {
+                return None;
+            }
+            if let Some(source) = self.facts.unique_identity_copy(row) {
+                row = source;
+                frontier = definition;
+                continue;
+            }
+            let Loop::Tail(parent) = &self.plan().iterations()[scope? as usize] else {
+                return None;
+            };
+            let lane = self.lane(parent.carrier(), row)? as usize;
+            let mut next = *self.pack(parent.next(), parent.latch())?.get(lane)?;
+            let mut before = parent.latch();
+            let mut copies = BTreeSet::new();
+            while next != row {
+                if !copies.insert(next.get()) {
+                    return None;
+                }
+                let site = self.site(next)?;
+                if !self.current_precedes(&[site], before, scope) {
+                    return None;
+                }
+                next = self.facts.unique_identity_copy(next)?;
+                before = site;
+            }
+            row = *self.pack(parent.seed(), parent.initialize())?.get(lane)?;
+            frontier = parent.initialize();
+        }
+        None
+    }
+
+    pub(super) fn consumer_reads(&self, tail: &Tail, lane: u32) -> BTreeSet<Site> {
+        self.facts
+            .read_roles(tail.carrier())
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|role| {
+                let Read::Action(site) = *role else {
+                    return &[][..];
+                };
+                if let Action::Structural { output, .. } = self.action(site)
+                    && self.lane(tail.carrier(), *output) == Some(lane)
+                {
+                    return self.facts.read_roles(*output).unwrap_or_default();
+                }
+                &[]
+            })
+            .filter_map(|role| {
+                let Read::Action(site) = *role else {
+                    return None;
+                };
+                if let Action::LibraryCall { template, .. } = self.action(site)
+                    && template.primitive() == Primitive::MatrixScalarAccess
+                {
+                    return Some(site);
+                }
+                None
+            })
+            .collect()
+    }
+
+    pub(super) fn first_uses(&self, result: Value, exit: Site) -> BTreeSet<Site> {
+        let reads: BTreeSet<_> = self
+            .facts
+            .read_roles(result)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|r| match *r {
+                Read::Action(site) | Read::Terminator(site) if site != exit => Some(site),
+                Read::LoopSeed(id) => {
+                    Some(self.plan().iterations()[id as usize].as_ref().initialize())
+                }
+                _ => None,
+            })
+            .collect();
+        let mut result = BTreeSet::new();
+        let mut seen = BTreeSet::from([exit]);
+        let mut pending: Vec<_> = self
+            .facts
+            .successors(exit)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .collect();
+        while let Some(site) = pending.pop() {
+            if !seen.insert(site) {
+                continue;
+            }
+            if reads.contains(&site) {
+                result.insert(site);
+            } else {
+                pending.extend(
+                    self.facts
+                        .successors(site)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .filter(|&next| !self.backedges.contains(&(site, next))),
+                );
+            }
+        }
+        result
+    }
+}

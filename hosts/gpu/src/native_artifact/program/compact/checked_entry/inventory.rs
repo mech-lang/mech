@@ -5,7 +5,7 @@ use super::{
 use crate::native_artifact::program::prepare::numeric_phase::clipped_progress::ClippedProgress;
 use mech_engine::native_artifact::{
     NativeControlLoop as Loop, NativeIterationAction as Action, NativeMatchAction as Scalar,
-    NativeProgramArtifactPlan as Plan, NativeProgramReadRole as Role,
+    NativeProgramFacts as Facts, NativeProgramReadRole as Role,
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -91,7 +91,11 @@ pub(super) fn operation_label(action: &Action) -> String {
     }
 }
 
-pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
+pub(in crate::native_artifact::program) fn inspect(
+    facts: &Facts<'_>,
+    frames: &super::BufferFrames,
+) -> Value {
+    let plan = facts.plan();
     let edges: Vec<_> = plan
         .blocks()
         .iter()
@@ -103,8 +107,7 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
     } else {
         components(&edges, 0..edges.len()).1.len()
     };
-    let facts = plan.facts();
-    let frames = facts.buffer_frame_owner_layouts().map(|p| p.0);
+    let frames = super::buffer_frames(facts, frames);
     let layout = Layout::derive(plan);
     let live_loop = |id: u32| {
         plan.iterations()
@@ -282,9 +285,9 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
             parent = plan.iterations()[p as usize].as_ref().parent()
         }
         nested += usize::from(depth > 0);
-        let proof = match (&frames, l) {
+        let proof = match (frames, l) {
             (Ok(frames), Loop::Tail(_)) => {
-                ClippedProgress::derive_roles(&facts, frames, facts.scalar_aggregates(), id as u32)
+                ClippedProgress::derive_roles(facts, frames, facts.scalar_aggregates(), id as u32)
                     .map(|p| json!({
                         "status":"established", "input_port":p.input_port, "K":p.chunk, "cursor_field":p.cursor_field, "guard":p.guard
                     }))
@@ -300,7 +303,7 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         let collection = if let Loop::Collection(generator) = l {
             let id = id as u32;
             let report = collection_inventory::inspect(
-                &facts,
+                facts,
                 layout.as_ref().ok(),
                 id,
                 generator,
@@ -385,18 +388,18 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         "total_loops":plan.iterations().len(),"reachable_loops":loops.len(),"loops":loops,"nested_loops":nested,"loop_bound_families":loop_gaps,"collection_proof_layers":collection_layers,"collection_builders":collection_builders,
         "ownership":{"public_inputs":ports,"buffer_transition_sites":buffer_transitions,"unsupported_transition_families":unsupported_transitions,
             "whole_program_lineage":"not assessed","dependency":"checked layouts, certified control flow and consistent ownership are required for whole-program lineage"},
-        "tail_collections":countdown_inventory(plan, &reachable, &edges, layout.as_ref().ok()),
+        "tail_collections":countdown_inventory(facts, &reachable, &edges, layout.as_ref().ok()),
         "work_resources":{"status":"not assessed","dependency":"source extent and accumulator lineage must be certified before collecting selected code"},
         "generated_helpers":{"status":"not assessed","dependency":"checked source admission refused before physical selection"}})
 }
 
 fn countdown_inventory(
-    plan: &Plan,
+    facts: &Facts<'_>,
     reachable: &BTreeSet<usize>,
     edges: &[Vec<usize>],
     layout: Option<&Layout>,
 ) -> Value {
-    let facts = plan.facts();
+    let plan = facts.plan();
     let mut parents = BTreeMap::<u32, usize>::new();
     let mut tails = BTreeMap::new();
     let mut cuts = BTreeSet::new();
@@ -439,7 +442,7 @@ fn countdown_inventory(
         .collect();
     let mut literal_seeds = Vec::new();
     for (&id, tail) in &tails {
-        let seeds: Vec<_> = countdown::seed_lanes(&facts, layout, tail).into_iter().filter_map(|(lane, atom)| {
+        let seeds: Vec<_> = countdown::seed_lanes(facts, layout, tail).into_iter().filter_map(|(lane, atom)| {
             match atom {
                 Some(crate::native_artifact::program::compact_invocation::collection_work::Atom::Literal(n)) => Some([lane as u64, n]),
                 _ => None,
@@ -455,7 +458,7 @@ fn countdown_inventory(
     }
     let assessments: Vec<_> = parents.into_iter().map(|(id, occurrences)| {
         let tail = tails[&id];
-        let countdown = match countdown::Pass::new(&facts, layout, &actions, id, &graph, &cuts) {
+        let countdown = match countdown::Pass::new(facts, layout, &actions, id, &graph, &cuts) {
             Ok(pass) => pass.inventory(),
             Err((site, reason)) => json!({"local_progress":false,"first_missing":{"site":site,"reason":reason}}),
         };

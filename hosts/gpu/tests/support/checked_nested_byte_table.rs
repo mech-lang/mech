@@ -1,0 +1,299 @@
+//! Production checked planning and independent canonical JIT agreement.
+use super::*;
+use mech_core::ValueDataDraft as Data;
+use mech_engine::native_artifact::{NativeIterationAction, NativeMatchAction, NativeScalarOp};
+use mech_gpu::native_artifact::{
+    NativeCompilationReport, NativeCompileError, NativeCompileLimits, NativeCompilerConfiguration,
+    NativeIterationExecutionError, NativeProgramExecutionError, emit_checked_compact_object,
+};
+use serde_json::{Value as Json, json};
+
+fn definitions() -> String {
+    let matching = include_str!("../fixtures/native/deflate-matchfinder.mec");
+    let tree = include_str!("../fixtures/native/deflate-binary-tree.mec");
+    let heuristics = include_str!("../fixtures/native/deflate-block-heuristics.mec");
+    // Retain the fixture's byte access, clamp, sampler, counter and dispatcher.
+    // Other matchfinder helpers are independent of these entry points.
+    [
+        "+> sequence\n",
+        &matching
+            [matching.find("byte-readable(").unwrap()..matching.find("prefix-readable(").unwrap()],
+        &tree[tree.find("bt-minimum(").unwrap()..tree.find("bt-saturating-sub(").unwrap()],
+        &heuristics[heuristics.find("optimal-choose-minimum(").unwrap()
+            ..heuristics.find("optimal-maximum-block-end(").unwrap()],
+    ]
+    .concat()
+}
+
+const MARKS: &str = "
+marks(input<[u8]>, at<u64>, requested<u64>) => (out<[u8]>) :=
+  used := [0u8 | index <- 0u64..=256u64, index < 256u64]
+  out := optimal-sample-used(used, input, at, bt-minimum(requested, 4096u64), 0u64).
+";
+const ARGUMENTS: &str = "(input<[u8]>, offset<u64>, requested<u64>)\n";
+
+fn source(entry: &str) -> String {
+    format!("{}{MARKS}{entry}{ARGUMENTS}", definitions())
+}
+
+fn decision(artifact: &ProgramArtifact) -> (NativeCompileError, Json) {
+    let mut report = NativeCompilationReport::default();
+    let result = emit_checked_compact_object(
+        artifact,
+        &mech_stdlib::source_catalog(),
+        &NativeCompilerConfiguration::capture([]),
+        NativeCompileLimits::default(),
+        "nested_byte_table",
+        Some(&mut report),
+    );
+    let error = result
+        .err()
+        .expect("entry work composition is still required");
+    let report = report.json(&Json::Null);
+    let tables = report["checked_admission_inventory"]["nested_byte_tables"].clone();
+    assert!(tables.is_object(), "{error:?}, {report}");
+    (error, tables)
+}
+
+fn proof(artifact: &ProgramArtifact, form: &str, cap: u64) -> Json {
+    let (error, tables) = decision(artifact);
+    let regions = tables["regions"].as_array().unwrap();
+    assert_eq!(regions.len(), 1, "{error:?}, {tables}");
+    let region = &regions[0];
+    assert_eq!(region["status"], "certified", "{error:?}, {tables}");
+    assert_eq!(region["consumed"], true);
+    let proof = &region["proof"];
+    assert_eq!(proof["seed"], 0);
+    assert_eq!(proof["cap"], cap);
+    assert_eq!(proof["work"]["active_writes"], cap);
+    assert_eq!(proof["work"]["terminal_visits"], 1);
+    assert_eq!(proof["work"]["total_visits"], cap + 1);
+    assert_eq!(proof["initializer"]["visits"], 257);
+    assert_eq!(proof["initializer"]["yields"], 256);
+    assert_eq!(proof["selector_upper_bound"], 256);
+    assert_eq!(proof["work"]["maximum_copy_bytes_per_write"], 256);
+    assert!(proof["work"]["selected_machine_work"].is_null());
+    assert_eq!(tables["whole_entry"]["selected_code"], "not reached");
+    println!("sampler planner {form}: {region}");
+    region.clone()
+}
+
+#[test]
+fn checked_nested_byte_table_refuses_live_rank_stall_and_short_table() {
+    let original = source("marks");
+    for (case, invalid, reason) in [
+        (
+            "stalled",
+            original.replace("at, count, index + 1u64)", "at, count, index)"),
+            "guarded checked unit increment",
+        ),
+        (
+            "short",
+            original.replace(
+                "0u64..=256u64, index < 256u64",
+                "0u64..=255u64, index < 255u64",
+            ),
+            "selector exceeds initialized row length",
+        ),
+    ] {
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&invalid).0) {
+            let (error, tables) = decision(&artifact);
+            assert!(
+                matches!(error, NativeCompileError::InvalidPlan {reason: actual,..} if actual.contains(reason)),
+                "{case}/{form}: {error:?}, {tables}"
+            );
+            assert_eq!(tables["regions"][0]["status"], "refused");
+            println!("sampler planner {case}/{form}: {}", tables["regions"][0]);
+        }
+    }
+}
+
+fn matrix(bytes: &[u8]) -> Data {
+    Data::Matrix(
+        bytes
+            .iter()
+            .copied()
+            .map(Data::U8)
+            .collect::<Vec<_>>()
+            .into(),
+    )
+}
+
+fn arguments(
+    artifact: &ProgramArtifact,
+    memory: &ManagedMemoryBudget,
+    bytes: &[u8],
+    offset: u64,
+    count: u64,
+) -> Vec<Value> {
+    inputs(
+        artifact,
+        &[
+            ("input", matrix(bytes)),
+            ("offset", Data::U64(offset)),
+            ("requested", Data::U64(count)),
+        ],
+        memory,
+    )
+}
+
+fn call(
+    jit: &JitProgramArtifact,
+    artifact: &ProgramArtifact,
+    output: usize,
+    bytes: &[u8],
+    offset: u64,
+    count: u64,
+) -> Result<Data, NativeProgramExecutionError> {
+    let memory = ManagedMemoryBudget::new(64 * 1024 * 1024);
+    let args = arguments(artifact, &memory, bytes, offset, count);
+    let aliases = args.clone();
+    let mut results = vec![None; artifact.outputs().len()];
+    jit.evaluate_into(&args, &mut results, limits(), &memory)?;
+    assert!(
+        args.iter()
+            .zip(&aliases)
+            .all(|(a, b)| a.shares_frozen_storage(b))
+    );
+    Ok(results[output]
+        .as_ref()
+        .unwrap()
+        .canonical_data_draft()
+        .unwrap())
+}
+
+fn expected(bins: &[usize]) -> Data {
+    let mut bytes = [0; 256];
+    for &bin in bins {
+        bytes[bin] = 1;
+    }
+    matrix(&bytes)
+}
+
+#[test]
+fn checked_nested_byte_table_executes_sampler_in_source_and_decoded_forms() {
+    let (artifacts, output) = artifacts(&source("marks"));
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts) {
+        let region = proof(&artifact, form, 4096);
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let mut capped = vec![7; 4096];
+        capped.push(255);
+        let mixed = [0, 255, 255, 7];
+        for (case, bytes, start, count, marked) in [
+            ("zero", mixed.as_slice(), 0, 0, &[][..]),
+            ("duplicates", mixed.as_slice(), 0, 4, &[0, 7, 255][..]),
+            ("cap", capped.as_slice(), 0, 4097, &[7][..]),
+            ("fallback", mixed.as_slice(), 4, 1, &[0][..]),
+        ] {
+            assert_eq!(
+                call(&jit, &artifact, output, bytes, start, count).unwrap(),
+                expected(marked)
+            );
+            println!(
+                "sampler JIT {form}/{case}: {}",
+                json!({"count":count,"marked":marked})
+            );
+        }
+        let offset = region["proof"]["offset_add"].as_u64().unwrap() as usize;
+        let block = &jit.descriptor().plan().blocks()[offset];
+        assert!(matches!(
+            block.action(),
+            NativeIterationAction::Scalar(NativeMatchAction::Primitive {
+                op: NativeScalarOp::U64Add,
+                ..
+            })
+        ));
+        let origin = block.origin();
+        assert!(matches!(call(&jit,&artifact,output,&mixed,u64::MAX,2),
+            Err(NativeProgramExecutionError::Control(NativeIterationExecutionError::Arithmetic {origin: actual})) if actual == origin));
+        assert_eq!(
+            call(&jit, &artifact, output, &mixed, 0, 4).unwrap(),
+            expected(&[0, 7, 255])
+        );
+        println!(
+            "sampler JIT {form}/offset-overflow: {origin:?}, subsequent call returned all expected bins"
+        );
+    }
+}
+
+#[test]
+fn checked_nested_byte_table_executes_downstream_counter_dispatch_and_changed_cap() {
+    let counter = format!(
+        "{}{MARKS}optimal-used-count(marks(input<[u8]>, offset<u64>, requested<u64>), 0u64, 0u64)\n",
+        definitions()
+    );
+    let dispatch = source("optimal-minimum-match");
+    let changed = source("marks")
+        .replace("optimal-sample-used", "renamed-mark-loop")
+        .replace("4096u64", "8u64");
+    for (name, source, cap) in [
+        ("counter", counter, 4096),
+        ("dispatch", dispatch, 4096),
+        ("changed-cap", changed, 8),
+    ] {
+        let (artifacts, output) = artifacts(&source);
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts) {
+            let region = proof(&artifact, form, cap);
+            let jit =
+                JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+            match name {
+                "counter" => {
+                    assert_eq!(
+                        region["proof"]["downstream"]["tail_consumers"]
+                            .as_array()
+                            .unwrap()
+                            .len(),
+                        1
+                    );
+                    assert!(
+                        !region["proof"]["downstream"]["consuming_read_sites"]
+                            .as_array()
+                            .unwrap()
+                            .is_empty()
+                    );
+                    assert_eq!(
+                        call(&jit, &artifact, output, &[0, 255, 255, 7], 0, 4).unwrap(),
+                        Data::U64(3)
+                    );
+                }
+                "dispatch" => {
+                    let same = [7; 512];
+                    assert_eq!(
+                        call(&jit, &artifact, output, &same, 0, 511).unwrap(),
+                        Data::U64(3)
+                    );
+                    assert_eq!(
+                        call(&jit, &artifact, output, &same, 0, 512).unwrap(),
+                        Data::U64(9)
+                    );
+                }
+                _ => {
+                    let sample = [7, 7, 7, 7, 7, 7, 7, 7, 255];
+                    assert_eq!(
+                        call(&jit, &artifact, output, &sample, 0, 9).unwrap(),
+                        expected(&[7])
+                    );
+                }
+            }
+            println!("sampler JIT {form}/{name}: passed");
+        }
+    }
+    let alias_entry = format!(
+        "{}
+aliases(input<[u8]>, at<u64>, requested<u64>) => (out<([u8],[u8])>) :=
+  used := [0u8 | index <- 0u64..=256u64, index < 256u64]
+  marked := optimal-sample-used(used, input, at, bt-minimum(requested, 4096u64), 0u64)
+  out := (used, marked).
+aliases{ARGUMENTS}",
+        definitions()
+    );
+    let (artifacts, output) = artifacts(&alias_entry);
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts) {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        assert_eq!(
+            call(&jit, &artifact, output, &[0, 7, 255], 0, 3).unwrap(),
+            Data::Tuple(vec![expected(&[]), expected(&[0, 7, 255])].into())
+        );
+        println!("sampler JIT {form}/live-table-alias: earlier table unchanged");
+    }
+}

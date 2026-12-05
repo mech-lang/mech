@@ -52,6 +52,8 @@ mod compact_checked_composition;
 ))]
 #[path = "support/compact_checked_countdown.rs"]
 mod compact_checked_countdown;
+#[path = "support/checked_nested_byte_table.rs"]
+mod checked_nested_byte_table;
 #[cfg(all(
     any(target_os = "linux", target_os = "macos"),
     any(target_arch = "x86_64", target_arch = "aarch64")

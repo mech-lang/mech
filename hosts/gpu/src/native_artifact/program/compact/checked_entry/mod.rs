@@ -9,6 +9,7 @@ mod extent;
 pub(in crate::native_artifact::program) mod inventory;
 mod lineage;
 mod loop_regions;
+pub(in crate::native_artifact::program) mod nested_table;
 mod prefix;
 pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
@@ -99,6 +100,16 @@ pub(in crate::native_artifact::program) struct Root {
     pub output_words: usize,
 }
 
+pub(in crate::native_artifact::program) type BufferFrames =
+    std::cell::OnceCell<Result<mech_engine::native_artifact::NativeBufferFrames, &'static str>>;
+
+fn buffer_frames<'a>(
+    facts: &mech_engine::native_artifact::NativeProgramFacts<'_>,
+    frames: &'a BufferFrames,
+) -> &'a Result<mech_engine::native_artifact::NativeBufferFrames, &'static str> {
+    frames.get_or_init(|| facts.buffer_frame_owner_layouts().map(|(frames, _)| frames))
+}
+
 pub(in crate::native_artifact::program) struct CheckedDefinition {
     pub symbol: String,
     limits: NativeCompileLimits,
@@ -125,12 +136,14 @@ impl CheckedLoop {
 
 impl CheckedDefinition {
     pub fn new(
-        plan: &Plan,
+        facts: &mech_engine::native_artifact::NativeProgramFacts<'_>,
+        frames: &BufferFrames,
         symbol: &str,
         limits: NativeCompileLimits,
         capacity_aware: bool,
+        nested: &mut Option<serde_json::Value>,
     ) -> Result<Self, NativeCompileError> {
-        let (admission, flow) = admission::derive(plan)?;
+        let (admission, flow) = admission::derive_with_nested_tables(facts, frames, nested)?;
         if capacity_aware
             && (admission.inputs.len() != 2
                 || !admission.inputs.iter().all(|port| port.admits_byte_row())
