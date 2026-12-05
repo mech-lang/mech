@@ -1,0 +1,52 @@
+{
+  "schema": "mech.polybench.optimization-protocol.v1",
+  "suite": "PolyBench/C 4.2.1 beta",
+  "dataset": "MINI",
+  "numeric_profile": "F64",
+  "baseline": "baseline-m3-mini.json",
+  "previous_partition": "optimization-protocol.json",
+  "starting_compiler": "2160a20b261509a7066fe7c321e8901f378259e5",
+  "starting_report": "qualification/complete-and-inner-entry-seeded-products/README.md",
+  "optimization": [
+    "adi",
+    "fdtd-2d",
+    "floyd-warshall",
+    "gemver",
+    "gesummv",
+    "heat-3d",
+    "jacobi-1d",
+    "jacobi-2d",
+    "lu",
+    "ludcmp",
+    "symm",
+    "syr2k",
+    "syrk",
+    "trisolv",
+    "trmm"
+  ],
+  "holdout": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "deriche",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "objective": "All fifteen optimization programs below 1.0 times strict C on compiled entry in a fresh matched suite. Track complete calls separately.",
+  "selection": [
+    "Choose and retain compiler changes using only the optimization set. Start with previously untuned cases where current compiler work can be removed.",
+    "Time the frozen holdout for reporting after candidate selection. The holdout has been tuned in the previous phase, so this is a regression monitor.",
+    "Use fresh matched previous compiler and C measurements for each comparison. Count wins using unrounded Mech/C ratios.",
+    "Keep Mech source, strict C controls, timers and correctness requirements fixed. Publish to PR 1001.",
+    "Once the optimization set reaches fifteen wins, jointly optimize the thirty programs toward C parity."
+  ]
+}

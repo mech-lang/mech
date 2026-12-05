@@ -22,6 +22,8 @@ def main():
             "--" + name, required=True, type=lambda x: Path(x).resolve()
         )
     parser.add_argument("--case", dest="cases", action="append")
+    parser.add_argument("--split", type=lambda value: Path(value).resolve(),
+                        help="Explicit optimization and holdout partition")
     parser.add_argument(
         "--all", action="store_true", help="Prepare all 30 for a final integration"
     )
@@ -30,8 +32,11 @@ def main():
     shared = runpy.run_path(str(HERE / "prepare-polybench-boundary-actors.py"))
     campaign = runpy.run_path(str(args.campaign))
     validator = shared["load_validator"](args.repo / shared["COMMON"])
-    split = load(validator.FIXTURE / "optimization-protocol.json")
-    population = split["optimization"] + split["holdout"]
+    split_path = args.split or validator.FIXTURE / "optimization-protocol.json"
+    sources = {"split": split_path, "cases": validator.FIXTURE / "cases.json"}
+    studies = runpy.run_path(str(HERE / "benchmark-polybench-studies.py"))
+    optimization, holdout = studies["split_cases"](sources)
+    population = optimization + holdout
     names = population if args.all else args.cases
     require = shared["require"]
     require(
@@ -40,7 +45,7 @@ def main():
     )
     require(args.all != bool(args.cases), "Choose --all or explicit optimization cases")
     require(
-        args.all or set(names) <= set(split["optimization"]),
+        args.all or set(names) <= set(optimization),
         "Targeted actor preparation is optimization-only",
     )
     cases = {c["name"]: c for c in load(validator.FIXTURE / "cases.json")["cases"]}

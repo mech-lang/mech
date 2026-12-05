@@ -46,13 +46,13 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def source_paths(repo, campaign):
+def source_paths(repo, campaign, split=None):
     base = repo / "hosts/gpu/tests/fixtures/polybench"
     return {
         "statistics": campaign,
         "validation": repo / "scripts/qualify-polybench-compact-call.py",
         "cases": base / "cases.json",
-        "split": base / "optimization-protocol.json",
+        "split": split or base / "optimization-protocol.json",
         "strict": base / "baseline-m3-mini.json",
         "runner": HERE / "benchmark-polybench-boundaries.py",
         "study_runner": Path(__file__).resolve(),
@@ -60,9 +60,22 @@ def source_paths(repo, campaign):
     }
 
 
+def split_cases(sources):
+    split = read(sources["split"])
+    optimization, holdout = split["optimization"], split["holdout"]
+    expected = {case["name"] for case in read(sources["cases"])["cases"]}
+    require(
+        len(optimization) == len(holdout) == 15
+        and len(expected) == 30
+        and set(optimization + holdout) == expected,
+        "Expected two disjoint sets covering the thirty PolyBench cases",
+    )
+    return optimization, holdout
+
+
 def declare(args, sources):
     cases = args.case
-    optimization = read(sources["split"])["optimization"]
+    optimization, _ = split_cases(sources)
     require(
         cases and len(set(cases)) == len(cases) and set(cases) <= set(optimization),
         "Declare distinct optimization cases",
@@ -255,7 +268,7 @@ def plan_core(args, sources, population, groups, identity, kind, additional):
 
 def component(args, sources):
     intent = read(args.out / "intent.json")
-    verify(intent["split"])
+    require(intent["split"] == pin(sources["split"]), "Component split differs from its declaration")
     for x in intent["source_evidence"]:
         verify(x)
     changed = intent["optimization_cases"]
@@ -299,7 +312,7 @@ def retain(args):
 
 
 def assembly(args, sources):
-    population = read(sources["split"])["optimization"]
+    population, _ = split_cases(sources)
     retained = [read(p) for p in args.retained]
     expected = set()
     for record in retained:
@@ -334,7 +347,11 @@ def assembly(args, sources):
             "Expected optimization-only paired retention",
         )
         plan_ref = verify(record["plan"])
-        verify(record["intent"])
+        intent = read(verify(record["intent"]))
+        require(
+            intent["split"] == pin(sources["split"]) and set(record["scope"]) <= set(population),
+            "Retained component used a different optimization partition",
+        )
         verified = results(
             plan_ref.parent,
             [phase + "-" + lane for phase in ("screen", "confirm") for lane in PRIMARY],
@@ -398,7 +415,7 @@ def freeze(args, sources):
         verify(ref)
     verify(base["source_build"])
     receipts = results(d, ["optimization-" + lane for lane in LANES])
-    pop = read(sources["split"])["holdout"]
+    _, pop = split_cases(sources)
     plan = plan_core(
         args,
         sources,
@@ -493,6 +510,7 @@ def main():
         if name in ("declare", "plan-component", "plan-assembly", "freeze"):
             sub.add_argument("--repo", type=resolve, required=True)
             sub.add_argument("--campaign", type=resolve, required=True)
+            sub.add_argument("--split", type=resolve, help="Explicit optimization and holdout partition")
         if name in ("plan-component", "plan-assembly", "freeze"):
             for role in ("a", "b", "c"):
                 sub.add_argument("--" + role, type=resolve, required=True)
@@ -518,7 +536,7 @@ def main():
     elif args.action == "retain":
         retain(args)
     else:
-        sources = source_paths(args.repo, args.campaign)
+        sources = source_paths(args.repo, args.campaign, args.split)
         {
             "declare": declare,
             "plan-component": component,
