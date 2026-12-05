@@ -323,6 +323,12 @@ fn rejects_uncertified_scan_rank_and_accumulator() {
             MULTIPLE_TAILS[second..].replace("scan(", "again(")
         )
     };
+    let tuple_result = alternate("out<u64>", "out<(u64,u64)>")
+        .replace(
+            "| true => n | false => again",
+            "| true => (n, 100u64) | false => again",
+        )
+        .replace("b := again", "(discarded, b) := again");
     for (source, reason) in [
         (
             alternate("remaining - 1u64", "remaining"),
@@ -335,6 +341,7 @@ fn rejects_uncertified_scan_rank_and_accumulator() {
             ),
             "accumulator must add",
         ),
+        (tuple_result, "must return a scalar U64 total"),
     ] {
         for artifact in prepared("invalid_scans", &source) {
             let result = emit_checked_compact_library_object(

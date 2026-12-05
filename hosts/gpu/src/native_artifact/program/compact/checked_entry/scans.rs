@@ -19,7 +19,7 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive, NativeCollectionSource, NativeControlLoop as Loop,
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeMatchValue as Value,
     NativeProgramArtifactPlan as Plan, NativeProgramCollection, NativeProgramFacts as Facts,
-    NativeScalarOp,
+    NativeScalarKind, NativeScalarOp,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -148,10 +148,17 @@ pub(super) fn range(
     {
         return Err((site, reason));
     }
-    let results: BTreeMap<_, _> = passes
-        .iter()
-        .map(|pass| (pass.tail.result().get(), pass.tail.exit()))
-        .collect();
+    let mut results = BTreeMap::new();
+    for pass in passes {
+        let result = pass.tail.result().get();
+        if plan.values()[result as usize].scalar_kind() != Some(NativeScalarKind::U64) {
+            return Err((
+                pass.tail.exit(),
+                "checked scan must return a scalar U64 total",
+            ));
+        }
+        results.insert(result, pass.tail.exit());
+    }
     let mut used = BTreeSet::new();
     let mut additions = BTreeSet::new();
     let mut pending = vec![(scalar(end), site)];
@@ -165,7 +172,10 @@ pub(super) fn range(
             reason,
         )?;
         if let Some(&exit) = results.get(&key.value) {
-            if !used.insert(key.value) || facts.strictly_dominates(exit, at) != Ok(true) {
+            if key.lane != 0
+                || !used.insert(key.value)
+                || facts.strictly_dominates(exit, at) != Ok(true)
+            {
                 return Err((at, reason));
             }
         } else {
