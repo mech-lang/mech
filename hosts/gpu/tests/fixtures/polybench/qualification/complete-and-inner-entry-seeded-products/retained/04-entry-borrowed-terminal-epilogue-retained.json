@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The compiler routes a terminal product with a complete pointwise epilogue through the existing borrowed F64 ABI. The exclusive heap reuses its inline result backing when it fits. The original numerical body and checked compact replay are retained. gemm compiled entry moved from 0.976\u00d7 to 0.627\u00d7 C (+55.71%, 95% interval +50.00% to +61.83%). Complete calls moved from 0.796\u00d7 to 0.681\u00d7 C (+16.91%, 95% interval +13.85% to +21.97%).",
+  "scope": [
+    "gemm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/compiler",
+      "sha256": "498ed220935b23bab5e390600b4f37607dacd63b69c0e1eabbd3f4606ddc1a9a"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/compiler",
+      "sha256": "ff755c1bfeb5226a20db4c939094b49df09390f189e6758f7e3cf97d4d89daec"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/intent.json",
+    "sha256": "758c4dfbc82dba80a217be82f6797be5322281e23d7b08686fbc3d51ed77a20d"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/plan.json",
+    "sha256": "ca51c90a94844cdbbfe80c175a3758b4c0d790c0aeb84950e98335904c081f1b"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/screen-whole/result.json",
+        "sha256": "56b7eaec682ffd70d01ccf3d0491f3b06e9c0f228e82b3e6b45ece88098b7089"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/screen-whole/observations.jsonl",
+        "sha256": "78cd0d28859a5b67f56b7fd1804ed3155ca9444a88690f559a128ba1966b6530"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/screen-entry/result.json",
+        "sha256": "7df4eeb3b70e05d34b31e42160d2c79960e213d6b379199d350a9a885002285f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/screen-entry/observations.jsonl",
+        "sha256": "efcba3c18a25e13c67f4f5846f0eb3ec1d2ef4eaa7f2c2ab59684af8c56f8c95"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/confirm-whole/result.json",
+        "sha256": "609b53af1e8c6eb2a780e393b812f9b03ef0c6a566a7f9ba60b36380836d5cfc"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/confirm-whole/observations.jsonl",
+        "sha256": "543a9154159a67f14012d42f298cdbbfdf358171deddeec954e9e9c9bfb15bc2"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/confirm-entry/result.json",
+        "sha256": "826daf5b44defa06025a2aad36e8f511e7f683226f557ec294f63a3fe97da019"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue/confirm-entry/observations.jsonl",
+        "sha256": "85b6e416c143c3eeec25b2490c4a0494d928786cbe697a3c92e3bbaa7480d36d"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/edge-gemm/qualification.json",
+      "sha256": "71e620e400a62f3e93d6b32844e929c74b7b778fbfee5c5b6ede9554494b4d91"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/entry-borrowed-terminal-epilogue-four-confirmations.json",
+      "sha256": "93baf1b0319fd09e22a8237e044f667535f53ebc6fc1c117646338d071eaf9be"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/absolute-ratios.json",
+      "sha256": "330b2b8958cc5c07fb200c98b112f5bf4e5be5c25064398e5b47f8a34f588577"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-producer-epilogue-bias/physical.json",
+      "sha256": "d4ce75a0ca481ce34684bbfafd22a9acbe68faa7824afc44406730b574d3161e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-producer-epilogue-bias/corrected/receipt.json",
+      "sha256": "0d8b432808f6a7116a874f113946d3784255d2f491a023619351377271f254eb"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

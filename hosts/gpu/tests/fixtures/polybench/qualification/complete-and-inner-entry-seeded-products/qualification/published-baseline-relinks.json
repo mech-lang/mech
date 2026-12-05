@@ -1,0 +1,7 @@
+{
+  "object_matches": 60,
+  "host_relinks": {},
+  "published_arm": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/full-candidate/arm/arm.json",
+  "published_arm_sha256": "8618545322ef6ed58e2f80f2fa996eb4ab4b2a185c770dede281d6677729e758",
+  "baseline_arm_sha256": "8618545322ef6ed58e2f80f2fa996eb4ab4b2a185c770dede281d6677729e758"
+}
