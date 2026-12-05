@@ -4,6 +4,7 @@ use super::{
     function_unit::{DefinedFunction, ReadyFunction},
 };
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::codegen::compilation_policy::PhaseBodySharing;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{Context, ir::Signature};
 use cranelift_module::{FuncId, Module, ModuleReloc};
@@ -23,11 +24,11 @@ pub(super) struct PhaseBodies {
 }
 
 impl PhaseBodies {
-    pub(super) fn new(share_relocations: bool) -> Self {
-        Self {
+    pub(super) fn new(sharing: PhaseBodySharing) -> Option<Self> {
+        (sharing != PhaseBodySharing::Disabled).then(|| Self {
             by_size: BTreeMap::new(),
-            share_relocations,
-        }
+            share_relocations: sharing == PhaseBodySharing::IdenticalBodiesWithRelocations,
+        })
     }
 }
 
