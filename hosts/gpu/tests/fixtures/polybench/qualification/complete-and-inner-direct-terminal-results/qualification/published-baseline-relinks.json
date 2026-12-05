@@ -1,0 +1,6 @@
+{
+  "matches": 60,
+  "published_arm": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/full-candidate/arm/arm.json",
+  "published_arm_sha256": "d7d933579480ba5d8be3363a62de7db983784f38de42f6b0427c36e68ad6e1aa",
+  "baseline_arm_sha256": "d7d933579480ba5d8be3363a62de7db983784f38de42f6b0427c36e68ad6e1aa"
+}
