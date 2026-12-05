@@ -48,7 +48,6 @@ impl ShadowPhase {
             || !proof.prepaid_sites.is_empty()
             || !proof.scalar_captures.is_empty()
             || proof.map_banks.is_empty()
-            || proof.map_banks.len() != proof.arrays.len()
         {
             return None;
         }
@@ -154,6 +153,17 @@ impl ShadowPhase {
         let mut local_bytes = 0u32;
         let mut banks = Vec::new();
         for (array, definition) in proof.arrays.iter().enumerate() {
+            if !definition.writable
+                && !definition.appends
+                && matches!(definition.storage, ArrayStorage::Capture { .. })
+            {
+                // Immutable captures keep their existing checked views. The
+                // transaction only stages arrays written by its maps.
+                if proof.map_bank(array).is_some() {
+                    return None;
+                }
+                continue;
+            }
             let bank = proof.map_banks.iter().find(|bank| bank.array == array)?;
             let [rows, columns] = bank.extents;
             let bytes = u32::try_from(rows.checked_mul(columns)?.checked_mul(8)?).ok()?;
@@ -187,6 +197,9 @@ impl ShadowPhase {
                 local_offset,
                 origin: *maps.get(&array)?,
             });
+        }
+        if banks.len() != proof.map_banks.len() {
+            return None;
         }
         let projection = ProjectionConsumers::derive(plan, proof);
         // A projection update writes old - scaled to the same cell, or

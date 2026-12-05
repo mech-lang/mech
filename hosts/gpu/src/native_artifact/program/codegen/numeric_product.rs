@@ -2,6 +2,7 @@
 //! independent columns; each cell keeps the ordinary +0 identity and k order.
 use super::numeric_binary::address;
 use super::numeric_dot_core::{self, Stream};
+use super::numeric_map_dots::paired_terms;
 use super::numeric_product_epilogues::ProductCell;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
@@ -45,22 +46,19 @@ pub(in crate::native_artifact::program) fn emit_shared_column(
     rows: Value,
     inner: Value,
     done: Block,
-    mut finish: impl FnMut(&mut FunctionBuilder<'_>, Vec<Value>) -> Value,
+    mut finish: impl FnMut(&mut FunctionBuilder<'_>, [Value; 2]) -> Value,
 ) {
     let head = b.create_block();
     for _ in 0..4 {
         b.append_block_param(head, types::I64);
     }
     let pitch = b.ins().imul_imm(inner, 8);
-    let step = b.ins().iconst(types::I64, 8);
     let initial = [matrices[0].into(), matrices[1].into(), output.into(), rows.into()];
     b.ins().brif(rows, head, &initial, done, &[]);
     b.switch_to_block(head);
     let params = b.block_params(head);
     let [left, right, destination, remaining] = [params[0], params[1], params[2], params[3]];
-    let sources = [left, right].map(|pointer| Stream { pointer, step, vector: false });
-    let shared = Stream { pointer: column, step, vector: false };
-    let sums = numeric_dot_core::emit(b, &sources, shared, inner, false);
+    let sums = paired_terms::emit_contiguous_rows(b, [left, right], column, inner, false);
     let value = finish(b, sums);
     b.ins().store(MemFlags::new(), value, destination, 0);
     let left = b.ins().iadd(left, pitch);

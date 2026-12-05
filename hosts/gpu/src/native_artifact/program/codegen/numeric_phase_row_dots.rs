@@ -57,6 +57,7 @@ pub(in crate::native_artifact) fn fixed_row_fold_spans(
 enum Row {
     Capture(u32),
     Constant(u64),
+    Vector,
 }
 
 pub(in crate::native_artifact::program::codegen) struct Rows {
@@ -93,15 +94,13 @@ impl Rows {
         let dot = Dot::derive(plan, region, None)?;
         let operand = |index: usize| {
             let operand = &dot.operands[index];
-            let [row, column] = operand.indices.as_slice() else {
-                return None;
-            };
-            if !matches!(column.expr, Expr::Coordinate(0)) {
-                return None;
-            }
-            let row = match row.expr {
-                Expr::Capture(value) => Row::Capture(value),
-                Expr::Constant(value) => Row::Constant(value),
+            let row = match operand.indices.as_slice() {
+                [index] if matches!(index.expr, Expr::Coordinate(0)) => Row::Vector,
+                [row, column] if matches!(column.expr, Expr::Coordinate(0)) => match row.expr {
+                    Expr::Capture(value) => Row::Capture(value),
+                    Expr::Constant(value) => Row::Constant(value),
+                    _ => return None,
+                },
                 _ => return None,
             };
             Some((operand.matrix, row))
@@ -120,7 +119,12 @@ impl Rows {
                 (geometry[0] <= isize::MAX as u64 / 8).then_some(geometry)
             })
             .collect::<Option<Vec<_>>>()?;
-        if matrices.len() != fold.arrays.len() {
+        if matrices.len() != fold.arrays.len()
+            || operands.iter().any(|&(matrix, row)| {
+                let [_, rows, columns] = matrices[matrix];
+                matches!(row, Row::Vector) && rows != 1 && columns != 1
+            })
+        {
             return None;
         }
         Some(Self { matrices, operands })
@@ -142,7 +146,7 @@ impl Rows {
         let count = fold_count(b, source, first, last, miss);
         let first0 = b.ins().iadd_imm(first, -1);
         let mut data = Vec::new();
-        for (&root, &shape) in fold.arrays.iter().zip(&self.matrices) {
+        for (matrix, (&root, &shape)) in fold.arrays.iter().zip(&self.matrices).enumerate() {
             let [cells, rows, columns] = shape;
             let base = shadow + proof.view(root);
             let ptr = words.read(b, base);
@@ -163,11 +167,13 @@ impl Rows {
             }
             // count is positive. The subtraction is issued only after first0
             // fits, also rejecting the underflow of a one-based zero start.
-            let valid = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedLessThan, first0, columns as i64);
+            let row_selected = self.operands.iter().any(|&(base, row)| {
+                base == matrix && !matches!(row, Row::Vector)
+            });
+            let extent = if row_selected { columns } else { cells } as i64;
+            let valid = b.ins().icmp_imm(IntCC::UnsignedLessThan, first0, extent);
             require(b, valid, miss);
-            let available = b.ins().irsub_imm(first0, columns as i64);
+            let available = b.ins().irsub_imm(first0, extent);
             let fits = b
                 .ins()
                 .icmp(IntCC::UnsignedLessThanOrEqual, count, available);
@@ -179,6 +185,10 @@ impl Rows {
             let row = match row {
                 Row::Capture(id) => words.read(b, id as usize),
                 Row::Constant(value) => b.ins().iconst(types::I64, value as i64),
+                Row::Vector => {
+                    let bytes = b.ins().imul_imm(first0, 8);
+                    return b.ins().iadd(data[matrix], bytes);
+                }
             };
             let row0 = b.ins().iadd_imm(row, -1);
             let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, row0, rows as i64);

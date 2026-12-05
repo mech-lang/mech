@@ -388,6 +388,41 @@ fn packed_left_edge(plan: &Plan) -> Option<(usize, usize)> {
     (uses == 1).then_some((producer_at, consumer_at))
 }
 
+fn emit_combined_vector(
+    b: &mut FunctionBuilder<'_>,
+    plan: &Plan,
+    inputs: &[Value],
+    [rows, inner]: [Value; 2],
+    output: Value,
+) {
+    let combined = plan.combined_vector.as_ref().expect("proved shared-column plan");
+    let port_value = |value| {
+        let at = plan.inputs.iter().position(|port| port.value == value)
+            .expect("proved matrix input");
+        inputs[at]
+    };
+    let matrices = combined.matrices.map(port_value);
+    let column = port_value(combined.vector);
+    let scalars: Vec<_> = plan.inputs.iter().zip(inputs).map(|(port, &value)| {
+        (!port.matrix).then(|| b.ins().bitcast(types::F64, MemFlags::new(), value))
+    }).collect();
+    let done = b.create_block();
+    numeric_product::emit_shared_column(
+        b, matrices, column, output, rows, inner, done, |b, sums| {
+            let mut values = Vec::from(sums);
+            for &(op, sources) in &combined.ops {
+                let [left, right] = sources.map(|source| match source {
+                    Source::External(at) => scalars[at].expect("proved scalar epilogue input"),
+                    Source::Node(at) => values[at],
+                });
+                values.push(f64_arithmetic(b, op, left, right));
+            }
+            *values.last().expect("proved result cell")
+        },
+    );
+    b.switch_to_block(done);
+}
+
 fn body<M: Module>(
     module: &mut M,
     plan: &Plan,
@@ -422,31 +457,12 @@ fn body<M: Module>(
         for (i, p) in plan.inputs.iter().enumerate() {
             pointers.insert(p.value, load(&mut b, packet, i)?);
         }
-        if let Some(combined) = &plan.combined_vector {
+        if plan.combined_vector.is_some() {
             let at = plan.inputs.len();
             let rows = load(&mut b, packet, at)?;
             let inner = load(&mut b, packet, at + 2)?;
-            let matrices = combined.matrices.map(|value| pointers[&value]);
-            let column = pointers[&combined.vector];
-            let scalars: Vec<_> = plan.inputs.iter().map(|port| {
-                (!port.matrix).then(|| {
-                    b.ins().bitcast(types::F64, MemFlags::new(), pointers[&port.value])
-                })
-            }).collect();
-            let done = b.create_block();
-            numeric_product::emit_shared_column(
-                &mut b, matrices, column, out, rows, inner, done, |b, mut values| {
-                    for &(op, sources) in &combined.ops {
-                        let [left, right] = sources.map(|source| match source {
-                            Source::External(at) => scalars[at].expect("proved scalar epilogue input"),
-                            Source::Node(at) => values[at],
-                        });
-                        values.push(f64_arithmetic(b, op, left, right));
-                    }
-                    *values.last().expect("proved result cell")
-                },
-            );
-            b.switch_to_block(done);
+            let inputs: Vec<_> = plan.inputs.iter().map(|port| pointers[&port.value]).collect();
+            emit_combined_vector(&mut b, plan, &inputs, [rows, inner], out);
         } else if let Some(schedule) = row_tiling {
             let rows = b.block_params(entry)[2];
             let at = plan.inputs.len();
@@ -834,7 +850,11 @@ fn wrapper<M: Module>(
             }
             (function, eligible)
         });
-        if let Some((schedule, exact)) = row_schedule.zip(exact) {
+        if combined && inline_result {
+            // The borrowed adapter already holds the checked pointers and extents.
+            let inner = ready.arguments[plan.inputs.len() + 2];
+            emit_combined_vector(&mut b, plan, &ready.arguments, [ready.result.rows, inner], pointer);
+        } else if let Some((schedule, exact)) = row_schedule.zip(exact) {
             schedule.emit_exact(&mut b, plan, exact, &ready.arguments, pointer)?;
         } else if let Some(schedule) = row_schedule.filter(|_| inline_result) {
             // The checked adapter already has the admitted geometry and input

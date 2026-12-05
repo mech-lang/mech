@@ -1,0 +1,45 @@
+{
+  "aggregate": {
+    "previous_ratio": 2.0203874514863482,
+    "new_ratio": 1.6622215513816572,
+    "speedup_percent": 21.547422472472412,
+    "speedup_interval95": [
+      1.1277614431934915,
+      1.320426165512017
+    ]
+  },
+  "programs": {
+    "fdtd-2d": {
+      "previous_ratio": 7.588662995905689,
+      "new_ratio": 7.206268530283777,
+      "speedup_percent": 5.306414325457465,
+      "speedup_interval95": [
+        1.0115911877252295,
+        1.0844794482974804
+      ]
+    },
+    "trisolv": {
+      "previous_ratio": 1.410153846153846,
+      "new_ratio": 0.9615384615384613,
+      "speedup_percent": 46.656000000000006,
+      "speedup_interval95": [
+        1.312031203120312,
+        1.696
+      ]
+    },
+    "gesummv": {
+      "previous_ratio": 0.7706766917293232,
+      "new_ratio": 0.6628108733371891,
+      "speedup_percent": 16.273996509598575,
+      "speedup_interval95": [
+        0.9279897128161166,
+        1.36657433056325
+      ]
+    }
+  },
+  "coverage": 3,
+  "population": 3,
+  "observations": 216,
+  "observations_sha256": "374743601e5c96ef1fa0db8f288336b52577b1e596c15f3f17b53366fa61ef5c",
+  "plan_sha256": "1cd4d25a5c6fc63402c327de721feda50ed8322ffe12e292b5d357cf4e1ee228"
+}

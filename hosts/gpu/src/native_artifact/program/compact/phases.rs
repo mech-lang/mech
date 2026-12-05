@@ -374,7 +374,11 @@ impl Phase {
                 }
                 let shadow = self.private.as_ref().and_then(|phase| phase.shadow.as_ref());
                 for (array, &(base, _)) in self.arrays.iter().enumerate() {
-                    if shadow.is_some_and(|shadow| shadow.banks[array].local_offset.is_some()) {
+                    if shadow.is_some_and(|shadow| {
+                        shadow.banks.iter().any(|bank| {
+                            bank.array == array && bank.local_offset.is_some()
+                        })
+                    }) {
                         continue;
                     }
                     for word in base..base + 6 {
