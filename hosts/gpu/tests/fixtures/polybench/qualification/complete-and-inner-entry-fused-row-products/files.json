@@ -34,6 +34,8 @@
   "qualification/B-arm.json": "decb88170e15e49432b1e61278c277eee55d1c5be1c4c0e02266f92e5b30dc4e",
   "qualification/B-entry.json": "491a0caf7a3a5ce831de98d4bd601013013befcd9b4467a4381691b417c6574b",
   "qualification/B-host.json": "fff5a788f1a337b4bc82214ed904ed28692473d1023fdbc6ab8ef7a0f96fb43a",
+  "qualification/compression-regression.json": "71c90e63fe7b22977f0cef86b2fb30495a7bafa152be329cad51a8adf7337683",
+  "qualification/compression-regression.stdout.gz": "cacda09ad63658690369de7a928b193f18e0219ba3b9fe39caf7091f309ba684",
   "qualification/full-scope.json": "cfa22e047cdc8114a3e800b5b66c14bfe6aa303c19aa27d443d04924f70a12b3",
   "qualification/published-baseline-relinks.json": "ff419f0884d6960b1f0704c9977e78cc8465a3e7c733df26ee7d9cc3d71af539",
   "release.json": "824be0a5d5273a3c3fa9ca8d7bd6c0393e3ecd5eabff39ece8be90c34907d4cf",
@@ -41,13 +43,13 @@
   "retained/01-entry-fused-row-products-retained-recheck-retained.json": "c76da8e85722eecf13ef28dbd4b49e7df577a55845769fb257825ae5dd4b22b8",
   "retained/02-entry-fused-row-products-retained-confirm-three-retained.json": "bf62c33f085ae70519fa2d20b1a1e671bda3ad55b2d55dcaeb450d96c46a0e1a",
   "retained/03-entry-fused-row-products-retained-confirm-four-retained.json": "da714424435cb77e2ca1ad377065cfb84f1ae17be2c30a049da72091996d2399",
+  "source-build.json": "e5e8d29e9dad55d1170d303636d824be142bbdb0c10afb91e27bea0964861f97",
   "source/benchmark-polybench-boundaries.py": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069",
   "source/benchmark-polybench-studies.py": "75e7b928f47f5166c0811b954d7a73ebfd1555014ca00a797b316d75eced5f29",
   "source/campaign.py": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44",
   "source/expected.json": "66b7b09466fc8ec59ee3741dd157ecc7d8707955b7e9b3d0b8829ed61f63c7c8",
   "source/qualify-polybench-compact-call.py": "d0f9dbcee708316791451140ed65b70ee56beca5fd6aa67ec4adb704e4d2db8f",
   "source/report-polybench-boundaries.py": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4",
-  "source-build.json": "e5e8d29e9dad55d1170d303636d824be142bbdb0c10afb91e27bea0964861f97",
   "verify.py": "87098cb6a5b26f877b92c194aceb4bccc25385cc8e88cadd3015ef070a0e870a",
   "verify_extras.py": "8e480286f4fb91815154381153cf1e87da17dfdd952f1ff6d44cd6752bf4b052"
 }
