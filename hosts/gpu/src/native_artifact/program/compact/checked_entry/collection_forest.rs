@@ -12,6 +12,7 @@ use super::{
     countdown::{Countdown, Pass},
     extent, invalid, loop_regions,
     provenance::LoopSites,
+    scans,
 };
 use crate::native_artifact::{
     CompactPortKind, NativeCompileError as Error,
@@ -30,7 +31,8 @@ pub(in crate::native_artifact::program::compact) struct CollectionForest {
     cursors: Vec<Generator>,
     builders: Vec<Builder>,
     exported: Option<usize>,
-    countdown: Option<Countdown>,
+    countdowns: Vec<Countdown>,
+    scan_ports: Vec<usize>,
     allowance: u64,
     pub sites: LoopSites,
     scoped_owners: Vec<(usize, usize, usize)>,
@@ -39,7 +41,20 @@ struct Generator {
     cursor: CollectionProgress,
     parent: Option<usize>,
     builder: usize,
-    extent: Extent,
+    extent: GeneratorExtent,
+}
+#[derive(Clone, Copy)]
+enum GeneratorExtent {
+    Entry(Extent),
+    ScanRange { maximum: u64, origin: u32 },
+}
+impl GeneratorExtent {
+    fn words(self) -> [u64; 6] {
+        match self {
+            Self::Entry(extent) => extent.words(),
+            Self::ScanRange { maximum, .. } => [5, 0, 0, 0, 0, maximum],
+        }
+    }
 }
 struct Builder {
     id: u32,
@@ -90,7 +105,8 @@ impl CollectionForest {
         layout: &Layout,
         actions: &[Recipe],
         output: CompactPortKind,
-        tail: Option<u32>,
+        tails: &[u32],
+        scan_mode: bool,
     ) -> Result<Self, Error> {
         let facts = plan.facts();
         let at = |site: u32| &plan.blocks()[site as usize];
@@ -107,14 +123,14 @@ impl CollectionForest {
         let mut cuts = BTreeMap::new();
         let mut cut_edges = BTreeSet::new();
         let mut extents = BTreeMap::new();
-        let root = usize::from(tail.is_some());
+        let root = tails.len();
         for (index, generator) in plan.iterations().iter().enumerate() {
             let header = generator.as_ref().header();
             if !graph.contains_key(&header) {
                 continue;
             }
             let id = index as u32;
-            if Some(id) == tail
+            if tails.contains(&id)
                 && let Loop::Tail(tail) = generator
             {
                 cuts.insert(id, (tail.header(), tail.latch()));
@@ -133,29 +149,46 @@ impl CollectionForest {
             cursors.insert(id, (cursor, generator.parent(), generator.collection()));
         }
         let regions = loop_regions::verify(plan.entry(), &graph, &cuts).map_err(invalid)?;
-        let pass = tail
-            .map(|id| Pass::new(&facts, layout, actions, id, &graph, &cut_edges))
-            .transpose()
+        let mut tail_order = tails.to_vec();
+        if scan_mode {
+            tail_order = scans::order(plan, &regions, tails, &graph)?;
+        }
+        let passes = tail_order
+            .iter()
+            .map(|&id| Pass::new(&facts, layout, actions, id, &graph, &cut_edges))
+            .collect::<Result<Vec<_>, _>>()
             .map_err(|(s, r)| err(s, r))?;
-        let countdown = pass
-            .as_ref()
+        let countdowns = passes
+            .iter()
             .map(Pass::prove)
-            .transpose()
+            .collect::<Result<Vec<_>, _>>()
             .map_err(|(s, r)| err(s, r))?;
+        let pass_for = |id| {
+            tail_order
+                .iter()
+                .position(|&tail| tail == id)
+                .map(|i| &passes[i])
+        };
         let boundary = |parent| {
-            if Some(parent) == tail {
-                let tail = pass.as_ref().expect("checked Tail").tail;
+            if let Some(pass) = pass_for(parent) {
+                let tail = pass.tail;
                 (tail.body(), tail.latch(), tail.finish())
             } else {
                 let cursor = cursors[&parent].0;
                 (cursor.body, cursor.latch, cursor.exit)
             }
         };
-        let tail_activation: BTreeSet<_> = graph
-            .keys()
-            .copied()
-            .filter(|&site| {
-                tail.is_some_and(|id| facts.lexical_ancestor(Some(id), at(site).iteration()))
+        let tail_activations: BTreeMap<_, BTreeSet<_>> = tail_order
+            .iter()
+            .map(|&id| {
+                (
+                    id,
+                    graph
+                        .keys()
+                        .copied()
+                        .filter(|&site| facts.lexical_ancestor(Some(id), at(site).iteration()))
+                        .collect(),
+                )
             })
             .collect();
         let containing = |site| {
@@ -180,10 +213,10 @@ impl CollectionForest {
             }
         }
         let mut depths = BTreeMap::new();
-        if let Some(id) = tail {
+        for &id in &tail_order {
             if regions.parents[&id].is_some() {
                 return Err(err(
-                    pass.as_ref().unwrap().tail.header(),
+                    pass_for(id).unwrap().tail.header(),
                     "checked Tail is not the root control region",
                 ));
             }
@@ -219,37 +252,57 @@ impl CollectionForest {
                 }
             }
             let depth = std::iter::successors(Some(id), |id| regions.parents[id]).count();
-            if tail.is_some() && depth < 2 {
+            if !scan_mode && root != 0 && depth < 2 {
                 return Err(err(
                     cursor.initialize,
                     "checked collection is outside the enclosing Tail's repeating region",
                 ));
             }
-            let extent = extent::resolve(
-                &facts,
-                layout,
-                cursor,
-                LayoutDomain::UnsignedRows,
-                pass.as_ref(),
-            )
-            .map_err(|(s, r)| err(s, r))?;
+            let enclosing_pass = declared.and_then(|parent| {
+                std::iter::successors(Some(parent), |id| regions.parents[id]).find_map(pass_for)
+            });
+            let extent = if scan_mode && declared.is_none() {
+                let (maximum, origin) = scans::range(&facts, layout, actions, cursor, &passes)
+                    .map_err(|(s, r)| err(s, r))?;
+                GeneratorExtent::ScanRange { maximum, origin }
+            } else {
+                GeneratorExtent::Entry(
+                    extent::resolve(
+                        &facts,
+                        layout,
+                        cursor,
+                        LayoutDomain::UnsignedRows,
+                        enclosing_pass,
+                    )
+                    .map_err(|(s, r)| err(s, r))?,
+                )
+            };
             extents.insert(id, extent);
             depths.insert(id, depth as u64);
         }
         let mut order: Vec<_> = cursors.keys().copied().collect();
-        order.sort_unstable_by_key(|id| (depths[id], *id));
+        if scan_mode {
+            order.sort_unstable_by_key(|id| {
+                cursors[id]
+                    .1
+                    .and_then(|parent| tail_order.iter().position(|&tail| tail == parent))
+                    .unwrap_or(root)
+            });
+        } else {
+            order.sort_unstable_by_key(|id| (depths[id], *id));
+        }
         let indices: BTreeMap<_, _> = order
             .iter()
             .enumerate()
             .map(|(i, &id)| (id, i + root))
-            .chain(tail.map(|id| (id, 0)))
+            .chain(tail_order.iter().enumerate().map(|(i, &id)| (id, i)))
             .collect();
         let mut builders = Vec::new();
         let mut owners = BTreeMap::new();
         let mut assigned = BTreeSet::new();
         let mut pushes = BTreeMap::new();
         let mut controls = BTreeSet::new();
-        if let Some(pass) = &pass {
+        for pass in &passes {
             controls.extend([pass.tail.initialize(), pass.tail.latch()]);
         }
         let mut finishes = BTreeMap::new();
@@ -369,20 +422,26 @@ impl CollectionForest {
                 "checked collection forest has an unassigned cursor",
             ));
         }
-        let latch = pass.as_ref().map(|p| p.tail.latch());
-        for site in latch
-            .into_iter()
-            .chain(graph.keys().copied().filter(|&site| Some(site) != latch))
+        let latches: BTreeSet<_> = passes.iter().map(|p| p.tail.latch()).collect();
+        for site in latches
+            .iter()
+            .copied()
+            .chain(graph.keys().copied().filter(|site| !latches.contains(site)))
         {
+            let pass = if scan_mode {
+                at(site).iteration().and_then(|id| {
+                    std::iter::successors(Some(id), |id| regions.parents.get(id).copied().flatten())
+                        .find_map(pass_for)
+                })
+            } else {
+                passes.first()
+            };
             let edges = &graph[&site];
             let recipe = &actions[site as usize];
             if !(controls.contains(&site) && matches!(recipe, Recipe::None)) {
                 collection::body_operation(plan, site as usize, recipe, LayoutDomain::UnsignedRows)
                     .map_err(|reason| err(site, reason))?;
-            } else if pass
-                .as_ref()
-                .is_none_or(|p| site != p.tail.latch() && site != p.tail.initialize())
-            {
+            } else if pass.is_none_or(|p| site != p.tail.latch() && site != p.tail.initialize()) {
                 continue;
             }
             for &value in &flow.uses[site as usize] {
@@ -390,9 +449,8 @@ impl CollectionForest {
                     let lane = owner_lane
                         .checked_sub(ARRAY_OWNER)
                         .ok_or_else(|| err(site, "unsupported row lane"))?;
-                    let Some(finish) =
-                        extent::row_origin(&facts, layout, value, lane, site, pass.as_ref())
-                            .map_err(|(s, r)| err(s, r))?
+                    let Some(finish) = extent::row_origin(&facts, layout, value, lane, site, pass)
+                        .map_err(|(s, r)| err(s, r))?
                     else {
                         continue;
                     };
@@ -401,10 +459,7 @@ impl CollectionForest {
                     })?;
                     let builder = &builders[index];
                     let parent = cursors[&order[builder.first - root]].1;
-                    if pass
-                        .as_ref()
-                        .is_some_and(|p| site == p.tail.latch() || site == p.tail.finish())
-                    {
+                    if pass.is_some_and(|p| site == p.tail.latch() || site == p.tail.finish()) {
                         return Err(err(
                             site,
                             "checked private child descriptor crosses the Tail boundary",
@@ -415,17 +470,15 @@ impl CollectionForest {
                     }
                     if let Some(parent) = parent {
                         let (body, _, _) = boundary(parent);
-                        let region = if Some(parent) == tail {
-                            &tail_activation
-                        } else {
-                            &regions.blocks[&parent]
-                        };
+                        let region = tail_activations
+                            .get(&parent)
+                            .unwrap_or(&regions.blocks[&parent]);
                         verify_child_use(site, finish, body, region, &graph, &cut_edges)
                             .map_err(|reason| err(site, reason))?;
                     }
                 }
             }
-            if tail.is_none()
+            if (scan_mode || root == 0)
                 && edges.is_empty()
                 && at(site).terminator() == Term::Scalar(Branch::Complete)
             {
@@ -442,7 +495,7 @@ impl CollectionForest {
                     .ok_or_else(|| err(site, "publication names an uncertified builder"))?;
                 let builder = &builders[index];
                 if builder.kind != output
-                    || cursors[&order[builder.first]].1.is_some()
+                    || cursors[&order[builder.first - root]].1.is_some()
                     || !dominates(finish, site)
                     || exported.replace(index).is_some_and(|old| old != index)
                 {
@@ -453,9 +506,51 @@ impl CollectionForest {
                 }
             }
         }
-        if tail.is_none() && exported.is_none() {
+        if (scan_mode || root == 0) && exported.is_none() {
             return Err(invalid("checked composition has no published builder"));
         }
+        let scan_ports = if scan_mode {
+            let exported = exported.expect("verified export");
+            if builders.len() != root + 1
+                || order.len() != builders.len()
+                || builders[exported].first != builders[exported].last
+                || builders.iter().any(|b| b.kind != CompactPortKind::U8)
+            {
+                return Err(invalid(
+                    "checked scans require exactly one byte builder per scan and one exported byte range",
+                ));
+            }
+            passes
+                .iter()
+                .zip(&countdowns)
+                .map(|(pass, proof)| {
+                    let mut child = order
+                        .iter()
+                        .copied()
+                        .filter(|id| cursors[id].1 == Some(proof.iteration));
+                    let Some(id) = child.next().filter(|_| child.next().is_none()) else {
+                        return Err(err(
+                            pass.tail.header(),
+                            "checked scan requires one private child cursor",
+                        ));
+                    };
+                    let GeneratorExtent::Entry(Extent::Row(port)) = extents[&id] else {
+                        return Err(err(
+                            cursors[&id].0.initialize,
+                            "checked scan child must borrow a stable public row",
+                        ));
+                    };
+                    let builder = &plan.collections()[cursors[&id].2 as usize];
+                    scans::accumulator(
+                        &facts, layout, actions, pass, proof, builder, &graph, &cut_edges,
+                    )
+                    .map_err(|(s, r)| err(s, r))?;
+                    Ok(port)
+                })
+                .collect::<Result<Vec<_>, Error>>()?
+        } else {
+            Vec::new()
+        };
         let depth = depths
             .values()
             .try_fold(0u64, |sum, &d| sum.checked_add(d))
@@ -468,8 +563,8 @@ impl CollectionForest {
         )
         .ok_or_else(|| invalid("collection metadata work overflow"))?;
         let mut sites = LoopSites::composition(&cursors, pushes, actions.len())?;
-        if let Some(pass) = &pass {
-            sites.add_countdown(tail.unwrap(), pass.tail.header(), pass.tail.latch())?;
+        for (id, pass) in tail_order.into_iter().zip(&passes) {
+            sites.add_countdown(id, pass.tail.header(), pass.tail.latch())?;
         }
         let cursors = order
             .into_iter()
@@ -487,7 +582,8 @@ impl CollectionForest {
             cursors,
             builders,
             exported,
-            countdown,
+            countdowns,
+            scan_ports,
             allowance,
             sites,
             scoped_owners,
@@ -505,8 +601,12 @@ impl CollectionForest {
         Ok(())
     }
 
-    pub(in crate::native_artifact::program::compact) fn countdown(&self) -> Option<&Countdown> {
-        self.countdown.as_ref()
+    pub(in crate::native_artifact::program::compact) fn countdowns(&self) -> &[Countdown] {
+        &self.countdowns
+    }
+
+    pub fn is_scan_composition(&self) -> bool {
+        !self.scan_ports.is_empty()
     }
 
     pub fn allowance(&self) -> u64 {
@@ -519,9 +619,18 @@ impl CollectionForest {
         copies: &BTreeMap<usize, u64>,
         mut observation: Option<&mut serde_json::Value>,
     ) -> Vec<u8> {
-        let tail = self.countdown.as_ref().map(|proof| {
+        let tail = self.countdowns.iter().enumerate().map(|(i, proof)| {
             let [tag, payload] = proof.seed.words();
-            [0, u64::MAX, 4, tag, payload, 0, 0, 0]
+            [
+                0,
+                u64::MAX,
+                4,
+                tag,
+                payload,
+                self.scan_ports.get(i).map_or(0, |p| *p as u64 + 1),
+                0,
+                0,
+            ]
         });
         let collections = self.cursors.iter().map(|g| {
             let e = g.extent.words();
@@ -536,7 +645,7 @@ impl CollectionForest {
                 e[5],
             ]
         });
-        let loops: Vec<_> = tail.into_iter().chain(collections).collect();
+        let loops: Vec<_> = tail.chain(collections).collect();
         let exported = self.exported.map_or(u64::MAX, |id| id as u64);
         let builders: Vec<_> = self
             .builders
@@ -563,12 +672,33 @@ impl CollectionForest {
             });
         }
         if let Some(report) = observation
-            && let Some(proof) = &self.countdown
+            && !self.countdowns.is_empty()
         {
-            report["countdown"] = serde_json::json!({
-                "iteration": proof.iteration, "carrier_lane": proof.lane,
-                "seed": proof.seed.words(), "checked_updates": proof.updates,
-            });
+            let describe = |proof: &Countdown| {
+                serde_json::json!({
+                    "iteration": proof.iteration, "carrier_lane": proof.lane,
+                    "seed": proof.seed.words(), "checked_updates": proof.updates,
+                })
+            };
+            if self.is_scan_composition() {
+                report["scan_composition"] = serde_json::json!({
+                    "scans": self.countdowns.iter().zip(&self.scan_ports).map(|(proof, port)| {
+                        let mut info = describe(proof);
+                        info["input_port"] = (*port).into();
+                        let (header, latch, _) = self.sites.composition.as_ref().unwrap().cycles[&proof.iteration];
+                        info["source_backedge"] = serde_json::json!([latch, header]);
+                        info["bound"] = serde_json::json!({"seed_plus_terminal_visit":proof.seed.words()[1] + 1, "initialized_length_port":port});
+                        info
+                    }).collect::<Vec<_>>(),
+                    "scoped_child_owners":self.scoped_owners, "exported_builder":exported,
+                    "range_origin":self.cursors.iter().find_map(|cursor| match cursor.extent {
+                        GeneratorExtent::ScanRange { origin, .. } => Some(origin),
+                        _ => None,
+                    }),
+                });
+            } else {
+                report["countdown"] = describe(&self.countdowns[0]);
+            }
         }
         [
             loops.len() as u64,

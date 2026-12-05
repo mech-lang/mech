@@ -22,6 +22,27 @@ const OWNER_RECORDS: &str = "12";
 const ALLOCATOR_FLAGS: &[&str] = &["-O3", "-DNDEBUG", "-DMI_STATIC_LIB"];
 const LINK_FLAGS: &[&str] = &["-liconv", "-lresolv"];
 
+const LIMITS_FILE: &str = "native-compile-limits.json";
+
+struct LimitsSnapshot {
+    bytes: Vec<u8>,
+    parsed: mech_gpu::native_artifact::NativeCompileLimits,
+}
+impl LimitsSnapshot {
+    fn read(path: &Path) -> MResult<Self> {
+        let bytes = fs::read(path)?;
+        let parsed = super::super::cranelift::parse_compile_limits(&bytes)?;
+        Ok(Self { bytes, parsed })
+    }
+}
+
+fn file_digests<'a>(files: &BTreeMap<&'a str, &[u8]>) -> BTreeMap<&'a str, String> {
+    files
+        .iter()
+        .map(|(&path, bytes)| (path, package::sha256(bytes)))
+        .collect()
+}
+
 pub(super) fn build(
     options: &BuildOptions,
     prepared: &PreparedBuildInput,
@@ -56,13 +77,13 @@ pub(super) fn build(
         .native_compile_limits
         .as_deref()
         .expect("validated library limits");
-    let limits = super::super::cranelift::compile_limits(Some(limits_path))?;
+    let limits = LimitsSnapshot::read(limits_path)?;
     let mut report = NativeCompilationReport::default();
     let object = emit_checked_compact_library_object(
         artifact,
         sources.function_catalog(),
         &saved.compiler,
-        limits,
+        limits.parsed,
         name,
         Some(&mut report),
     );
@@ -121,7 +142,6 @@ pub(super) fn build(
         .document()
         .source()
         .to_contiguous_string();
-    let data = fs::read(limits_path)?;
     let provenance = provenance(artifact, Some(sources))?;
     let report_bytes = package::serialize(
         serde_json::to_vec_pretty(&report),
@@ -154,7 +174,7 @@ pub(super) fn build(
         (header_name.as_str(), header.as_bytes()),
         (product_source.as_str(), source.as_bytes()),
         ("compiler.mcfg", saved.text.as_bytes()),
-        ("native-compile-limits.json", data.as_slice()),
+        (LIMITS_FILE, limits.bytes.as_slice()),
         ("source-provenance.json", provenance.as_slice()),
         ("checked-compiler-report.json", report_bytes.as_slice()),
         ("licenses/mimalloc.txt", license.as_slice()),
@@ -176,10 +196,7 @@ pub(super) fn build(
             .iter()
             .map(|(path, bytes)| (*path, bytes.as_slice())),
     );
-    let hashes: BTreeMap<_, _> = files
-        .iter()
-        .map(|(&path, bytes)| (path, package::sha256(bytes)))
-        .collect();
+    let hashes = file_digests(&files);
     let c = object.contract();
     let runtime_abi: String = c.runtime_abi().iter().map(|b| format!("{b:02x}")).collect();
     let manifest = package::serialize(
@@ -400,4 +417,37 @@ fn file_hashes(root: &Path) -> MResult<BTreeMap<PathBuf, String>> {
         }
     }
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limits_used_for_emission_and_publication_share_one_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(LIMITS_FILE);
+        let limits = include_bytes!("../../../../libraries/mechdeflate/native-compile-limits.json");
+        fs::write(&path, limits).unwrap();
+        let snapshot = LimitsSnapshot::read(&path).unwrap();
+        let replacement = String::from_utf8(limits.to_vec())
+            .unwrap()
+            .replace("16384", "8192");
+        fs::write(&path, replacement).unwrap();
+        assert_eq!(snapshot.parsed.max_nodes, 16384);
+        assert_eq!(LimitsSnapshot::read(&path).unwrap().parsed.max_nodes, 8192);
+        let files = BTreeMap::from([(LIMITS_FILE, snapshot.bytes.as_slice())]);
+        let manifest = serde_json::to_vec(&json!({"files_sha256":file_digests(&files)})).unwrap();
+        let destination = dir.path().join("package");
+        package::publish(&destination, &files, &manifest).unwrap();
+        assert_eq!(fs::read(destination.join(LIMITS_FILE)).unwrap(), limits);
+        let published: Value =
+            serde_json::from_slice(&fs::read(destination.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(
+            published["files_sha256"][LIMITS_FILE],
+            package::sha256(limits)
+        );
+        fs::write(&path, b"invalid").unwrap();
+        assert!(LimitsSnapshot::read(&path).is_err());
+    }
 }

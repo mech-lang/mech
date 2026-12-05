@@ -669,3 +669,58 @@ fn countdown_contract_prices_the_terminal_pass_and_validates_private_tables() {
         );
     }
 }
+
+#[test]
+fn scan_contract_bounds_exports_and_validates_scan_references() {
+    use super::collection_work::range_maximum;
+    let allowance = 17920;
+    let mut bytes = composition_record(
+        &[
+            [0, u64::MAX, 4, 0, 2, 1, 0, 0],
+            [0, u64::MAX, 4, 0, 1, 1, 0, 0],
+            [1, 0, 1, 2, 0, 0, 0, 0],
+            [2, 1, 1, 2, 0, 0, 0, 0],
+            [0, 2, 5, 0, 0, 0, 0, range_maximum()],
+        ],
+        &[[2, 2, 5, 1], [3, 3, 5, 1], [4, 4, 5, 1]],
+        2,
+        allowance,
+    );
+    bytes[..8].copy_from_slice(contract::MAGIC_V8);
+    set(&mut bytes, 8, 8);
+    set(&mut bytes, 64, 8);
+    set(&mut bytes, 88, 6);
+    let port = bytes.len() - 2 * contract::PORT;
+    for (i, value) in ROW.into_iter().enumerate() {
+        set(&mut bytes, port + i * 8, value);
+    }
+    bytes[24..56].copy_from_slice(&invocation_abi::fingerprint(host_target_tag().unwrap(), 8));
+    let (parsed, allocation) = measured(|| CompactContract::parse(&bytes));
+    assert_eq!(allocation.attempts, 0);
+    let contract = parsed.unwrap();
+    let work = contract.composition_work().unwrap();
+    assert_eq!(work.scan_range_bound(|_| 3), Some(15));
+    assert_eq!(
+        work.scan_range_bound(|_| range_maximum()),
+        Some(range_maximum())
+    );
+    assert_eq!(work.scan_range_bound(|_| u64::MAX / 4), None);
+    assert_eq!(work.scan_range_bound(|_| u64::MAX), None);
+    let (required, allocation) =
+        measured(|| work.required(contract.fixed_work(), &[CompactInput::bytes(&[0, 1, 0])]));
+    assert_eq!(
+        required,
+        Some(contract.fixed_work() + 35 * 17 + 36 * 2 * (3 + 3 + 15))
+    );
+    assert_eq!(allocation.attempts, 0);
+    for (offset, bad) in [
+        (216, 2),                   // missing scan input port
+        (304, 2),                   // child names the other scan
+        (336, 1),                   // child reads a different loan
+        (488, range_maximum() - 1), // export cannot understate the native maximum
+    ] {
+        let mut invalid = bytes.clone();
+        set(&mut invalid, offset, bad);
+        assert!(CompactContract::parse(&invalid).is_err(), "offset {offset}");
+    }
+}

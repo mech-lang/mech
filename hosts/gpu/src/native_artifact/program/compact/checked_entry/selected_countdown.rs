@@ -8,10 +8,15 @@ use cranelift_codegen::ir::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(in crate::native_artifact::program::compact) enum Seed {
+    Word(Value),
+    Literal(u64),
+}
+
 pub(in crate::native_artifact::program::compact) struct CountdownValues {
     pub iteration: u32,
     pub rank: Value,
-    pub seed: Value,
+    pub seed: Seed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -49,7 +54,10 @@ impl CountdownValues {
             return bad("selected countdown has no certified root control region");
         };
         let rank = f.dfg.resolve_aliases(self.rank);
-        let seed = f.dfg.resolve_aliases(self.seed);
+        let seed = match self.seed {
+            Seed::Word(value) => Seed::Word(f.dfg.resolve_aliases(value)),
+            literal => literal,
+        };
         let ValueDef::Param(header, lane) = f.dfg.value_def(rank) else {
             return bad("selected countdown lost the carried rank parameter");
         };
@@ -69,7 +77,10 @@ impl CountdownValues {
         let repeating_children = regions
             .blocks
             .into_iter()
-            .filter(|(id, _)| *id != root.id)
+            .filter(|(id, _)| {
+                std::iter::successors(regions.parents[id], |id| regions.parents[id])
+                    .any(|parent| parent == root.id)
+            })
             .flat_map(|(_, region)| region)
             .collect();
 
@@ -102,11 +113,15 @@ impl CountdownValues {
                         if carried.replace(arg).is_some() {
                             return bad("selected countdown has more than one carried edge");
                         }
-                    } else if arg == seed
-                        || proof
-                            .constant(arg)
-                            .is_some_and(|n| proof.constant(seed) == Some(n))
-                    {
+                    } else if match seed {
+                        Seed::Word(seed) => {
+                            arg == seed
+                                || proof
+                                    .constant(arg)
+                                    .is_some_and(|n| proof.constant(seed) == Some(n))
+                        }
+                        Seed::Literal(seed) => proof.constant(arg) == Some(seed as i64),
+                    } {
                         seeded = true;
                     } else {
                         return bad("selected countdown starts with a different seed");
@@ -447,7 +462,7 @@ mod tests {
             let result = CountdownValues {
                 iteration: 0,
                 rank,
-                seed,
+                seed: Seed::Word(seed),
             }
             .verify(&f);
             match mutation {

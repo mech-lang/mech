@@ -29,6 +29,7 @@ pub(super) enum SourceLoop {
     Collection(SingleCollection),
     Composition,
     Countdown(u32),
+    Scans,
 }
 impl Admission {
     pub fn uses_heap(&self) -> bool {
@@ -207,7 +208,33 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
                     "checked composition requires collection cursors or one outermost Tail",
                 ));
             };
-            if tail.parent().is_some() || other.next().is_some() {
+            if result.output.admits_byte_row()
+                && result.inputs.iter().all(|port| port.admits_byte_row())
+            {
+                let tails = std::iter::once((tail_id, control)).chain(other);
+                let mut roots = 0;
+                for (_, control) in tails {
+                    match control {
+                        Loop::Tail(tail) if tail.parent().is_none() => roots += 1,
+                        Loop::Tail(tail) => {
+                            return Err(super::bounded::refuse(
+                                plan,
+                                tail.header() as usize,
+                                "checked sequential scans cannot certify a nested Tail activation",
+                            ));
+                        }
+                        _ => {
+                            return Err(invalid(
+                                "checked sequential scans require only Tail and collection loops",
+                            ));
+                        }
+                    }
+                }
+                if roots >= 2 {
+                    result.cycle = Some(SourceLoop::Scans);
+                    return Ok((result, Flow::derive(plan)?));
+                }
+            } else if tail.parent().is_some() || other.next().is_some() {
                 return Err(invalid(
                     "checked countdown composition admits only one outermost Tail",
                 ));

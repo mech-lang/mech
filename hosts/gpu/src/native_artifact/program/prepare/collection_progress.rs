@@ -112,10 +112,7 @@ impl CollectionProgress {
     }
 }
 
-/// Preserve the selected range emitter's source representation limit.
-pub(in crate::native_artifact::program) fn range_maximum() -> u64 {
-    (isize::MAX as usize / std::mem::size_of::<mech_core::snapshot::ValueDataDraft>() - 2) as u64
-}
+pub(in crate::native_artifact::program) use crate::native_artifact::program::compact_invocation::collection_work::range_maximum;
 
 #[cfg(test)]
 mod tests {

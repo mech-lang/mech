@@ -10,3 +10,11 @@ macro_rules! bind {
             .unwrap()
     }};
 }
+
+#[allow(unused_macros)]
+macro_rules! initialized_byte_loan {
+    ($slice:ident) => {{
+        // SAFETY: the initialized slice establishes at least this capacity.
+        unsafe { mech_gpu::native_artifact::CompactByteLoan::new($slice, $slice.len()) }.unwrap()
+    }};
+}

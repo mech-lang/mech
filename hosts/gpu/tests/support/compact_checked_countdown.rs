@@ -175,9 +175,7 @@ fn refuses_uncertified_countdown_and_changing_loans() {
     }
 }
 
-#[test]
-fn library_refuses_multiple_checked_tails() {
-    let source = r#"+> sequence
+const MULTIPLE_TAILS: &str = r#"+> sequence
 scan(xs<[u8]>, remaining<u64>, total<u64>) => (out<u64>) :=
   row := [x | x <- xs, x != 0u8]
   n := total + sequence/length(row)
@@ -186,24 +184,173 @@ a := scan(input<[u8]>, 2u64, 0u64)
 b := scan(output<[u8]>, 1u64, 0u64)
 [7u8 | x <- 0u64..(a + b)]
 "#;
+
+#[test]
+fn linked_library_composes_multiple_checked_tails() {
+    assert_eq!(MULTIPLE_TAILS.len(), 325);
+    assert_eq!(
+        digest(MULTIPLE_TAILS.as_bytes()),
+        "d6e8ee6f88c7af2b5c0fba62d4a0e6c1f10ff5aed2ffee1e7e896b811313575b"
+    );
     let catalog = mech_stdlib::source_catalog();
     let config = NativeCompilerConfiguration::capture([]);
-    for artifact in prepared("multiple_tails", source) {
-        let result = emit_checked_compact_library_object(
-            &artifact,
-            &catalog,
-            &config,
-            limits(&artifact),
-            "multiple_tails",
-            None,
-        );
-        assert!(matches!(
-            result,
-            Err(NativeCompileError::InvalidPlan {
-                node: None,
-                reason: "checked countdown composition admits only one outermost Tail"
-            })
-        ));
+    let driver = include_str!("compact_checked_tail_scans_driver.rs");
+    let mut host = Host::new(
+        "checked-tail-scans",
+        driver,
+        r#"fn main() {
+        println!("cargo:rerun-if-changed=program.o");
+        println!("cargo:rustc-link-arg={}", std::fs::canonicalize("program.o").unwrap().display());
+    }"#,
+    );
+    host.library_transport();
+    fs::write(
+        host.project().join("src/compact_backing_probe.rs"),
+        include_str!("compact_backing_probe.rs"),
+    )
+    .unwrap();
+    let variant = MULTIPLE_TAILS
+        .replace("2u64", "1u64")
+        .replace("[7u8", "[9u8")
+        .replace("scan(", "tally(")
+        .replace("remaining", "pending")
+        .replace("total", "count");
+    for (source, general) in [(MULTIPLE_TAILS, false), (variant.as_str(), true)] {
+        let mut original = None;
+        for (form, artifact) in ["source", "bytecode"]
+            .into_iter()
+            .zip(prepared("multiple_tails", source))
+        {
+            let mut report = NativeCompilationReport::default();
+            let object = emit_checked_compact_library_object(
+                &artifact,
+                &catalog,
+                &config,
+                limits(&artifact),
+                "multiple_tails",
+                Some(&mut report),
+            )
+            .unwrap();
+            let raw = object.object_bytes();
+            assert_eq!(object.contract().format_version(), 8);
+            assert_eq!(object.contract().work_policy_version(), 8);
+            if let Some(previous) = &original {
+                assert_eq!(raw, previous);
+            } else {
+                original = Some(raw.to_vec());
+            }
+            let plan = lower_native_program_artifact_with_definition_table_limit(
+                &artifact,
+                &catalog,
+                limits(&artifact).max_definition_table_bytes,
+            )
+            .unwrap();
+            let (range, block) = plan
+                .blocks()
+                .iter()
+                .enumerate()
+                .find(|(_, b)| matches!(b.action(), Action::PrepareU64Range { .. }))
+                .unwrap();
+            let Action::PrepareU64Range { iteration } = block.action() else {
+                unreachable!()
+            };
+            let mech_engine::native_artifact::NativeControlLoop::Collection(cursor) =
+                &plan.iterations()[*iteration as usize]
+            else {
+                unreachable!()
+            };
+            let push = plan.collections()[cursor.collection() as usize].push();
+            println!(
+                "scan-object form={form} general={general} sha256={} range={range} origin={:?}",
+                digest(raw),
+                block.origin()
+            );
+            let details = report.json(&Value::Null);
+            let selected = &details["object_attempts"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["checked_resources"];
+            println!("scan-proof {selected}");
+            let (contract, words) = contract_words(raw, artifact.inputs().len(), b"MCCTRT08");
+            let first_port = names(&artifact)
+                .iter()
+                .position(|name| name == "input")
+                .unwrap();
+            println!("scan-contract form={form} sha256={}", digest(contract));
+            fs::write(host.project().join("program.o"), raw).unwrap();
+            if let Some(destination) = std::env::var_os("MECH_TEST_COMPACT_SCAN_EXPORT") {
+                let destination = PathBuf::from(destination)
+                    .join(if general { "generality" } else { "pinned" })
+                    .join(form);
+                fs::create_dir_all(&destination).unwrap();
+                fs::write(destination.join("program.o"), raw).unwrap();
+                fs::write(
+                    destination.join("program.mbc"),
+                    encode_program_artifact_bytecode_v1(&artifact).unwrap(),
+                )
+                .unwrap();
+                fs::write(
+                    destination.join("report.json"),
+                    serde_json::to_vec_pretty(selected).unwrap(),
+                )
+                .unwrap();
+            }
+            host.write_driver_with_constants(driver, &format!(
+                "const CONTRACT: &[u64] = &{words:?}; const FIRST: usize = {first_port}; const RANGE: u64 = {range}; const PUSH: u64 = {push}; const GENERAL: bool = {general};"
+            ));
+            host.run(form);
+        }
+    }
+}
+
+#[test]
+fn rejects_uncertified_scan_rank_and_accumulator() {
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    let first = MULTIPLE_TAILS.find("a :=").unwrap();
+    let second = MULTIPLE_TAILS.find("b :=").unwrap();
+    let definition = &MULTIPLE_TAILS[..first];
+    let alternate = |from: &str, to: &str| {
+        format!(
+            "{}{}{}{}",
+            definition,
+            definition
+                .replace("scan(", "again(")
+                .replace(from, to)
+                .trim_start_matches("+> sequence\n"),
+            &MULTIPLE_TAILS[first..second],
+            MULTIPLE_TAILS[second..].replace("scan(", "again(")
+        )
+    };
+    for (source, reason) in [
+        (
+            alternate("remaining - 1u64", "remaining"),
+            "decrements exactly once",
+        ),
+        (
+            alternate(
+                "total + sequence/length(row)",
+                "total + total + sequence/length(row)",
+            ),
+            "accumulator must add",
+        ),
+    ] {
+        for artifact in prepared("invalid_scans", &source) {
+            let result = emit_checked_compact_library_object(
+                &artifact,
+                &catalog,
+                &config,
+                limits(&artifact),
+                "invalid_scans",
+                None,
+            );
+            assert!(
+                matches!(&result, Err(NativeCompileError::InvalidPlan { reason: actual,.. }) if actual.contains(reason)),
+                "{:?}",
+                result.err()
+            );
+        }
     }
 }
 
@@ -562,16 +709,22 @@ fn linked_checked_countdown_preserves_work_and_private_ownership() {
     }
 }
 fn contract_work(raw: &[u8], inputs: usize) -> (&[u8], Vec<u64>) {
-    let start = raw.windows(8).position(|w| w == b"MCCTRT07").unwrap();
+    let (contract, words) = contract_words(raw, inputs, b"MCCTRT07");
+    let read = |i| u64::from_le_bytes(contract[i..i + 8].try_into().unwrap());
+    assert_eq!(
+        (read(152), read(176), read(184), read(192)),
+        (u64::MAX, 0, u64::MAX, 4)
+    );
+    (contract, words)
+}
+
+fn contract_words<'a>(raw: &'a [u8], inputs: usize, magic: &[u8; 8]) -> (&'a [u8], Vec<u64>) {
+    let start = raw.windows(8).position(|w| w == magic).unwrap();
     let read =
         |offset| u64::from_le_bytes(raw[start + offset..start + offset + 8].try_into().unwrap());
     let (k, b) = (read(136) as usize, read(144) as usize);
     let end = 176 + k * 64 + b * 32;
     let contract_end = end + (inputs + 1) * 56;
-    assert_eq!(
-        (read(152), read(176), read(184), read(192)),
-        (u64::MAX, 0, u64::MAX, 4)
-    );
     (
         &raw[start..start + contract_end],
         (136..end).step_by(8).map(read).collect(),

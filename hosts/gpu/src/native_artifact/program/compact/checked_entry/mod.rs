@@ -12,6 +12,7 @@ mod loop_regions;
 mod prefix;
 pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
+mod scans;
 pub(super) mod selected_countdown;
 mod selected_loop;
 
@@ -171,20 +172,31 @@ impl CheckedDefinition {
                 )),
                 Some(
                     source @ (admission::SourceLoop::Composition
-                    | admission::SourceLoop::Countdown(_)),
-                ) => Some(CheckedLoop::Composition(
-                    collection_forest::CollectionForest::derive(
-                        prepared.plan(),
-                        &self.flow,
-                        layout,
-                        actions,
-                        self.admission.output.kind,
-                        match source {
-                            admission::SourceLoop::Countdown(id) => Some(id),
-                            _ => None,
-                        },
-                    )?,
-                )),
+                    | admission::SourceLoop::Countdown(_)
+                    | admission::SourceLoop::Scans),
+                ) => {
+                    Some(CheckedLoop::Composition(
+                        collection_forest::CollectionForest::derive(
+                            prepared.plan(),
+                            &self.flow,
+                            layout,
+                            actions,
+                            self.admission.output.kind,
+                            &match source {
+                                admission::SourceLoop::Countdown(id) => vec![id],
+                                admission::SourceLoop::Scans => {
+                                    let plan = prepared.plan();
+                                    plan.iterations().iter().enumerate().filter_map(|(id, it)| {
+                                    (matches!(it, mech_engine::native_artifact::NativeControlLoop::Tail(_))
+                                      && self.flow.reachable[it.as_ref().header() as usize]).then_some(id as u32)
+                                }).collect()
+                                }
+                                _ => Vec::new(),
+                            },
+                            matches!(source, admission::SourceLoop::Scans),
+                        )?,
+                    ))
+                }
                 None => None,
             };
         }
@@ -253,7 +265,10 @@ impl CheckedDefinition {
                 (contract::MAGIC_V5, 5)
             }
             Some(CheckedLoop::Collection(_)) => (contract::MAGIC_V4, 4),
-            Some(CheckedLoop::Composition(forest)) if forest.countdown().is_some() => {
+            Some(CheckedLoop::Composition(forest)) if forest.is_scan_composition() => {
+                (contract::MAGIC_V8, 8)
+            }
+            Some(CheckedLoop::Composition(forest)) if !forest.countdowns().is_empty() => {
                 (contract::MAGIC_V7, 7)
             }
             Some(CheckedLoop::Composition(_)) => (contract::MAGIC_V6, 6),

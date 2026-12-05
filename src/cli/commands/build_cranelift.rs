@@ -89,9 +89,13 @@ pub(super) fn provenance(
 pub(super) fn compile_limits(path: Option<&Path>) -> MResult<NativeCompileLimits> {
     match path {
         None => Ok(NativeCompileLimits::default()),
-        Some(path) => serde_json::from_slice(&fs::read(path)?).map_err(native_error),
+        Some(path) => parse_compile_limits(&fs::read(path)?),
     }
 }
+pub(super) fn parse_compile_limits(bytes: &[u8]) -> MResult<NativeCompileLimits> {
+    serde_json::from_slice(bytes).map_err(native_error)
+}
+
 fn generate(
     prepared: &PreparedBuildInput,
     workspace: &Path,

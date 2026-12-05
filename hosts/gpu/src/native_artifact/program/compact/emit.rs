@@ -488,13 +488,16 @@ fn define_entry<M: ResourceModule>(
         })
         .collect::<Vec<_>>();
     let word_kernels = &shared.kernels;
-    let countdown = collection_forest.and_then(|forest| forest.countdown());
-    let countdown_tail = countdown.map(|proof| {
-        let Loop::Tail(tail) = &plan.iterations()[proof.iteration as usize] else {
-            unreachable!("checked countdown Tail")
-        };
-        (proof, tail)
-    });
+    let countdowns = collection_forest.map_or(&[][..], |forest| forest.countdowns());
+    let countdown_tails = countdowns
+        .iter()
+        .map(|proof| {
+            let Loop::Tail(tail) = &plan.iterations()[proof.iteration as usize] else {
+                unreachable!("checked countdown Tail")
+            };
+            (proof, tail)
+        })
+        .collect::<Vec<_>>();
     let owner_flow = OwnerFlow::derive(plan, &layout, &flow, &actions)?;
     if let Some(forest) = collection_forest {
         forest.validate_owners(&owner_flow)?;
@@ -513,7 +516,7 @@ fn define_entry<M: ResourceModule>(
     );
     let transfers = owner_flow.transfers(&flow, &guards);
     let initial = &shared.initial;
-    let reductions = if memory && countdown.is_none() {
+    let reductions = if memory && countdowns.is_empty() {
         widening_reduction::derive(prepared, &layout, &flow, &actions, &initial)
     } else {
         BTreeMap::new()
@@ -658,7 +661,7 @@ fn define_entry<M: ResourceModule>(
         .then(|| widening_reduction::declare(module))
         .transpose()?;
     #[cfg(feature = "early-region-emission")]
-    let early = if countdown.is_none()
+    let early = if countdowns.is_empty()
         && let Ok(windows) = compiler_inputs.var("MECH_COMPACT_EARLY_SOURCE_REGION")
     {
         if observe
@@ -884,7 +887,7 @@ fn define_entry<M: ResourceModule>(
             && !observe
             && route_sites.is_empty()
             && !route_locations
-            && countdown.is_none();
+            && countdowns.is_empty();
         let census_homes = outline_allowed
             .then(|| compiler_inputs.var_os("MECH_COMPACT_DIRECT_SCALAR_HOME_CENSUS"))
             .flatten();
@@ -966,8 +969,7 @@ fn define_entry<M: ResourceModule>(
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
         let mut omitted_copy_owners = Vec::new();
-        let mut countdown_rank = None;
-        let mut countdown_seed = None;
+        let mut countdown_values = vec![(None, None); countdowns.len()];
         {
             let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
             let entry = b.create_block();
@@ -1711,12 +1713,14 @@ fn define_entry<M: ResourceModule>(
                     continue;
                 }
                 b.switch_to_block(native);
-                if let Some((proof, tail)) = countdown_tail {
+                for ((proof, tail), (rank, seed)) in
+                    countdown_tails.iter().zip(&mut countdown_values)
+                {
                     if site == tail.initialize() as usize {
-                        countdown_seed =
+                        *seed =
                             Some(words.read(&mut b, layout.slot(tail.seed().get()) + proof.lane));
                     } else if site == tail.header() as usize {
-                        countdown_rank = Some(
+                        *rank = Some(
                             words.read(&mut b, layout.slot(tail.carrier().get()) + proof.lane),
                         );
                     }
@@ -2273,7 +2277,7 @@ fn define_entry<M: ResourceModule>(
             "compact-stage: compact values before={}",
             context.func.dfg.num_values()
         );
-        if countdown.is_none() {
+        if countdowns.is_empty() {
             context.func.dfg.compact_values();
         }
         eprintln!("compact-values: retained={}", context.func.dfg.num_values());
@@ -2843,21 +2847,23 @@ fn define_entry<M: ResourceModule>(
             )
             .map_err(backend)?;
         }
-        let selected_countdown = match (countdown, countdown_rank, countdown_seed) {
-            (Some(proof), Some(rank), Some(seed)) => {
-                Some(super::checked_entry::selected_countdown::CountdownValues {
-                    iteration: proof.iteration,
-                    rank,
-                    seed,
-                })
-            }
-            (Some(_), _, _) => {
-                return Err(backend("checked countdown emission lost its rank or seed"));
-            }
-            (None, _, _) => None,
-        };
+        let selected_countdowns = countdowns.iter().zip(countdown_values)
+            .map(|(proof, (rank, seed))| {
+                use super::checked_entry::selected_countdown::{CountdownValues, Seed};
+                let (Some(rank), Some(seed)) = (rank, seed) else {
+                    return Err(backend("checked countdown emission lost its rank or seed"));
+                };
+                let seed = if collection_forest.is_some_and(|f| f.is_scan_composition()) {
+                    let crate::native_artifact::program::compact_invocation::collection_work::Atom::Literal(value) = proof.seed
+                        else { unreachable!("certified scan seed") };
+                    Seed::Literal(value)
+                } else {
+                    Seed::Word(seed)
+                };
+                Ok(CountdownValues { iteration: proof.iteration, rank, seed })
+            }).collect::<Result<Vec<_>, _>>()?;
         let defined = super::function_unit::ReadyFunction::new(function, context)
-            .define_with_countdown(module, selected_countdown)?;
+            .define_with_countdowns(module, selected_countdowns)?;
         let function = defined.function();
         let compiled = defined
             .code()

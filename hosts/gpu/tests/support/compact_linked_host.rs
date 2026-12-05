@@ -78,6 +78,9 @@ impl Host {
             binary: binary.into(),
         }
     }
+    pub(super) fn library_transport(&mut self) {
+        self.build.env("MECH_INLINE_OWNER_RECORDS", "12");
+    }
     pub(super) fn project(&self) -> &Path {
         self.project.path()
     }

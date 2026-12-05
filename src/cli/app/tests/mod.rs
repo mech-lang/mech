@@ -402,6 +402,7 @@ mod build_input_tests {
 #[cfg(all(test, feature = "build"))]
 mod build_argument_tests {
     use super::*;
+    use mech_core::MResult;
 
     fn options(arguments: &[&str]) -> MResult<BuildOptions> {
         let matches = super::super::build_cli()

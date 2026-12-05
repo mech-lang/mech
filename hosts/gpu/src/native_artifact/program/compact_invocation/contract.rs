@@ -13,6 +13,7 @@ pub(crate) const MAGIC_V4: &[u8; 8] = b"MCCTRT04";
 pub(crate) const MAGIC_V5: &[u8; 8] = b"MCCTRT05";
 pub(crate) const MAGIC_V6: &[u8; 8] = b"MCCTRT06";
 pub(crate) const MAGIC_V7: &[u8; 8] = b"MCCTRT07";
+pub(crate) const MAGIC_V8: &[u8; 8] = b"MCCTRT08";
 const COLLECTION_HEADER: usize = 200;
 pub(crate) const DESTINATION_HEADER: usize = 200;
 pub(crate) const ITERATION_HEADER: usize = 184;
@@ -158,6 +159,7 @@ pub(crate) fn digest(bytes: &[u8], version: u64) -> [u8; 32] {
         5 => b"mech.checked-compact.contract.v5\0",
         6 => b"mech.checked-compact.contract.v6\0",
         7 => b"mech.checked-compact.contract.v7\0",
+        8 => b"mech.checked-compact.contract.v8\0",
         _ => unreachable!("validated compact contract version"),
     };
     hash.update(domain);
@@ -215,9 +217,13 @@ impl<'a> CompactContract<'a> {
             (magic, 3, 3) if magic == MAGIC_V3 => DESTINATION_HEADER,
             (magic, 4, 4) if magic == MAGIC_V4 => COLLECTION_HEADER,
             (magic, 5, 5) if magic == MAGIC_V5 => COLLECTION_HEADER,
-            (magic, 6, 6) | (magic, 7, 7)
-                if (magic == MAGIC_V6 && policy == 6) || (magic == MAGIC_V7 && policy == 7) =>
-            {
+            (magic, 6, 6) if magic == MAGIC_V6 => {
+                composition_work::port_offset(bytes).ok_or(E::Contract)?
+            }
+            (magic, 7, 7) if magic == MAGIC_V7 => {
+                composition_work::port_offset(bytes).ok_or(E::Contract)?
+            }
+            (magic, 8, 8) if magic == MAGIC_V8 => {
                 composition_work::port_offset(bytes).ok_or(E::Contract)?
             }
             _ => return Err(E::Contract),
@@ -305,7 +311,7 @@ impl<'a> CompactContract<'a> {
                 return Err(E::Contract);
             }
         }
-        if matches!(policy, 6 | 7) {
+        if matches!(policy, 6..=8) {
             view.composition_work()
                 .and_then(|work| work.validate(view))
                 .ok_or(E::Contract)?;
@@ -332,13 +338,13 @@ impl<'a> CompactContract<'a> {
             2 => ITERATION_HEADER,
             3 => DESTINATION_HEADER,
             4 | 5 => COLLECTION_HEADER,
-            6 | 7 => composition_work::port_offset(self.bytes).unwrap(),
+            6..=8 => composition_work::port_offset(self.bytes).unwrap(),
             _ => unreachable!("validated compact contract version"),
         }
     }
     pub(super) fn iteration_work(self) -> Option<super::iteration_work::IterationWork> {
         let (chunk, outside, growth) = match self.format_version() {
-            1 | 4 | 5 | 6 | 7 => return None,
+            1 | 4..=8 => return None,
             2 => (144, 0, 152),
             3 => (152, word(self.bytes, 160), 168),
             _ => unreachable!("validated compact contract version"),
