@@ -252,6 +252,7 @@ impl<'a> ShadowEntry<'a> {
             b.switch_to_block(discard);
             stage.abandon(&mut b, &storage, replayed, fallback, error);
             b.switch_to_block(success);
+            stage.finish_seed(&mut b, &storage);
             self.terminal.emit(&mut b, &stage, output)?;
 
             b.switch_to_block(fallback);

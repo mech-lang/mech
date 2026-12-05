@@ -304,6 +304,7 @@ impl ShadowPhase {
             owners: Vec::new(),
             initial_residual: None,
             residual_coverage,
+            inherited_triangle: None,
         };
         let banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
         let mut group = banks.clone();
@@ -376,11 +377,19 @@ impl ShadowPhase {
     }
 }
 
+struct InheritedTriangle {
+    complete: Value,
+    source: Value,
+    destination: Value,
+    side: u64,
+}
+
 pub(super) struct Staged {
     views: BTreeMap<usize, Value>,
     owners: Vec<Value>,
     pub initial_residual: Option<Value>,
     pub residual_coverage: Option<Value>,
+    inherited_triangle: Option<InheritedTriangle>,
 }
 
 impl Staged {
@@ -422,8 +431,15 @@ impl Staged {
                 copy_first_column(b, storage, data, previous, bank);
                 b.ins().jump(ready, &[previous.into()]);
             } else {
-                if upper {
-                    copy_strict_lower(b, storage, data, previous, bank.shape[0]);
+                if upper && bank.shape[0] > 1 {
+                    // The proved projection only writes this bank's upper
+                    // triangle. Its inherited cells can wait until success.
+                    self.inherited_triangle = Some(InheritedTriangle {
+                        complete,
+                        source: previous,
+                        destination: data,
+                        side: bank.shape[0],
+                    });
                 }
                 b.ins().jump(ready, &[]);
             }
@@ -438,6 +454,17 @@ impl Staged {
         }
         self.owners.push(owner);
         self.views.extend((base..base + 6).zip([data, len, len, rows, cols, owner]));
+    }
+
+    pub(super) fn finish_seed(&self, b: &mut FunctionBuilder<'_>, storage: &Arrays) {
+        let Some(triangle) = &self.inherited_triangle else { return };
+        let copy = b.create_block();
+        let ready = b.create_block();
+        b.ins().brif(triangle.complete, copy, &[], ready, &[]);
+        b.switch_to_block(copy);
+        copy_strict_lower(b, storage, triangle.destination, triangle.source, triangle.side);
+        b.ins().jump(ready, &[]);
+        b.switch_to_block(ready);
     }
 
     pub(super) fn result_word(&self, slot: usize) -> Value {

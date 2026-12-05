@@ -1065,6 +1065,7 @@ impl Phase {
             b.switch_to_block(discard);
             staged.abandon(b, storage, shadow_replay.unwrap(), fallback, error);
             b.switch_to_block(publish);
+            staged.finish_seed(b, storage);
             if let Some((terminal, output)) = shadow_return {
                 terminal.emit(b, staged, output)?;
             } else {

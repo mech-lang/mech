@@ -606,8 +606,16 @@ impl Plan {
         // Both independent, terminal result columns are allocated together.
         // Their ownership and admission depend on the product plan; bias
         // epilogues do not change either result's lifetime.
-        let results = arrays::allocate_f64_output_pair(module, b, lengths, heap, rejected)?;
         let factors = [self.forward, reverse].map(|i| views[&self.fields[i].factor.get()].data);
+        if cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && module.isa().name() == "aarch64"
+        {
+            // Shape admission establishes each first cell before reservation.
+            for source in [matrix_data, factors[0], factors[1]] {
+                b.ins().prefetch_read(source);
+            }
+        }
+        let results = arrays::allocate_f64_output_pair(module, b, lengths, heap, rejected)?;
         let destinations = [self.forward, reverse].map(|i| results[i][0]);
         shared_matvec::ordered_pair(b, matrix_data, factors, destinations, rows, columns, true);
         for (i, f) in self.fields.iter().enumerate() {
