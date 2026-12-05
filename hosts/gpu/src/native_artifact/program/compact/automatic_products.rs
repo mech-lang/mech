@@ -669,7 +669,14 @@ fn wrapper<M: Module>(
             None
         };
         let pointer = if inline_result {
-            let view = if let Some(matrix_fields) = terminal_product_inputs {
+            let view = if exact.is_some() {
+                // The shape proof admits a positive result and the borrowed
+                // packet contract keeps every input disjoint from the heap.
+                arrays::allocate_exact_borrowed_product_output(
+                    module, &mut b, args[0], ready.result.count, ready.result.rows,
+                    ready.result.columns, allocation_error,
+                )?
+            } else if let Some(matrix_fields) = terminal_product_inputs {
                 // The typed packet borrows all initialized input spans
                 // disjointly from the heap. The raw entry checks each span.
                 let fields = if borrowed_f64 { 0 } else { matrix_fields };

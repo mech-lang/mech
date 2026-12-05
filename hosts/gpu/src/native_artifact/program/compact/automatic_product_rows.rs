@@ -12,7 +12,9 @@ use crate::native_artifact::{
         prepare::numeric_product_epilogues::Source,
     },
 };
-use cranelift_codegen::ir::{Block, BlockArg, InstBuilder, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    Block, BlockArg, ConstantData, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
 use serde_json::{Value as Json, json};
@@ -54,19 +56,32 @@ impl ExactLayout {
         mismatch: Block,
     ) -> Result<Ready, NativeCompileError> {
         let zero = b.ins().iconst(types::I64, 0);
-        let mut difference = zero;
+        let mut count_difference = zero;
+        let mut axes_difference = b.ins().splat(types::I64X2, zero);
         let mut arguments = Vec::with_capacity(plan.inputs.len());
         for port in &plan.inputs {
             let at = port.packet_offset;
             arguments.push(load(b, input, at)?);
             if let Some(&[rows, columns]) = self.input_shapes.get(&port.value) {
-                for (field, expected) in [(at + 1, rows * columns), (at + 3, rows), (at + 4, columns)] {
-                    let actual = load(b, input, field)?;
-                    let other = b.ins().bxor_imm(actual, expected as i64);
-                    difference = b.ins().bor(difference, other);
-                }
+                let count = load(b, input, at + 1)?;
+                let difference = b.ins().bxor_imm(count, (rows * columns) as i64);
+                count_difference = b.ins().bor(count_difference, difference);
+
+                // The borrowed packet stores the two shape words together.
+                // Its pointer is word-aligned, so use a legal unaligned vector load.
+                let axes = b.ins().load(
+                    types::I64X2, MemFlags::new(), input, super::offset(at + 3)?,
+                );
+                let bytes: Vec<_> = rows.to_le_bytes().into_iter().chain(columns.to_le_bytes()).collect();
+                let constant = b.func.dfg.constants.insert(ConstantData::from(bytes));
+                let expected = b.ins().vconst(types::I64X2, constant);
+                let difference = b.ins().bxor(axes, expected);
+                axes_difference = b.ins().bor(axes_difference, difference);
             }
         }
+        let count_differs = b.ins().icmp_imm(IntCC::NotEqual, count_difference, 0);
+        let axes_differ = b.ins().vany_true(axes_difference);
+        let difference = b.ins().bor(count_differs, axes_differ);
         let admitted = b.create_block();
         b.ins().brif(difference, mismatch, &[], admitted, &[]);
         b.switch_to_block(admitted);

@@ -1382,6 +1382,23 @@ impl Arrays {
     }
 }
 
+/// A positive, fully overwritten result of a shape-proved borrowed product.
+pub(super) fn allocate_exact_borrowed_product_output<M: Module>(
+    module: &mut M,
+    b: &mut FunctionBuilder<'_>,
+    heap: Value,
+    count: Value,
+    rows: Value,
+    columns: Value,
+    error: Block,
+) -> Result<[Value; 6], NativeCompileError> {
+    let alloc = declare_import(module, "mech_compact_allocate_exact_borrowed_product_output", 2, 2)?;
+    let alloc = module.declare_func_in_func(alloc, b.func);
+    let call = b.ins().call(alloc, &[heap, count]);
+    let (data, owner) = backing_result(b, call, error);
+    Ok([data, count, count, rows, columns, owner])
+}
+
 /// Reserve the final F64 bank with the existing already-owned backing return.
 pub(super) fn allocate_row_product_output<M: Module>(
     module: &mut M,

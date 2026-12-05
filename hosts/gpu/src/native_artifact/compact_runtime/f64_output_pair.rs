@@ -1023,6 +1023,39 @@ pub unsafe extern "C" fn mech_compact_allocate_owned_row_product_output(
     allocate_owned_single(heap, length)
 }
 
+/// Reserve a positive, fully overwritten result for an exact borrowed product.
+/// The packet has already been admitted by the compact entry.
+///
+/// # Safety
+/// The context is exclusive and disjoint from the initialized input spans.
+/// The caller proves a positive cell count and fills the whole result before
+/// publication. A miss keeps the ordinary heap allocation and refusal behavior.
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-wide")
+))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_exact_borrowed_product_output(
+    context: *mut Heap<'_>, length: usize,
+) -> super::BackingResult {
+    let Some(heap) = (unsafe { context.as_mut() }) else {
+        return Err(INVALID).into();
+    };
+    debug_assert!(length > 0);
+    if length <= INLINE_STORAGE_BYTES / size_of::<f64>()
+        && heap.first_owner.is_null()
+        && heap.registry.is_none()
+        && let Some(owner) = heap.owner_storage()
+    {
+        let storage = owner.cast::<super::OwnerStorage>();
+        // SAFETY: the entire inline reservation is disjoint under the
+        // borrowed-input contract and remains private until publication.
+        let data = unsafe { ptr::addr_of_mut!((*storage.as_ptr()).inline_pair).cast::<u8>() };
+        return unsafe { initialize_inline_single(heap, owner, data, length) };
+    }
+    allocate_owned_single(heap, length)
+}
+
 /// The set bits come from the compiler's current packet layout.
 /// Each reached span is checked independently against the owner loan.
 #[cfg(all(
