@@ -644,11 +644,7 @@ pub(super) fn emit_compact_with_selected_profiles(
     report: Option<&mut NativeCompilationReport>,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
     let mut measurements = Measurements(report);
-    let raw = measurements.identify(
-        || format!("{:?}", artifact.revision()),
-        compiler_inputs,
-        observe,
-    );
+    measurements.begin(|| format!("{:?}", artifact.revision()), observe);
     let result = compile_compact(
         artifact,
         catalog,
@@ -657,7 +653,7 @@ pub(super) fn emit_compact_with_selected_profiles(
         selected_profiles,
         &mut measurements,
     );
-    measurements.finish_inputs(raw, selected_profiles);
+    measurements.finish_inputs(compiler_inputs, selected_profiles);
     result
 }
 
