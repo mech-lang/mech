@@ -6,6 +6,7 @@ use super::{
 };
 use crate::native_artifact::{
     NativeCompileError,
+    codegen::compilation_inputs::CompilationInputs,
     compact_runtime::{BorrowedF64Input, INVALID},
     compiler::{backend, compiled_stack_bytes, guard, offset},
     program::{
@@ -21,7 +22,7 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
-    NativeIterationAction as Action, NativeMatchAction as Scalar,
+    NativeIterationAction as Action, NativeMatchAction as Scalar, NativeProgramArtifactPlan,
     NativeScalarAggregateAction as Aggregate, NativeScalarOp,
 };
 use serde_json::{Value as Json, json};
@@ -31,6 +32,13 @@ pub(in crate::native_artifact::program::compact) const REPLAY: &str =
     "mech_compact_shared_product_replay";
 const TERMINAL_PAIR: &str = "mech_compact_terminal_f64_pair_lifetime_v1";
 const BORROWED_F64_ENTRY: &str = "mech_compact_borrowed_f64_inputs_v1";
+const BORROWED_DYNAMIC: &str = "mech_compact_borrowed_f64_inputs_dynamic";
+
+#[derive(Clone, Copy)]
+struct FixedMatrix {
+    shape: [u64; 2],
+    mismatch: Block,
+}
 
 pub(in crate::native_artifact::program::compact) fn define_terminal_pair_lifetime<M: Module>(
     module: &mut M,
@@ -396,8 +404,8 @@ impl Plan {
     ) -> Result<Json, NativeCompileError> {
         self.define_entry(
             module, layout, InputPacket { offsets: input_offsets, borrowed_f64_count: None },
-            symbol, signature, replay,
-        )
+            symbol, signature, replay, None,
+        ).map(|(_, info)| info)
     }
 
     /// A typed slice loan provides its initialized length and a valid F64
@@ -410,6 +418,8 @@ impl Plan {
         input_offsets: &BTreeMap<usize, usize>,
         signature: &Signature,
         replay: FuncId,
+        compiler: &CompilationInputs,
+        source: &NativeProgramArtifactPlan,
     ) -> Result<Option<Json>, NativeCompileError> {
         if !flow.inputs.iter().all(|&id| {
             layout.ty(id).element().is_ok_and(|element| {
@@ -420,8 +430,27 @@ impl Plan {
         }
         let count = flow.inputs.len();
         let input = InputPacket { offsets: input_offsets, borrowed_f64_count: Some(count) };
-        let entry = self.define_entry(module, layout, input, BORROWED_F64_ENTRY, signature, replay)?;
-        Ok(Some(entry["ordinary_entry"].clone()))
+        let shape = source.inputs().iter()
+            .find(|port| port.value().get() == self.matrix.get())
+            .and_then(|port| compiler.matrix_shape(port.name()))
+            .filter(|&[rows, columns]| rows != 0 && columns != 0
+                && rows.checked_mul(columns).is_some_and(|count| count <= (isize::MAX / 8) as u64));
+        let exact = if let Some(shape) = shape {
+            let (dynamic, _) = self.define_entry(
+                module, layout, input, BORROWED_DYNAMIC, signature, replay, None,
+            )?;
+            Some((shape, dynamic))
+        } else {
+            None
+        };
+        let (_, entry) = self.define_entry(
+            module, layout, input, BORROWED_F64_ENTRY, signature, replay, exact,
+        )?;
+        let mut entry = entry["ordinary_entry"].clone();
+        if let Some(shape) = shape {
+            entry["guarded_matrix_shape"] = json!(shape);
+        }
+        Ok(Some(entry))
     }
 
     fn define_entry<M: Module>(
@@ -432,8 +461,10 @@ impl Plan {
         symbol: &str,
         signature: &Signature,
         replay: FuncId,
-    ) -> Result<Json, NativeCompileError> {
-        let entry = module.declare_function(symbol, Linkage::Export, signature)
+        geometry: Option<([u64; 2], FuncId)>,
+    ) -> Result<(FuncId, Json), NativeCompileError> {
+        let linkage = if symbol == BORROWED_DYNAMIC { Linkage::Local } else { Linkage::Export };
+        let entry = module.declare_function(symbol, linkage, signature)
             .map_err(backend)?;
         let mut context = module.make_context();
         context.func.signature = signature.clone();
@@ -454,7 +485,22 @@ impl Plan {
             let rejected = b.create_block();
             b.append_block_param(rejected, types::I64);
             b.set_cold_block(rejected);
-            self.emit(module, &mut b, &inputs, heap, output, rejected)?;
+            let fixed = geometry.map(|(shape, _)| {
+                let mismatch = b.create_block();
+                b.append_block_param(mismatch, types::I64);
+                b.set_cold_block(mismatch);
+                FixedMatrix { shape, mismatch }
+            });
+            self.emit(module, &mut b, &inputs, heap, output, rejected, fixed)?;
+            if let Some((fixed, (_, dynamic))) = fixed.zip(geometry) {
+                // The original typed entry admits other geometries. Any
+                // shape miss happens before reserving a visible result.
+                b.switch_to_block(fixed.mismatch);
+                let dynamic = module.declare_func_in_func(dynamic, b.func);
+                let call = b.ins().call(dynamic, &[heap, packet, output]);
+                let results = b.inst_results(call).to_vec();
+                b.ins().return_(&results);
+            }
             // No successful allocation has been published on this path.
             // Reenter the original native body with unchanged arguments.
             b.switch_to_block(rejected);
@@ -475,7 +521,7 @@ impl Plan {
             "code_bytes": compiled.code_info().total_size,
             "stack_bytes": compiled_stack_bytes(&compiled.buffer)?,
         });
-        Ok(info)
+        Ok((entry, info))
     }
 
     /// Four independent columns already share the admitted matrix extents.
@@ -503,7 +549,7 @@ impl Plan {
         b.append_block_param(rejected, types::I64);
         b.set_cold_block(rejected);
         let inputs = InputViews { source: ViewSource::Bound(words), layout };
-        self.emit(module, b, &inputs, heap, output, rejected)?;
+        self.emit(module, b, &inputs, heap, output, rejected, None)?;
         b.switch_to_block(rejected);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
@@ -518,6 +564,7 @@ impl Plan {
         heap: Value,
         output: Value,
         rejected: Block,
+        fixed: Option<FixedMatrix>,
     ) -> Result<(), NativeCompileError> {
         // Inspecting borrowed descriptors has no side effects. The terminal
         // reservation rejects a caller-funded workspace before it reserves
@@ -541,11 +588,23 @@ impl Plan {
                 let lanes = inputs.read(b, port)?;
                 let view = if inputs.is_borrowed_f64() {
                     let [data, len, capacity, rows, columns, owner] = lanes;
-                    let (cells, overflow) = b.ins().umul_overflow(rows, columns);
-                    let representable = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-                    let same = b.ins().icmp(IntCC::Equal, len, cells);
-                    let shape = b.ins().band(representable, same);
-                    guard(b, shape, rejected, INVALID);
+                    let (rows, columns) = if let Some(FixedMatrix { shape: [r, c], mismatch }) = fixed {
+                        let wrong_count = b.ins().bxor_imm(len, (r * c) as i64);
+                        let wrong_rows = b.ins().bxor_imm(rows, r as i64);
+                        let wrong_columns = b.ins().bxor_imm(columns, c as i64);
+                        let wrong_shape = b.ins().bor(wrong_rows, wrong_columns);
+                        let wrong = b.ins().bor(wrong_count, wrong_shape);
+                        let valid = b.ins().icmp_imm(IntCC::Equal, wrong, 0);
+                        guard(b, valid, mismatch, INVALID);
+                        (b.ins().iconst(types::I64, r as i64), b.ins().iconst(types::I64, c as i64))
+                    } else {
+                        let (cells, overflow) = b.ins().umul_overflow(rows, columns);
+                        let representable = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                        let same = b.ins().icmp(IntCC::Equal, len, cells);
+                        let shape = b.ins().band(representable, same);
+                        guard(b, shape, rejected, INVALID);
+                        (rows, columns)
+                    };
                     View { data, len, capacity, rows, columns, owner }
                 } else {
                     let view = View::from_lanes(b, lanes, rejected);
