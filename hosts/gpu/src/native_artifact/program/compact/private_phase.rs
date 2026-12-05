@@ -360,6 +360,20 @@ impl PrivatePhase {
             });
         }
         if let Some(shadow) = &shadow {
+            if let Some(array) = shadow.direct_result {
+                let target = region.tail.returned().get();
+                if layout.ty(target).words != 6 || !handoffs.is_empty() {
+                    return Ok(None);
+                }
+                let from = binding(array)?;
+                let to = layout.slot(target);
+                handoffs.push(Handoff {
+                    site: shadow.terminal,
+                    outputs: (0..6).map(|lane| (to + lane, Output::Word(from + lane))).collect(),
+                    owners: vec![to + super::super::layout::ARRAY_OWNER],
+                    exports: Vec::new(),
+                });
+            }
             let [terminal] = handoffs.as_slice() else { return Ok(None) };
             for bank in shadow.banks.iter().filter(|bank| bank.local_offset.is_none()) {
                 let owner = binding(bank.array)? + super::super::layout::ARRAY_OWNER;

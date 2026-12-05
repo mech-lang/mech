@@ -235,6 +235,7 @@ pub(in crate::native_artifact) fn emit(
     }
     let words = native.words(b, code, proof, site, slots.clone(), &f64_slots)?;
     let shadow_phase = private.and_then(|phase| phase.shadow.as_ref());
+    let mut alternating = None;
     if let Some(phase) = shadow_phase {
         use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
         let locals = (phase.local_bytes != 0).then(|| b.create_sized_stack_slot(
@@ -252,7 +253,18 @@ pub(in crate::native_artifact) fn emit(
                 let value = b.ins().iconst(types::I64, count as i64);
                 words.write(b, view + at + 1, value);
             }
-            words.write(b, shadow + proof.map_bank(bank.array).expect("proved fixed map bank"), pointer);
+            let destination = if phase.direct_result == Some(bank.array) {
+                let bytes = u32::try_from(bank.elements * 8)
+                    .map_err(|_| backend("alternating map exceeds its bank"))?;
+                let spare = b.create_sized_stack_slot(
+                    StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3),
+                );
+                alternating = Some((bank.array, pointer, bytes));
+                b.ins().stack_addr(types::I64, spare, 0)
+            } else {
+                pointer
+            };
+            words.write(b, shadow + proof.map_bank(bank.array).expect("proved fixed map bank"), destination);
             let private = b.ins().iconst(types::I64, 1);
             words.write(b, shadow + proof.private_flag(bank.array), private);
         }
@@ -902,6 +914,19 @@ pub(in crate::native_artifact) fn emit(
                                 site, replacement.target, replacement.source.elements, placement,
                             ));
                         }
+                    } else if alternating.is_some_and(|(array, _, _)| array == replacement.target) {
+                        super::numeric_phase_maps::emit_alternating(
+                            b, &words, shadow, proof, replacement, &program.metadata().plan,
+                            [
+                                controls.enabled(OptimizationPass::TypedMapFolds),
+                                controls.enabled(OptimizationPass::OrderedMapDots),
+                                controls.enabled(OptimizationPass::AffineMapCells),
+                            ],
+                            private_bank_views.as_ref(), bailout,
+                        )?;
+                        report.direct_private_maps.push((
+                            site, replacement.target, replacement.source.elements, "alternating",
+                        ));
                     } else if let Some(banks) = &private_bank_views
                         && let Some(placement) = super::numeric_phase_maps::emit_private_bank(
                         b, &words, shadow, proof, replacement, &program.metadata().plan,
@@ -1505,8 +1530,15 @@ pub(in crate::native_artifact) fn emit(
 
     b.switch_to_block(exit);
 
-    if shadow_phase.is_some() {
-        b.ins().jump(bailout, &[]);
+    if let Some(shadow) = shadow_phase {
+        if let Some((array, owned, bytes)) = alternating {
+            let current = words.read(b, native.shadow + proof.view(array));
+            super::numeric_phase_maps::settle_alternating(b, current, owned, bytes)?;
+            native.handoff(b, &words, shadow.terminal)?
+                .ok_or_else(|| backend("staged array result lacks a terminal export"))?;
+        } else {
+            b.ins().jump(bailout, &[]);
+        }
     } else {
         native.finish(b, &words, proof)?;
         b.ins().jump(done, &[]);

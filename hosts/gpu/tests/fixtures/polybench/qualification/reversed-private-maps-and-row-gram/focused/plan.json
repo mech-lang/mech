@@ -1,0 +1,972 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "trial",
+  "id": "alternating-and-same-cell/focused",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "7c0904c504e24febfb6fdf05b651163e6bb3e3cf7172be0b85d210fc66bb331c"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol-reversed.json",
+      "sha256": "f79f9936b0954a46879ae02caecc79c915191e0a502e4fc6f3e18c575dc033ad"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "c1f798dc8708f46b0b7dd5f9764110b348ea15242dd553ef12f0df106297593c"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/closed-captures-and-paired-dots/arm-optimization/arm.json",
+      "sha256": "87de2d3068ae78951e467037f22aa9e632e04fba377619d712d86e8b66ad1b57"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/alternating-and-same-cell/arm-fdtd-2d-floyd-warshall-syrk/arm.json",
+      "sha256": "a5e207aa80acf5cf3be8e755aeb9e21896424b6c6ae06b6cfb7d50d1ae1ea746"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/closed-captures-and-paired-dots/compiler",
+      "sha256": "89930ca6d8ea9885b7a6b7663fa4bbb86f1eed6185d8dd2067f1a1ddc06faa6b"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/alternating-and-same-cell/compiler",
+      "sha256": "54916bd24bcb509c1d9f7947f78d278e9016696cb5a6d63b1d41f6b9499588e2"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "fdtd-2d",
+    "floyd-warshall",
+    "syrk"
+  ],
+  "actors": {
+    "whole": {
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/closed-captures-and-paired-dots/arm-optimization/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "db66fb48d6fa85cf97e94b783238bd5607e25d28f0efa39f3c5ca032de51c09a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/alternating-and-same-cell/arm-fdtd-2d-floyd-warshall-syrk/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "9d5a5db5b2b17513de684042dbea3e471a72d1958c42c55945c7d9bd1c2d5e7c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "floyd-warshall": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/closed-captures-and-paired-dots/arm-optimization/whole/arm/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "b2e0c763a0e7e79f0a207ca21ed8bab4167b241f34e24f6931f8c89ef2b08abb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/alternating-and-same-cell/arm-fdtd-2d-floyd-warshall-syrk/whole/arm/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "c2253c0b6db4cf8fc98788afe377c41c4034f573b9946867441c4455ad152b07",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/floyd-warshall/strict-complete",
+            "whole"
+          ],
+          "sha256": "7de71a777054dca036c5eccddc2e7859deadf547705959d2d54c799e65fe7f9c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syrk": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/closed-captures-and-paired-dots/arm-optimization/whole/arm/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "54e44a19727a2394ad6865561758104e7f0fba53e318c5610d75871a8c86d5c7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/alternating-and-same-cell/arm-fdtd-2d-floyd-warshall-syrk/whole/arm/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "9a0866ca5b85d787bdffc9e304d38b130ee9cc31124fe7415eff6bc30cbb7305",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syrk/strict-complete",
+            "whole"
+          ],
+          "sha256": "335645f58d6941ee3ba4afffc184ea1127d0bb2bc0d72206ac97ef24845c611a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/closed-captures-and-paired-dots/entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "8a11a6c82a231fd54b285fa5d3ee981d1c7a04939d9d65acd1ca45f9e02b74d3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/alternating-and-same-cell/entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "20e2e55a01446177bc85556625b89402369e19f960b31a6bffc518c010cb8624",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/fdtd-2d",
+            "1"
+          ],
+          "sha256": "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "floyd-warshall": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/closed-captures-and-paired-dots/entry/floyd-warshall/original/worker",
+            "sample"
+          ],
+          "sha256": "2e01ccb49cb780797902780d1734d7f1c4c0c93b76519fec89b41190f24f166b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/alternating-and-same-cell/entry/floyd-warshall/original/worker",
+            "sample"
+          ],
+          "sha256": "9db9e0d6c6854ac03e8826267b63d394c6477bb171926484b7fd74115e6f93be",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/floyd-warshall",
+            "1"
+          ],
+          "sha256": "485f53dc282a4022595c61993d3de18a276a6f4b8ec319072cb94652191f8a20",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syrk": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/closed-captures-and-paired-dots/entry/syrk/original/worker",
+            "sample"
+          ],
+          "sha256": "285ed2754e99b31ff8ec629cabf309ba0ec83deb6f4d009af428b585e8fbee4f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/alternating-and-same-cell/entry/syrk/original/worker",
+            "sample"
+          ],
+          "sha256": "7935b98b61629c347e545a5523215c29db6003dd2a09ca9322a89622e8415a86",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/syrk",
+            "1"
+          ],
+          "sha256": "2559a74cac6957dcf7ffa9070a095130610b5e4453857874c527eaaeda2e242d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "fdtd-2d",
+        "floyd-warshall",
+        "syrk"
+      ],
+      "population": [
+        "fdtd-2d",
+        "floyd-warshall",
+        "syrk"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 2945116586925172665,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "fdtd-2d",
+            "syrk",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "syrk",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "syrk",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CBA",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "syrk",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": [
+            "fdtd-2d",
+            "syrk",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BAC",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ABC",
+          "cases": [
+            "floyd-warshall",
+            "syrk",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CAB",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BCA",
+          "cases": [
+            "floyd-warshall",
+            "syrk",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ACB",
+          "cases": [
+            "syrk",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CBA",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BAC",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ABC",
+          "cases": [
+            "syrk",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CAB",
+          "cases": [
+            "floyd-warshall",
+            "syrk",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BCA",
+          "cases": [
+            "syrk",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BAC",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CBA",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ABC",
+          "cases": [
+            "syrk",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "fdtd-2d",
+        "floyd-warshall",
+        "syrk"
+      ],
+      "population": [
+        "fdtd-2d",
+        "floyd-warshall",
+        "syrk"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 9900090411322755050,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BAC",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ABC",
+          "cases": [
+            "syrk",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "syrk",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BCA",
+          "cases": [
+            "syrk",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "syrk",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "syrk",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "floyd-warshall",
+            "syrk",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BAC",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ABC",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CBA",
+          "cases": [
+            "syrk",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "syrk",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CAB",
+          "cases": [
+            "syrk",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "syrk",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CBA",
+          "cases": [
+            "fdtd-2d",
+            "syrk",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "fdtd-2d",
+            "syrk",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BAC",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "syrk",
+            "fdtd-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "syrk",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BAC",
+          "cases": [
+            "fdtd-2d",
+            "syrk",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ACB",
+          "cases": [
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "syrk",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  }
+}

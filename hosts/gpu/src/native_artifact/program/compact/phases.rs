@@ -1416,7 +1416,9 @@ pub(super) fn define<M: Module>(
         let reflected = if proof.actions.iter().any(|(_,op)| matches!(op, Operation::Map { .. })) {
             PrivatePhase::reflected_map(prepared, region, proof)
         } else { None };
-        let shadow = shadow_phase::ShadowPhase::derive(prepared.plan(), proof);
+        let shadow = shadow_phase::ShadowPhase::derive(
+            prepared.plan(), proof, region.tail.exit() as usize,
+        );
         let mut tagged = if proof.tagged.is_some() {
             match TaggedEntry::derive(layout, code, region, proof, reflected.as_ref(), shadow.is_some()) {
                 Ok(entry) => Some(entry),

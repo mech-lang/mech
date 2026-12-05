@@ -1,0 +1,45 @@
+{
+  "aggregate": {
+    "previous_ratio": 4.3353540026149755,
+    "new_ratio": 3.757334298278494,
+    "speedup_percent": 15.38377100491999,
+    "speedup_interval95": [
+      1.1417539681434865,
+      1.1661163805671295
+    ]
+  },
+  "programs": {
+    "floyd-warshall": {
+      "previous_ratio": 7.654888012730857,
+      "new_ratio": 7.386111599220498,
+      "speedup_percent": 3.6389433046032593,
+      "speedup_interval95": [
+        1.0233456000896484,
+        1.0466672086535334
+      ]
+    },
+    "fdtd-2d": {
+      "previous_ratio": 7.033359559725846,
+      "new_ratio": 6.623757380046052,
+      "speedup_percent": 6.183834282845457,
+      "speedup_interval95": [
+        1.0477813462672871,
+        1.0781651054121053
+      ]
+    },
+    "syrk": {
+      "previous_ratio": 1.5134637904612485,
+      "new_ratio": 1.0842245308541576,
+      "speedup_percent": 39.5895174285472,
+      "speedup_interval95": [
+        1.3564191994685266,
+        1.4367527291630569
+      ]
+    }
+  },
+  "coverage": 3,
+  "population": 3,
+  "observations": 216,
+  "observations_sha256": "43cd66a58929ca2ec389fcae200be0dbc99f8a8cd24783875a1bb1a2d800d7f5",
+  "plan_sha256": "0450d50850470f42ea0e6733d6d4b0d426651644ef4ee575458b3a54a41ca61b"
+}

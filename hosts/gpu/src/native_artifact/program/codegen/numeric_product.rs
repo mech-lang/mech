@@ -157,6 +157,75 @@ pub(in crate::native_artifact::program) fn emit(
         done,
     );
 }
+/// A right transpose leaves its rows contiguous in reduction order. Two
+/// output columns consume the same left row without materializing the view.
+pub(in crate::native_artifact::program) fn emit_right_transpose(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    [rows, columns, inner]: [Value; 3],
+    borrowed: Value,
+    done: Block,
+) {
+    let dense = b.create_block();
+    let tiled = b.create_block();
+    let single_column = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, 1);
+    let single_term = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, inner, 1);
+    let contiguous = b.ins().bor(single_column, single_term);
+    let materialized = b.ins().icmp_imm(IntCC::Equal, borrowed, 0);
+    let canonical = b.ins().bor(contiguous, materialized);
+    b.ins().brif(canonical, dense, &[], tiled, &[]);
+    b.switch_to_block(dense);
+    let count = b.ins().imul(rows, columns);
+    emit(b, left, right, output, count, columns, inner, true, true, false, done);
+
+    b.switch_to_block(tiled);
+    let pitch = b.ins().imul_imm(inner, 8);
+    let row_loop = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(row_loop, types::I64);
+    }
+    b.ins().brif(rows, row_loop, &[left.into(), output.into(), rows.into()], done, &[]);
+    b.switch_to_block(row_loop);
+    let [left, output, rows] = <[Value; 3]>::try_from(b.block_params(row_loop)).unwrap();
+    let column_loop = b.create_block();
+    let tail = b.create_block();
+    let advance = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(column_loop, types::I64);
+        b.append_block_param(tail, types::I64);
+    }
+    b.ins().jump(column_loop, &[right.into(), output.into(), columns.into()]);
+    b.switch_to_block(column_loop);
+    let [column, destination, remaining] = <[Value; 3]>::try_from(b.block_params(column_loop)).unwrap();
+    let next_column = b.ins().iadd(column, pitch);
+    let [first, second] =
+        paired_terms::emit_contiguous_rows(b, [column, next_column], left, inner, true);
+    b.ins().store(MemFlags::new(), first, destination, 0);
+    b.ins().store(MemFlags::new(), second, destination, 8);
+    let column = b.ins().iadd(next_column, pitch);
+    let destination = b.ins().iadd_imm(destination, 16);
+    let remaining = b.ins().iadd_imm(remaining, -2);
+    let paired = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    let next = [column.into(), destination.into(), remaining.into()];
+    b.ins().brif(paired, column_loop, &next, tail, &next);
+    b.switch_to_block(tail);
+    let [column, destination, remaining] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
+    let last = b.create_block();
+    b.ins().brif(remaining, last, &[], advance, &[]);
+    b.switch_to_block(last);
+    let value = paired_terms::emit_contiguous(b, left, column, inner, true);
+    b.ins().store(MemFlags::new(), value, destination, 0);
+    b.ins().jump(advance, &[]);
+    b.switch_to_block(advance);
+    let width = b.ins().imul_imm(columns, 8);
+    let left = b.ins().iadd(left, pitch);
+    let output = b.ins().iadd(output, width);
+    let rows = b.ins().iadd_imm(rows, -1);
+    b.ins().brif(rows, row_loop, &[left.into(), output.into(), rows.into()], done, &[]);
+}
+
 /// In a dense automatic chain, each admitted left term can serve four
 /// neighboring output columns within the existing row tile.
 pub(in crate::native_artifact::program) fn emit_buffered_chain(

@@ -3,9 +3,10 @@
 use super::super::{
     numeric_binary::address,
     numeric_dot_core::{self, Stream},
+    numeric_map_dots::paired_terms,
     numeric_product_epilogues::not_nan,
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::{FloatCC, IntCC}, types};
 use cranelift_frontend::FunctionBuilder;
 
 struct Gram {
@@ -196,4 +197,99 @@ pub(in crate::native_artifact::program) fn emit(
     super::emit(
         b, input, input, output, count, columns, inner, true, true, true, done,
     );
+}
+
+/// Same-source proof for A ** A' over row-major input storage. Each ordered
+/// dot contributes two symmetric cells while the result is still private.
+pub(in crate::native_artifact::program) fn emit_row_gram(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    [rows, columns, inner]: [Value; 3],
+    borrowed: Value,
+    done: Block,
+) {
+    let ordinary = b.create_block();
+    let symmetric = b.create_block();
+    let enough_rows = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, rows, 2);
+    let enough_terms = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, inner, 2);
+    let suitable = b.ins().band(enough_rows, enough_terms);
+    let suitable = b.ins().band(suitable, borrowed);
+    b.ins().brif(suitable, symmetric, &[], ordinary, &[]);
+
+    b.switch_to_block(symmetric);
+    let row_bytes = b.ins().imul_imm(columns, 8);
+    let input_pitch = b.ins().imul_imm(inner, 8);
+    let two_rows = b.ins().iadd(row_bytes, row_bytes);
+    let zero = b.ins().iconst(types::I64, 0);
+    let row_loop = b.create_block();
+    for _ in 0..4 {
+        b.append_block_param(row_loop, types::I64);
+    }
+    b.ins().jump(row_loop, &[zero.into(), left.into(), output.into(), output.into()]);
+    b.switch_to_block(row_loop);
+    let [row, row_input, lower, mirror] = <[Value; 4]>::try_from(b.block_params(row_loop)).unwrap();
+    let diagonal = paired_terms::emit_contiguous(b, row_input, row_input, inner, true);
+    let diagonal_address = address(b, lower, row);
+    b.ins().store(MemFlags::new(), diagonal, diagonal_address, 0);
+
+    let pairs = b.create_block();
+    let tail = b.create_block();
+    let advance = b.create_block();
+    for _ in 0..4 {
+        b.append_block_param(pairs, types::I64);
+        b.append_block_param(tail, types::I64);
+    }
+    let has_pair = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, row, 2);
+    let first = [right.into(), lower.into(), mirror.into(), row.into()];
+    b.ins().brif(has_pair, pairs, &first, tail, &first);
+    b.switch_to_block(pairs);
+    let [column, lower_at, mirror_at, remaining] =
+        <[Value; 4]>::try_from(b.block_params(pairs)).unwrap();
+    let next_column = b.ins().iadd(column, input_pitch);
+    let [first, second] =
+        paired_terms::emit_contiguous_rows(b, [column, next_column], row_input, inner, true);
+    // A reflected product can carry a different NaN payload. The ordinary
+    // right view overwrites every result cell in source operand order.
+    let valid_first = b.ins().fcmp(FloatCC::Ordered, first, first);
+    let valid_second = b.ins().fcmp(FloatCC::Ordered, second, second);
+    let valid = b.ins().band(valid_first, valid_second);
+    let store = b.create_block();
+    b.ins().brif(valid, store, &[], ordinary, &[]);
+    b.switch_to_block(store);
+    b.ins().store(MemFlags::new(), first, lower_at, 0);
+    b.ins().store(MemFlags::new(), second, lower_at, 8);
+    b.ins().store(MemFlags::new(), first, mirror_at, 0);
+    let reflected = b.ins().iadd(mirror_at, row_bytes);
+    b.ins().store(MemFlags::new(), second, reflected, 0);
+    let column = b.ins().iadd(next_column, input_pitch);
+    let lower_at = b.ins().iadd_imm(lower_at, 16);
+    let mirror_at = b.ins().iadd(mirror_at, two_rows);
+    let remaining = b.ins().iadd_imm(remaining, -2);
+    let paired = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    let next = [column.into(), lower_at.into(), mirror_at.into(), remaining.into()];
+    b.ins().brif(paired, pairs, &next, tail, &next);
+    b.switch_to_block(tail);
+    let [column, lower_at, mirror_at, remaining] =
+        <[Value; 4]>::try_from(b.block_params(tail)).unwrap();
+    let last = b.create_block();
+    b.ins().brif(remaining, last, &[], advance, &[]);
+    b.switch_to_block(last);
+    let value = paired_terms::emit_contiguous(b, row_input, column, inner, true);
+    not_nan(b, value, false, ordinary);
+    b.ins().store(MemFlags::new(), value, lower_at, 0);
+    b.ins().store(MemFlags::new(), value, mirror_at, 0);
+    b.ins().jump(advance, &[]);
+
+    b.switch_to_block(advance);
+    let next_row = b.ins().iadd_imm(row, 1);
+    let row_input = b.ins().iadd(row_input, input_pitch);
+    let lower = b.ins().iadd(lower, row_bytes);
+    let mirror = b.ins().iadd_imm(mirror, 8);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next_row, rows);
+    b.ins().brif(more, row_loop, &[next_row.into(), row_input.into(), lower.into(), mirror.into()], done, &[]);
+
+    b.switch_to_block(ordinary);
+    super::emit_right_transpose(b, left, right, output, [rows, columns, inner], borrowed, done);
 }

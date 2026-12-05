@@ -1,6 +1,6 @@
 //! Compile-time diagnostics for the exact source candidates considered by the compact emitter.
 use super::{Layout, Operation, PreparedNativeProgram};
-use crate::native_artifact::program::prepare::{readonly_numeric, tail::Region};
+use crate::native_artifact::program::prepare::{numeric_prefix, readonly_numeric, tail::Region};
 use mech_engine::native_artifact::NativeControlLoop;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -17,6 +17,18 @@ fn complete_proof_refusal(
         &meta.scalar_aggregates,
         &meta.calls,
         &meta.visits,
+    )
+    .err()
+}
+
+fn prefix_refusal(
+    prepared: &PreparedNativeProgram,
+    tail: &mech_engine::native_artifact::NativeTailLoop,
+) -> Option<&'static str> {
+    let meta = prepared.metadata();
+    numeric_prefix::derive(
+        &prepared.plan().facts(), tail, &meta.buffer_frames, &meta.scalar_aggregates,
+        &meta.calls, &meta.visits,
     )
     .err()
 }
@@ -81,6 +93,7 @@ pub(in crate::native_artifact::program::compact) fn complete_phase_diagnostics(
             "proof_kind":"source tail outside closed-tail inventory", "selected":false,
             "rejection":"no closed-tail region available to compact phase emission",
             "complete_numeric_refusal":complete_proof_refusal(prepared,tail),
+            "tagged_prefix_refusal":prefix_refusal(prepared,tail),
         }));
     }
 }

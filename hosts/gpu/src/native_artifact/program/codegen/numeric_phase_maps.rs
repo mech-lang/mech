@@ -81,6 +81,13 @@ pub(super) fn transactional_cell<'p>(
     super::numeric_map_dots::SameCell<'p>,
 )> {
     let mask = transactional_mask(plan, proof, replacement)?;
+    Some((mask, same_cell(plan, replacement)?))
+}
+
+fn same_cell<'p>(
+    plan: &'p Plan,
+    replacement: &'p Replacement,
+) -> Option<super::numeric_map_dots::SameCell<'p>> {
     let mut targets = replacement
         .arrays
         .iter()
@@ -90,9 +97,7 @@ pub(super) fn transactional_cell<'p>(
     if targets.next().is_some() {
         return None;
     }
-    let authority =
-        super::numeric_map_dots::SameCell::derive(plan, &replacement.source.region, matrix)?;
-    Some((mask, authority))
+    super::numeric_map_dots::SameCell::derive(plan, &replacement.source.region, matrix)
 }
 
 fn require(b: &mut FunctionBuilder<'_>, good: cranelift_codegen::ir::Value, miss: Block) {
@@ -207,10 +212,15 @@ pub(super) fn emit_private_bank(
     }) else {
         return Ok(None);
     };
-    let same_cell = if let Some((mask, cell)) = (masked_maps && affine_cells && first == 1)
-        .then(|| transactional_cell(plan, proof, replacement)).flatten()
-    {
-        Some((mask, cell))
+    let cell = if masked_maps && affine_cells && first == 1 {
+        transactional_cell(plan, proof, replacement)
+            .map(|(mask, cell)| (Some(mask), cell))
+            .or_else(|| same_cell(plan, replacement).map(|cell| (None, cell)))
+    } else {
+        None
+    };
+    let same_cell = if cell.is_some() {
+        cell
     } else {
         if replacement.arrays.contains(&target)
             || (masked_maps && (Mask::derive(plan, proof, replacement).is_some()
@@ -236,21 +246,28 @@ pub(super) fn emit_private_bank(
     // Both routes write unpublished storage. A checked miss can leave partial
     // writes here because the entire staged phase is abandoned before replay.
     let placement = if let Some((mask, cell)) = same_cell {
-        if emit_private_column_copy(b, &mask, &cell, matrices, &captures, destination) {
+        if mask.as_ref().is_some_and(|mask| {
+            emit_private_column_copy(b, mask, &cell, matrices, &captures, destination)
+        }) {
             DirectMap::ColumnCopy
         } else {
             let domain = compound_domains.then(|| Domain::derive(plan, proof, replacement))
-                .flatten().filter(|domain| domain.strictly_refines(Some(&mask)));
+                .flatten()
+                .filter(|domain| domain.base() == target && domain.strictly_refines(mask.as_ref()));
             let selection = if let Some(domain) = &domain {
-                super::numeric_map::selection::Selection::compound(b, domain, Some(&mask), &captures)?
+                Some(super::numeric_map::selection::Selection::compound(
+                    b, domain, mask.as_ref(), &captures,
+                )?)
             } else {
-                super::numeric_map::selection::Selection::new(b, &mask, &captures)?
+                mask.as_ref().map(|mask| {
+                    super::numeric_map::selection::Selection::new(b, mask, &captures)
+                }).transpose()?
             };
-            let initialized = b.ins().iconst(types::I64, 1);
+            let initialized = selection.as_ref().map(|_| b.ins().iconst(types::I64, 1));
             super::numeric_phase_reductions::emit_region_transactional(
                 b, &source.region, plan, first, count, matrices, &captures,
                 typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
-                Some(&selection), Some(initialized), &cell, miss, None,
+                selection.as_ref(), initialized, &cell, miss, None,
             )?;
             DirectMap::SameCell
         }
@@ -271,6 +288,62 @@ pub(super) fn emit_private_bank(
     let initialized = b.ins().iconst(types::I64, 1);
     words.write(b, shadow + proof.private_flag(target), initialized);
     Ok(Some(placement))
+}
+
+/// Evaluate every cell from the old view into its disjoint alternating bank.
+pub(super) fn emit_alternating(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    replacement: &Replacement,
+    plan: &Plan,
+    controls: [bool; 3],
+    banks: Option<&BankViews>,
+    miss: Block,
+) -> Result<(), NativeCompileError> {
+    let source = &replacement.source;
+    let target = replacement.target;
+    let view = shadow + proof.view(target);
+    let spare = shadow + proof.map_bank(target).ok_or_else(|| backend("alternating map has no bank"))?;
+    let old = words.read(b, view);
+    let new = words.read(b, spare);
+    let (matrices, admitted) = child_views(
+        b, words, shadow, plan, proof, &replacement.arrays,
+        &source.region.matrices, None, banks,
+    )?;
+    let matrices = FoldViews { words: &matrices, admitted: &admitted };
+    let captures = source.region.captures.iter()
+        .map(|&value| (value, words.read(b, value as usize)))
+        .collect::<BTreeMap<_, _>>();
+    let first = words.read(b, source.first as usize);
+    let count = b.ins().iconst(types::I64, source.count as i64);
+    let bytes = b.ins().iconst(types::I64, (source.elements * 8) as i64);
+    let [typed_folds, ordered_dots, affine_cells] = controls;
+    super::numeric_phase_reductions::emit_region_with_selection(
+        b, &source.region, plan, first, count, matrices, &captures,
+        typed_folds, ordered_dots, affine_cells, Some((new, bytes)), None, None, miss,
+    )?;
+    words.write(b, view, new);
+    words.write(b, spare, old);
+    Ok(())
+}
+
+pub(super) fn settle_alternating(
+    b: &mut FunctionBuilder<'_>,
+    current: Value,
+    owned: Value,
+    bytes: u32,
+) -> Result<(), NativeCompileError> {
+    let copy = b.create_block();
+    let done = b.create_block();
+    let temporary = b.ins().icmp(IntCC::NotEqual, current, owned);
+    b.ins().brif(temporary, copy, &[], done, &[]);
+    b.switch_to_block(copy);
+    publish_complete(b, current, owned, 8, bytes, &mut Vec::new())?;
+    b.ins().jump(done, &[]);
+    b.switch_to_block(done);
+    Ok(())
 }
 
 pub(super) fn emit(

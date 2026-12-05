@@ -436,13 +436,21 @@ fn output(
     }
     (used.len() == nodes.len()).then_some(*value)
 }
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum TransposeOperand {
+    Left,
+    #[cfg(feature = "canonical-native-program")]
+    Right,
+}
+
 fn discover(
     plan: &Plan,
     facts: &Facts<'_>,
     operators: &Layout,
     entry: u32,
-    view: bool,
+    transpose: Option<TransposeOperand>,
 ) -> Option<Candidate> {
+    let view = transpose.is_some();
     let first = operators.at(entry as usize)?.kind;
     if if view {
         !matches!(first, Kind::Transpose { .. })
@@ -539,9 +547,14 @@ fn discover(
                     }
                     independent_product = true;
                 }
-                if view {
+                if let Some(side) = transpose {
+                    let (viewed, other) = match side {
+                        TransposeOperand::Left => (left, right),
+                        #[cfg(feature = "canonical-native-program")]
+                        TransposeOperand::Right => (right, left),
+                    };
                     match nodes.len() {
-                        1 if matches!(
+                        1 if side == TransposeOperand::Left && matches!(
                             (left, right),
                             (Source::External(_), Source::External(_))
                         ) =>
@@ -549,7 +562,7 @@ fn discover(
                             // A separate ordered product may feed the transpose consumer.
                             independent_product = true;
                         }
-                        1 if left != Source::Node(0) || !matches!(right, Source::External(_)) => {
+                        1 if viewed != Source::Node(0) || !matches!(other, Source::External(_)) => {
                             break;
                         }
                         2 if independent_product => {
@@ -711,10 +724,20 @@ fn discover(
     best
 }
 pub(in crate::native_artifact) fn derive(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
-    derive_kind(plan, operators, false)
+    derive_kind(plan, operators, None)
 }
+
 pub(in crate::native_artifact) fn derive_views(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
-    derive_kind(plan, operators, true)
+    derive_transposes(plan, operators, TransposeOperand::Left)
+}
+
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) fn derive_right_views(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
+    derive_transposes(plan, operators, TransposeOperand::Right)
+}
+
+fn derive_transposes(plan: &Plan, operators: &Layout, side: TransposeOperand) -> Vec<Candidate> {
+    derive_kind(plan, operators, Some(side))
         .into_iter()
         .filter(|recipe| {
             // The view does not replace an already longer arithmetic fusion with
@@ -733,7 +756,7 @@ pub(in crate::native_artifact) fn derive_views(plan: &Plan, operators: &Layout) 
         })
         .collect()
 }
-fn derive_kind(plan: &Plan, operators: &Layout, view: bool) -> Vec<Candidate> {
+fn derive_kind(plan: &Plan, operators: &Layout, transpose: Option<TransposeOperand>) -> Vec<Candidate> {
     let mut covered = BTreeSet::new();
     (0..plan.blocks().len())
         .filter_map(|at| {
@@ -742,7 +765,7 @@ fn derive_kind(plan: &Plan, operators: &Layout, view: bool) -> Vec<Candidate> {
                 &plan.facts(),
                 operators,
                 u32::try_from(at).ok()?,
-                view,
+                transpose,
             )
         })
         .filter(|recipe| {

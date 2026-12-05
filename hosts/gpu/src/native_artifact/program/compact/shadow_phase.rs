@@ -31,6 +31,7 @@ pub(super) struct ProjectionSeed {
 
 pub(in crate::native_artifact) struct ShadowPhase {
     pub terminal: usize,
+    pub direct_result: Option<usize>,
     pub banks: Vec<Bank>,
     pub local_bytes: u32,
     pub projection: Option<ProjectionConsumers>,
@@ -39,10 +40,9 @@ pub(in crate::native_artifact) struct ShadowPhase {
 }
 
 impl ShadowPhase {
-    pub(super) fn derive(plan: &Plan, proof: &Proof) -> Option<Self> {
+    pub(super) fn derive(plan: &Plan, proof: &Proof, exit: usize) -> Option<Self> {
         let phase = proof.phase.as_ref()?;
-        if !matches!(proof.result, ResultRecipe::Unreachable)
-            || proof.tagged.as_ref()?.prefix.is_none()
+        if proof.tagged.as_ref()?.prefix.is_none()
             || phase.loops.len() != 1
             || !phase.cold.is_empty()
             || !proof.prepaid_sites.is_empty()
@@ -55,19 +55,32 @@ impl ShadowPhase {
             .actions
             .iter()
             .filter_map(|(site, action)| matches!(action, Operation::Fallback).then_some(*site));
-        let terminal = terminals.next()?;
+        let fallback = terminals.next();
         if terminals.next().is_some() {
             return None;
         }
-        let mut exits = proof.exits.iter().filter(|exit| exit.to == terminal);
-        let returned = exits.next()?;
-        if exits.next().is_some()
-            || returned.retire_carrier
-            || !returned.frames.is_empty()
-            || returned.kind != ExitKind::Unsupported
-        {
-            return None;
-        }
+        let direct_result = proof.result.direct_array();
+        let (terminal, returned_roots) = if let Some(array) = direct_result {
+            if fallback.is_some() {
+                return None;
+            }
+            (exit, BTreeSet::from([array]))
+        } else {
+            if !matches!(proof.result, ResultRecipe::Unreachable) {
+                return None;
+            }
+            let terminal = fallback?;
+            let mut exits = proof.exits.iter().filter(|exit| exit.to == terminal);
+            let returned = exits.next()?;
+            if exits.next().is_some()
+                || returned.retire_carrier
+                || !returned.frames.is_empty()
+                || returned.kind != ExitKind::Unsupported
+            {
+                return None;
+            }
+            (terminal, returned.aliases.iter().map(|&(_, root)| root).collect())
+        };
         let carried: BTreeSet<_> = proof
             .arrays
             .iter()
@@ -78,7 +91,6 @@ impl ShadowPhase {
             .collect();
         // Every staged owner must reach at least one canonical terminal lane.
         // A marker for a local shadow must never escape into the root packet.
-        let returned_roots: BTreeSet<_> = returned.aliases.iter().map(|&(_, root)| root).collect();
         if carried.is_empty() || carried != returned_roots {
             return None;
         }
@@ -86,7 +98,7 @@ impl ShadowPhase {
         let summaries: BTreeSet<_> = phase.summaries.iter().map(|summary| summary.site).collect();
         if !proof.exits.iter().all(|exit| {
             exit.kind == ExitKind::Unsupported
-                && (exit.to == terminal || summaries.contains(&exit.to))
+                && (fallback == Some(exit.to) || summaries.contains(&exit.to))
         }) {
             return None;
         }
@@ -215,6 +227,7 @@ impl ShadowPhase {
         });
         Some(Self {
             terminal,
+            direct_result,
             banks,
             local_bytes,
             projection,

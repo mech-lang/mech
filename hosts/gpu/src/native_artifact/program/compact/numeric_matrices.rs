@@ -33,7 +33,9 @@ pub(super) mod inverse;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ProductView {
     BorrowedTranspose,
+    BorrowedRightTranspose,
     TransposedLeftOperand,
+    SameSourceRightGram,
     SameSourceGram { diagonal_fill: Option<u64> },
 }
 
@@ -48,10 +50,21 @@ pub(super) fn product_views(
     phases: &[&Phase],
     owns_site: impl Fn(usize) -> bool,
 ) -> (BTreeMap<usize, ProductView>, Vec<serde_json::Value>) {
+    let operators = &prepared.metadata().numeric_binary;
+    let right_views: BTreeMap<_, _> =
+        crate::native_artifact::program::prepare::numeric_product_epilogues::derive_right_views(
+            prepared.plan(), operators,
+        )
+        .into_iter()
+        .map(|proof| (proof.entry as usize, proof))
+        .collect();
     let mut views = BTreeMap::new();
     let mut decisions = Vec::new();
     for entry in 0..actions.len() {
-        let Some(proof) = prepared.metadata().numeric_binary.transpose_epilogue(entry) else {
+        let Some(proof) = operators.transpose_epilogue(entry)
+            .filter(|proof| proof.product_index().is_some())
+            .or_else(|| right_views.get(&entry))
+        else {
             continue;
         };
         let Some(ordinal) = proof.product_index() else {
@@ -59,9 +72,12 @@ pub(super) fn product_views(
         };
         let view = &proof.nodes[0];
         let product = &proof.nodes[ordinal];
+        let transposed_rhs = match product.inputs {
+            [ProductSource::Node(0), other] if other != ProductSource::Node(0) => false,
+            [other, ProductSource::Node(0)] if other != ProductSource::Node(0) => true,
+            _ => continue,
+        };
         if !proof.elided_values.contains(&view.output.get())
-            || product.inputs[0] != ProductSource::Node(0)
-            || product.inputs[1] == ProductSource::Node(0)
             || proof.nodes.iter().enumerate().skip(1).any(|(index, node)| {
                 index != ordinal && node.operands().contains(&ProductSource::Node(0))
             })
@@ -108,16 +124,29 @@ pub(super) fn product_views(
             // Match both operands to the exact same source in this transpose-
             // product pair. Equal data, equal shapes or runtime aliases of
             // distinct source values do not establish the required identity.
-            let same_source = view.inputs[0] == product.inputs[1];
+            let other = product.inputs[usize::from(!transposed_rhs)];
+            let same_source = view.inputs[0] == other;
+            if transposed_rhs && !same_source {
+                continue;
+            }
             let mut decision = serde_json::json!({"producer":producer,"consumer":consumer,"selected":true});
-            let consumer_view = if same_source {
+            let consumer_view = if transposed_rhs {
+                decision["transposed_operand"] = "right".into();
+                decision["symmetric_product"] = true.into();
+                ProductView::SameSourceRightGram
+            } else if same_source {
                 decision["symmetric_product"] = true.into();
                 ProductView::SameSourceGram { diagonal_fill: None }
             } else {
                 ProductView::TransposedLeftOperand
             };
             decisions.push(decision);
-            views.insert(producer, ProductView::BorrowedTranspose);
+            let producer_view = if transposed_rhs {
+                ProductView::BorrowedRightTranspose
+            } else {
+                ProductView::BorrowedTranspose
+            };
+            views.insert(producer, producer_view);
             views.insert(consumer, consumer_view);
         }
     }
@@ -497,6 +526,7 @@ pub(super) fn emit(
     operands: &[Source],
     output: Source,
     view: Option<ProductView>,
+    right_loan: Option<Value>,
     paired: Option<Value>,
     reuse_dividend: Option<FuncRef>,
     error: Block,
@@ -558,7 +588,8 @@ pub(super) fn emit(
             return Ok(());
         }
         let dynamic = operation.shape.iter().any(|axis| matches!(axis, Axis::Parameter { .. }));
-        if paired.is_some() || dynamic {
+        let right_view = right_loan.filter(|_| view == Some(ProductView::BorrowedRightTranspose));
+        if paired.is_some() || dynamic || right_view.is_some() {
             let mut contiguous = if dynamic {
                 let narrow_rows = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, rows, 1);
                 let narrow_columns = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, 1);
@@ -566,8 +597,8 @@ pub(super) fn emit(
             } else {
                 b.ins().iconst(types::I8, 0)
             };
-            if let Some(paired) = paired {
-                contiguous = b.ins().bor(contiguous, paired);
+            if let Some(borrowed) = paired.or(right_view) {
+                contiguous = b.ins().bor(contiguous, borrowed);
             }
             let borrowed = b.create_block();
             let materialize = b.create_block();
@@ -617,6 +648,11 @@ pub(super) fn emit(
             if let Some(ProductView::SameSourceGram { diagonal_fill }) = view {
                 numeric_product::gram::emit(
                     b, left.data, result[0], count, columns, left.columns, diagonal_fill, done,
+                );
+            } else if view == Some(ProductView::SameSourceRightGram) {
+                numeric_product::gram::emit_row_gram(
+                    b, left.data, right.data, result[0], [rows, columns, left.columns],
+                    right_loan.expect("paired right-transpose admission"), done,
                 );
             } else {
                 numeric_product::emit(

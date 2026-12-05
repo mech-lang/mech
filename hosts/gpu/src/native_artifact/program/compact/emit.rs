@@ -875,6 +875,9 @@ fn define_entry<M: Module>(
         };
         let reuse_dividends = !partitioned && !is_helper && automatic.is_none()
             && division_reuses.iter().any(Option::is_some);
+        let right_transposes = product_views.values().any(|view| {
+            *view == super::numeric_matrices::ProductView::SameSourceRightGram
+        });
         let checked_symbol = if matches!(input_ownership, InputOwnership::OwnedFallback) {
             OWNED_ENTRY_FALLBACK
         } else if automatic.is_some() {
@@ -1088,9 +1091,16 @@ fn define_entry<M: Module>(
                 module, &mut b, zero, prepared, &flow, layout, actions, &owner_flow, &phases,
                 &product_views, worker.is_none() && !partitioned,
             )?;
-            let source_allocations = reuse_dividends.then(|| {
+            let source_allocations = (reuse_dividends || right_transposes).then(|| {
                 super::arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)
             }).transpose()?.map(|id| module.declare_func_in_func(id, b.func));
+            let right_loan = source_allocations.filter(|_| right_transposes).map(|mode| {
+                // Heap mode remains fixed from the producer to the consumer.
+                let heap = arrays.as_ref().expect("right-transpose heap").heap;
+                let call = b.ins().call(mode, &[heap]);
+                let bounded = b.inst_results(call)[0];
+                b.ins().icmp_imm(IntCC::Equal, bounded, 0)
+            });
             let histogram = shared
                 .histogram
                 .map(|id| module.declare_func_in_func(id, b.func));
@@ -1462,7 +1472,7 @@ fn define_entry<M: Module>(
                     }
                 }
                 let reuse_dividend = source_allocations
-                    .filter(|_| private.is_none() && division_reuses[site].is_some());
+                    .filter(|_| reuse_dividends && private.is_none() && division_reuses[site].is_some());
                 let result_storage = buffer_results[site].or(reuse_dividend.and(division_reuses[site]));
                 let observed_source = if observe {
                     result_storage.map(|(source, destination, allowed)| {
@@ -1612,6 +1622,7 @@ fn define_entry<M: Module>(
                             operands,
                             *output,
                             product_views.get(&site).copied(),
+                            right_loan,
                             paired,
                             reuse_dividend,
                             error,
