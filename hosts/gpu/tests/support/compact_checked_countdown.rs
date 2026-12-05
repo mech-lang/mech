@@ -61,11 +61,44 @@ walk(data<[u16]>, remaining<u64>, stop<bool>) => (out<u64>) :=
 walk(input<[u16]>, 1u64, stop<bool>)
 "#;
 
-const PROGRAMS: [(&str, &str); 4] = [
+const DATA_CONTROLLED: &str = r#"+> sequence
+walk(xs<[u16]>, remaining<u64>, total<u64>) => (out<u64>) :=
+  row := [x | x <- xs, x != 0u16]
+  n := sequence/length(row)
+  sum := total + n
+  nonempty := n != 0u64
+  next := (nonempty? | true => remaining - 1u64 | false => remaining)
+  out := ((nonempty && (next != 0u64))? | true => walk(xs, next, sum) | false => sum).
+walk(input<[u16]>, 2u64, 0u64)
+"#;
+const DATA_LENGTH: &str = r#"+> sequence
+walk(xs<[u16]>, remaining<u64>, total<u64>) => (out<u64>) :=
+  row := [x | x <- xs, x != 0u16]
+  n := sequence/length(row)
+  sum := total + n
+  nonempty := n != 0u64
+  next := (nonempty? | true => remaining - 1u64 | false => remaining)
+  out := ((nonempty && (next != 0u64))? | true => walk(xs, next, sum) | false => sum).
+walk(input<[u16]>, sequence/length(seed<[u16]>), 0u64)
+"#;
+const ADDITION: &str = r#"+> sequence
+walk(xs<[u64]>, remaining<u64>, total<u64>) => (out<u64>) :=
+  row := [x + remaining | x <- xs]
+  n := sequence/length(row)
+  first := ((n == 0u64)? | true => 0u64 | false => row[1u64])
+  sum := total + first
+  out := ((remaining == 0u64)? | true => sum | false => walk(xs, remaining - 1u64, sum)).
+walk(input<[u64]>, remaining<u64>, 0u64)
+"#;
+
+const PROGRAMS: [(&str, &str); 7] = [
     ("countdown_direct", DIRECT),
     ("countdown_conditional", CONDITIONAL),
     ("countdown_continuing", CONTINUING),
     ("countdown_literal", LITERAL),
+    ("countdown_data", DATA_CONTROLLED),
+    ("countdown_data_length", DATA_LENGTH),
+    ("countdown_addition", ADDITION),
 ];
 const MAP: &str = "[value + 1u64 | value <- input<[u64]>]\n";
 
@@ -233,9 +266,51 @@ fn schedule(name: &str, artifact: &ProgramArtifact, words: &[u64], out: &mut Str
                 &[(2, 4)],
             );
         }
+        "countdown_data" => {
+            normal(
+                &[("input", "CompactInput::u16_row(&[1, 0])")],
+                2,
+                9,
+                &[(2, 4)],
+            );
+            normal(&[("input", "CompactInput::u16_row(&[0])")], 0, 6, &[(2, 2)]);
+        }
+        "countdown_data_length" => {
+            for (data, seed, expected, visits, payload) in [
+                ("&[1, 0]", "&[8, 9]", 2, 9, 4),
+                ("&[0]", "&[8, 9]", 0, 6, 2),
+                ("&[0]", "&[]", 0, 2, 2),
+            ] {
+                let data = format!("CompactInput::u16_row({data})");
+                let seed = format!("CompactInput::u16_row({seed})");
+                normal(
+                    &[("input", &data), ("seed", &seed)],
+                    expected,
+                    visits,
+                    &[(2, payload)],
+                );
+            }
+        }
+        "countdown_addition" => {
+            for (rank, expected, visits) in [
+                ("CompactInput::u64(2)", 9, 9),
+                ("CompactInput::u64(1)", 5, 6),
+                ("CompactInput::u64(0)", 2, 3),
+            ] {
+                normal(
+                    &explicit("CompactInput::u64_row(&[2, 3])", rank),
+                    expected,
+                    visits,
+                    &[(8, 16)],
+                );
+            }
+        }
         _ => unreachable!(),
     }
-    if matches!(name, "countdown_direct" | "countdown_literal") {
+    if matches!(
+        name,
+        "countdown_direct" | "countdown_literal" | "countdown_data_length" | "countdown_addition"
+    ) {
         let plan = lower_native_program_artifact_with_definition_table_limit(
             artifact,
             &mech_stdlib::source_catalog(),
@@ -251,7 +326,19 @@ fn schedule(name: &str, artifact: &ProgramArtifact, words: &[u64], out: &mut Str
                 Action::Scalar(Scalar::Primitive {
                     op: NativeScalarOp::U64Sub,
                     ..
-                }) => name == "countdown_literal",
+                }) => matches!(name, "countdown_literal" | "countdown_data_length"),
+                Action::Scalar(Scalar::Primitive {
+                    op: NativeScalarOp::U64Add,
+                    ..
+                }) => {
+                    name == "countdown_addition"
+                        && b.iteration().is_some_and(|id| {
+                            matches!(
+                                plan.iterations()[id as usize],
+                                mech_engine::native_artifact::NativeControlLoop::Tail(_)
+                            )
+                        })
+                }
                 _ => false,
             })
             .unwrap();
@@ -267,13 +354,36 @@ fn schedule(name: &str, artifact: &ProgramArtifact, words: &[u64], out: &mut Str
                     "CompactInput::u64(4)"
                 )),
             ));
-        } else {
+        } else if name == "countdown_addition" {
             out.push_str(&format!(
-                "arithmetic_underflow(bind!(mech_compact_{name}_v1), &[{}], {site}, &{words:?});\n",
-                args(&[
-                    ("input", "CompactInput::u16_row(&[1, 2])"),
-                    ("stop", "CompactInput::bool(false)")
-                ]),
+                "later_addition_overflow(bind!(mech_compact_{name}_v1), &[{}], &[{}], {site}, &{words:?});\n",
+                args(&explicit("CompactInput::u64_row(&[1 << 63])", "CompactInput::u64(1)")),
+                args(&explicit("CompactInput::u64_row(&[2, 3])", "CompactInput::u64(1)")),
+            ));
+        } else {
+            let (inputs, visits, payload): (&[(&str, &str)], _, _) = if name == "countdown_literal"
+            {
+                (
+                    &[
+                        ("input", "CompactInput::u16_row(&[1, 2])"),
+                        ("stop", "CompactInput::bool(false)"),
+                    ],
+                    6,
+                    4,
+                )
+            } else {
+                (
+                    &[
+                        ("input", "CompactInput::u16_row(&[1])"),
+                        ("seed", "CompactInput::u16_row(&[])"),
+                    ],
+                    2,
+                    2,
+                )
+            };
+            out.push_str(&format!(
+                "arithmetic_underflow(bind!(mech_compact_{name}_v1), &[{}], {site}, {visits}, {payload}, &{words:?});\n",
+                args(inputs),
             ));
         }
     }

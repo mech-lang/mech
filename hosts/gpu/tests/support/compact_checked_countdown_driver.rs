@@ -144,9 +144,11 @@ fn arithmetic_underflow(
     program: LinkedCompactProgram,
     args: &[CompactInput<'_>],
     site: u64,
+    visits: u64,
+    payload: u64,
     words: &[u64],
 ) {
-    let needed = receipt(&program, args, 6, &[(2, 4)], words);
+    let needed = receipt(&program, args, visits, &[(2, payload)], words);
     let account = ManagedMemoryBudget::new(1024 * 1024);
     let mut meter = NativeWorkMeter::new(needed).unwrap();
     let mut output = None;
@@ -234,6 +236,62 @@ fn later_denial(
     println!(
         "countdown-late-denial status=103426 origin={site} debit={need} payload_headroom=32 prior_capacity={previous} allocated={} freed={} retry_debit={need} retry_allocated={} retry_freed={} retained=0",
         backing.allocated, backing.freed, retry.allocated, retry.freed
+    );
+}
+
+fn later_addition_overflow(
+    program: LinkedCompactProgram,
+    bad: &[CompactInput<'_>],
+    good: &[CompactInput<'_>],
+    site: u64,
+    words: &[u64],
+) {
+    let prior = bind!(mech_compact_map64_v1);
+    let seed = [CompactInput::u64_row(&[6, 8])];
+    let account = ManagedMemoryBudget::new(1024 * 1024);
+    let infra = infrastructure(&account);
+    let first = prior.requirements(&seed).unwrap().work;
+    let denied = receipt(&program, bad, 4, &[(8, 8)], words);
+    let retry = receipt(&program, good, 6, &[(8, 16)], words);
+    let mut meter = NativeWorkMeter::new(first + denied + retry).unwrap();
+    let mut output = None;
+    prior
+        .invoke_into(&seed, &mut meter, &account, Default::default(), &mut output)
+        .unwrap();
+    let prior_charge = account.used_bytes();
+    assert!(prior_charge > 0);
+    let (result, backing) = measured(|| {
+        program.invoke_into(bad, &mut meter, &account, Default::default(), &mut output)
+    });
+    assert_eq!(
+        result,
+        Err(Error::Native {
+            status: 1,
+            origin: site
+        })
+    );
+    assert_eq!(meter.used(), first + denied);
+    assert_eq!(account.used_bytes(), prior_charge);
+    let Some(CompactOutput::U64Row(row)) = &output else {
+        panic!("expected prior row")
+    };
+    assert_eq!(row.as_slice(), &[7, 9]);
+    assert_eq!((row.capacity() * 8) as u64, prior_charge);
+    assert_eq!(backing.allocated as u64, infra + 2 * 32);
+    assert_eq!(backing.allocated, backing.freed);
+    let (result, recovered) = measured(|| {
+        program.invoke_into(good, &mut meter, &account, Default::default(), &mut output)
+    });
+    assert_eq!(result.unwrap().work_charged, retry);
+    scalar(&output, 5);
+    assert_eq!(
+        (meter.used(), account.used_bytes()),
+        (first + denied + retry, 0)
+    );
+    assert_eq!(recovered.allocated + prior_charge as usize, recovered.freed);
+    println!(
+        "countdown-late-addition status=1 origin={site} debit={denied} allocated={} freed={} preserved_charge={prior_charge} retry_debit={retry} retained=0",
+        backing.allocated, backing.freed
     );
 }
 
