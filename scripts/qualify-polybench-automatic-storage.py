@@ -184,6 +184,7 @@ def main():
         if deriche:
             edge_cmd=['rustc','--edition=2024','-C','opt-level=3','-C','panic=abort','-C','link-arg=entry.o',
                       '--cfg','automatic_storage','--cfg','deriche_controls','--cfg','deriche_edges','main.rs','-o','edges']
+            edge_cmd = helper.compact_runtime_link(edge_cmd, obj)
             run(edge_cmd,folder,folder/'edges-link.stdout',folder/'edges-link.stderr')
             run([folder/'edges'],folder,folder/'edges.stdout',folder/'edges.stderr')
             lines=[line.split() for line in (folder/'edges.stdout').read_text().splitlines()]
