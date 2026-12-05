@@ -57,7 +57,7 @@ impl ExactLayout {
     ) -> Result<Ready, NativeCompileError> {
         let zero = b.ins().iconst(types::I64, 0);
         let mut count_difference = zero;
-        let mut axes_difference = b.ins().splat(types::I64X2, zero);
+        let mut axes_difference = None;
         let mut arguments = Vec::with_capacity(plan.inputs.len());
         for port in &plan.inputs {
             let at = port.packet_offset;
@@ -76,12 +76,18 @@ impl ExactLayout {
                 let constant = b.func.dfg.constants.insert(ConstantData::from(bytes));
                 let expected = b.ins().vconst(types::I64X2, constant);
                 let difference = b.ins().bxor(axes, expected);
-                axes_difference = b.ins().bor(axes_difference, difference);
+                axes_difference = Some(axes_difference.map_or(difference, |previous| {
+                    b.ins().bor(previous, difference)
+                }));
             }
         }
-        let count_differs = b.ins().icmp_imm(IntCC::NotEqual, count_difference, 0);
-        let axes_differ = b.ins().vany_true(axes_difference);
-        let difference = b.ins().bor(count_differs, axes_differ);
+        // Reduce the raw differences together so the branch consumes a
+        // single vector truth value.
+        let difference = axes_difference.map_or(count_difference, |axes| {
+            let count = b.ins().splat(types::I64X2, count_difference);
+            let checks = b.ins().bor(axes, count);
+            b.ins().vany_true(checks)
+        });
         let admitted = b.create_block();
         b.ins().brif(difference, mismatch, &[], admitted, &[]);
         b.switch_to_block(admitted);
