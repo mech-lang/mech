@@ -270,7 +270,7 @@ pub(super) fn emit_symmetric_rows(
     count: Value,
     vector: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false)
+    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false, None)
 }
 
 pub(super) const MAX_FULL_ROW_PAIRS: usize = 16;
@@ -286,7 +286,34 @@ pub(super) fn emit_register_tile(
     count: Value,
     adjacent_right_pairs: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs)
+    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs, None)
+}
+
+/// The caller's checked dimensions admit this whole positive reduction.
+pub(super) fn emit_peeled_register_pair(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    columns: i64,
+    inner: i64,
+) -> Vec<Value> {
+    let row_pitch = b.ins().iconst(types::I64, inner * 8);
+    let right_pitch = b.ins().iconst(types::I64, columns * 8);
+    let step = b.ins().iconst(types::I64, 8);
+    let count = b.ins().iconst(types::I64, inner);
+    emit_address_tile(
+        b,
+        Stream { pointer: left, step, vector: false },
+        row_pitch,
+        2,
+        Stream { pointer: right, step: right_pitch, vector: true },
+        (columns / 2) as usize,
+        count,
+        true,
+        false,
+        true,
+        Some(inner),
+    )
 }
 
 /// Shared ordered term for a tile of independent outputs. Each operand view is
@@ -386,6 +413,7 @@ fn emit_address_tile(
     vector: bool,
     stream_rows: bool,
     adjacent_right_pairs: bool,
+    admitted_terms: Option<i64>,
 ) -> Vec<Value> {
     debug_assert!((1..=4).contains(&height));
     debug_assert!(!stream_rows || packs == 1);
@@ -408,13 +436,6 @@ fn emit_address_tile(
         b.append_block_param(body, kind);
         b.append_block_param(done, kind);
     }
-    let initial = vec![identity.into(); height * packs];
-    let mut first = vec![left.pointer.into(), right.pointer.into(), count.into()];
-    first.extend_from_slice(&initial);
-    b.ins().brif(count, body, &first, done, &initial);
-    b.switch_to_block(body);
-    let params = b.block_params(body).to_vec();
-    let [lhs, rhs, remaining] = [params[0], params[1], params[2]];
     let tile = RowTile {
         left,
         row_pitch,
@@ -424,6 +445,27 @@ fn emit_address_tile(
         vector,
         adjacent_right_pairs,
     };
+    if let Some(terms) = admitted_terms {
+        debug_assert!(terms > 0);
+        let first = tile.term(b, left.pointer, right.pointer, &vec![identity; height * packs], stream_rows);
+        if terms == 1 {
+            return first;
+        }
+        let lhs = b.ins().iadd(left.pointer, left.step);
+        let rhs = b.ins().iadd(right.pointer, right.step);
+        let remaining = b.ins().iconst(types::I64, terms - 1);
+        let mut next = vec![lhs.into(), rhs.into(), remaining.into()];
+        next.extend(first.into_iter().map(cranelift_codegen::ir::BlockArg::from));
+        b.ins().jump(body, &next);
+    } else {
+        let initial = vec![identity.into(); height * packs];
+        let mut first = vec![left.pointer.into(), right.pointer.into(), count.into()];
+        first.extend_from_slice(&initial);
+        b.ins().brif(count, body, &first, done, &initial);
+    }
+    b.switch_to_block(body);
+    let params = b.block_params(body).to_vec();
+    let [lhs, rhs, remaining] = [params[0], params[1], params[2]];
     let sums: Vec<_> = tile
         .term(b, lhs, rhs, &params[3..], stream_rows)
         .into_iter()

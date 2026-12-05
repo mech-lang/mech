@@ -228,11 +228,12 @@ impl<'a> Schedule<'a> {
         let row = b.block_params(row_pair)[0];
         let from = b.ins().imul_imm(row, (terms * 8) as i64);
         let left = b.ins().iadd(source, from);
+        let width_value = b.ins().iconst(types::I64, width as i64);
+        let producer_inputs = self.producer.rebased_leaves(b, row, width_value, &leaves);
         let producer = CompactProductCell {
-            ops: &self.producer.epilogue.ops, inputs: &leaves, transposed_left: false,
+            ops: &self.producer.epilogue.ops, inputs: &producer_inputs, transposed_left: false,
         };
-        let terms = b.ins().iconst(types::I64, terms as i64);
-        numeric_product::emit_full_width_pair(b, left, coefficients, scratch, width as i64, terms, &producer, produced);
+        numeric_product::emit_peeled_full_width_pair(b, left, coefficients, scratch, width as i64, terms as i64, &producer, produced);
         b.switch_to_block(produced);
         let columns_value = b.ins().iconst(types::I64, columns as i64);
         let bias = self.consumer.rebased_leaves(b, row, columns_value, &leaves);
@@ -241,8 +242,7 @@ impl<'a> Schedule<'a> {
         };
         let to = b.ins().imul_imm(row, (columns * 8) as i64);
         let destination = b.ins().iadd(output, to);
-        let inner = b.ins().iconst(types::I64, inner as i64);
-        numeric_product::emit_full_width_pair(b, scratch, right, destination, columns as i64, inner, &consumer, written);
+        numeric_product::emit_peeled_full_width_pair(b, scratch, right, destination, columns as i64, inner as i64, &consumer, written);
         b.switch_to_block(written);
         let next = b.ins().iadd_imm(row, 2);
         let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, exact.output[0] as i64);

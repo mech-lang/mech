@@ -361,6 +361,31 @@ pub(in crate::native_artifact::program) fn emit_full_width_pair(
         inner,
         true,
     );
+    store_full_width_pair(b, output, width, &sums, epilogue, done);
+}
+
+pub(in crate::native_artifact::program) fn emit_peeled_full_width_pair(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    width: i64,
+    inner: i64,
+    epilogue: &dyn ProductCell,
+    done: Block,
+) {
+    let sums = numeric_dot_core::emit_peeled_register_pair(b, left, right, width, inner);
+    store_full_width_pair(b, output, width, &sums, epilogue, done);
+}
+
+fn store_full_width_pair(
+    b: &mut FunctionBuilder<'_>,
+    output: Value,
+    width: i64,
+    sums: &[Value],
+    epilogue: &dyn ProductCell,
+    done: Block,
+) {
     let first = b.ins().iconst(types::I64, 0);
     let second = b.ins().iconst(types::I64, 1);
     for (pair, results) in sums.chunks_exact(2).enumerate() {
