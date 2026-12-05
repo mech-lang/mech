@@ -1840,3 +1840,6 @@ impl Heap<'_> {
         self.discard_private();
     }
 }
+
+mod borrowed_f64_input;
+pub use borrowed_f64_input::BorrowedF64Input;

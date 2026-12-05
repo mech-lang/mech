@@ -146,10 +146,10 @@ def bind_cases(args, sources, names):
                 require(a[k] == b[k], f"{name}: mismatched {k}")
             ordinary_links = []
             for record in (a, b):
-                flags = validation["compact_runtime_flags"](verify(record["object"]))
                 command = record["link"]
-                require(command[1 : 1 + len(flags)] == flags, f"{name}: runtime import flags differ")
-                ordinary_links.append([command[0], *command[1 + len(flags) :]])
+                prefix = validation["compact_runtime_link"](command[:1], verify(record["object"]))
+                require(command[:len(prefix)] == prefix, f"{name}: Object-derived link flags differ")
+                ordinary_links.append([command[0], *command[len(prefix):]])
             require(ordinary_links[0] == ordinary_links[1], f"{name}: mismatched base link")
             require(
                 a["qualified"]["actual"]["liveout_sha256"]

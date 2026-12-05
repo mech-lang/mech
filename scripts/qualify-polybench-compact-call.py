@@ -52,11 +52,16 @@ def compact_runtime_flags(obj):
 
 def compact_runtime_link(command, obj):
     flags = compact_runtime_flags(obj)
-    if ("--cfg", "automatic_storage") in zip(command, command[1:]):
+    if flags:
+        configurations = set(zip(command, command[1:]))
         exports = subprocess.check_output(["nm", "-g", obj], text=True).splitlines()
-        if any(len(line.split()) == 3 and line.split()[-1].lstrip("_")
-               == "mech_compact_terminal_f64_pair_lifetime_v1" for line in exports):
+        defined = {row.split()[-1].lstrip("_") for row in exports if len(row.split()) == 3}
+        if (("--cfg", "automatic_storage") in configurations
+                and "mech_compact_terminal_f64_pair_lifetime_v1" in defined):
             flags.extend(["--cfg", 'feature="compact-native-terminal-pair"'])
+        if (("--cfg", "workspace_graph") not in configurations
+                and "mech_compact_borrowed_f64_inputs_v1" in defined):
+            flags.extend(["--cfg", "compact_borrowed_f64_inputs"])
     return [command[0], *flags, *command[1:]]
 
 
@@ -97,6 +102,8 @@ def packets(case, metadata, shapes):
             assert port["type"]["words"] == 1
             raw = word(value) if kind["float"] else value["u64"]
             scalars.append(f"({offset}, 0x{raw:016x})")
+    if "borrowed_f64_inputs" in metadata:
+        assert not scalars and 6 * len(matrices) == metadata["input_words"]
     outputs = metadata["output_types"]
     assert outputs and sum(ty["words"] for ty in outputs) == metadata["output_words"]
     # PolyBench's final source expression declares its C live-outs, including tuples.

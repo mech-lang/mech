@@ -6,15 +6,18 @@ use super::{
 };
 use crate::native_artifact::{
     NativeCompileError,
-    compact_runtime::INVALID,
+    compact_runtime::{BorrowedF64Input, INVALID},
     compiler::{backend, compiled_stack_bytes, guard, offset},
     program::{
         codegen::{numeric_binary, numeric_product_epilogues::shared_matvec},
-        compact::flow::Flow,
+        compact::{flow::Flow, layout::{ARRAY_WORDS, LayoutKind}},
         prepare::{numeric_binary::Kind, numeric_product_packs::Candidate},
     },
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Signature, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    Block, InstBuilder, MemFlags, Signature, StackSlotData, StackSlotKind, Value,
+    condcodes::IntCC, types,
+};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
@@ -27,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(in crate::native_artifact::program::compact) const REPLAY: &str =
     "mech_compact_shared_product_replay";
 const TERMINAL_PAIR: &str = "mech_compact_terminal_f64_pair_lifetime_v1";
+const BORROWED_F64_ENTRY: &str = "mech_compact_borrowed_f64_inputs_v1";
 
 pub(in crate::native_artifact::program::compact) fn define_terminal_pair_lifetime<M: Module>(
     module: &mut M,
@@ -37,8 +41,43 @@ pub(in crate::native_artifact::program::compact) fn define_terminal_pair_lifetim
     module.define_data(capability, &version).map_err(backend)
 }
 
+#[derive(Clone, Copy)]
+struct InputPacket<'a> {
+    offsets: &'a BTreeMap<usize, usize>,
+    borrowed_f64_count: Option<usize>,
+}
+
+impl InputPacket<'_> {
+    fn read_borrowed(
+        b: &mut FunctionBuilder<'_>, packet: Value, index: usize,
+    ) -> Result<[Value; ARRAY_WORDS], NativeCompileError> {
+        let at = index * BorrowedF64Input::WORDS;
+        let mut lanes = [packet; BorrowedF64Input::WORDS];
+        for (lane, value) in lanes.iter_mut().enumerate() {
+            *value = b.ins().load(types::I64, MemFlags::new(), packet, offset(at + lane)?);
+        }
+        let [data, len, rows, columns] = lanes;
+        let borrowed = b.ins().iconst(types::I64, 0);
+        Ok([data, len, len, rows, columns, borrowed])
+    }
+
+    fn for_replay(
+        &self, b: &mut FunctionBuilder<'_>, packet: Value,
+    ) -> Result<Value, NativeCompileError> {
+        let Some(count) = self.borrowed_f64_count else { return Ok(packet) };
+        let size = offset(count * ARRAY_WORDS)? as u32;
+        let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, size, 3));
+        for index in 0..count {
+            for (lane, value) in Self::read_borrowed(b, packet, index)?.into_iter().enumerate() {
+                b.ins().stack_store(value, slot, offset(index * ARRAY_WORDS + lane)?);
+            }
+        }
+        Ok(b.ins().stack_addr(types::I64, slot, 0))
+    }
+}
+
 enum ViewSource<'a> {
-    Packet { value: Value, offsets: &'a BTreeMap<usize, usize> },
+    Packet { value: Value, layout: InputPacket<'a> },
     Bound(&'a Words),
 }
 
@@ -48,11 +87,15 @@ struct InputViews<'a> {
 }
 
 impl InputViews<'_> {
+    fn is_borrowed_f64(&self) -> bool {
+        matches!(self.source, ViewSource::Packet { layout: InputPacket { borrowed_f64_count: Some(_), .. }, .. })
+    }
+
     fn read(
         &self, b: &mut FunctionBuilder<'_>, port: Source,
     ) -> Result<[Value; 6], NativeCompileError> {
-        let (packet, offsets) = match self.source {
-            ViewSource::Packet { value, offsets } => (value, offsets),
+        let (packet, layout) = match self.source {
+            ViewSource::Packet { value, layout } => (value, layout),
             ViewSource::Bound(words) => {
                 return arrays::read(words, b, self.layout, port).try_into()
                     .map_err(|_| backend("shared product input requires a typed array view"));
@@ -60,10 +103,13 @@ impl InputViews<'_> {
         };
         let value = port.get();
         let start = self.layout.slot(value);
-        let at = *offsets.get(&start)
+        let at = *layout.offsets.get(&start)
             .ok_or_else(|| backend("shared products require a borrowed input view"))?;
         if self.layout.ty(value).words != 6 {
             return Err(backend("shared product input requires a typed array view"));
+        }
+        if layout.borrowed_f64_count.is_some() {
+            return InputPacket::read_borrowed(b, packet, at / ARRAY_WORDS);
         }
         // Every port uses consecutive ABI lanes in the ordinary input packet.
         let mut lanes = [packet; 6];
@@ -179,6 +225,12 @@ fn read_column(
     let same_length = b.ins().icmp(IntCC::Equal, len, length);
     let same_rows = b.ins().icmp(IntCC::Equal, rows, length);
     let one_column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+    if inputs.is_borrowed_f64() {
+        let shape = b.ins().band(same_length, same_rows);
+        let shape = b.ins().band(shape, one_column);
+        guard(b, shape, error, INVALID);
+        return Ok(View { data, len, capacity, rows, columns, owner });
+    }
     let initialized = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, length);
     let borrowed = b.ins().icmp_imm(IntCC::Equal, owner, 0);
     let shape = b.ins().band(same_length, same_rows);
@@ -336,6 +388,45 @@ impl Plan {
         signature: &Signature,
         replay: FuncId,
     ) -> Result<Json, NativeCompileError> {
+        self.define_entry(
+            module, layout, InputPacket { offsets: input_offsets, borrowed_f64_count: None },
+            symbol, signature, replay,
+        )
+    }
+
+    /// A typed slice loan provides its initialized length and a valid F64
+    /// span. This entry accepts only that ABI and still checks logical shape.
+    pub(in crate::native_artifact::program::compact) fn define_borrowed_f64<M: Module>(
+        &self,
+        module: &mut M,
+        layout: &Layout,
+        flow: &Flow,
+        input_offsets: &BTreeMap<usize, usize>,
+        signature: &Signature,
+        replay: FuncId,
+    ) -> Result<Option<Json>, NativeCompileError> {
+        if !flow.inputs.iter().all(|&id| {
+            layout.ty(id).element().is_ok_and(|element| {
+                matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+            })
+        }) {
+            return Ok(None);
+        }
+        let count = flow.inputs.len();
+        let input = InputPacket { offsets: input_offsets, borrowed_f64_count: Some(count) };
+        let entry = self.define_entry(module, layout, input, BORROWED_F64_ENTRY, signature, replay)?;
+        Ok(Some(entry["ordinary_entry"].clone()))
+    }
+
+    fn define_entry<M: Module>(
+        &self,
+        module: &mut M,
+        layout: &Layout,
+        input_layout: InputPacket<'_>,
+        symbol: &str,
+        signature: &Signature,
+        replay: FuncId,
+    ) -> Result<Json, NativeCompileError> {
         let entry = module.declare_function(symbol, Linkage::Export, signature)
             .map_err(backend)?;
         let mut context = module.make_context();
@@ -351,7 +442,7 @@ impl Plan {
             };
             let [heap, packet, output] = [*heap, *packet, *output];
             let inputs = InputViews {
-                source: ViewSource::Packet { value: packet, offsets: input_offsets },
+                source: ViewSource::Packet { value: packet, layout: input_layout },
                 layout,
             };
             let rejected = b.create_block();
@@ -361,6 +452,7 @@ impl Plan {
             // No successful allocation has been published on this path.
             // Reenter the original native body with unchanged arguments.
             b.switch_to_block(rejected);
+            let packet = input_layout.for_replay(&mut b, packet)?;
             let replay = module.declare_func_in_func(replay, b.func);
             let call = b.ins().call(replay, &[heap, packet, output]);
             let results = b.inst_results(call).to_vec();
@@ -426,7 +518,7 @@ impl Plan {
         // any storage, then the ordinary path reports the precise failure.
         // Four distinct column operands can reuse the matrix extent. Keep
         // the existing admission for smaller and aliased operand sets.
-        let reuse_column_extent = self.reuses_column_extent();
+        let reuse_column_extent = inputs.is_borrowed_f64() || self.reuses_column_extent();
         let mut views = BTreeMap::new();
         let ports = std::iter::once(self.matrix)
             .chain(self.fields.iter().map(|f| f.factor))
@@ -441,9 +533,20 @@ impl Plan {
             }
             if let std::collections::btree_map::Entry::Vacant(entry) = views.entry(port.get()) {
                 let lanes = inputs.read(b, port)?;
-                let view = View::from_lanes(b, lanes, rejected);
-                let borrowed = b.ins().icmp_imm(IntCC::Equal, view.owner, 0);
-                guard(b, borrowed, rejected, INVALID);
+                let view = if inputs.is_borrowed_f64() {
+                    let [data, len, capacity, rows, columns, owner] = lanes;
+                    let (cells, overflow) = b.ins().umul_overflow(rows, columns);
+                    let representable = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                    let same = b.ins().icmp(IntCC::Equal, len, cells);
+                    let shape = b.ins().band(representable, same);
+                    guard(b, shape, rejected, INVALID);
+                    View { data, len, capacity, rows, columns, owner }
+                } else {
+                    let view = View::from_lanes(b, lanes, rejected);
+                    let borrowed = b.ins().icmp_imm(IntCC::Equal, view.owner, 0);
+                    guard(b, borrowed, rejected, INVALID);
+                    view
+                };
                 entry.insert(view);
             }
         }

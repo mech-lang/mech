@@ -104,8 +104,8 @@ fn inspect(packet: &[u64; OUTPUT_WORDS], expected_values: &[u64]) {
 
 fn invoke(label: &str, heap: &mut Heap<'_>, bindings: &Bindings, timed: bool, expected: &[u64]) {
     let mut output = [u64::MAX; OUTPUT_WORDS];
-    let context = (heap as *mut Heap).cast();
-    let input = black_box(bindings.input.as_ptr());
+    let packet = prepared_packet(bindings);
+    let input = black_box(packet.as_ptr());
     let destination = black_box(output.as_mut_ptr());
     if timed {
         flush_cache();
@@ -113,10 +113,10 @@ fn invoke(label: &str, heap: &mut Heap<'_>, bindings: &Bindings, timed: bool, ex
     let start = timed.then(Instant::now);
     // SAFETY: the Object and packet types were bound together at link time.
     #[cfg(not(all(workspace_graph, allocation_probe)))]
-    let status = unsafe { mech_compact_closed_v2(context, input, destination) };
+    let status = unsafe { active_entry((heap as *mut Heap).cast(), input, destination) };
     #[cfg(all(workspace_graph, allocation_probe))]
     let (status, allocations, allocated_bytes) = allocation_probe::measured_with_bytes(|| {
-        unsafe { mech_compact_closed_v2(context, input, destination) }
+        unsafe { active_entry((heap as *mut Heap).cast(), input, destination) }
     });
     let elapsed = start.map(|start| start.elapsed());
     println!("call {label} {} {}", status.status, status.origin);
@@ -166,3 +166,36 @@ fn main() {
 
 #[cfg(all(automatic_storage, durbin_controls))]
 fn main() { automatic::durbin::run(); }
+
+#[cfg(not(compact_borrowed_f64_inputs))]
+use mech_compact_closed_v2 as active_entry;
+
+#[cfg(not(compact_borrowed_f64_inputs))]
+#[inline(always)]
+fn prepared_packet(bindings: &Bindings) -> &[u64; INPUT_WORDS] {
+    &bindings.input
+}
+
+#[cfg(compact_borrowed_f64_inputs)]
+use compact_runtime::BorrowedF64Input;
+#[cfg(compact_borrowed_f64_inputs)]
+use borrowed_packet as prepared_packet;
+#[cfg(compact_borrowed_f64_inputs)]
+use mech_compact_borrowed_f64_inputs_v1 as active_entry;
+
+#[cfg(compact_borrowed_f64_inputs)]
+unsafe extern "C" {
+    fn mech_compact_borrowed_f64_inputs_v1(
+        heap: *mut c_void,
+        input: *const BorrowedF64Input<'_>,
+        output: *mut u64,
+    ) -> NativeStatus;
+}
+
+#[cfg(compact_borrowed_f64_inputs)]
+fn borrowed_packet(bindings: &Bindings) -> [BorrowedF64Input<'_>; MATRICES.len()] {
+    std::array::from_fn(|index| {
+        let (_, rows, columns, _) = MATRICES[index];
+        BorrowedF64Input::from_bits(&bindings.arrays[index], rows, columns)
+    })
+}

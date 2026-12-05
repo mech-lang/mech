@@ -33,7 +33,7 @@ impl AllocationCount {
         }
     }
 }
-
+#[cfg(not(compact_borrowed_f64_inputs))]
 fn current_packet(bindings: &Bindings) -> [u64; INPUT_WORDS] {
     let mut input = [0; INPUT_WORDS];
     for &(offset, value) in SCALARS {
@@ -77,7 +77,7 @@ fn whole(label: &str, bindings: &Bindings, expected: &[u64], timed: bool) {
     let mut heap = allocations.track(|| Heap::with_owner_storage(&mut storage));
     // SAFETY: inputs borrow the caller's live F64 arrays, outputs use a separate complete packet.
     let status = allocations.track(|| unsafe {
-        mech_compact_closed_v2(
+        active_entry(
             (&mut heap as *mut Heap<'_>).cast(),
             black_box(input.as_ptr()),
             black_box(output.as_mut_ptr()),
@@ -284,3 +284,6 @@ pub(super) fn run() { deriche_edges::run(); }
 
 // A caller that consumes a terminal inline pair can reclaim both owners at heap drop.
 const RELEASE_RESULTS_INDIVIDUALLY: bool = !cfg!(feature = "compact-native-terminal-pair");
+
+#[cfg(compact_borrowed_f64_inputs)]
+use super::borrowed_packet as current_packet;
