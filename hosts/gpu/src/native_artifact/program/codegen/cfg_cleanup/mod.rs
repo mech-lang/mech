@@ -47,6 +47,7 @@ mod unsigned_intervals;
 mod window_bounds;
 mod word_ranges;
 use crate::native_artifact::NativeCompileError;
+use crate::native_artifact::codegen::compilation_policy::CleanupVerification;
 use crate::native_artifact::codegen::control::CfgCleanup;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
 use crate::native_artifact::compiler::backend;
@@ -349,29 +350,6 @@ pub(in crate::native_artifact) fn optimize(
     Ok(report)
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::native_artifact) enum FinalCleanupSchedule {
-    Disabled,
-    Ordered,
-    Routes,
-    BatchedRoutes,
-    LeanRoutes,
-    Full,
-}
-
-impl FinalCleanupSchedule {
-    pub fn from_legacy(value: Option<&std::ffi::OsStr>) -> Self {
-        match value {
-            None => Self::Disabled,
-            Some(mode) if mode == "ordered" => Self::Ordered,
-            Some(mode) if mode == "routes" => Self::Routes,
-            Some(mode) if mode == "batched-routes" => Self::BatchedRoutes,
-            Some(mode) if mode == "lean-routes" => Self::LeanRoutes,
-            Some(_) => Self::Full,
-        }
-    }
-}
-
 // Optional compact final cleanup can repeat the ordered CFG/phi/liveness
 // schedule without rerunning the imported source-specialization searches.
 // Every retained fold still derives its facts from the current function.
@@ -411,10 +389,8 @@ pub(in crate::native_artifact) fn optimize_final_batched_routes(
     if !report.enabled {
         return Ok(report);
     }
-    let combine_verification = controls
-        .inputs()
-        .var_os("MECH_COMPACT_VERIFY_CLEANUP_ONCE")
-        .is_some();
+    let combine_verification =
+        controls.inputs().cleanup_verification() == CleanupVerification::Combined;
     let mut routes = RouteSequence::new(
         controls,
         context,

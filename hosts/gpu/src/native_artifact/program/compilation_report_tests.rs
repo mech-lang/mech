@@ -46,7 +46,7 @@ fn report_and_compile_workers_preserve_object_and_descriptor() {
     for observe in [false, true] {
         let base = NativeCompilerConfiguration::capture([]);
         let expected = compile(&artifact, &catalog, &base, observe, None).unwrap();
-        for workers in ["0", "1", "2", "4"] {
+        for workers in ["0", "1", "2", "3", "4"] {
             let config = NativeCompilerConfiguration::capture([(
                 "MECH_COMPACT_COMPILE_THREADS".into(),
                 workers.into(),

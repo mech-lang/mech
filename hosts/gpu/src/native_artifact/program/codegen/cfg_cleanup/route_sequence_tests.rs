@@ -1,4 +1,3 @@
-use super::super::FinalCleanupSchedule;
 use super::*;
 use crate::native_artifact::codegen::{
     backend as module_backend, compilation_inputs::CompilationInputs, options::OptimizationOptions,
@@ -181,10 +180,10 @@ fn failed_loop_cleanup_stops_the_following_identity_search() {
 
 #[test]
 fn final_schedule_preserves_exact_legacy_os_modes() {
-    use FinalCleanupSchedule::*;
-    use std::ffi::OsStr;
-    assert_eq!(FinalCleanupSchedule::from_legacy(None), Disabled);
-    for (input, expected) in [
+    use crate::native_artifact::codegen::compilation_policy::FinalCleanupSchedule::*;
+
+    assert_eq!(CompilationInputs::capture([]).final_cleanup(), Disabled);
+    for (value, expected) in [
         ("ordered", Ordered),
         ("routes", Routes),
         ("batched-routes", BatchedRoutes),
@@ -194,18 +193,25 @@ fn final_schedule_preserves_exact_legacy_os_modes() {
         ("ORDERED", Full),
         ("unexpected", Full),
     ] {
-        assert_eq!(
-            FinalCleanupSchedule::from_legacy(Some(OsStr::new(input))),
-            expected
-        );
+        let inputs =
+            CompilationInputs::capture([("MECH_COMPACT_FINISH_CFG_CLEANUP".into(), value.into())]);
+        assert_eq!(inputs.final_cleanup(), expected, "{value:?}");
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
-        use std::os::unix::ffi::OsStrExt;
-        assert_eq!(
-            FinalCleanupSchedule::from_legacy(Some(OsStr::from_bytes(b"\xff"))),
-            Full
-        );
+        use std::ffi::OsString;
+        #[cfg(unix)]
+        let raw = {
+            use std::os::unix::ffi::OsStringExt;
+            OsString::from_vec(vec![0xff])
+        };
+        #[cfg(windows)]
+        let raw = {
+            use std::os::windows::ffi::OsStringExt;
+            OsString::from_wide(&[0xd800])
+        };
+        let inputs = CompilationInputs::capture([("MECH_COMPACT_FINISH_CFG_CLEANUP".into(), raw)]);
+        assert_eq!(inputs.final_cleanup(), Full);
     }
 }
 

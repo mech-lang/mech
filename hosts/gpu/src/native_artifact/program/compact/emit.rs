@@ -23,6 +23,7 @@ use crate::native_artifact::codegen::{
         word_access::SsaWords,
     },
     compilation_inputs::CompilationInputs,
+    compilation_policy::{FinalCleanupSchedule, PhaseBodySharing},
     control::plan::CodePlan,
     options::{CompilationControls, OptimizationOptions},
 };
@@ -82,7 +83,7 @@ pub(in crate::native_artifact) fn define<M: Module>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
-    share_phase_bodies: bool,
+    phase_body_sharing: PhaseBodySharing,
     selected_profiles: &SelectedProfiles,
     route_work: Option<&RouteWorkCollector>,
 ) -> Result<serde_json::Value, NativeCompileError> {
@@ -90,7 +91,7 @@ pub(in crate::native_artifact) fn define<M: Module>(
         module,
         prepared,
         observe,
-        share_phase_bodies,
+        phase_body_sharing,
         None,
         false,
         prepared.compiler_inputs(),
@@ -103,7 +104,7 @@ pub(in crate::native_artifact::program) fn define_with_isa<M: Module>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
-    share_phase_bodies: bool,
+    phase_body_sharing: PhaseBodySharing,
     isa: cranelift_codegen::isa::OwnedTargetIsa,
     threads: usize,
     direct_runtime_calls: super::object::DirectRuntimeCalls,
@@ -128,7 +129,7 @@ pub(in crate::native_artifact::program) fn define_with_isa<M: Module>(
         module,
         prepared,
         observe,
-        share_phase_bodies,
+        phase_body_sharing,
         pool.as_ref(),
         direct_literals,
         compiler_inputs,
@@ -141,7 +142,7 @@ fn define_with_pool<M: Module>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
-    share_phase_bodies: bool,
+    phase_body_sharing: PhaseBodySharing,
     pool: Option<&super::compile_jobs::Pool>,
     direct_literals: bool,
     compiler_inputs: &CompilationInputs,
@@ -189,7 +190,7 @@ fn define_with_pool<M: Module>(
         &layout,
         &literals,
         observe,
-        share_phase_bodies,
+        phase_body_sharing,
         pool,
     )?;
     let kernels = word_collections::define(module, prepared, &layout, observe)?;
@@ -2469,13 +2470,8 @@ fn define_entry<M: Module>(
             )?;
             eprintln!("compact root coalesced identical arguments: {removed}");
         }
-        use cfg_cleanup::FinalCleanupSchedule;
         let schedule = if outline_allowed {
-            FinalCleanupSchedule::from_legacy(
-                compiler_inputs
-                    .var_os("MECH_COMPACT_FINISH_CFG_CLEANUP")
-                    .as_deref(),
-            )
+            compiler_inputs.final_cleanup()
         } else {
             FinalCleanupSchedule::Disabled
         };
