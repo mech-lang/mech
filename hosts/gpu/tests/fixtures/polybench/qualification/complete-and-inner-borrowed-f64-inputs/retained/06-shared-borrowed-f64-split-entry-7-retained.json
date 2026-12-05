@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Keep the borrowed-input entry on the separate shared-product proof. Complete call moved from 1.029\u00d7 to 0.958\u00d7 C (+7.32%, 95% interval +2.58% to +11.85%). Compiled entry moved from 0.891\u00d7 to 0.850\u00d7 C (+4.84%, 95% interval +1.57% to +9.33%).",
+  "scope": [
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/compiler",
+      "sha256": "8dd89d8c1b6982303af74e8372d5040104ebcadef0cd0394fab72d2afb552b1e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/compiler",
+      "sha256": "05109151b8f701cce60d58318bfae4e355315e3bc07e8087a54d0e6a51c1bdd2"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/intent.json",
+    "sha256": "268bc4a40dd086fc7d344399032912c687d13b762bd9946d4cd7917fbf6ddb45"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/plan.json",
+    "sha256": "1d229a36f0ba8ef52358de9958301254445aa77cdfcd5687014e21744eb5580b"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/screen-whole/result.json",
+        "sha256": "c0ce6125ee3004c8105e92234d434f939f66354cc81d3501a85d7b3486ea152b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/screen-whole/observations.jsonl",
+        "sha256": "fd5a2dc187fa2d71a5de6f22d539f90365edcc2317e7514b60dc774394caaedc"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/screen-entry/result.json",
+        "sha256": "b6ef58cf86076e0caed139ed0eda19e68114dcc440857deca4198fc4202cf250"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/screen-entry/observations.jsonl",
+        "sha256": "9807dde17f4f09df7f9c371e51ed729188175cf1a2ad41a87192be27e51f9641"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/confirm-whole/result.json",
+        "sha256": "712195097f01c6865ce17574509db6ddd0af12f5d237188816a0c4a5852cf399"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/confirm-whole/observations.jsonl",
+        "sha256": "da54551cf2dbadd64f5864f18dbc12bdb8115fb2bf57dfc0d1ab37459cf2ef9f"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/confirm-entry/result.json",
+        "sha256": "9100efd928ec6ccba84ba1b6ddec00ae7b9e5759a9236f66833a5b4ecbbee91d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/studies/shared-borrowed-f64-split-entry-7/confirm-entry/observations.jsonl",
+        "sha256": "cbfa64d9481c7e11b1ff08a4b16367134aa8a78ecdfd85034c769fcc18c42b51"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/proposed.patch",
+      "sha256": "8412627520a4085a38fa285178dbef5f49cfd32f9ea5d3acfe71b0a6be18c4f0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/prefix-work.json",
+      "sha256": "2109901c200d1a8c85d225171e34171dcd4aee3eaabe560d5d480862a545fd57"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/focused-scope.json",
+      "sha256": "f9eec975019d17a520b42b670dc4c2584d5089fd73aae788a7b0a41a3afef042"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/full-audit.json",
+      "sha256": "e863a91672315916ea95bfa5f4a1a76d6ea962e3f854b046b55a4cae558aa0c7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/edge-candidate/qualification.json",
+      "sha256": "86c1b006d77e5ed190145675798366663bda40ccd21f1718b2caacfec46bc5c8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/shared-borrowed-f64-split-entry-eight-confirmations.json",
+      "sha256": "d6403dca1f793c3ea70743b716e8e40229c95abff33150c7fb11eac10ccfafed"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}
