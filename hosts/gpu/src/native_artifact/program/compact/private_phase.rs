@@ -438,10 +438,27 @@ impl PrivatePhase {
         self.compact_packet
     }
 
-    /// The reflected entry validates exact view dimensions before admission.
+    /// The caller validates exact view dimensions before admission.
     /// The fixed phase keeps those dimensions through its writes and exports.
     pub(in crate::native_artifact) fn packet_constants(&self, proof: &Proof) -> BTreeMap<usize, u64> {
-        let Some(map) = self.reflected.as_ref().filter(|_| self.permits(proof)) else {
+        if !self.permits(proof) {
+            return BTreeMap::new();
+        }
+        if let Some(shadow) = &self.shadow {
+            return shadow.banks.iter()
+                .filter(|bank| bank.local_offset.is_none())
+                .flat_map(|bank| {
+                    // Each staged backing has exactly this initialized extent
+                    // at the continuation, including a partial traversal.
+                    let base = proof.view(bank.array);
+                    let [rows, columns] = bank.shape;
+                    [(base + 1, bank.elements), (base + 2, rows), (base + 3, columns)]
+                        .into_iter()
+                        .chain(proof.capacity(bank.array).map(|word| (word, bank.elements)))
+                })
+                .collect();
+        }
+        let Some(map) = &self.reflected else {
             return BTreeMap::new();
         };
         let [rows, columns] = map.post.extents;
