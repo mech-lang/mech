@@ -1,5 +1,9 @@
 use super::super::inlining::module_callee;
-use super::invalid;
+use super::{
+    invalid,
+    provenance::{LoopSites, Origin},
+    selected_loop,
+};
 use crate::native_artifact::{NativeCompileError as Error, compiler::compiled_stack_bytes};
 use cranelift_codegen::{
     Context,
@@ -24,6 +28,7 @@ impl ResourceModule for cranelift_jit::JITModule {}
 
 #[derive(Clone)]
 pub(in crate::native_artifact) struct FunctionFacts {
+    cycle: Option<selected_loop::Cycle>,
     frame: u64,
     instructions: u64,
     // Reverse topological order, with control edges always pointing backward.
@@ -39,6 +44,7 @@ struct Call {
     callee: FuncId,
     source: u32,
     nonzeroing_u8: bool,
+    zero_capacity: bool,
     no_span: bool,
 }
 
@@ -83,25 +89,17 @@ pub(in crate::native_artifact) fn summarize(
         .layout
         .entry_block()
         .ok_or_else(|| invalid("missing generated entry"))?;
-    let mut visiting = BTreeSet::new();
-    let mut positions = BTreeMap::new();
-    let mut pending = vec![(entry, false)];
-    let mut blocks = Vec::new();
+    let (order, cycle) = selected_loop::selected(f, entry)?;
+    let positions: BTreeMap<_, _> = order
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(i, b)| (b, i))
+        .collect();
+    let mut blocks = Vec::with_capacity(order.len());
     let mut targets = BTreeSet::new();
     let mut instructions = 0u64;
-    while let Some((block, exit)) = pending.pop() {
-        if positions.contains_key(&block) {
-            continue;
-        }
-        if !exit {
-            if !visiting.insert(block) {
-                return Err(invalid("cyclic generated control flow"));
-            }
-            pending.push((block, true));
-            pending.extend(f.block_successors(block).map(|b| (b, false)));
-            continue;
-        }
-        visiting.remove(&block);
+    for block in order {
         let mut calls = Vec::new();
         for inst in f.layout.block_insts(block) {
             instructions = add(instructions, 1)?;
@@ -126,6 +124,7 @@ pub(in crate::native_artifact) fn summarize(
                         callee,
                         source: f.srcloc(inst).bits(),
                         nonzeroing_u8,
+                        zero_capacity: constant(1) == Some(0),
                         no_span: constant(6) == Some(0),
                     });
                     targets.insert(callee);
@@ -141,9 +140,9 @@ pub(in crate::native_artifact) fn summarize(
         }
         let successors = f
             .block_successors(block)
+            .filter(|&b| !cycle.is_some_and(|c| c.edge(block, b)))
             .map(|b: Block| positions[&b])
             .collect();
-        positions.insert(block, blocks.len());
         blocks.push(BlockFacts { calls, successors });
     }
     for reloc in relocs {
@@ -158,6 +157,7 @@ pub(in crate::native_artifact) fn summarize(
         }
     }
     Ok(FunctionFacts {
+        cycle,
         frame,
         instructions,
         blocks,
@@ -170,6 +170,8 @@ pub(in crate::native_artifact::program::compact) struct Totals {
     pub work: u64,
     pub code: u64,
     pub copies: u64,
+    pub prefixes: u64,
+    pub spans: u64,
 }
 pub(super) fn add(a: u64, b: u64) -> Result<u64, Error> {
     a.checked_add(b)
@@ -184,6 +186,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
     definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     declarations: &ModuleDeclarations,
     sites: &BTreeSet<u32>,
+    bounded: Option<&LoopSites>,
     sizes: &BTreeMap<FuncId, u64>,
     call_conv: CallConv,
     observation: Option<&mut serde_json::Value>,
@@ -192,14 +195,16 @@ pub(in crate::native_artifact::program::compact) fn compose(
         defs: &'a BTreeMap<FuncId, Result<FunctionFacts, Error>>,
         decl: &'a ModuleDeclarations,
         sites: &'a BTreeSet<u32>,
+        bounded: Option<&'a LoopSites>,
+        cyclic_function: Option<FuncId>,
         cc: CallConv,
         active: BTreeSet<FuncId>,
-        done: BTreeMap<(FuncId, bool), Totals>,
+        done: BTreeMap<(FuncId, Origin), Totals>,
         visited: BTreeSet<FuncId>,
     }
     impl Graph<'_> {
-        fn visit(&mut self, id: FuncId, in_append: bool) -> Result<Totals, Error> {
-            if let Some(total) = self.done.get(&(id, in_append)) {
+        fn visit(&mut self, id: FuncId, inherited: Origin) -> Result<Totals, Error> {
+            if let Some(total) = self.done.get(&(id, inherited)) {
                 return Ok(*total);
             }
             if !self.active.insert(id) {
@@ -211,6 +216,16 @@ pub(in crate::native_artifact::program::compact) fn compose(
                 .ok_or_else(|| invalid("reachable native function lacks matching resource facts"))?
                 .as_ref()
                 .map_err(Clone::clone)?;
+            if let Some(cycle) = f.cycle {
+                if self.bounded.is_none_or(|proof| proof.iteration != cycle.id)
+                    || self.cyclic_function.is_some_and(|other| other != id)
+                {
+                    return Err(invalid(
+                        "generated loop differs from the unique source certificate",
+                    ));
+                }
+                self.cyclic_function = Some(id);
+            }
             self.visited.insert(id);
             let mut total = Totals {
                 work: f.instructions,
@@ -220,9 +235,19 @@ pub(in crate::native_artifact::program::compact) fn compose(
             for block in &f.blocks {
                 let mut copies = 0;
                 for call in &block.calls {
-                    let append = in_append
+                    let origin = if let Some(proof) = self.bounded {
+                        proof.origin(call.source, inherited)
+                    } else if inherited == Origin::Prefix
                         || (call.source & APPEND_MARK != 0
-                            && self.sites.contains(&(call.source & !APPEND_MARK)));
+                            && self.sites.contains(&(call.source & !APPEND_MARK)))
+                    {
+                        Origin::Prefix
+                    } else {
+                        Origin::None
+                    };
+                    let append = origin == Origin::Prefix;
+                    let allocate = call.nonzeroing_u8
+                        && (append || origin == Origin::Seed && call.zero_capacity);
                     let decl = self.decl.get_function_decl(call.callee);
                     if decl.linkage == Linkage::Import {
                         let name = decl.name.as_deref().unwrap_or("");
@@ -230,17 +255,15 @@ pub(in crate::native_artifact::program::compact) fn compose(
                             "mech_compact_free" if !self.sites.is_empty() => (2, 1, 0),
                             "mech_compact_release_two" if !self.sites.is_empty() => (3, 1, 0),
                             "mech_compact_release_four" if !self.sites.is_empty() => (5, 1, 0),
-                            "mech_compact_allocate" if append && call.nonzeroing_u8 => (6, 1, 0),
-                            "mech_compact_allocate_backing" if append && call.nonzeroing_u8 => {
-                                (5, 2, 0)
-                            }
+                            "mech_compact_allocate" if allocate => (6, 1, 0),
+                            "mech_compact_allocate_backing" if allocate => (5, 2, 0),
                             "mech_compact_writable" if append => (7, 1, 1),
                             "mech_compact_writable_scalar" if append => (8, 1, 1),
                             "mech_compact_writable_scalar_backing" if append => (7, 2, 1),
                             "mech_compact_finish_byte_appends" if append && call.no_span => {
                                 (7, 1, 1)
                             }
-                            "memcpy" | "memmove" if append => (3, 1, 1),
+                            "memcpy" | "memmove" if append || origin == Origin::Span => (3, 1, 1),
                             _ => {
                                 return Err(invalid(
                                     "unsupported native import or missing append provenance",
@@ -258,11 +281,20 @@ pub(in crate::native_artifact::program::compact) fn compose(
                         }
                         total.work = add(total.work, 512)?;
                         copies = add(copies, copy)?;
+                        if self.bounded.is_some() {
+                            if origin == Origin::Span {
+                                total.spans = add(total.spans, copy)?
+                            } else {
+                                total.prefixes = add(total.prefixes, copy)?
+                            }
+                        }
                     } else {
-                        let child = self.visit(call.callee, append)?;
+                        let child = self.visit(call.callee, origin)?;
                         total.work = add(total.work, child.work)?;
                         total.stack = total.stack.max(child.stack);
                         copies = add(copies, child.copies)?;
+                        total.prefixes = add(total.prefixes, child.prefixes)?;
+                        total.spans = add(total.spans, child.spans)?;
                     }
                 }
                 let later = block
@@ -276,7 +308,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
             total.copies = copy_paths.last().copied().unwrap_or(0);
             total.stack = add(f.frame, total.stack)?;
             self.active.remove(&id);
-            self.done.insert((id, in_append), total);
+            self.done.insert((id, inherited), total);
             Ok(total)
         }
     }
@@ -284,13 +316,15 @@ pub(in crate::native_artifact::program::compact) fn compose(
         defs: definitions,
         decl: declarations,
         sites,
+        bounded,
+        cyclic_function: None,
         cc: call_conv,
         active: BTreeSet::new(),
         done: BTreeMap::new(),
         visited: BTreeSet::new(),
     };
-    let mut total = graph.visit(root, false)?;
-    if total.copies > sites.len() as u64 {
+    let mut total = graph.visit(root, Origin::None)?;
+    if bounded.is_none() && total.copies > sites.len() as u64 {
         return Err(invalid("generated path exceeds admitted append copy bound"));
     }
     for id in &graph.visited {
@@ -325,8 +359,23 @@ pub(in crate::native_artifact::program::compact) fn compose(
         }
         *report = serde_json::json!({
             "functions": functions, "adapter_work": total.work, "stack": total.stack,
-            "maximum_copies": total.copies
+            "maximum_copies": total.copies,
         });
+        if bounded.is_some() {
+            report["prefix_sites"] = total.prefixes.into();
+            report["span_sites"] = total.spans.into();
+            report["retained_loop"] = graph.cyclic_function.map_or(serde_json::Value::Null, |id| {
+                let cycle = definitions[&id]
+                    .as_ref()
+                    .expect("visited definition")
+                    .cycle
+                    .expect("visited cycle");
+                serde_json::json!({
+                    "function":name(id), "iteration":cycle.id,
+                    "header":cycle.header.as_u32(), "latch":cycle.latch.as_u32()
+                })
+            });
+        }
     }
     Ok(total)
 }
@@ -334,3 +383,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
 #[cfg(test)]
 #[path = "resource_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "selected_tests.rs"]
+mod bounded_tests;

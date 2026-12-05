@@ -2,6 +2,9 @@ mod binding;
 pub(in crate::native_artifact::program) mod contract;
 mod invoke;
 #[cfg(test)]
+mod iteration_tests;
+pub(in crate::native_artifact::program) mod iteration_work;
+#[cfg(test)]
 mod tests;
 
 use crate::native_artifact::NativeExecutionError;

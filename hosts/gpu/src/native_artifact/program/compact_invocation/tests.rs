@@ -17,7 +17,7 @@ pub(super) fn encoding(inputs: &[[u64; 7]], output: [u64; 7], appends: u64) -> V
     b.extend(contract::MAGIC);
     b.extend(1u64.to_le_bytes());
     b.extend(target);
-    b.extend(crate::native_artifact::compact_runtime::invocation_abi::fingerprint(target));
+    b.extend(crate::native_artifact::compact_runtime::invocation_abi::fingerprint(target, 1));
     let width = |v: u64| if v == 5 { 6 } else { 1 };
     for v in [
         1,
