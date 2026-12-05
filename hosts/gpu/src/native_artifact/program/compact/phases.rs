@@ -304,6 +304,7 @@ pub(super) struct Phase {
     observe: bool,
     private: Option<PrivatePhase>,
     projection_seed: Option<shadow_phase::ProjectionSeed>,
+    heap_independent: bool,
     relative_error_origins: bool,
     histogram: Option<function::Histogram>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
@@ -2244,6 +2245,7 @@ pub(super) fn define<M: Module>(
         let input_words = input_words + projection_seed.as_ref().map_or(0, |seed| {
             1 + usize::from(seed.validates_residual)
         });
+        let heap_independent = general.as_ref().is_some_and(|body| body.heap_independent);
         let seeded = general.and_then(|body| body.seeded);
         let (inputs, input_words) = if let Some(words) = packed_input {
             // Only the selected vector body can read this layout. Geometry
@@ -2353,6 +2355,7 @@ pub(super) fn define<M: Module>(
             observe,
             private,
             projection_seed,
+            heap_independent,
             relative_error_origins,
             histogram,
             seeded,

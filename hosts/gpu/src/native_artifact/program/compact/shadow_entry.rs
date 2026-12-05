@@ -11,7 +11,7 @@ use crate::native_artifact::program::compact::{
     layout::{ARRAY_WORDS, Layout},
     recipes::Recipe,
 };
-use cranelift_codegen::ir::{Signature, condcodes::IntCC};
+use cranelift_codegen::ir::{AbiParam, Signature, Value, condcodes::IntCC};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage};
 use mech_engine::native_artifact::{
@@ -25,6 +25,7 @@ pub(in crate::native_artifact::program::compact) struct ShadowEntry<'a> {
     phase: &'a Phase,
     bindings: BTreeMap<usize, Source>,
     input_owners: Vec<usize>,
+    input_words: usize,
     terminal: ShadowReturn,
 }
 
@@ -141,6 +142,7 @@ impl<'a> ShadowEntry<'a> {
             phase,
             bindings,
             input_owners,
+            input_words: input_offsets.values().copied().max()?.checked_add(1)?,
             terminal,
         })
     }
@@ -156,6 +158,45 @@ impl<'a> ShadowEntry<'a> {
         signature: &Signature,
         replay: FuncId,
     ) -> Result<serde_json::Value, NativeCompileError> {
+        let mut report = self.define_entry(module, symbol, signature, replay, None)?;
+        if let Some(total) = self.direct_result_cells() {
+            let mut direct = signature.clone();
+            direct.params.clear();
+            direct.params.extend([AbiParam::new(types::I64); 3]);
+            report["direct_results"] = self.define_entry(
+                module, "mech_compact_f64_group_into_v1", &direct, replay, Some(total),
+            )?;
+        }
+        Ok(report)
+    }
+
+    fn direct_result_cells(&self) -> Option<u64> {
+        let seed = self.phase.projection_seed.as_ref()?;
+        seed.complete?;
+        let upper = seed.upper?;
+        if !seed.validates_residual || !self.phase.heap_independent {
+            return None;
+        }
+        let banks = &self.phase.private.as_ref()?.shadow.as_ref()?.banks;
+        let written = BTreeSet::from([seed.residual, seed.orthogonal, upper]);
+        let mut results = banks.iter().filter(|bank| bank.local_offset.is_none());
+        if results.clone().map(|bank| bank.array).collect::<BTreeSet<_>>() != written {
+            return None;
+        }
+        results
+            .try_fold(0u64, |count, bank| count.checked_add(bank.elements))
+            .filter(|&count| count <= isize::MAX as u64 / 8)
+    }
+
+    fn define_entry<M: Module>(
+        &self,
+        module: &mut M,
+        symbol: &str,
+        signature: &Signature,
+        replay: FuncId,
+        direct_cells: Option<u64>,
+    ) -> Result<serde_json::Value, NativeCompileError> {
+        let direct = direct_cells.is_some();
         let phase = self.phase;
         let private = phase.private.as_ref().expect("proved private phase");
         let shadow = private.shadow.as_ref().expect("proved staged banks");
@@ -171,16 +212,17 @@ impl<'a> ShadowEntry<'a> {
             let start = b.create_block();
             b.append_block_params_for_function_params(start);
             b.switch_to_block(start);
-            let [heap, input, output] = b.block_params(start) else {
-                return Err(backend("invalid shadow entry signature"));
+            let zero = b.ins().iconst(types::I64, 0);
+            let (heap, input, output, destination) = match *b.block_params(start) {
+                [heap, input, output] if !direct => (heap, input, output, None),
+                [input, data, cells] if direct => (zero, input, zero, Some((data, cells))),
+                _ => return Err(backend("invalid shadow entry signature")),
             };
-            let [heap, input, output] = [*heap, *input, *output];
             let fallback = b.create_block();
             let error = b.create_block();
             b.append_block_param(error, types::I64);
             b.set_cold_block(fallback);
             b.set_cold_block(error);
-            let zero = b.ins().iconst(types::I64, 0);
             let mut held = zero;
             for &at in &self.input_owners {
                 let owner = b
@@ -211,17 +253,51 @@ impl<'a> ShadowEntry<'a> {
             b.def_var(replayed, zero);
             // The checked three-result allocator already rejects a bounded
             // workspace. The prefix leaves every temporary collection empty.
-            let stage = shadow.stage(
-                module,
-                &mut b,
-                read,
-                &storage,
-                &phase.arrays,
-                replayed,
-                fallback,
-                error,
-                phase.projection_seed.as_ref(),
-            )?;
+            let stage = if let Some((data, cells)) = destination {
+                let seed = phase.projection_seed.as_ref().expect("admitted projection seed");
+                let (counter, limit, columns) = seed.complete.expect("complete projection binding");
+                let first = read(&mut b, counter);
+                let count = read(&mut b, limit);
+                let first = b.ins().icmp_imm(IntCC::Equal, first, 1);
+                let full = b.ins().icmp_imm(IntCC::Equal, count, columns as i64);
+                let complete = b.ins().band(first, full);
+                let banks = shadow.banks.iter().filter(|bank| bank.local_offset.is_none());
+                let total = direct_cells.expect("fixed direct result extent");
+                let capacity = b.ins().icmp_imm(IntCC::Equal, cells, total as i64);
+                let present = b.ins().icmp_imm(IntCC::NotEqual, data, 0);
+                let low = b.ins().band_imm(data, 7);
+                let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
+                let good = b.ins().band(capacity, present);
+                let good = b.ins().band(good, aligned);
+                let bytes = b.ins().iconst(types::I64, (total * 8) as i64);
+                let (end, overflow) = b.ins().uadd_overflow(data, bytes);
+                let in_range = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                let good = b.ins().band(good, in_range);
+                let mut good = b.ins().band(good, complete);
+                for bank in banks {
+                    let source = read(&mut b, phase.arrays[bank.array].0);
+                    // Geometry admission already checked these source spans.
+                    let limit = b.ins().iadd_imm(source, (bank.elements * 8) as i64);
+                    let separate = disjoint(&mut b, data, end, source, limit);
+                    good = b.ins().band(good, separate);
+                }
+                let separate = packet_disjoint(&mut b, data, end, input, self.input_words);
+                good = b.ins().band(good, separate);
+                require(&mut b, good, fallback);
+                shadow.stage_into(&mut b, read, &storage, &phase.arrays, data, self.terminal.banks(), seed)
+            } else {
+                shadow.stage(
+                    module,
+                    &mut b,
+                    read,
+                    &storage,
+                    &phase.arrays,
+                    replayed,
+                    fallback,
+                    error,
+                    phase.projection_seed.as_ref(),
+                )?
+            };
             let (input_words, output_words) = phase.packet_words();
             let packets = phase_storage::Geometry::derive([(input_words, output_words)])?
                 .expect("one shadow call")
@@ -253,13 +329,22 @@ impl<'a> ShadowEntry<'a> {
             stage.abandon(&mut b, &storage, replayed, fallback, error);
             b.switch_to_block(success);
             stage.finish_seed(&mut b, &storage);
-            self.terminal.emit(&mut b, &stage, output)?;
+            if direct {
+                b.ins().return_(&[zero, zero]);
+            } else {
+                self.terminal.emit(&mut b, &stage, output)?;
+            }
 
             b.switch_to_block(fallback);
-            let replay = module.declare_func_in_func(replay, b.func);
-            let call = b.ins().call(replay, &[heap, input, output]);
-            let result = b.inst_results(call).to_vec();
-            b.ins().return_(&result);
+            if direct {
+                let refusal = b.ins().iconst(types::I64, crate::native_artifact::compact_runtime::INVALID as i64);
+                b.ins().return_(&[refusal, zero]);
+            } else {
+                let replay = module.declare_func_in_func(replay, b.func);
+                let call = b.ins().call(replay, &[heap, input, output]);
+                let result = b.inst_results(call).to_vec();
+                b.ins().return_(&result);
+            }
 
             b.switch_to_block(error);
             let status = b.block_params(error)[0];
@@ -280,4 +365,33 @@ impl<'a> ShadowEntry<'a> {
             "stack_bytes": compiled_stack_bytes(&compiled.buffer)?,
         }))
     }
+}
+
+
+// A direct caller keeps its unpublished destination disjoint from all inputs
+// and packet words. An overflowing span refuses before any destination store.
+fn packet_disjoint(
+    b: &mut FunctionBuilder<'_>,
+    data: Value,
+    end: Value,
+    packet: Value,
+    words: usize,
+) -> Value {
+    let size = b.ins().iconst(types::I64, (words * 8) as i64);
+    let (limit, overflow) = b.ins().uadd_overflow(packet, size);
+    let valid = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+    let separate = disjoint(b, data, end, packet, limit);
+    b.ins().band(valid, separate)
+}
+
+fn disjoint(
+    b: &mut FunctionBuilder<'_>,
+    first: Value,
+    first_end: Value,
+    second: Value,
+    second_end: Value,
+) -> Value {
+    let left = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, first_end, second);
+    let right = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, second_end, first);
+    b.ins().bor(left, right)
 }

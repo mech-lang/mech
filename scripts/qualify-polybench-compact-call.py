@@ -60,6 +60,9 @@ def compact_runtime_link(command, obj):
                 and "mech_compact_terminal_f64_pair_lifetime_v1" in defined):
             flags.extend(["--cfg", 'feature="compact-native-terminal-pair"'])
         if (("--cfg", "automatic_storage") in configurations
+                and "mech_compact_f64_group_into_v1" in defined):
+            flags.extend(["--cfg", "compact_f64_group_into"])
+        if (("--cfg", "automatic_storage") in configurations
                 and "mech_compact_terminal_f64_group_lifetime_v1" in defined):
             flags.extend(["--cfg", 'feature="compact-native-terminal-group"'])
         if (("--cfg", "workspace_graph") not in configurations

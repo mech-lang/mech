@@ -62,11 +62,77 @@ fn seconds(start: Option<Instant>) -> Duration {
     start.map(|start| start.elapsed()).unwrap_or_default()
 }
 
+#[cfg(compact_f64_group_into)]
+const GROUP_OUTPUT_CELLS: usize = match *OUTPUTS {
+    [Output::Matrix(_, a, b), Output::Matrix(_, c, d), Output::Matrix(_, e, f)] => a*b + c*d + e*f,
+    _ => panic!("direct result group requires three matrix outputs"),
+};
+
+#[cfg(compact_f64_group_into)]
+unsafe extern "C" {
+    // The final destination is exclusive and unpublished until success.
+    // Any refusal is handled by the ordinary compact call.
+    fn mech_compact_f64_group_into_v1(
+        input: *const u64,
+        data: *mut u64,
+        capacity: u64,
+    ) -> NativeStatus;
+}
+
+#[cfg(compact_f64_group_into)]
+#[inline(never)]
+fn try_group_into(
+    label: &str, bindings: &Bindings, expected: &[u64], start: Option<Instant>,
+) -> bool {
+    // The frame and the destination lifetime both belong to this call.
+    let input = current_packet(bindings);
+    let mut result = std::mem::MaybeUninit::<[u64; GROUP_OUTPUT_CELLS]>::uninit();
+    let mut allocations = AllocationCount::default();
+    let status = allocations.track(|| unsafe {
+        mech_compact_f64_group_into_v1(
+            black_box(input.as_ptr()),
+            black_box(result.as_mut_ptr().cast()),
+            GROUP_OUTPUT_CELLS as u64,
+        )
+    });
+    if status.status != 0 {
+        return false;
+    }
+    let compute = seconds(start);
+    inspect_status(label, status);
+    // The entry returns the statically laid out payload. Build views for the
+    // common inspector after the clock, where no result preparation occurs.
+    let mut output = [0; OUTPUT_WORDS];
+    let mut data = result.as_ptr().cast::<u64>();
+    for leaf in OUTPUTS {
+        let Output::Matrix(at, rows, columns) = *leaf else { unreachable!() };
+        let cells = rows * columns;
+        output[at..at + 6].copy_from_slice(&[
+            data as u64, cells as u64, cells as u64, rows as u64, columns as u64, 0,
+        ]);
+        data = data.wrapping_add(cells);
+    }
+    inspect(&output, expected);
+    #[cfg(all(automatic_storage, allocation_probe))]
+    {
+        println!("logical 0 0 0 0 0");
+        println!("allocator {} {}", allocations.calls, allocations.bytes);
+    }
+    if start.is_some() {
+        println!("sample {:.17e}", compute.as_secs_f64());
+    }
+    true
+}
+
 fn whole(label: &str, bindings: &Bindings, expected: &[u64], timed: bool) {
     // Caller input values are already available in their original layout.
     // Charge ABI binding, result slots, storage-context setup and all numerical work.
     let mut allocations = AllocationCount::default();
     let start = timed.then(Instant::now);
+    #[cfg(compact_f64_group_into)]
+    if try_group_into(label, bindings, expected, start) {
+        return;
+    }
     let (input, mut output, mut storage) = allocations.track(|| {
         (
             current_packet(bindings),

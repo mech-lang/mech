@@ -118,6 +118,10 @@ impl ShadowReturn {
             .then_some(Self { banks: ordered })
     }
 
+    pub(super) fn banks(&self) -> &[usize] {
+        &self.banks
+    }
+
     pub(super) fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -127,8 +131,7 @@ impl ShadowReturn {
         let one = b.ins().iconst(types::I64, 1);
         for (index, &base) in self.banks.iter().enumerate() {
             let owner = staged.result_word(base + ARRAY_OWNER);
-            // The owner is fresh and this invocation exports exactly one
-            // view of its backing. No intermediate alias is published.
+            // The invocation exports exactly one view of this fresh owner.
             b.ins().store(MemFlags::new(), one, owner, 0);
             for i in 0..ARRAY_WORDS {
                 let value = staged.result_word(base + i);

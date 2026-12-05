@@ -42,6 +42,7 @@ pub(super) enum Histogram {
 pub(super) struct Compiled {
     pub function: FuncId,
     pub complete_columns: Option<crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns>,
+    pub heap_independent: bool,
     pub summary: serde_json::Value,
     pub code: Vec<u8>,
     pub composed: Option<Composed>,
@@ -371,9 +372,20 @@ impl Details {
             summary["input_words"] = serde_json::json!(words.len());
             summary["packed_input_words"] = serde_json::json!(words);
         }
+        let heap_independent = self.complete_columns.is_some()
+            && context.func.layout.entry_block().is_some_and(|entry| {
+                let heap = context.func.dfg.block_params(entry)[0];
+                context.func.layout.blocks().all(|block| {
+                    context.func.layout.block_insts(block).all(|inst| {
+                        context.func.dfg.inst_values(inst)
+                            .all(|value| context.func.dfg.resolve_aliases(value) != heap)
+                    })
+                })
+            });
         Ok(Compiled {
             function: self.function,
             complete_columns: self.complete_columns,
+            heap_independent,
             summary,
             code: compiled.buffer.data().to_vec(),
             composed: self.composed,

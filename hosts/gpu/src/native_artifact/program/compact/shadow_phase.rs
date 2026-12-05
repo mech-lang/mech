@@ -278,6 +278,51 @@ impl ShadowPhase {
         }
     }
 
+    /// Place the three final results in their checked, unpublished destination.
+    /// Only the fully admitted traversal enters this form.
+    pub(super) fn stage_into(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        read: impl Fn(&mut FunctionBuilder<'_>, usize) -> Value,
+        storage: &Arrays,
+        arrays: &[(usize, bool)],
+        output: Value,
+        terminal_banks: &[usize],
+        seed: &ProjectionSeed,
+    ) -> Staged {
+        let zero = b.ins().iconst(types::I64, 0);
+        let complete = b.ins().iconst(types::I8, 1);
+        let mut staged = Staged {
+            views: BTreeMap::new(),
+            owners: Vec::new(),
+            initial_residual: None,
+            residual_coverage: Some(complete),
+            inherited_triangle: None,
+        };
+        let mut offset = 0;
+        for &base in terminal_banks {
+            let bank = self.banks.iter().copied()
+                .find(|bank| bank.local_offset.is_none() && arrays[bank.array].0 == base)
+                .expect("admitted final result bank");
+            let previous = read(b, base);
+            let data = b.ins().iadd_imm(output, offset);
+            let len = b.ins().iconst(types::I64, bank.elements as i64);
+            let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
+            if bank.array == seed.residual {
+                copy_first_column(b, storage, data, previous, bank);
+                staged.initial_residual = Some(previous);
+            }
+            if Some(bank.array) == seed.upper && bank.shape[0] > 1 {
+                staged.inherited_triangle = Some(InheritedTriangle {
+                    complete, source: previous, destination: data, side: bank.shape[0],
+                });
+            }
+            staged.views.extend((base..base + 6).zip([data, len, len, rows, columns, zero]));
+            offset += (bank.elements * 8) as i64;
+        }
+        staged
+    }
+
     pub(super) fn stage<M: Module>(
         &self,
         module: &mut M,
