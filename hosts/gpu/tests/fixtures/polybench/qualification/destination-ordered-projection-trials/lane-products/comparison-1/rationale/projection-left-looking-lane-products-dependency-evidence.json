@@ -1,0 +1,54 @@
+{
+  "scope": "scalar dependency model for column pairs, strict finite outputs and discard on nonfinite results",
+  "geometries": [
+    {
+      "rows": 1,
+      "columns": 1,
+      "finite_bitwise_comparisons": 18,
+      "both_replay": 2
+    },
+    {
+      "rows": 3,
+      "columns": 2,
+      "finite_bitwise_comparisons": 29,
+      "both_replay": 1
+    },
+    {
+      "rows": 4,
+      "columns": 5,
+      "finite_bitwise_comparisons": 59,
+      "both_replay": 1
+    },
+    {
+      "rows": 7,
+      "columns": 8,
+      "finite_bitwise_comparisons": 89,
+      "both_replay": 1
+    },
+    {
+      "rows": 7,
+      "columns": 9,
+      "finite_bitwise_comparisons": 99,
+      "both_replay": 1
+    },
+    {
+      "rows": 17,
+      "columns": 16,
+      "finite_bitwise_comparisons": 169,
+      "both_replay": 1
+    },
+    {
+      "rows": 20,
+      "columns": 30,
+      "finite_bitwise_comparisons": 309,
+      "both_replay": 1
+    },
+    {
+      "rows": 23,
+      "columns": 33,
+      "finite_bitwise_comparisons": 339,
+      "both_replay": 1
+    }
+  ],
+  "native_execution": false
+}

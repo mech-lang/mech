@@ -1,0 +1,48 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-left-looking-confirm-three",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking/intent.md",
+      "sha256": "e3263aee05a73efe34f20eaeff47cd609c877af1b8e7e2a847b94a8242185558"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking/measured.patch",
+      "sha256": "ae67f30f83a4b0ffa0bec1aaf56852a0e78fc8fec51756448335bfdb7fa85fb6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking/focused-scope.json",
+      "sha256": "a94cc91553d8615ceaa24eed741d33bf7a0277605f4b54b2d0dbfbd997a6d5e6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking/physical-work.json",
+      "sha256": "0fe7ff8ac6e654508ddbf696a8543d539c1beb7663bdbcf7a85e96190b9efc5b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking/dependency-evidence.json",
+      "sha256": "e9b1ac0ce7cf5b39a5b6d61f5b06105a68b0beca01f2e331630045dc71c0193e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking/gram-replay/receipt.json",
+      "sha256": "68e1abeac306d690f1c59b877baa45f5c4e8452cafeb4750e1bea55a247c39e9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking/projection-6x8/receipt.json",
+      "sha256": "200672ade470994ad19a7050b636cf976568d153d9e6021c13b8f0084905052b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking/projection-7x8/receipt.json",
+      "sha256": "e137a9fe016652427497822b5c806e4ec2b6000b2557b530aa020ae3ca7fe8b6"
+    }
+  ],
+  "hypothesis": "Use destination-ordered pairs for an admitted complete private projection. Visit prior pivots in their original order for each destination, keeping all residual rows in registers across those projections. Keep the original ordered products, additions, division, subtraction and final publication. Stage a private column-major copy of generated normalizations to feed the reached projections. The expected savings come from writing each complete residual pair once and removing the corresponding work-buffer reloads and stores between pivots. The exact numerical and allocation replay remains available for incomplete traversals and exceptional results.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "438367865a2431666110e5c5df3bbdf096e01d82ff1c1cd86a6818b86d7d91aa",
+      "trace_sha256": "37e9b80f0f7d34ef91d76a0e0039b706b534763147e90ee2eac13731a2fd29b2",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "sp scalar stores": 8,
+        "address register vector loads": 8400,
+        "sp scalar loads": 8,
+        "address register scalar loads": 1200,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "address register scalar stores": 945,
+        "fmul.d": 600,
+        "fsub": 300,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "address register vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "new_inner_loop_counts": {},
+      "code_bytes": 3308,
+      "stack_bytes": 576
+    },
+    "decoded": {
+      "object_sha256": "438367865a2431666110e5c5df3bbdf096e01d82ff1c1cd86a6818b86d7d91aa",
+      "trace_sha256": "962a7955dde3f5aae30530bca7a9f78fdd046f99555518faa2c0348a51dac2ca",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "sp scalar stores": 8,
+        "address register vector loads": 8400,
+        "sp scalar loads": 8,
+        "address register scalar loads": 1200,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "address register scalar stores": 945,
+        "fmul.d": 600,
+        "fsub": 300,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "address register vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "new_inner_loop_counts": {},
+      "code_bytes": 3308,
+      "stack_bytes": 576
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "a80ca3b0848ebf016b58a55b658ff06a2d875c1bb46705ae093465292a6422af",
+      "trace_sha256": "a223450a69571e7f654081b3c652a1104961bb226c901442fef57c2719700f9b",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "sp scalar stores": 8,
+        "address register vector loads": 4500,
+        "sp scalar loads": 8,
+        "address register scalar loads": 0,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "address register scalar stores": 645,
+        "fmul.d": 600,
+        "fsub": 300,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "address register vector stores": 810,
+        "fsub.2d": 4200,
+        "sp vector stores": 1985,
+        "sp vector loads": 2630
+      },
+      "new_inner_loop_counts": {
+        "address register vector loads": 4200,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "sp vector loads": 1470,
+        "address register vector stores": 210,
+        "fsub.2d": 4200,
+        "sp vector stores": 210
+      },
+      "code_bytes": 6568,
+      "stack_bytes": 6032
+    },
+    "decoded": {
+      "object_sha256": "a80ca3b0848ebf016b58a55b658ff06a2d875c1bb46705ae093465292a6422af",
+      "trace_sha256": "1bc9267d9132f002b14ec4fd57b3fa0794ebbf145523f36cbdaf9a3d6688530c",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "sp scalar stores": 8,
+        "address register vector loads": 4500,
+        "sp scalar loads": 8,
+        "address register scalar loads": 0,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "address register scalar stores": 645,
+        "fmul.d": 600,
+        "fsub": 300,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "address register vector stores": 810,
+        "fsub.2d": 4200,
+        "sp vector stores": 1985,
+        "sp vector loads": 2630
+      },
+      "new_inner_loop_counts": {
+        "address register vector loads": 4200,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "sp vector loads": 1470,
+        "address register vector stores": 210,
+        "fsub.2d": 4200,
+        "sp vector stores": 210
+      },
+      "code_bytes": 6568,
+      "stack_bytes": 6032
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.1436280142123363,
+        "new_ratio": 1.7708900681459452,
+        "speedup_percent": -35.42072233711991,
+        "interval95_percent": [
+          -36.832366952291885,
+          -34.15898014194346
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1436280142123363,
+        "new_ratio": 1.7708900681459452,
+        "speedup_percent": -35.42072233711991,
+        "interval95_percent": [
+          -36.832366952291885,
+          -34.15898014194346
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-left-looking-lane-products",
+      "projection-left-looking-lane-products-recheck",
+      "projection-left-looking-lane-products-confirm-three",
+      "projection-left-looking-lane-products-confirm-four"
+    ],
+    "observation_sha256": [
+      "6a5f4fb7bd15a263bdd6c5ad57f86206c3f02bea1a1bd818975faccb0e3dd504",
+      "2f8ef07bfb6d249ef115e9ca9938fc6689a6834dd953df1eeafa526da3f15e63",
+      "e97b5af1bbbce18f0ea82bba8b51eac38fd7bd565de09754e4432fac35e6831f",
+      "e5f29dcab840b51653e4cf71824d0d513ed57e023714429cdd3e77cc63a44b8a"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.0554938670322649,
+        "new_ratio": 1.7050238517439782,
+        "speedup_percent": -38.09506735330087,
+        "interval95_percent": [
+          -39.20645638998974,
+          -36.44065891751001
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.0554938670322649,
+        "new_ratio": 1.7050238517439782,
+        "speedup_percent": -38.09506735330087,
+        "interval95_percent": [
+          -39.20645638998974,
+          -36.44065891751001
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-left-looking-lane-products",
+      "projection-left-looking-lane-products-recheck",
+      "projection-left-looking-lane-products-confirm-three",
+      "projection-left-looking-lane-products-confirm-four"
+    ],
+    "observation_sha256": [
+      "d0aada6bb56b4f634b5ca091af19cf4e0b0c6fa97aea12140b477adcefade1a1",
+      "105219f2d86888d67abae8a5aaf0d4a6ead3d41c9046b56ac7f8f9a317fb98f7",
+      "7ad1fbb4633b615530ee4a4f8b3cdbc0b3c7bdaed1d9ccb54cb7ce497bf17979",
+      "410e19c43379d5bf7cc67b8647f146f50de412f0a9fcc0e2e125a046698a286c"
+    ]
+  }
+}
