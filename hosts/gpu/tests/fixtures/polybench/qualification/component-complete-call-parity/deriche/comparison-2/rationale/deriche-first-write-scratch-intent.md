@@ -1,0 +1,1 @@
+Paired generator admission proves the children fully overwrite their private seed banks before consumption and all other reads use borrowed rows or completed results. Omit the two reached scratch clears, a total of 1,792 scalar stores, while retaining the exact initialized path without that proof.

@@ -1,0 +1,102 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Fold exact staged dimensions and capacity into compact numeric phases using the existing packet constant mechanism. The staged view already has that exact geometry in both complete and partial execution. This removes caller stack stores and callee loads for metadata the shadow body can prove. The entry continues checking caller geometry and replaying the original source on refusal. gramschmidt complete calls moved from 1.012\u00d7 to 0.992\u00d7 C (+1.95%, 95% matched interval -0.31% to +4.18%, 95% Mech/C interval 0.973\u00d7 to 1.005\u00d7). Compiled entry moved from 0.911\u00d7 to 0.923\u00d7 C (-1.29%, 95% matched interval -3.51% to +1.01%, 95% Mech/C interval 0.908\u00d7 to 0.943\u00d7).",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/compiler",
+      "sha256": "3619b28f3355ee4e176956ae41c8c0cf0f9ae0f0b550226ba8b6d42a185e04fc"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/compiler",
+      "sha256": "f093c3982ee217b6045b736af71a871e2f3a128d2aad93892700f137379ac3db"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/intent.json",
+    "sha256": "7249cb2580f4c2db46cdec8b16567f8c40d61d2542b2910b67739f4727f2781e"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/plan.json",
+    "sha256": "00f842bc331724a9989535cc9e6f0a03bc12db8526a0ac55112ae104d839e3d7"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/screen-whole/result.json",
+        "sha256": "b21c9ca1be4a0e1a4798f7a3292c88ddd8a9b17e37b9e887beb848d91d6d53ed"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/screen-whole/observations.jsonl",
+        "sha256": "812bc8cceee80cba4f47798707d2aec83a94472e85fe3fa55212a21541f01642"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/screen-entry/result.json",
+        "sha256": "349d4158896dcbae7294b26ece503607a95d5d63a4b50201a9dfe25934bf9dd8"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/screen-entry/observations.jsonl",
+        "sha256": "6bb1c0778a40cdcca1a90baf6d116605b8946b9b4dea041efa0174112b76b09a"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/confirm-whole/result.json",
+        "sha256": "9a92da67b059a3058b063e4143347dc208f576ebc57ae6b07c64e3de1db00985"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/confirm-whole/observations.jsonl",
+        "sha256": "68582dba0745701cb2e0cf5b645ea9c17704620b3012dbe2ba5297d3393533b9"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/confirm-entry/result.json",
+        "sha256": "16e1961d2ff997c77ea4be2427503da3e2eb8a9a6840ac39b11d2ec2dcf08ebd"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/studies/projection-fixed-packet-geometry-recheck/confirm-entry/observations.jsonl",
+        "sha256": "c1d64f57c66c2b98f9ec29e0c432eecf6ffcdd08e9f6b59da0a613e997ed25b1"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/replay/receipt.json",
+      "sha256": "ba465f1366126aeb5a5eed8f4f736db4707661e9fdc4eefa657ad610838271dd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/projection-7x7/receipt.json",
+      "sha256": "55339b8930e0ed99a88666a9da41a69007af0806ce9ca8af633bec58e1d64b7a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/projection-7x8/receipt.json",
+      "sha256": "08fce561bf95cf7db7923a91f88df382fe2da42feb8fee095d73432b48aa3158"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/changed-input/qualification.json",
+      "sha256": "dc0f9d2b5c23df09bc844a13d1bb351a19a7f5c7cf3a7d0fb59c1989626564db"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/physical.json",
+      "sha256": "ffaac8e3fc2d094e02820b773ae8d3c144e64ab5d4516abbe4b98fc81ea8d225"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/candidate.patch",
+      "sha256": "ec9939358cb3e0533b42bcea865b70c3daa74e7915d1cf4fd56a8b3f9704d047"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/absolute-ratios.json",
+      "sha256": "e6198e48d89c195d2fc31b017db0afaadb1ec2329bc3c5195a2f846779e1dc87"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/projection-fixed-packet-geometry-four-confirmations.json",
+      "sha256": "690088a272d53f71a558e63dd6d1cab6950efe76d6146f86794f1a09527624d9"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

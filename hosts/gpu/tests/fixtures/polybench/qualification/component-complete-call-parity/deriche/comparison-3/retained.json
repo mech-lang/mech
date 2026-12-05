@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Paired generator admission proves the children fully overwrite their private seed banks before consumption and all other reads use borrowed rows or completed results. Omit the two reached scratch clears, a total of 1,792 scalar stores, while retaining the exact initialized path without that proof. deriche complete calls moved from 0.978\u00d7 to 0.972\u00d7 C (+0.70%, 95% matched interval -0.20% to +1.54%, 95% Mech/C interval 0.965\u00d7 to 0.978\u00d7). Compiled entry moved from 0.981\u00d7 to 0.975\u00d7 C (+0.62%, 95% matched interval -0.74% to +1.53%, 95% Mech/C interval 0.969\u00d7 to 0.982\u00d7).",
+  "scope": [
+    "deriche"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-producer-epilogue-bias/compiler",
+      "sha256": "2a6f8665f3ec9dd692a158f8a4f535ed6ce1361091591d12ce13e6aed211775e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/combined/compiler",
+      "sha256": "d5675f5d88338324abaa3811369e65824cd35f361b5d6121b2bcb72ff6fcbece"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/intent.json",
+    "sha256": "f97f6278f21017410d02ec7c4937dc6d400d65c4a5e61a2f30458e45d7928a56"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/plan.json",
+    "sha256": "eb68f0e097f7c0e6b52f50201006085bdfb6d55ad78c4870c52eec0518374bff"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/screen-whole/result.json",
+        "sha256": "ed5704e7f69a4d05e8d3ec62c6f9990ca4568c66c5a2eede7f1818e94c067d87"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/screen-whole/observations.jsonl",
+        "sha256": "b104b4c984f9654f72d47fb4fc988333a8eae65d88f3fe6a6c151c3228e339f1"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/screen-entry/result.json",
+        "sha256": "c6b5be6e05fd60c597324056590b3450d01e763ee36b79a47b6d1b3bf5b7af74"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/screen-entry/observations.jsonl",
+        "sha256": "62b5c759b5e031a67dee090137a6ef2313b8cf17e1c37673447a1df520d35a49"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/confirm-whole/result.json",
+        "sha256": "6962ca5255ca2521916c3ddb73954ae5770b80fde790443413e70a1c42e44225"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/confirm-whole/observations.jsonl",
+        "sha256": "5d51a345a992fec855394a64b23a53ed802b97a2687625a59dd61083e4366a1b"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/confirm-entry/result.json",
+        "sha256": "54da72386a12a67edd4d3355e0606f5baf4fb2269272263955c172172fe18945"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/studies/deriche-first-write-scratch-confirm-three/confirm-entry/observations.jsonl",
+        "sha256": "d8f0f79f0786c8ed46c4531d0c7daf88af8108486d53e6f6cef9864af654ce76"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/edge-baseline/evidence.json",
+      "sha256": "915aa8079d1b6290a70f6084c91965c3d1b4af2a03a364b539c0a31495329ef8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/edge-candidate/evidence.json",
+      "sha256": "5675855d26f97186fb5667976eddbacd48999e065fdbd735465baec504a79674"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/changed-input/qualification.json",
+      "sha256": "144b6c34699881f3827a83aced437316dc928395dca0f9a38fbda78510caf003"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/physical.json",
+      "sha256": "550c5ee27a8472a8fd58ed5c571b6123d64b199cb90c8cc87427c3f239ffac0b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/candidate.patch",
+      "sha256": "f7a87666971992c04817f984891ae5f42a98e3e713fd3e8a4e87114e9935f614"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/absolute-ratios.json",
+      "sha256": "a1a2cae20e053478009070c69f919afa216d61099e7ac07a693af7651d8eebe7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/deriche-first-write-scratch-four-confirmations.json",
+      "sha256": "c3da2e2aca8cbc9e712ffdd6a88e04b72c1eba48483b9fbbfee65fbfd2dd5309"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

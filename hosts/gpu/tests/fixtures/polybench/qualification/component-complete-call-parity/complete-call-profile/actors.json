@@ -1,0 +1,34 @@
+{
+  "binaries": {
+    "normal": "cba8416c383110eed4960070d178c316007b9f52f8ee76611f1c8c79de253b69",
+    "c": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6",
+    "uncounted": "25f91f807b69559b26e454d26b26da4dcd91643287e6c67e172c9e7be7500bff",
+    "marked": "66dcb77735ed1cd497901b4e568d64f84727723420ca3c119c2c7fc95e39791a"
+  },
+  "sites": {
+    "entry": [
+      4,
+      2847898621
+    ],
+    "allocation_start": [
+      444,
+      2852324321
+    ],
+    "allocation_end": [
+      452,
+      4043309087
+    ],
+    "phase_start": [
+      836,
+      2853962720
+    ],
+    "phase_end": [
+      844,
+      3531611430
+    ]
+  },
+  "published_plan_sha256": "02906c8e8938377099df0690a208a109f79a00e1b1d91cad9586c388411da10b",
+  "object_sha256": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+  "probe_object_sha256": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+  "trial_purpose": "within-call diagnostic attribution"
+}

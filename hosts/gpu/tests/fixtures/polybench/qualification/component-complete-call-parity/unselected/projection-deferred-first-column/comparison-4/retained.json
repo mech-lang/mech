@@ -1,0 +1,102 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Admit complete private projections that use the borrowed first column on their first pivot and prove every subsequent matrix read stays at or after the current pivot. Keep that first column unmaterialized until successful publication. The first pass can use the borrowed input without serially waiting for the inherited destination stores. Publication still copies the unchanged bits and partial traversal keeps its initialized result banks. gramschmidt complete calls moved from 0.991\u00d7 to 0.987\u00d7 C (+0.44%, 95% matched interval -2.42% to +2.56%, 95% Mech/C interval 0.969\u00d7 to 1.004\u00d7). Compiled entry moved from 0.935\u00d7 to 0.941\u00d7 C (-0.64%, 95% matched interval -2.69% to +1.98%, 95% Mech/C interval 0.919\u00d7 to 0.959\u00d7).",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/compiler",
+      "sha256": "f093c3982ee217b6045b736af71a871e2f3a128d2aad93892700f137379ac3db"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/compiler",
+      "sha256": "771cb7444fd1652fd9fcdd57fd17e20f21fbbfe9befdd4912693464150a6090c"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/intent.json",
+    "sha256": "d18a2996e2cc944810224479235a381cc6df010dc5421b950c069a15f35c6cb1"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/plan.json",
+    "sha256": "d9dc569154fca6b2c2b678544fca47dc49aeb910eaba66c0c003ce661929cede"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/screen-whole/result.json",
+        "sha256": "91803ab7c71742216d3fbf09ae5d302d4a4c56862ee42544e29d9c5e11d2b030"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/screen-whole/observations.jsonl",
+        "sha256": "b8c6fe385c6bd85ad9acd6c8fef1f3d89fd31bc3cb38c7a8a68be3d989a7d5ec"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/screen-entry/result.json",
+        "sha256": "b0a0e1572a32b2c2966e8eab2bd6fde9639c83855fad5be0571065d07a20999d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/screen-entry/observations.jsonl",
+        "sha256": "a2e8d8078e771050ec354172c0a15dcc85e6de4e0c47dada40d59c37afb31e3e"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/confirm-whole/result.json",
+        "sha256": "f3f4eddec4cbd687b1a1a2752c46488152ff35dbda8a431f736cb383d1d5b08a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/confirm-whole/observations.jsonl",
+        "sha256": "b73ee6558f69ed962c12dca9bd7d24c4f2e5ef74b5131f9ee832e899d28e8bcf"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/confirm-entry/result.json",
+        "sha256": "e6c7d6ce311f3530e521584d1daafc2ec24f7b0f489e77541bb002714fd3f2b0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/studies/projection-deferred-first-column-confirm-four/confirm-entry/observations.jsonl",
+        "sha256": "f3ad0e27a0683c42395dced6350c3dfc946e0eac4bd480db63163a112a636b61"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/replay/receipt.json",
+      "sha256": "3eb7401d47e05c51bc7e68b6e2c8ad9e3ef32f1b6b7f594c480a70ea0f3798e5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/projection-7x7/receipt.json",
+      "sha256": "ce4c4361f38b754859e71922110aa3e9e25b34a63c9701ed946c90999c466279"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/projection-7x8/receipt.json",
+      "sha256": "bf3996c75a19fa54a0b1466867e1f10e5f97f6b750ff848a2489fd3f81b7400b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/changed-input/qualification.json",
+      "sha256": "7353d7c5d064e7609a5ada02bf03655f6752350e6d593d586cdcadb7bc0e2fad"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/physical.json",
+      "sha256": "8a7ae3e5fde9980d4b77f79cdcfc401ece88218bf853e7c2a3e0cdffaa3fd9e2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/candidate.patch",
+      "sha256": "03182dc346c60e9ccadc307cbdb1faaa0537300f266f97fa1fdd160139fadb8f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/absolute-ratios.json",
+      "sha256": "08da035959ace94c4969c4902e5fad5a8a6376f46583bdef1642e3dfef9fb251"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/projection-deferred-first-column-four-confirmations.json",
+      "sha256": "f11bf6dd8589e7cfd41d10270bd18c45947a94b2da821a3b9ccd1c8c52a83a23"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

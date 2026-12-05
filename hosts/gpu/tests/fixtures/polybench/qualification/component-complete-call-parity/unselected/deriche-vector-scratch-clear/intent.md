@@ -1,0 +1,1 @@
+The private generator scratch clear writes 16 words in each iteration and handles the exact tail. For both compiler-proved paired recurrence passes, this reduces the number of reached stores and loop iterations while initializing the same extent before any read. Both clocks use the unchanged compact entry and strict C controls.

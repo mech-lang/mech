@@ -1,0 +1,92 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "e124feecef617dfb34e2f882500c8af867702db605ad5feea0c1bb6b1ad12a44",
+      "packet_words": 17,
+      "reached_packet_input_loads": [
+        "0000000000000020\tldr\tx4, [x1, #0x70]",
+        "0000000000000024\tldr\tx11, [x1]",
+        "0000000000000028\tldr\tx15, [x1, #0x8]",
+        "000000000000002c\tldr\tx0, [x1, #0x10]",
+        "0000000000000030\tldr\tx0, [x1, #0x18]",
+        "0000000000000034\tldr\tx0, [x1, #0x20]",
+        "0000000000000038\tldr\tx5, [x1, #0x28]",
+        "000000000000003c\tldr\tx0, [x1, #0x30]",
+        "0000000000000040\tldr\tx0, [x1, #0x38]",
+        "0000000000000044\tldr\tx0, [x1, #0x40]",
+        "0000000000000048\tldr\tx6, [x1, #0x48]",
+        "000000000000004c\tldr\tx0, [x1, #0x50]",
+        "0000000000000050\tldr\tx0, [x1, #0x58]",
+        "0000000000000054\tldr\tx0, [x1, #0x60]",
+        "0000000000000058\tldr\tx0, [x1, #0x68]",
+        "000000000000005c\tldr\tx7, [x1, #0x78]",
+        "0000000000000080\tldr\tx0, [x1, #0x80]"
+      ],
+      "caller_stack_bytes": 368,
+      "caller_code_bytes": 1544,
+      "phase_code_bytes": 3312
+    },
+    "decoded": {
+      "object_sha256": "e124feecef617dfb34e2f882500c8af867702db605ad5feea0c1bb6b1ad12a44",
+      "packet_words": 17,
+      "reached_packet_input_loads": [
+        "0000000000000020\tldr\tx4, [x1, #0x70]",
+        "0000000000000024\tldr\tx11, [x1]",
+        "0000000000000028\tldr\tx15, [x1, #0x8]",
+        "000000000000002c\tldr\tx0, [x1, #0x10]",
+        "0000000000000030\tldr\tx0, [x1, #0x18]",
+        "0000000000000034\tldr\tx0, [x1, #0x20]",
+        "0000000000000038\tldr\tx5, [x1, #0x28]",
+        "000000000000003c\tldr\tx0, [x1, #0x30]",
+        "0000000000000040\tldr\tx0, [x1, #0x38]",
+        "0000000000000044\tldr\tx0, [x1, #0x40]",
+        "0000000000000048\tldr\tx6, [x1, #0x48]",
+        "000000000000004c\tldr\tx0, [x1, #0x50]",
+        "0000000000000050\tldr\tx0, [x1, #0x58]",
+        "0000000000000054\tldr\tx0, [x1, #0x60]",
+        "0000000000000058\tldr\tx0, [x1, #0x68]",
+        "000000000000005c\tldr\tx7, [x1, #0x78]",
+        "0000000000000080\tldr\tx0, [x1, #0x80]"
+      ],
+      "caller_stack_bytes": 368,
+      "caller_code_bytes": 1544,
+      "phase_code_bytes": 3312
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+      "packet_words": 8,
+      "reached_packet_input_loads": [
+        "0000000000000020\tldr\tx4, [x1, #0x28]",
+        "0000000000000024\tldr\tx11, [x1]",
+        "0000000000000028\tldr\tx14, [x1, #0x8]",
+        "000000000000002c\tldr\tx5, [x1, #0x10]",
+        "0000000000000030\tldr\tx6, [x1, #0x18]",
+        "0000000000000034\tldr\tx8, [x1, #0x20]",
+        "0000000000000038\tldr\tx12, [x1, #0x30]",
+        "000000000000005c\tldr\tx7, [x1, #0x38]"
+      ],
+      "caller_stack_bytes": 288,
+      "caller_code_bytes": 1492,
+      "phase_code_bytes": 3276
+    },
+    "decoded": {
+      "object_sha256": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+      "packet_words": 8,
+      "reached_packet_input_loads": [
+        "0000000000000020\tldr\tx4, [x1, #0x28]",
+        "0000000000000024\tldr\tx11, [x1]",
+        "0000000000000028\tldr\tx14, [x1, #0x8]",
+        "000000000000002c\tldr\tx5, [x1, #0x10]",
+        "0000000000000030\tldr\tx6, [x1, #0x18]",
+        "0000000000000034\tldr\tx8, [x1, #0x20]",
+        "0000000000000038\tldr\tx12, [x1, #0x30]",
+        "000000000000005c\tldr\tx7, [x1, #0x38]"
+      ],
+      "caller_stack_bytes": 288,
+      "caller_code_bytes": 1492,
+      "phase_code_bytes": 3276
+    }
+  }
+}
