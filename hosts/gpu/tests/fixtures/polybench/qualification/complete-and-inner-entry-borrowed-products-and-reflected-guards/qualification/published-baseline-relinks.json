@@ -1,0 +1,18 @@
+{
+  "object_matches": 60,
+  "host_relinks": {
+    "mvt": {
+      "original": [
+        "entry",
+        "whole"
+      ],
+      "decoded": [
+        "entry",
+        "whole"
+      ]
+    }
+  },
+  "published_arm": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/full-candidate/arm/arm.json",
+  "published_arm_sha256": "15276dedb2accfdf71846afe2a862a8c4e3b43960e2eb15e0ea5d033e7a09e69",
+  "baseline_arm_sha256": "c2407c66a584195ac467e81278b3de73b91da11e1f0c77fb4ad7a3a7f0218139"
+}
