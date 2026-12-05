@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "entry-reflected-prefix-shared-bounds-recheck",
+  "optimization_cases": [
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/intent.md",
+      "sha256": "eb30d64d77a05d3edcfd34152f0f8c94c85e9bff9655d7a9471c01b103423cc1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/candidate.patch",
+      "sha256": "7c2df35df77d8b6e50c46179b98eb60d2f0e38c9e899b9d46a6c1ec603c0e3a4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/edge-durbin/receipt.json",
+      "sha256": "e79bfd4c1d2cb6e0a71d633b931cca225936c9f344b802e4d90048c769836373"
+    }
+  ],
+  "hypothesis": "Share a checked prefix extent with the following scalar read, paired update and loop increment when source dataflow uses the same cutoff. Keep the current forwarded ordered dot, signed-zero and nonfinite behavior, and checked source continuation. The guarded borrowed-input entry removes initial owner traffic independently. The physical target is one span admission per reached cutoff and fewer executed tag, read, update and increment checks.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}
