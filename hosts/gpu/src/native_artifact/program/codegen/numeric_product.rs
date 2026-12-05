@@ -49,24 +49,44 @@ pub(in crate::native_artifact::program) fn emit_shared_column(
     mut finish: impl FnMut(&mut FunctionBuilder<'_>, [Value; 2]) -> Value,
 ) {
     let head = b.create_block();
+    let pair = b.create_block();
+    let remainder = b.create_block();
+    let tail = b.create_block();
     for _ in 0..4 {
         b.append_block_param(head, types::I64);
     }
     let pitch = b.ins().imul_imm(inner, 8);
-    let initial = [matrices[0].into(), matrices[1].into(), output.into(), rows.into()];
-    b.ins().brif(rows, head, &initial, done, &[]);
+    b.ins().jump(head, &[matrices[0], matrices[1], output, rows].map(Into::into));
     b.switch_to_block(head);
-    let params = b.block_params(head);
-    let [left, right, destination, remaining] = [params[0], params[1], params[2], params[3]];
+    let [left, right, destination, remaining] =
+        <[Value; 4]>::try_from(b.block_params(head)).unwrap();
+    let two = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    b.ins().brif(two, pair, &[], remainder, &[]);
+    b.switch_to_block(pair);
+    let next_left = b.ins().iadd(left, pitch);
+    let next_right = b.ins().iadd(right, pitch);
+    let [left0, left1, right0, right1] = paired_terms::emit_four_contiguous_streams(
+        b, [left, next_left, right, next_right], column, inner,
+    );
+    let first = finish(b, [left0, right0]);
+    let second = finish(b, [left1, right1]);
+    b.ins().store(MemFlags::new(), first, destination, 0);
+    b.ins().store(MemFlags::new(), second, destination, 8);
+    let left = b.ins().iadd(next_left, pitch);
+    let right = b.ins().iadd(next_right, pitch);
+    let destination = b.ins().iadd_imm(destination, 16);
+    let remaining = b.ins().iadd_imm(remaining, -2);
+    b.ins().jump(head, &[left, right, destination, remaining].map(Into::into));
+
+    b.switch_to_block(remainder);
+    let [left, right, destination, remaining] =
+        <[Value; 4]>::try_from(b.block_params(head)).unwrap();
+    b.ins().brif(remaining, tail, &[], done, &[]);
+    b.switch_to_block(tail);
     let sums = paired_terms::emit_contiguous_rows(b, [left, right], column, inner, false);
     let value = finish(b, sums);
     b.ins().store(MemFlags::new(), value, destination, 0);
-    let left = b.ins().iadd(left, pitch);
-    let right = b.ins().iadd(right, pitch);
-    let destination = b.ins().iadd_imm(destination, 8);
-    let remaining = b.ins().iadd_imm(remaining, -1);
-    let next = [left.into(), right.into(), destination.into(), remaining.into()];
-    b.ins().brif(remaining, head, &next, done, &[]);
+    b.ins().jump(done, &[]);
 }
 
 fn cell(

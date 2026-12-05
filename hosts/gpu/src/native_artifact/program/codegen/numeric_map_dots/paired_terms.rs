@@ -230,6 +230,33 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
+    four_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
+        (moving, row as i32 * pitch)
+    })
+}
+
+/// Each row belongs to one of two input matrices. Their common k offset is
+/// carried once, and a single packed load supplies all four ordered sums.
+pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_streams(
+    b: &mut FunctionBuilder<'_>,
+    rows: [Value; 4],
+    shared: Value,
+    count: Value,
+) -> [Value; 4] {
+    let zero = b.ins().iconst(types::I64, 0);
+    four_rows(b, zero, shared, count, false, |b, offset, row| {
+        (b.ins().iadd(rows[row], offset), 0)
+    })
+}
+
+fn four_rows(
+    b: &mut FunctionBuilder<'_>,
+    moving: Value,
+    shared: Value,
+    count: Value,
+    shared_is_left: bool,
+    address: impl Fn(&mut FunctionBuilder<'_>, Value, usize) -> (Value, i32),
+) -> [Value; 4] {
     let flags = MemFlags::new().with_endianness(Endianness::Little);
     let [low_lanes, high_lanes] = [(0u8, 16u8), (8, 24)].map(|(first, second)| {
         let bytes = (first..first + 8).chain(second..second + 8).collect::<Vec<_>>();
@@ -264,7 +291,8 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
         <[Value; 5]>::try_from(b.block_params(body)).unwrap();
     let common = load_pair(b, shared, Direction::Forward);
     let terms: [Value; 4] = std::array::from_fn(|row| {
-        let input = b.ins().load(types::F64X2, MemFlags::new(), moving, row as i32 * pitch);
+        let (base, offset) = address(b, moving, row);
+        let input = b.ins().load(types::F64X2, MemFlags::new(), base, offset);
         let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
         let products = f64_arithmetic(b, F64Mul, left, right);
         b.ins().bitcast(types::I8X16, flags, products)
@@ -296,9 +324,10 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     let common = b.ins().load(types::F64, MemFlags::new(), shared, 0);
     let common = b.ins().splat(types::F64X2, common);
     let totals = [sum01, sum23].into_iter().enumerate().map(|(pair, sum)| {
-        let at = pair as i32 * 2 * pitch;
-        let first = b.ins().load(types::F64, MemFlags::new(), moving, at);
-        let second = b.ins().load(types::F64, MemFlags::new(), moving, at + pitch);
+        let (first, off) = address(b, moving, 2 * pair);
+        let first = b.ins().load(types::F64, MemFlags::new(), first, off);
+        let (second, off) = address(b, moving, 2 * pair + 1);
+        let second = b.ins().load(types::F64, MemFlags::new(), second, off);
         let input = b.ins().splat(types::F64X2, first);
         let input = b.ins().insertlane(input, second, 1);
         let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
