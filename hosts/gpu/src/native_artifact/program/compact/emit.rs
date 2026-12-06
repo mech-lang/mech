@@ -1044,6 +1044,7 @@ fn define_entry<M: Module>(
         let mut output_words = 0;
         let mut direct_shadow_returns = Vec::new();
         let mut omitted_copy_owners = Vec::new();
+        let first_rectangle_sites;
         let inverse_sites;
         {
             let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
@@ -1520,6 +1521,18 @@ fn define_entry<M: Module>(
             for proof in &overwrite_reuse {
                 remaining[proof.exit] += 1;
             }
+            let first_rectangles = if !partitioned && !is_helper && worker.is_none()
+                && workers.is_empty() && route_sites.is_empty() && !route_locations
+                && phases.is_empty() && !forward_empty_source
+            {
+                collections.first_rectangles(prepared, &flow, &owner_flow, &remaining)
+            } else {
+                Vec::new()
+            };
+            for proof in &first_rectangles {
+                remaining[proof.exit] += 1;
+            }
+            first_rectangle_sites = first_rectangles.iter().map(|proof| proof.header).collect::<Vec<_>>();
             let mut last_layout = None;
             b.ins().jump(blocks[cfg_entry].unwrap(), &[]);
             if remaining[cfg_entry] == 0 {
@@ -2284,7 +2297,32 @@ fn define_entry<M: Module>(
                                 .expect("proved reachable source successor")
                         })
                     };
-                    if let Term::Header {
+                    if let Some(proof) = first_rectangles.iter().find(|proof| proof.initialize == site) {
+                        let arrays = arrays.as_ref().expect("a rectangular builder owns storage");
+                        let complete = b.create_block();
+                        let header_error = b.create_block();
+                        b.append_block_param(header_error, types::I64);
+                        b.set_cold_block(header_error);
+                        arrays.source(proof.header);
+                        collections.first_rectangle(
+                            module, &mut b, &words, layout, arrays, prepared, proof, complete, header_error,
+                        )?;
+                        b.ins().jump(target(proof.header as u32), &[]);
+                        b.switch_to_block(complete);
+                        arrays.retire(
+                            &mut b, &words, &owner_flow.retire_on_edge(proof.header, proof.exit), header_error,
+                        );
+                        let exit = blocks[proof.exit].expect("proved rectangular continuation");
+                        b.ins().jump(exit, &[]);
+                        remaining[proof.exit] -= 1;
+                        if remaining[proof.exit] == 0 {
+                            b.seal_block(exit);
+                        }
+                        b.switch_to_block(header_error);
+                        let status = b.block_params(header_error)[0];
+                        let origin = b.ins().iconst(types::I64, proof.header as i64);
+                        b.ins().return_(&[status, origin]);
+                    } else if let Term::Header {
                         iteration,
                         body,
                         exit,
@@ -2361,6 +2399,7 @@ fn define_entry<M: Module>(
                             &initial,
                             &word_kernels,
                             reuse_pointwise_source,
+                            first_rectangle_sites.contains(&site),
                             iteration,
                             target(body),
                             target(exit),
@@ -3268,6 +3307,9 @@ fn define_entry<M: Module>(
                 }
             }
 
+            if !first_rectangle_sites.is_empty() {
+                report["first_visit_rectangles"] = serde_json::json!(first_rectangle_sites);
+            }
             if !overwrite_reuse.is_empty() {
                 report["overwrite_result_reuse"] = serde_json::json!(
                     overwrite_reuse

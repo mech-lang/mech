@@ -15,6 +15,7 @@ use rectangular_literals::RectangularLiteral;
 use super::{
     arrays::{self, Arrays},
     constants::Initial,
+    flow::Flow,
     layout::{ARRAY_OWNER, Layout, LayoutKind, Type},
     owner_flow::OwnerFlow,
     packed,
@@ -240,6 +241,12 @@ struct RectangularMap {
     row_reuse: Option<RowReuse>,
     literals: Option<RectangularLiteral>,
 }
+pub(super) struct FirstRectangle {
+    pub initialize: usize,
+    pub header: usize,
+    pub exit: usize,
+}
+
 #[derive(Clone)]
 struct Cursor {
     start: Variable,
@@ -1429,6 +1436,69 @@ impl Collections {
         self.diagonal_overwrites.values().find_map(|overwrite| overwrite.gram_fill(producer))
     }
 
+    /// The ordinary loop keeps its latch and replay path. Attempt the full
+    /// masked map on the unique fresh edge so its builder state does not
+    /// join with partially populated builders from the ordinary loop.
+    pub(super) fn first_rectangles(
+        &self,
+        prepared: &PreparedNativeProgram,
+        flow: &Flow,
+        owners: &OwnerFlow,
+        incoming: &[usize],
+    ) -> Vec<FirstRectangle> {
+        let plan = prepared.plan();
+        prepared.metadata().numeric_maps.regions.iter().filter_map(|region| {
+            let rectangle = self.rectangles[region.collection as usize].as_ref()?;
+            rectangle.reuse.as_ref()?;
+            let Loop::Collection(generator) = &plan.iterations()[region.iteration as usize] else {
+                return None;
+            };
+            let initialize = generator.initialize() as usize;
+            let header = generator.header() as usize;
+            let latch = generator.latch() as usize;
+            let exit = generator.exit() as usize;
+            if flow.entry == header
+                || !flow.reachable[initialize]
+                || flow.skip_action[initialize]
+                || incoming[header] != 2
+                || flow.successors[initialize].as_slice() != [header]
+                || flow.successors[latch].as_slice() != [header]
+                || !flow.reachable[latch]
+                || !matches!(plan.blocks()[header].action(),
+                    Action::Scalar(mech_engine::native_artifact::NativeMatchAction::None))
+                || !owners.retire_on_edge(initialize, header).is_empty()
+                || !owners.retire_after(header).is_empty()
+                || self.generators.canonical(region.collection).is_some()
+                || self.diagonal_overwrites.contains_key(&region.collection)
+            {
+                return None;
+            }
+            Some(FirstRectangle { initialize, header, exit })
+        }).collect()
+    }
+
+    pub(super) fn first_rectangle<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        arrays: &Arrays,
+        prepared: &PreparedNativeProgram,
+        first: &FirstRectangle,
+        exit: Block,
+        error: Block,
+    ) -> Result<(), NativeCompileError> {
+        let region = prepared.metadata().numeric_maps.at_header(first.header)
+            .expect("proved fixed rectangular region");
+        let rectangle = self.rectangles[region.collection as usize].as_ref()
+            .expect("proved fixed rectangular builder");
+        self.rectangular_map(
+            module, b, words, layout, arrays, prepared.plan(), region, rectangle,
+            self.cursor(region.iteration)?, exit, error,
+        )
+    }
+
     pub fn header<M: Module>(
         &self,
         module: &mut M,
@@ -1440,6 +1510,7 @@ impl Collections {
         initial: &BTreeMap<usize, Initial>,
         kernels: &[Kernel],
         reuse_pointwise_source: bool,
+        first_rectangle_emitted: bool,
         iteration: u32,
         body: Block,
         exit: Block,
@@ -1549,9 +1620,11 @@ impl Collections {
             };
             if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize) {
                 if let Some(rectangle) = &self.rectangles[region.collection as usize] {
-                    self.rectangular_map(
-                        module, b, words, layout, arrays, plan, region, rectangle, cursor, exit, error,
-                    )?;
+                    if !first_rectangle_emitted {
+                        self.rectangular_map(
+                            module, b, words, layout, arrays, plan, region, rectangle, cursor, exit, error,
+                        )?;
+                    }
                 } else if self.linear_maps.contains(&iteration) {
                     self.linear_map(module, b, words, layout, arrays, plan, region, cursor, exit, error)?;
                 }
