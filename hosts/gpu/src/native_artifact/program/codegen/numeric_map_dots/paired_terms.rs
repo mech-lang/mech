@@ -141,6 +141,60 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous(
     ).0
 }
 
+/// Advance four pairs per backedge on a longer forward contiguous prefix.
+pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    count: Value,
+) -> Value {
+    const TERMS: i64 = 8;
+    let groups = b.ins().ushr_imm(count, 3);
+    let remaining = b.ins().band_imm(count, TERMS - 1);
+    let zero = b.ins().f64const(0.0);
+    let body = b.create_block();
+    let tail = b.create_block();
+    for ty in [types::I64, types::I64, types::I64, types::F64] {
+        b.append_block_param(body, ty);
+    }
+    for ty in [types::I64, types::I64, types::F64] {
+        b.append_block_param(tail, ty);
+    }
+    b.ins().brif(
+        groups,
+        body,
+        &[left, right, groups, zero].map(Into::into),
+        tail,
+        &[left, right, zero].map(Into::into),
+    );
+    b.switch_to_block(body);
+    let [left, right, groups, mut sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
+    for offset in (0..TERMS as i32 * 8).step_by(16) {
+        let a = b.ins().load(types::F64X2, MemFlags::new(), left, offset);
+        let c = b.ins().load(types::F64X2, MemFlags::new(), right, offset);
+        sum = add_pair(b, sum, a, c);
+    }
+    let left = b.ins().iadd_imm(left, TERMS * 8);
+    let right = b.ins().iadd_imm(right, TERMS * 8);
+    let groups = b.ins().iadd_imm(groups, -1);
+    b.ins().brif(
+        groups,
+        body,
+        &[left, right, groups, sum].map(Into::into),
+        tail,
+        &[left, right, sum].map(Into::into),
+    );
+    b.switch_to_block(tail);
+    let [left, right, sum] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
+    emit_loop(
+        b,
+        [(left, Direction::Forward), (right, Direction::Forward)],
+        remaining,
+        true,
+        Some(sum),
+    ).0
+}
+
 pub(in crate::native_artifact::program::codegen) fn add_pair(b: &mut FunctionBuilder<'_>, sum: Value, left: Value, right: Value) -> Value {
     let terms = f64_arithmetic(b, F64Mul, left, right);
     let low = b.ins().extractlane(terms, 0);

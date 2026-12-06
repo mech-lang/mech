@@ -62,6 +62,49 @@ enum Row {
 pub(in crate::native_artifact::program::codegen) struct Rows {
     matrices: Vec<[u64; 3]>,
     operands: [(usize, Row); 2],
+    prefix: Option<Prefix>,
+}
+
+/// A literal one-based start permits one positive count bound for both
+/// physical spans and any advancing row selected by the same endpoint.
+struct Prefix {
+    first: u64,
+    maximum: u64,
+}
+
+impl Prefix {
+    fn derive(
+        plan: &NativeProgramArtifactPlan,
+        fold: &Fold,
+        matrices: &[[u64; 3]],
+        operands: [(usize, Row); 2],
+    ) -> Option<Self> {
+        let source = &fold.source;
+        let first = plan.constants().iter().find_map(|constant| {
+            if constant.value().get() != source.first {
+                return None;
+            }
+            match constant.constant().data() {
+                mech_core::ValueData::U64(value) => Some(*value),
+                _ => None,
+            }
+        })?;
+        let first0 = first.checked_sub(1)?;
+        let mut maximum = source.maximum;
+        for (index, row) in operands {
+            let [cells, rows, columns] = matrices[index];
+            let extent = if matches!(row, Row::Vector) { cells } else { columns };
+            maximum = maximum.min(extent.checked_sub(first0)?);
+            if matches!(row, Row::Capture(id) if id == source.last) {
+                let row_limit = rows.checked_sub(first)?.checked_add(u64::from(source.inclusive))?;
+                maximum = maximum.min(row_limit);
+            }
+        }
+        if maximum == 0 || (source.constant_count && maximum != source.maximum) {
+            return None;
+        }
+        Some(Self { first, maximum })
+    }
 }
 
 impl Rows {
@@ -126,7 +169,8 @@ impl Rows {
         {
             return None;
         }
-        Some(Self { matrices, operands })
+        let prefix = Prefix::derive(plan, fold, &matrices, operands);
+        Some(Self { matrices, operands, prefix })
     }
 
     pub(in crate::native_artifact::program::codegen) fn emit(
@@ -140,10 +184,29 @@ impl Rows {
         miss: Block,
     ) {
         let source = &fold.source;
-        let first = words.read(b, source.first as usize);
         let last = words.read(b, source.last as usize);
-        let count = fold_count(b, source, first, last, miss);
-        let first0 = b.ins().iadd_imm(first, -1);
+        let (first0, count) = if let Some(prefix) = &self.prefix {
+            // A positive count is count0 + 1. The fixed spans bound the
+            // complete accepted endpoint interval below unsigned wraparound.
+            let offset = -(prefix.first as i64) - i64::from(!source.inclusive);
+            let count0 = b.ins().iadd_imm(last, offset);
+            let good = if source.constant_count {
+                b.ins().icmp_imm(IntCC::Equal, count0, (prefix.maximum - 1) as i64)
+            } else {
+                b.ins().icmp_imm(IntCC::UnsignedLessThan, count0, prefix.maximum as i64)
+            };
+            require(b, good, miss);
+            let count = if source.constant_count {
+                b.ins().iconst(types::I64, prefix.maximum as i64)
+            } else {
+                b.ins().iadd_imm(count0, 1)
+            };
+            (b.ins().iconst(types::I64, (prefix.first - 1) as i64), count)
+        } else {
+            let first = words.read(b, source.first as usize);
+            let count = fold_count(b, source, first, last, miss);
+            (b.ins().iadd_imm(first, -1), count)
+        };
         let mut data = Vec::new();
         for (matrix, (&root, &shape)) in fold.arrays.iter().zip(&self.matrices).enumerate() {
             let [cells, rows, columns] = shape;
@@ -164,24 +227,27 @@ impl Rows {
                 let valid = b.ins().icmp_imm(IntCC::Equal, wraps, 0);
                 require(b, valid, miss);
             }
-            // count is positive. The subtraction is issued only after first0
-            // fits, also rejecting the underflow of a one-based zero start.
-            let row_selected = self.operands.iter().any(|&(base, row)| {
-                base == matrix && !matches!(row, Row::Vector)
-            });
-            let extent = if row_selected { columns } else { cells } as i64;
-            let valid = b.ins().icmp_imm(IntCC::UnsignedLessThan, first0, extent);
-            require(b, valid, miss);
-            let available = b.ins().irsub_imm(first0, extent);
-            let fits = b
-                .ins()
-                .icmp(IntCC::UnsignedLessThanOrEqual, count, available);
-            require(b, fits, miss);
+            if self.prefix.is_none() {
+                // count is positive. The subtraction is issued only after first0
+                // fits, also rejecting the underflow of a one-based zero start.
+                let row_selected = self.operands.iter().any(|&(base, row)| {
+                    base == matrix && !matches!(row, Row::Vector)
+                });
+                let extent = if row_selected { columns } else { cells } as i64;
+                let valid = b.ins().icmp_imm(IntCC::UnsignedLessThan, first0, extent);
+                require(b, valid, miss);
+                let available = b.ins().irsub_imm(first0, extent);
+                let fits = b
+                    .ins()
+                    .icmp(IntCC::UnsignedLessThanOrEqual, count, available);
+                require(b, fits, miss);
+            }
             data.push(ptr);
         }
         let spans = self.operands.map(|(matrix, row)| {
             let [_, rows, columns] = self.matrices[matrix];
-            let row = match row {
+            let row_role = row;
+            let row = match row_role {
                 Row::Capture(id) => words.read(b, id as usize),
                 Row::Constant(value) => b.ins().iconst(types::I64, value as i64),
                 Row::Vector => {
@@ -190,14 +256,21 @@ impl Rows {
                 }
             };
             let row0 = b.ins().iadd_imm(row, -1);
-            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, row0, rows as i64);
-            require(b, fits, miss);
+            let endpoint_row = matches!(row_role, Row::Capture(id) if id == source.last);
+            if self.prefix.is_none() || !endpoint_row {
+                let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, row0, rows as i64);
+                require(b, fits, miss);
+            }
             let row_base = b.ins().imul_imm(row0, columns as i64);
             let index = b.ins().iadd(row_base, first0);
             let bytes = b.ins().imul_imm(index, 8);
             b.ins().iadd(data[matrix], bytes)
         });
-        let value = paired_terms::emit_contiguous(b, spans[0], spans[1], count, true);
+        let value = if self.prefix.as_ref().is_some_and(|prefix| prefix.maximum >= 16) {
+            paired_terms::emit_contiguous_groups(b, spans[0], spans[1], count)
+        } else {
+            paired_terms::emit_contiguous(b, spans[0], spans[1], count, true)
+        };
         // A nonfinite multiply or partial sum cannot become finite through the
         // remaining additions. The consuming phase replays the unchanged source
         // before the fold to recover its exact status and error origin.
