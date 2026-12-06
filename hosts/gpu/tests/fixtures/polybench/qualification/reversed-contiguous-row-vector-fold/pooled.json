@@ -1,0 +1,46 @@
+{
+  "optimization-whole": {
+    "ludcmp": {
+      "matched_sweeps": 4,
+      "previous_ratio": 0.9144682517502343,
+      "new_ratio": 0.8476107686101192,
+      "speedup_percent": 7.887757637830095,
+      "speedup_percent_interval95": [
+        6.066620006178347,
+        10.533817841462945
+      ]
+    },
+    "trisolv": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.8168568668978499,
+      "new_ratio": 0.7726577959992609,
+      "speedup_percent": 5.720394090041814,
+      "speedup_percent_interval95": [
+        -3.799817183833687,
+        17.285511048189406
+      ]
+    }
+  },
+  "optimization-entry": {
+    "ludcmp": {
+      "matched_sweeps": 4,
+      "previous_ratio": 1.0292265046963518,
+      "new_ratio": 0.9367198869782549,
+      "speedup_percent": 9.875590238242093,
+      "speedup_percent_interval95": [
+        7.321697386728787,
+        11.607346076268211
+      ]
+    },
+    "trisolv": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.9165219695205405,
+      "new_ratio": 0.9776575303601244,
+      "speedup_percent": -6.253269569464093,
+      "speedup_percent_interval95": [
+        -10.503030273188664,
+        3.224947142414236
+      ]
+    }
+  }
+}

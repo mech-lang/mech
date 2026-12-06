@@ -1,0 +1,66 @@
+{
+  "column": {
+    "input_matrix_shape": [
+      9,
+      9
+    ],
+    "vector_shape": [
+      9,
+      1
+    ],
+    "checks": {
+      "previous-original": {
+        "object_sha256": "b0286ff4810cc5a0a085722b1810cf2ed5c3337c7a1c8edc1d6719d10660bb06",
+        "output_sha256": "7fabe7d57eeb29ef2fcc56d05f33d4c9b361974a963248204a5e0576140469a9",
+        "maximum_absolute_error": 0.0
+      },
+      "previous-decoded": {
+        "object_sha256": "b0286ff4810cc5a0a085722b1810cf2ed5c3337c7a1c8edc1d6719d10660bb06",
+        "output_sha256": "7fabe7d57eeb29ef2fcc56d05f33d4c9b361974a963248204a5e0576140469a9",
+        "maximum_absolute_error": 0.0
+      },
+      "candidate-original": {
+        "object_sha256": "7e659a58d5db2b019356320f2dc6ec09ee5b6a5dbaedec0b398d536cc71f6906",
+        "output_sha256": "7fabe7d57eeb29ef2fcc56d05f33d4c9b361974a963248204a5e0576140469a9",
+        "maximum_absolute_error": 0.0
+      },
+      "candidate-decoded": {
+        "object_sha256": "7e659a58d5db2b019356320f2dc6ec09ee5b6a5dbaedec0b398d536cc71f6906",
+        "output_sha256": "7fabe7d57eeb29ef2fcc56d05f33d4c9b361974a963248204a5e0576140469a9",
+        "maximum_absolute_error": 0.0
+      }
+    }
+  },
+  "row": {
+    "input_matrix_shape": [
+      9,
+      9
+    ],
+    "vector_shape": [
+      1,
+      9
+    ],
+    "checks": {
+      "previous-original": {
+        "object_sha256": "626047867c80558e58378bf6efccf77436abf0307bd464d587dccad3377accd4",
+        "output_sha256": "7fabe7d57eeb29ef2fcc56d05f33d4c9b361974a963248204a5e0576140469a9",
+        "maximum_absolute_error": 0.0
+      },
+      "previous-decoded": {
+        "object_sha256": "626047867c80558e58378bf6efccf77436abf0307bd464d587dccad3377accd4",
+        "output_sha256": "7fabe7d57eeb29ef2fcc56d05f33d4c9b361974a963248204a5e0576140469a9",
+        "maximum_absolute_error": 0.0
+      },
+      "candidate-original": {
+        "object_sha256": "0969e986673783fefade0784b84cfa17a23e7f4e2dd63ca4d53b610c11bef4ae",
+        "output_sha256": "7fabe7d57eeb29ef2fcc56d05f33d4c9b361974a963248204a5e0576140469a9",
+        "maximum_absolute_error": 0.0
+      },
+      "candidate-decoded": {
+        "object_sha256": "0969e986673783fefade0784b84cfa17a23e7f4e2dd63ca4d53b610c11bef4ae",
+        "output_sha256": "7fabe7d57eeb29ef2fcc56d05f33d4c9b361974a963248204a5e0576140469a9",
+        "maximum_absolute_error": 0.0
+      }
+    }
+  }
+}

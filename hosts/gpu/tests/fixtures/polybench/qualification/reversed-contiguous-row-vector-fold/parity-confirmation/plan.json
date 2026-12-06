@@ -1,0 +1,48 @@
+{
+  "purpose": "Confirm all 15 optimization programs on both clocks using frozen actors and schedules",
+  "pooling": "Equal weight geometric mean of the nine fresh ratios of medians per case and boundary",
+  "sample_resolution": "Timings read at the clocks' recorded nanosecond resolution",
+  "threshold": "Strictly below 1.0 per program at each boundary",
+  "driver": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/confirm-parity.py",
+    "sha256": "0492620cd13a2661f0546fc5c0e6a63c2a86df650d83a0dc91bef36dc0b3d1ac"
+  },
+  "plans": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/parity-confirmation/sweep-01/plan.json",
+      "sha256": "9d9bdd16c238c5951a2f799faa9c0f45a036770d3b716dcc621843b4edad048d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/parity-confirmation/sweep-02/plan.json",
+      "sha256": "470b92ab04985d1019ef1efaf0d0a2b258f662bb02b699e72c7dc666e352db43"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/parity-confirmation/sweep-03/plan.json",
+      "sha256": "10a3709237810156eb926b78caa19d3c746a8ddbb86c76b139d20785abaaea8f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/parity-confirmation/sweep-04/plan.json",
+      "sha256": "a535f8580a613ccbc0bcbd8933cc0715083c8b67ec9218c8812e3b4155927806"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/parity-confirmation/sweep-05/plan.json",
+      "sha256": "ed6e75a1b5800e97a863de2658428c3b9cf892179db63e4ce66d98b5ca168a55"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/parity-confirmation/sweep-06/plan.json",
+      "sha256": "3d2feb324eed2cf9e4702aef4258728ca13221f411a4fc6a85c2a834b326f1a8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/parity-confirmation/sweep-07/plan.json",
+      "sha256": "5035de7f3c26975f1fd90e1697edce21392026ef6b1ddd91ac911c8a63771647"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/parity-confirmation/sweep-08/plan.json",
+      "sha256": "b17b499c8d53f7d363c4c5103cff67a65630e8b0fcc1d6e92f51c5bdb4de2ffe"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/contiguous-row-vector-fold/parity-confirmation/sweep-09/plan.json",
+      "sha256": "b0b11e5903f214092b7231fa24b5c659453392a2c8bfdfe7b74755fcdeda3a25"
+    }
+  ]
+}

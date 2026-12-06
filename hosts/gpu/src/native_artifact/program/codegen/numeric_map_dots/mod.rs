@@ -207,6 +207,52 @@ pub(super) fn emit_private_mixed_fold(
     Ok(Some((output, b.ins().bitcast(types::I64, MemFlags::new(), value))))
 }
 
+/// The generic map loan has already checked the current descriptors. A
+/// direct row and a source-typed vector both advance one physical F64 cell.
+fn emit_row_vector_dot(
+    b: &mut FunctionBuilder<'_>,
+    context: &Context<'_>,
+    region: &Region,
+    dot: &Dot,
+    matrices: &[(Value, Value, Value, Value)],
+    start: Value,
+    count: Value,
+) -> Result<Option<Value>, NativeCompileError> {
+    for row_at in [0, 1] {
+        let vector_at = 1 - row_at;
+        let row = &dot.operands[row_at];
+        let vector = &dot.operands[vector_at];
+        let Some(line @ streams::DirectLine::Row(_)) = streams::DirectLine::derive(row) else {
+            continue;
+        };
+        let [index] = vector.indices.as_slice() else {
+            continue;
+        };
+        if !matches!(index.expr, Expr::Coordinate(0)) {
+            continue;
+        }
+        let schema = context.plan.values()[region.matrices[vector.matrix].value as usize]
+            .definition().body();
+        // In this entry the map emitter enforces the exact literal geometry.
+        // A direct linear index into any other matrix can cross physical rows.
+        let Some([_, 1, _] | [_, _, 1]) = super::numeric_map::fixed_geometry(schema) else {
+            continue;
+        };
+        let (data, cells, rows, columns) = matrices[row.matrix];
+        let row_base = line.prepare(b, context, [data, cells, rows, columns], start, count)?.pointer;
+        let (data, cells, _, _) = matrices[vector.matrix];
+        let vector_base = paired_terms::first_pointer(b, context, vector, data, cells, start, count)?;
+        let mut pointers = [row_base, vector_base];
+        if vector_at == 0 {
+            pointers.swap(0, 1);
+        }
+        return Ok(Some(paired_terms::emit_contiguous(
+            b, pointers[0], pointers[1], count, true,
+        )));
+    }
+    Ok(None)
+}
+
 fn emit_inner(
     b: &mut FunctionBuilder<'_>,
     frame: Value,
@@ -262,6 +308,10 @@ fn emit_inner(
             let (value, loop_) = paired_terms::emit(b, [(ap, left), (cp, right)], count, maximum);
             context.loops.borrow_mut().push(loop_);
             value
+        } else if admitted.is_empty() && maximum.is_none()
+            && let Some(sum) = emit_row_vector_dot(b, &context, region, &dot, matrices, start, count)?
+        {
+            sum
         } else {
             let view = |(pointer, cells, rows, columns)| [pointer, cells, rows, columns];
             if let Some(pair) = DirectPair::derive(&dot) {
