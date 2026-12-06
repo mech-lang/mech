@@ -522,6 +522,12 @@ impl Flow<'_, '_, '_> {
             let position = self.positional_index(index, length)?;
             return Ok(self.native_word_at(pointer, position));
         }
+        if let Some((pointer, length)) = self.stable_word_views[row.get() as usize] {
+            let pointer = self.body.b.use_var(pointer);
+            let length = self.body.b.use_var(length);
+            let position = self.positional_index(index, length)?;
+            return Ok(self.native_word_at(pointer, position));
+        }
         let handle = self.word(row)?;
         let length = self.body.raw(Helper::Length, &[handle])?;
         let index = self.positional_index(index, length)?;

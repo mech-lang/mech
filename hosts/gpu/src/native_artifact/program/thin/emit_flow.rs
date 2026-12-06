@@ -21,6 +21,7 @@ use mech_engine::native_artifact::{
     NativeControlLoop as Loop, NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeIterationValueScope as Scope, NativeMatchAction as Scalar, NativeMatchTerminator as End,
     NativeMatchValue as Id, NativeProgramArtifactPlan as Plan, NativeProgramLibraryTemplate,
+    NativeProgramProducerRole as Producer, NativeProgramReadRole as Read,
     NativeScalarKind, NativeStructuralObservation, NativeStructuralStep,
 };
 use std::collections::BTreeSet;
@@ -140,6 +141,7 @@ struct Flow<'a, 'm, 'f> {
     carriers: Vec<Option<carriers::Storage>>,
     private_rows: private_rows::Rows,
     invariant_lanes: Vec<Vec<usize>>,
+    stable_word_views: Vec<Option<(Variable, Variable)>>,
     lengths: Vec<bool>,
     ascii_projections: Vec<Option<Id>>,
     uniform_words: Vec<Option<Id>>,
@@ -162,17 +164,14 @@ pub(super) fn emit(
     recursive_entries: &[Option<FuncId>],
 ) -> Result<()> {
     let string_ranges = strings::selector_ranges(plan);
-    // Lowered kind membership needs integer comparisons only. Keep the
-    // type constant in the validated plan, with no runtime lanes if unread.
+    // Constant folding can leave literal inputs without runtime readers.
+    // Keep them in the validated plan without allocating physical lanes.
     let facts = plan.facts();
-    let unused_kinds: BTreeSet<_> = plan
+    let unused_constants: BTreeSet<_> = plan
         .constants()
         .iter()
         .map(|constant| constant.value())
-        .filter(|value| {
-            plan.values()[value.get() as usize].definition().body() == &S::ReifiedType
-                && facts.read_roles(*value).is_ok_and(|roles| roles.is_empty())
-        })
+        .filter(|value| facts.read_roles(*value).is_ok_and(|roles| roles.is_empty()))
         .map(|value| value.get() as usize)
         .collect();
     let variables = plan
@@ -181,7 +180,7 @@ pub(super) fn emit(
         .zip(&string_ranges)
         .enumerate()
         .map(|(index, (port, range))| {
-            if unused_kinds.contains(&index) {
+            if unused_constants.contains(&index) {
                 return Ok(Vec::new());
             }
             shapes::validate_schema(port.definition())?;
@@ -220,6 +219,7 @@ pub(super) fn emit(
             uniform_words[uniform.iteration() as usize] = Some(uniform.word());
         }
     }
+    let stable_word_views = stable_word_views(plan, &mut body.b);
     let mut flow = Flow {
         body,
         plan,
@@ -228,6 +228,7 @@ pub(super) fn emit(
         carriers: vec![None; plan.iterations().len()],
         private_rows,
         invariant_lanes: carriers::invariant_lanes(plan),
+        stable_word_views,
         lengths: vec![false; plan.values().len()],
         ascii_projections: map_projections(plan),
         uniform_words,
@@ -241,7 +242,7 @@ pub(super) fn emit(
         scratch,
         period_scratch: None,
     };
-    flow.prepare(&unused_kinds)?;
+    flow.prepare(&unused_constants)?;
     let owned_carriers = lifetime::carrier_storage(
         plan,
         flow.buffers
@@ -302,6 +303,53 @@ pub(super) fn emit(
         flow.check_status(status);
     }
     Ok(())
+}
+
+/// Borrow an immutable, one-shot row after its builder completes. Restrict
+/// readers to scalar access and length so the row cannot escape or be reused
+/// as an update destination. Local builders can run again and keep the
+/// ordinary handle-based access path.
+fn stable_word_views(
+    plan: &Plan,
+    builder: &mut cranelift_frontend::FunctionBuilder<'_>,
+) -> Vec<Option<(Variable, Variable)>> {
+    let facts = plan.facts();
+    let mut views = vec![None; plan.values().len()];
+    for collection in plan.collections() {
+        let row = collection.output();
+        let index = row.get() as usize;
+        if !words(plan.values()[index].definition().body()) {
+            continue;
+        }
+        let Ok(definitions) = facts.definition_sites(row.get()) else { continue };
+        let mut published = definitions.iter().filter(|site| site.role() != Producer::CollectionBuilder);
+        let Some(definition) = published.next() else { continue };
+        if definition.role() != Producer::MaterializedCollection
+            || definition.iteration().is_some()
+            || published.next().is_some()
+        {
+            continue;
+        }
+        let Ok(reads) = facts.read_roles(row) else { continue };
+        let mut reads_cell = false;
+        let borrowed = reads.iter().all(|read| {
+            let Read::Action(site) = *read else { return false };
+            let Action::LibraryCall { template, operands, .. } = plan.blocks()[site as usize].action()
+            else { return false };
+            match (template.primitive(), operands.as_ref()) {
+                (P::SequenceLength, [input]) => *input == row,
+                (P::MatrixScalarAccess, [input, _]) if *input == row => {
+                    reads_cell = true;
+                    true
+                }
+                _ => false,
+            }
+        });
+        if borrowed && reads_cell {
+            views[index] = Some((builder.declare_var(types::I64), builder.declare_var(types::I64)));
+        }
+    }
+    views
 }
 
 /// Recognize a single borrowed String generator, one map read per
@@ -497,11 +545,11 @@ impl Flow<'_, '_, '_> {
         }
     }
 
-    fn prepare(&mut self, unused_kinds: &BTreeSet<usize>) -> Result<()> {
+    fn prepare(&mut self, unused_constants: &BTreeSet<usize>) -> Result<()> {
         let plan = self.plan;
         for constant in plan.constants() {
             let index = constant.value().get() as usize;
-            if unused_kinds.contains(&index) {
+            if unused_constants.contains(&index) {
                 continue;
             }
             let kind = plan.values()[index].definition().body();
@@ -765,6 +813,12 @@ impl Flow<'_, '_, '_> {
                         self.body.reject(wrong, self.body.failure);
                     }
                 }
+                if let Some((pointer_var, length_var)) = self.stable_word_views[output.get() as usize] {
+                    let pointer = self.body.handle(Helper::Data, &[handle])?;
+                    let length = self.body.raw(Helper::Length, &[handle])?;
+                    self.body.b.def_var(pointer_var, pointer);
+                    self.body.b.def_var(length_var, length);
+                }
                 self.write(output, &[handle])
             }
             Action::PrepareU64Range { iteration } => self.prepare_range(*iteration),
@@ -993,6 +1047,9 @@ impl Flow<'_, '_, '_> {
     }
 
     fn buffer_length(&mut self, row: Id, handle: Value) -> Result<Value> {
+        if let Some((_, length)) = self.stable_word_views[row.get() as usize] {
+            return Ok(self.body.b.use_var(length));
+        }
         let lanes = self.buffer_lanes(row)?;
         let length = self.body.raw(Helper::Length, &[handle])?;
         Ok(if lanes == 1 {

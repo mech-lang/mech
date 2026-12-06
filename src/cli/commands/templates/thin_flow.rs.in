@@ -448,15 +448,18 @@ unsafe extern "C" fn mech_thin_flow_map_ascii_words(
         output
             .try_reserve_exact(bytes.len())
             .map_err(|_| "thin collection is too large")?;
-        for (i, &key) in bytes.iter().enumerate() {
+        let target = &mut output.spare_capacity_mut()[..bytes.len()];
+        for (i, (&key, slot)) in bytes.iter().zip(target).enumerate() {
             let Some(&[1, value]) = table.get(usize::from(key)) else {
                 return Err("thin native entry failed");
             };
             if key == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
                 return Err("thin native entry failed");
             }
-            output.push(value);
+            slot.write(value);
         }
+        // SAFETY: the successful projection initialized each word in the new row.
+        unsafe { output.set_len(bytes.len()) };
         Ok(())
     })
 }

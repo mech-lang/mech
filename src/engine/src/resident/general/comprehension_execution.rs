@@ -622,14 +622,71 @@ pub(in crate::resident::general) fn completed_matrix_shape(
 }
 
 pub(in crate::resident::general) fn collection_set_element_supported(element: &SchemaBody) -> bool {
-    matches!(
-        element,
-        SchemaBody::Bool
-            | SchemaBody::Index
-            | SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
-            | SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
-            | SchemaBody::String
+    matches!(element, SchemaBody::String) || fixed_collection_key_footprint(element).is_some()
+}
+
+fn fixed_collection_key_footprint(schema: &SchemaBody) -> Option<ValueFootprint> {
+    let mut footprint = ValueFootprint {
+        encoded_bytes: 0,
+        retained_bytes: core::mem::size_of::<ValueData>() as u64,
+        node_count: 1,
+    };
+    footprint.encoded_bytes = match schema {
+        SchemaBody::Bool => 1,
+        SchemaBody::Index
+        | SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
+        | SchemaBody::FloatingPoint(mech_core::FloatWidth::W64) => 8,
+        SchemaBody::Tuple(fields) => {
+            // Canonical tuples store each child inline and encode their
+            // fixed arity directly through the schema.
+            return fields.iter().try_fold(footprint, |total, field| {
+                total.checked_add(fixed_collection_key_footprint(field)?).ok()
+            });
+        }
+        _ => return None,
+    };
+    Some(footprint)
+}
+
+fn fixed_collection_key_matches(schema: &SchemaBody, draft: &ValueDataDraft) -> bool {
+    match (schema, draft) {
+        (SchemaBody::Bool, ValueDataDraft::Bool(_))
+        | (SchemaBody::Index, ValueDataDraft::Index(_))
+        | (SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64), ValueDataDraft::U64(_))
+        | (SchemaBody::FloatingPoint(mech_core::FloatWidth::W64), ValueDataDraft::F64(_)) => true,
+        (SchemaBody::Tuple(fields), ValueDataDraft::Tuple(values)) => {
+            fields.len() == values.len()
+                && fields
+                    .iter()
+                    .zip(values)
+                    .all(|(field, value)| fixed_collection_key_matches(field, value))
+        }
+        _ => false,
+    }
+}
+
+fn compare_fixed_collection_keys(
+    schema: &SchemaBody,
+    left: &ValueDataDraft,
+    right: &ValueDataDraft,
+) -> core::cmp::Ordering {
+    if let (SchemaBody::Tuple(fields), ValueDataDraft::Tuple(left), ValueDataDraft::Tuple(right)) =
+        (schema, left, right)
+    {
+        for ((field, left), right) in fields.iter().zip(left).zip(right) {
+            let order = compare_fixed_collection_keys(field, left, right);
+            if !order.is_eq() {
+                return order;
+            }
+        }
+        return core::cmp::Ordering::Equal;
+    }
+    mech_core::snapshot::compare_key_data(
+        schema,
+        &Item::from_draft(left).expect("validated fixed key").data(),
+        &Item::from_draft(right).expect("validated fixed key").data(),
     )
+    .expect("validated fixed collection element")
 }
 
 /// Extra storage needed to pass owned String keys through the core key
@@ -798,6 +855,14 @@ pub(in crate::resident::general) fn normalize_collection_set(
             return Err(ResidentKernelError::InvalidInput);
         }
         return normalize_string_collection_set(element, values);
+    }
+    if matches!(element, SchemaBody::Tuple(_)) {
+        if values.iter().any(|value| !fixed_collection_key_matches(element, value)) {
+            return Err(ResidentKernelError::InvalidInput);
+        }
+        values.sort_unstable_by(|left, right| compare_fixed_collection_keys(element, left, right));
+        values.dedup_by(|left, right| compare_fixed_collection_keys(element, left, right).is_eq());
+        return Ok(0);
     }
     if values.iter().any(|value| Item::from_draft(value).is_none()) {
         return Err(ResidentKernelError::InvalidInput);
@@ -5755,15 +5820,26 @@ pub(in crate::resident::general) fn collection_canonicalization_work(
     // length, not by one scalar step. Heapsort performs at most two
     // comparisons at each heap level; the retained factor also covers heap
     // construction, deduplication, payload moves and canonical finalization.
-    let key_work = if matches!(values.first(), Some(ValueDataDraft::String(_))) {
-        values.iter().try_fold(1u64, |largest, value| {
+    fn fixed_key_nodes(value: &ValueDataDraft) -> Result<u64, ResidentKernelError> {
+        match value {
+            ValueDataDraft::Tuple(fields) => fields.iter().try_fold(1u64, |total, field| {
+                total
+                    .checked_add(fixed_key_nodes(field)?)
+                    .ok_or(ResidentKernelError::InvalidShape)
+            }),
+            _ => Ok(1),
+        }
+    }
+    let key_work = match values.first() {
+        Some(ValueDataDraft::String(_)) => values.iter().try_fold(1u64, |largest, value| {
             Ok::<_, ResidentKernelError>(match value {
                 ValueDataDraft::String(value) => largest.max(budget::checked_u64(value.len())?),
                 _ => largest,
             })
-        })?
-    } else {
-        1
+        })?,
+        // All yielded fixed-key tuples have the same admitted shape.
+        Some(value @ ValueDataDraft::Tuple(_)) => fixed_key_nodes(value)?,
+        _ => 1,
     };
     let count = values.len();
     budget::checked_u64(count)?
@@ -7474,23 +7550,30 @@ impl ReactiveInstance {
                 // Admission above covers sorting and finalization before either runs.
                 normalization_comparison_work =
                     normalize_collection_set(element, &mut values).map_err(fail)?;
-                let footprint = values
-                    .iter()
-                    .try_fold(ValueFootprint::zero(), |total, value| {
-                        let item = match value {
-                            ValueDataDraft::Bool(_) => scalar_footprint(1),
-                            ValueDataDraft::Index(_)
-                            | ValueDataDraft::U64(_)
-                            | ValueDataDraft::F64(_) => scalar_footprint(8),
-                            ValueDataDraft::String(value) => scalar_footprint(value.len()),
-                            _ => Err(ResidentKernelError::InvalidInput),
-                        }?;
-                        total
-                            .checked_add(item)
-                            .map_err(|_| ResidentKernelError::InvalidShape)
-                    })
-                    .map_err(fail)?;
                 let count = values.len();
+                let footprint = if matches!(element.as_ref(), SchemaBody::Tuple(_)) {
+                    fixed_collection_key_footprint(element)
+                        .ok_or_else(|| fail(ResidentKernelError::InvalidOutput))?
+                        .checked_multiply(budget::checked_u64(count).map_err(fail)?)
+                        .map_err(|_| fail(ResidentKernelError::InvalidShape))?
+                } else {
+                    values
+                        .iter()
+                        .try_fold(ValueFootprint::zero(), |total, value| {
+                            let item = match value {
+                                ValueDataDraft::Bool(_) => scalar_footprint(1),
+                                ValueDataDraft::Index(_)
+                                | ValueDataDraft::U64(_)
+                                | ValueDataDraft::F64(_) => scalar_footprint(8),
+                                ValueDataDraft::String(value) => scalar_footprint(value.len()),
+                                _ => Err(ResidentKernelError::InvalidInput),
+                            }?;
+                            total
+                                .checked_add(item)
+                                .map_err(|_| ResidentKernelError::InvalidShape)
+                        })
+                        .map_err(fail)?
+                };
                 admit_draft_shrink(
                     count,
                     draft_capacity,

@@ -8,7 +8,8 @@ use cranelift_codegen::ir::InstBuilder;
 use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeProgramFacts,
-    NativeProgramReadRole as Read, NativeStructuralObservation as Observation,
+    NativeProgramProducerRole as Producer, NativeProgramReadRole as Read,
+    NativeStructuralObservation as Observation,
     NativeStructuralStep as Step, NativeTailLoop,
 };
 use std::collections::BTreeMap;
@@ -487,8 +488,7 @@ impl Rows {
     }
 }
 
-/// No observer keeps the root replacement after it enters this sole frame.
-/// This also covers a replacement that consumed its private collection.
+/// The single reader takes ownership of a root collection or replacement.
 fn exclusive_seed(
     facts: &NativeProgramFacts<'_>,
     tail: &NativeTailLoop,
@@ -518,11 +518,14 @@ fn exclusive_seed(
         if facts.read_roles(row).ok()? != [Read::Action(site)] {
             return None;
         }
-        let [producer] = facts.definition_sites(row.get()).ok()? else {
+        let mut published = facts.definition_sites(row.get()).ok()?.iter()
+            .filter(|site| site.role() != Producer::CollectionBuilder);
+        let producer = published.next()?;
+        if producer.iteration().is_some() || published.next().is_some() {
             return None;
-        };
-        if producer.iteration().is_some() {
-            return None;
+        }
+        if producer.role() == Producer::MaterializedCollection {
+            return Some(());
         }
         let Action::LibraryCall { template, .. } =
             plan.blocks()[producer.site()? as usize].action()

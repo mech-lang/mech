@@ -314,7 +314,10 @@ fn fold_declaration(
     if string_set && charge(analysis, 0, count.checked_mul(2).unwrap_or(u64::MAX)).is_none() {
         return Ok(None);
     }
-    let sort = if string_set {
+    let tuple_set = control.kind == ComprehensionKind::Set
+        && matches!(schema.body(), SchemaBody::Set { element, .. }
+            if matches!(element.as_ref(), SchemaBody::Tuple(_)));
+    let sort = if string_set || tuple_set {
         collection::collection_canonicalization_work(control.kind, &values).ok()
     } else if control.kind == ComprehensionKind::Set {
         count.checked_mul(count.max(1).ilog2() as u64 + 1)
