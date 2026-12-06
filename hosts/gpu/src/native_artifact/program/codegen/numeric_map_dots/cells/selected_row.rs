@@ -124,6 +124,26 @@ fn compares(op: NativeScalarOp, left: u64, right: u64) -> Option<bool> {
     })
 }
 
+// Exact spans have a non-null base and a non-wrapping end. A single
+// unsigned interval rejects zero and every base that would overflow.
+fn span_fits(b: &mut FunctionBuilder<'_>, base: Value, bytes: u64) -> Value {
+    let before = b.ins().iadd_imm(base, -1);
+    b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, before, (u64::MAX - bytes - 1) as i64)
+}
+
+fn exact_words(
+    b: &mut FunctionBuilder<'_>,
+    values: [Value; 3],
+    expected: [u64; 3],
+) -> Value {
+    let [first, second, third] = core::array::from_fn(|i| {
+        b.ins().bxor_imm(values[i], expected[i] as i64)
+    });
+    let differences = b.ins().bor(first, second);
+    let any = b.ins().bor(differences, third);
+    b.ins().icmp_imm(IntCC::Equal, any, 0)
+}
+
 impl Recipe {
     pub(in crate::native_artifact::program::codegen) fn derive(
         plan: &Plan,
@@ -280,41 +300,29 @@ impl Recipe {
         let row_valid = b.ins().icmp_imm(
             IntCC::UnsignedLessThanOrEqual, in_interval, (maximum - minimum) as i64,
         );
-        let first_valid = b.ins().icmp_imm(IntCC::Equal, first, 1);
-        let count_valid = b.ins().icmp_imm(IntCC::Equal, count, self.columns as i64);
-        let size_valid =
-            b.ins()
-                .icmp_imm(IntCC::Equal, bytes, (self.rows * self.columns * 8) as i64);
-        let mut geometry = b.ins().band(row_valid, first_valid);
-        geometry = b.ins().band(geometry, count_valid);
-        geometry = b.ins().band(geometry, size_valid);
-        let (end, overflow) = b.ins().uadd_overflow(output, bytes);
-        let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-        let present = b.ins().icmp_imm(IntCC::NotEqual, output, 0);
-        let span_valid = b.ins().band(fits, present);
-        geometry = b.ins().band(geometry, span_valid);
-        require(b, geometry, decline);
+        let output_bytes = self.rows * self.columns * 8;
+        let exact = exact_words(b, [first, count, bytes], [1, self.columns, output_bytes]);
+        let geometry = b.ins().band(row_valid, exact);
+        let span_valid = span_fits(b, output, output_bytes);
+        let admitted = b.ins().band(geometry, span_valid);
+        require(b, admitted, decline);
 
         // A proved replay can use its own exact bank. Other inputs must
         // be disjoint from the destination even if they have borrowed views.
         for (matrix, (&[pointer, cells, rows, columns], expected))
             in views.iter().zip(&self.geometry).enumerate()
         {
-            let mut admitted = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
-            for (value, exact) in [cells, rows, columns].into_iter().zip(expected) {
-                let same = b.ins().icmp_imm(IntCC::Equal, value, *exact as i64);
-                admitted = b.ins().band(admitted, same);
-            }
-            let capacity = b.ins().iconst(types::I64, (expected[0] * 8) as i64);
-            let (input_end, overflow) = b.ins().uadd_overflow(pointer, capacity);
-            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-            let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, pointer);
-            let after = b
-                .ins()
-                .icmp(IntCC::UnsignedLessThanOrEqual, input_end, output);
-            let mut disjoint = b.ins().bor(before, after);
+            let input_bytes = expected[0] * 8;
+            let admitted = exact_words(b, [cells, rows, columns], *expected);
+            let fits = span_fits(b, pointer, input_bytes);
+            let distance = b.ins().isub(pointer, output);
+            // For two admitted spans, the wrapping distance must leave the
+            // output's size in one direction and the input's in the other.
+            let outside = b.ins().iadd_imm(distance, -(output_bytes as i64));
+            let limit = (output_bytes + input_bytes).wrapping_neg();
+            let mut disjoint = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, outside, limit as i64);
             if let Some((_, reuse)) = in_place.filter(|(base, _)| *base == matrix) {
-                let same = b.ins().icmp(IntCC::Equal, pointer, output);
+                let same = b.ins().icmp_imm(IntCC::Equal, distance, 0);
                 let replayable = b.ins().band(same, reuse);
                 disjoint = b.ins().bor(disjoint, replayable);
             }

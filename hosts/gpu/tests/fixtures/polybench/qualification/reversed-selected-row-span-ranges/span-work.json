@@ -1,0 +1,23 @@
+{
+  "adi": {
+    "previous": {
+      "object_sha256": "becc5ef765d8325d0bf040157d229f419415517a167674ddeeaf0cb34668d14c",
+      "code_bytes": 102156,
+      "stack_bytes": 14336,
+      "explicit_unsigned_add_overflow_operations": 165
+    },
+    "candidate": {
+      "object_sha256": "1427f561d5d8bdea7529b130760ec378b853611b811897f74a9f38ca163c4316",
+      "code_bytes": 101772,
+      "stack_bytes": 14352,
+      "explicit_unsigned_add_overflow_operations": 151
+    }
+  },
+  "arithmetic_comparisons": {
+    "comparisons": 2217642,
+    "widths": [
+      6,
+      64
+    ]
+  }
+}
