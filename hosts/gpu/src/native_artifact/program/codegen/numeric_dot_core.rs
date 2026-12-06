@@ -261,7 +261,7 @@ pub(super) fn emit_four_columns(
 
 /// Symmetric ordered products share one physical reduction stride.
 /// Carry each address through the steady loop, with one RHS load per term.
-pub(super) fn emit_symmetric_rows(
+pub(super) fn emit_strided_rows(
     b: &mut FunctionBuilder<'_>,
     first: Stream,
     row_pitch: Value,

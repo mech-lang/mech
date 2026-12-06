@@ -39,7 +39,7 @@ fn stream_function(
             vector: right_vector,
         };
         let sums = if pitched {
-            emit_symmetric_rows(&mut b, streams[0], args[6], rows, right, args[3], vector)
+            emit_strided_rows(&mut b, streams[0], args[6], rows, right, args[3], vector)
         } else {
             emit(&mut b, &streams, right, args[3], vector)
         };

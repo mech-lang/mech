@@ -1,0 +1,153 @@
+{
+  "benchmark": "gemver",
+  "numerical_loops": "Ordinary arm64 Objects, reached four-output steady-state terms including their loop control.",
+  "previous": {
+    "object_sha256": "0b07f8f68c07287de17d74496ff4995c0c1bd9bf0ff699cac1726e87a2883293",
+    "entry_code_bytes": 21744,
+    "entry_stack_bytes": 880,
+    "fused_column_epilogues": [],
+    "storage": {
+      "requests": 3,
+      "requested_bytes": 13440,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 13440
+    }
+  },
+  "current": {
+    "object_sha256": "6982d3986af5a6a660268334818b568f545473dd92b2d4d430332767e6c1e9a0",
+    "entry_code_bytes": 24472,
+    "entry_stack_bytes": 896,
+    "fused_column_epilogues": [
+      {
+        "entry": 8,
+        "exit": 13,
+        "pointwise": 3,
+        "transposed_left": true
+      },
+      {
+        "entry": 13,
+        "exit": 16,
+        "pointwise": 2,
+        "transposed_left": false
+      }
+    ],
+    "storage": {
+      "requests": 3,
+      "requested_bytes": 13440,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 13440
+    }
+  },
+  "terms_per_four_outputs": 40,
+  "four_output_tiles_per_product": 10,
+  "transposed": {
+    "previous": {
+      "instructions_per_term": 26,
+      "listing": [
+        "0000000000004548\tldur\tx5, [sp, #0xa0]",
+        "000000000000454c\tcmp\tx6, x5",
+        "0000000000004550\tb.lo\t0x457c",
+        "000000000000457c\tadd\tx15, x28, x14, lsl #3",
+        "0000000000004580\tmul\tx5, x6, x12",
+        "0000000000004584\tldr\td16, [x15, x5]",
+        "0000000000004588\tadd\tx15, x21, x4, lsl #3",
+        "000000000000458c\tmul\tx7, x6, x13",
+        "0000000000004590\tldr\td17, [x15, x7]",
+        "0000000000004594\tadd\tx5, x15, #0x8",
+        "0000000000004598\tldr\td18, [x5, x7]",
+        "000000000000459c\tadd\tx5, x15, #0x10",
+        "00000000000045a0\tldr\td19, [x5, x7]",
+        "00000000000045a4\tadd\tx15, x15, #0x18",
+        "00000000000045a8\tldr\td20, [x15, x7]",
+        "00000000000045ac\tadd\tx6, x6, #0x1",
+        "00000000000045b0\tfmul\td17, d17, d16",
+        "00000000000045b4\tfadd\td5, d5, d17",
+        "00000000000045b8\tfmul\td17, d18, d16",
+        "00000000000045bc\tfadd\td4, d4, d17",
+        "00000000000045c0\tfmul\td17, d19, d16",
+        "00000000000045c4\tfadd\td3, d3, d17",
+        "00000000000045c8\tfmul\td16, d20, d16",
+        "00000000000045cc\tfadd\td2, d2, d16",
+        "00000000000045d0\tldur\tx5, [sp, #0xa0]",
+        "00000000000045d4\tb\t0x4548"
+      ]
+    },
+    "current": {
+      "instructions_per_term": 12,
+      "listing": [
+        "0000000000002360\tldr\td2, [x3]",
+        "0000000000002364\tldr\tq3, [x1]",
+        "0000000000002368\tldr\tq1, [x1, #0x10]",
+        "000000000000236c\tsub\tx2, x2, #0x1",
+        "0000000000002370\tadd\tx1, x1, x27, lsl #3",
+        "0000000000002374\tadd\tx3, x3, #0x8",
+        "0000000000002378\tdup.2d\tv2, v2[0]",
+        "000000000000237c\tfmul.2d\tv3, v3, v2",
+        "0000000000002380\tfadd.2d\tv0, v0, v3",
+        "0000000000002384\tfmul.2d\tv1, v1, v2",
+        "0000000000002388\tfadd.2d\tv4, v4, v1",
+        "000000000000238c\tcbnz\tx2, 0x2360"
+      ]
+    }
+  },
+  "forward": {
+    "previous": {
+      "instructions_per_term": 24,
+      "listing": [
+        "0000000000003f50\tcmp\tx6, x22",
+        "0000000000003f54\tb.lo\t0x3f80",
+        "0000000000003f80\tadd\tx10, x28, x9, lsl #3",
+        "0000000000003f84\tmul\tx11, x6, x8",
+        "0000000000003f88\tldr\td20, [x10, x11]",
+        "0000000000003f8c\tmul\tx10, x7, x22",
+        "0000000000003f90\tadd\tx11, x21, x10, lsl #3",
+        "0000000000003f94\tadd\tx10, x11, x6, lsl #3",
+        "0000000000003f98\tldr\td22, [x11, x6, lsl #3]",
+        "0000000000003f9c\tadd\tx11, x10, x22, lsl #3",
+        "0000000000003fa0\tldr\td23, [x10, x22, lsl #3]",
+        "0000000000003fa4\tadd\tx10, x11, x22, lsl #3",
+        "0000000000003fa8\tldr\td24, [x11, x22, lsl #3]",
+        "0000000000003fac\tldr\td21, [x10, x22, lsl #3]",
+        "0000000000003fb0\tadd\tx6, x6, #0x1",
+        "0000000000003fb4\tfmul\td22, d22, d20",
+        "0000000000003fb8\tfadd\td5, d5, d22",
+        "0000000000003fbc\tfmul\td22, d23, d20",
+        "0000000000003fc0\tfadd\td4, d4, d22",
+        "0000000000003fc4\tfmul\td22, d24, d20",
+        "0000000000003fc8\tfadd\td3, d3, d22",
+        "0000000000003fcc\tfmul\td20, d21, d20",
+        "0000000000003fd0\tfadd\td2, d2, d20",
+        "0000000000003fd4\tb\t0x3f50"
+      ]
+    },
+    "current": {
+      "instructions_per_term": 19,
+      "listing": [
+        "0000000000003aac\tldr\td31, [x3]",
+        "0000000000003ab0\tldr\td5, [x1]",
+        "0000000000003ab4\tadd\tx4, x1, x27, lsl #3",
+        "0000000000003ab8\tldr\td6, [x1, x27, lsl #3]",
+        "0000000000003abc\tadd\tx5, x4, x27, lsl #3",
+        "0000000000003ac0\tldr\td7, [x4, x27, lsl #3]",
+        "0000000000003ac4\tldr\td4, [x5, x27, lsl #3]",
+        "0000000000003ac8\tsub\tx2, x2, #0x1",
+        "0000000000003acc\tadd\tx1, x1, #0x8",
+        "0000000000003ad0\tadd\tx3, x3, #0x8",
+        "0000000000003ad4\tfmul\td5, d5, d31",
+        "0000000000003ad8\tfadd\td3, d3, d5",
+        "0000000000003adc\tfmul\td5, d6, d31",
+        "0000000000003ae0\tfadd\td2, d2, d5",
+        "0000000000003ae4\tfmul\td5, d7, d31",
+        "0000000000003ae8\tfadd\td1, d1, d5",
+        "0000000000003aec\tfmul\td31, d4, d31",
+        "0000000000003af0\tfadd\td0, d0, d31",
+        "0000000000003af4\tcbnz\tx2, 0x3aac"
+      ]
+    }
+  },
+  "eliminated_intermediate_vector_passes": 5,
+  "eliminated_intermediate_cell_writes": 200,
+  "eliminated_intermediate_cell_reads": 200
+}

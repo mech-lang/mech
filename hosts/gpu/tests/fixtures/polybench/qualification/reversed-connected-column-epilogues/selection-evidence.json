@@ -1,0 +1,158 @@
+{
+  "standalone_packing": {
+    "focused": {
+      "whole": {
+        "previous_ratio": 2.6254773595199126,
+        "new_ratio": 2.6140207310420074,
+        "speedup_percent": 0.43827611395179655,
+        "speedup_interval95": [
+          0.9467833956325005,
+          1.0929239528263521
+        ]
+      },
+      "entry": {
+        "previous_ratio": 2.0272577294826255,
+        "new_ratio": 1.9999832470603536,
+        "speedup_percent": 1.3637355444032329,
+        "speedup_interval95": [
+          0.956298469922448,
+          1.0491803278688525
+        ]
+      }
+    },
+    "integration": {
+      "whole": {
+        "previous_ratio": 2.698297516048004,
+        "new_ratio": 2.569913480323751,
+        "speedup_percent": 4.995655951346634,
+        "speedup_interval95": [
+          0.9865945945945946,
+          1.1253173321024696
+        ]
+      },
+      "entry": {
+        "previous_ratio": 2.2364901292660138,
+        "new_ratio": 2.2815328031188145,
+        "speedup_percent": -1.974228632226016,
+        "speedup_interval95": [
+          0.9319664492078283,
+          1.0815476919309417
+        ]
+      }
+    },
+    "confirmation": {
+      "whole": {
+        "previous_ratio": 2.479961603071754,
+        "new_ratio": 2.5797936165106794,
+        "speedup_percent": -3.869767441860472,
+        "speedup_interval95": [
+          0.9111111111111112,
+          1.0313681027966741
+        ]
+      },
+      "entry": {
+        "previous_ratio": 2.1371309274442862,
+        "new_ratio": 2.0293685180234466,
+        "speedup_percent": 5.310144927536253,
+        "speedup_interval95": [
+          0.977095890410959,
+          1.1242985074626863
+        ]
+      }
+    },
+    "previous_update_backedge": {
+      "instructions_per_term": 1,
+      "listing": [
+        "00000000000007e0\tb\t0x5f0"
+      ]
+    },
+    "trial_update_backedge": {
+      "instructions_per_term": 2,
+      "listing": [
+        "00000000000007e0\tldur\tx1, [sp, #0xa8]",
+        "00000000000007e4\tb\t0x5f0"
+      ]
+    }
+  },
+  "independent_dynamic_column_trial": {
+    "cases": {
+      "gemver": {
+        "whole": {
+          "previous_ratio": 2.617417093556214,
+          "new_ratio": 2.1008358047991367,
+          "speedup_percent": 24.589322381930188,
+          "speedup_interval95": [
+            1.182375,
+            1.3035738368172622
+          ]
+        },
+        "entry": {
+          "previous_ratio": 2.2955953742624158,
+          "new_ratio": 1.7844326210105421,
+          "speedup_percent": 28.645674105778074,
+          "speedup_interval95": [
+            1.2181538461538461,
+            1.4076734943442373
+          ]
+        }
+      },
+      "symm": {
+        "whole": {
+          "previous_ratio": 1.6264827586206898,
+          "new_ratio": 1.9023448275862067,
+          "speedup_percent": -14.501160092807408,
+          "speedup_interval95": [
+            0.7856016455262257,
+            0.9303561935140883
+          ]
+        },
+        "entry": {
+          "previous_ratio": 1.7665709527534612,
+          "new_ratio": 1.3332610964177067,
+          "speedup_percent": 32.49999999999999,
+          "speedup_interval95": [
+            1.275,
+            1.3865080165372592
+          ]
+        }
+      },
+      "syr2k": {
+        "whole": {
+          "previous_ratio": 1.4263466746915436,
+          "new_ratio": 1.4545591333132712,
+          "speedup_percent": -1.93958829005898,
+          "speedup_interval95": [
+            0.9586789794960087,
+            1.026315789473684
+          ]
+        },
+        "entry": {
+          "previous_ratio": 1.3918318206278026,
+          "new_ratio": 1.391907054780269,
+          "speedup_percent": -0.0054051132371113475,
+          "speedup_interval95": [
+            0.9643733333333333,
+            1.027094532225661
+          ]
+        }
+      }
+    },
+    "objects": {
+      "gemver": {
+        "previous": "0b07f8f68c07287de17d74496ff4995c0c1bd9bf0ff699cac1726e87a2883293",
+        "trial": "6982d3986af5a6a660268334818b568f545473dd92b2d4d430332767e6c1e9a0",
+        "connected": "6982d3986af5a6a660268334818b568f545473dd92b2d4d430332767e6c1e9a0"
+      },
+      "symm": {
+        "previous": "87f9d9e827f85ecc9b35820448286ff4d092999fd71f8a2d392bbbdc2154f851",
+        "trial": "a6f37d1d5da3fb8f89dc47946fa5953babc21c85914051e6b4eeea4eb0cc98d7",
+        "connected": "87f9d9e827f85ecc9b35820448286ff4d092999fd71f8a2d392bbbdc2154f851"
+      },
+      "syr2k": {
+        "previous": "386b9c678867c9daa5c3544410f15e68dcff8197dc8dd36a0b0fa6a0124432e4",
+        "trial": "16f7442a6f286e65997149c098522a290924382133a5062d7bd499aa5687ceb2",
+        "connected": "386b9c678867c9daa5c3544410f15e68dcff8197dc8dd36a0b0fa6a0124432e4"
+      }
+    }
+  }
+}

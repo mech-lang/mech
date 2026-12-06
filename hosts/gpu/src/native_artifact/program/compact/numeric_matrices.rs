@@ -176,6 +176,9 @@ pub(super) mod scaled_pointwise;
 #[path = "outer_updates.rs"]
 pub(super) mod outer_updates;
 
+#[path = "compact_column_epilogues.rs"]
+pub(super) mod column_epilogues;
+
 /// The optional bounded-allocator adapter uses the same source graph as the
 /// automatic planner and preserves its existing metadata shape.
 pub(super) fn workspace_allocation_graph(

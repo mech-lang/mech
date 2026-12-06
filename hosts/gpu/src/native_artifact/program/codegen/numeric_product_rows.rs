@@ -113,6 +113,48 @@ pub(super) fn emit(
     });
 }
 
+/// Contract one admitted column, then finish each output in its current
+/// register. Exact matrix epilogue leaves share its contiguous output layout.
+pub(in crate::native_artifact::program) fn emit_column_epilogue(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    [rows, inner]: [Value; 2],
+    epilogue: &CompactProductCell<'_>,
+    done: Block,
+) {
+    let scalar_step = b.ins().iconst(types::I64, 8);
+    let packed_step = b.ins().iconst(types::I64, 16);
+    let transposed = epilogue.transposed_left;
+    let (stride, row_pitch) = if transposed {
+        (b.ins().ishl_imm(rows, 3), scalar_step)
+    } else {
+        (scalar_step, b.ins().ishl_imm(inner, 3))
+    };
+    let right = Stream { pointer: right, step: scalar_step, vector: false };
+    row_bands(b, rows, true, done, |b, row, width, zero| {
+        // In a virtual transpose adjacent rows share a physical input row.
+        // Otherwise, share the RHS across independently ordered scalar rows.
+        let packed = transposed && width > 1;
+        let lanes = if packed { 2 } else { 1 };
+        let first = if transposed { row } else { b.ins().imul(row, inner) };
+        let first = Stream { pointer: address(b, left, first), step: stride, vector: packed };
+        let spacing = if packed { packed_step } else { row_pitch };
+        let sums = numeric_dot_core::emit_strided_rows(
+            b, first, spacing, width / lanes, right, inner, packed,
+        );
+        let destination = address(b, output, row);
+        for (pack, sum) in sums.into_iter().enumerate() {
+            let offset = (pack * lanes) as i64;
+            let index = b.ins().iadd_imm(row, offset);
+            let value = epilogue.apply(b, sum, index, zero, index, packed);
+            b.ins().store(MemFlags::new(), value, destination, (8 * offset) as i32);
+        }
+        b.current_block().expect("ordered column tile")
+    });
+}
+
 pub(in crate::native_artifact::program) const PRODUCT_TILE_ROWS: usize = 4;
 
 /// Traverse row bands using the same full quartets and paired or single tails.

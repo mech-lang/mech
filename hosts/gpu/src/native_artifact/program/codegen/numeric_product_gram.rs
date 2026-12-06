@@ -46,7 +46,7 @@ impl Gram {
             vector,
         };
         let adjacent = b.ins().iconst(types::I64, 8);
-        numeric_dot_core::emit_symmetric_rows(b, left, adjacent, rows, right, self.inner, vector)
+        numeric_dot_core::emit_strided_rows(b, left, adjacent, rows, right, self.inner, vector)
     }
 
     fn diagonal(&self, b: &mut FunctionBuilder<'_>, row: Value, pair: bool) {

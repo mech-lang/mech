@@ -855,18 +855,18 @@ fn define_entry<M: Module>(
             .then(|| super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions))
             .flatten();
         let shared_product_entry = shared_products.as_ref().filter(|p| p.reuses_column_extent());
-        let (fused_sums, fused_scaling, fused_outer_updates) = if worker.is_none() && memory && !partitioned && !is_helper
+        let (fused_sums, fused_scaling, fused_outer_updates, fused_columns) = if worker.is_none() && memory && !partitioned && !is_helper
             && automatic.is_none() && shared_products.is_none()
         {
             let phase_destinations = phases.iter().flat_map(|phase| phase.destinations())
                 .collect::<BTreeSet<_>>();
-            let available = |site| {
-                owns_source(site) && cfg_reachable[site] && !product_views.contains_key(&site)
-                    && !phase_destinations.contains(&site)
+            let source_available = |site| {
+                owns_source(site) && cfg_reachable[site] && !phase_destinations.contains(&site)
                     && phases.iter().all(|phase| !phase.covers_source(plan, site))
                     && projections.iter().all(|p| !p.sites.contains(&site)
                         && p.preceding.as_ref().is_none_or(|map| !map.sites.contains(&site)))
             };
+            let available = |site| source_available(site) && !product_views.contains_key(&site);
             let can_resume = |site| owns_source(site) && cfg_reachable[site];
             let sums = super::numeric_matrices::reductions::Reduction::derive_all(
                 prepared, actions, layout, &owner_flow, &pointwise_reuses, &product_views,
@@ -875,16 +875,22 @@ fn define_entry<M: Module>(
             let scaling = super::numeric_matrices::scaled_pointwise::ScaleAndCombine::derive_all(
                 prepared, actions, layout, &owner_flow, &pointwise_reuses, &available, &can_resume,
             );
-            let outer_updates = if observe {
-                Vec::new()
+            let (outer_updates, columns) = if observe {
+                (Vec::new(), Vec::new())
             } else {
-                super::numeric_matrices::outer_updates::OuterUpdates::derive_all(
-                    prepared, actions, layout, &owner_flow, &available, &can_resume,
+                (
+                    super::numeric_matrices::outer_updates::OuterUpdates::derive_all(
+                        prepared, actions, layout, &owner_flow, &available, &can_resume,
+                    ),
+                    super::numeric_matrices::column_epilogues::ColumnEpilogue::derive_all(
+                        prepared, actions, layout, &owner_flow, &product_views,
+                        &source_available, &can_resume,
+                    ),
                 )
             };
-            (sums, scaling, outer_updates)
+            (sums, scaling, outer_updates, columns)
         } else {
-            (Vec::new(), Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new())
         };
         let reuse_pointwise_matrices = !partitioned && !is_helper && automatic.is_none()
             && pointwise_reuses.iter().any(Option::is_some);
@@ -1105,7 +1111,7 @@ fn define_entry<M: Module>(
                 &product_views, worker.is_none() && !partitioned,
             )?;
             let source_allocations = (reuse_pointwise_matrices || right_transposes
-                || !fused_outer_updates.is_empty()).then(|| {
+                || !fused_outer_updates.is_empty() || !fused_columns.is_empty()).then(|| {
                 super::arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)
             }).transpose()?.map(|id| module.declare_func_in_func(id, b.func));
             let right_loan = source_allocations.filter(|_| right_transposes).map(|mode| {
@@ -1374,6 +1380,9 @@ fn define_entry<M: Module>(
                 for updates in &fused_outer_updates {
                     required.extend([updates.entry, updates.exit]);
                 }
+                for column in &fused_columns {
+                    required.extend([column.entry(), column.exit()]);
+                }
                 for pack in &packs {
                     required.extend([pack.first, pack.next as usize]);
                 }
@@ -1452,6 +1461,9 @@ fn define_entry<M: Module>(
             }
             for updates in &fused_outer_updates {
                 remaining[updates.exit] += 1;
+            }
+            for column in &fused_columns {
+                remaining[column.exit()] += 1;
             }
             for pack in &packs {
                 remaining[pack.next as usize] += 1;
@@ -2045,6 +2057,18 @@ fn define_entry<M: Module>(
                     remaining[updates.exit] -= 1;
                     if remaining[updates.exit] == 0 {
                         b.seal_block(blocks[updates.exit].unwrap());
+                    }
+                }
+                if let Some(column) = fused_columns.iter().find(|column| column.entry() == site) {
+                    let exit = column.exit();
+                    column.emit(
+                        &mut b, &words, layout, arrays.as_ref().expect("column epilogue owns a result"),
+                        source_allocations.expect("column epilogue preserves workspace reservations"),
+                        right_loan, blocks[exit].expect("column epilogue continuation"), error,
+                    )?;
+                    remaining[exit] -= 1;
+                    if remaining[exit] == 0 {
+                        b.seal_block(blocks[exit].unwrap());
                     }
                 }
                 if let Some(reduction) = reductions.get(&site) {
@@ -3222,6 +3246,11 @@ fn define_entry<M: Module>(
             if !fused_outer_updates.is_empty() {
                 report["fused_outer_updates"] = serde_json::json!(
                     fused_outer_updates.iter().map(|updates| updates.summary()).collect::<Vec<_>>()
+                );
+            }
+            if !fused_columns.is_empty() {
+                report["fused_column_epilogues"] = serde_json::json!(
+                    fused_columns.iter().map(|column| column.summary()).collect::<Vec<_>>()
                 );
             }
             if !projections.is_empty() {
