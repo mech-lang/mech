@@ -1,0 +1,274 @@
+//! Fuse two centered fixed vector maps whose source state proves their order.
+use super::{CellPath, CellValue, evaluate, fixed_line::{RegisterBank, index_value, join_neighbors}};
+use crate::native_artifact::NativeCompileError;
+use crate::native_artifact::program::prepare::{
+    numeric_maps::dots::FixedCellWindows,
+    numeric_phase::matrix_maps::Replacement,
+    readonly_numeric::Proof,
+};
+use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, types};
+use cranelift_frontend::FunctionBuilder;
+use mech_engine::native_artifact::{
+    NativeBufferFrameOperation as Frame, NativeBufferFrames, NativeIterationAction as Action,
+    NativeIterationTerminator as Term, NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
+    NativeProgramArtifactPlan as Plan, NativeProgramFacts as Facts,
+    NativeStructuralObservation as Observation, NativeTailLoop,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(in crate::native_artifact::program::codegen) struct StencilPair {
+    pub producer: usize,
+    pub consumer: usize,
+    pub returned: usize,
+    pub temporary: usize,
+    pairs: i32,
+    first: Stencil,
+    second: Stencil,
+}
+
+struct Stencil {
+    path: CellPath,
+    taps: Vec<usize>,
+}
+
+impl Stencil {
+    fn derive(grid: &FixedCellWindows, map: &Replacement, input: usize) -> Option<Self> {
+        let [window] = grid.windows.as_slice() else { return None };
+        // The omitted cells are proved same-cell identities. Interior reads
+        // can each be supplied by the left, center or right SIMD window.
+        if window.start != [2, 1]
+            || window.count != [grid.columns.checked_sub(2)?, 1]
+            || window.path.values.iter().any(|v| matches!(v, CellValue::Capture(_)))
+        {
+            return None;
+        }
+        let binding = grid.binding.map(|value| (value, grid.columns));
+        let taps = window.path.reads.iter().map(|read| {
+            let [index] = read.indices.as_slice() else { return None };
+            if map.arrays.get(read.matrix) != Some(&input) {
+                return None;
+            }
+            let first = index_value(index, [2, 0], binding)?;
+            if !(1..=3).contains(&first)
+                || !(2..grid.columns).all(|coordinate| {
+                    index_value(index, [coordinate, 0], binding) == Some(first + coordinate - 2)
+                })
+            {
+                return None;
+            }
+            Some(first as usize - 1)
+        }).collect::<Option<Vec<_>>>()?;
+        Some(Self { path: window.path.clone(), taps })
+    }
+
+    fn emit(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        captures: &BTreeMap<u32, Value>,
+        windows: [Value; 3],
+    ) -> Result<Value, NativeCompileError> {
+        evaluate(b, captures, &self.path, true, |_, read| windows[self.taps[read]])
+    }
+}
+
+/// Track exact tag constructors on one source segment. Numeric branch
+/// outcomes remain unknown, so both source edges must reach a legal boundary.
+#[derive(Clone, Default)]
+struct State {
+    at: u32,
+    tags: BTreeMap<u32, u32>,
+    booleans: BTreeMap<u32, bool>,
+}
+
+struct Route<'a, 'p> {
+    facts: &'a Facts<'p>,
+    frames: &'a NativeBufferFrames,
+    tail: &'a NativeTailLoop,
+    proof: &'a Proof,
+    writers: [u32; 2],
+    terminal: u32,
+}
+
+impl Route<'_, '_> {
+    fn boundaries(&self, at: u32, tag: Option<u32>) -> Option<BTreeSet<u32>> {
+        let carrier = self.tail.carrier().get();
+        let plan = self.facts.plan();
+        let entry = |at, tag: Option<u32>| State {
+            at, tags: tag.map(|tag| (carrier, tag)).into_iter().collect(),
+            booleans: BTreeMap::new(),
+        };
+        let mut pending = vec![entry(at, tag)];
+        let mut boundaries = BTreeSet::new();
+        for _ in 0..512 {
+            let Some(mut state) = pending.pop() else { return Some(boundaries) };
+            let at = state.at;
+            if self.writers.contains(&at) {
+                boundaries.insert(at);
+                continue;
+            }
+            if at == self.terminal || at == self.tail.exit() {
+                boundaries.insert(self.terminal);
+                continue;
+            }
+            if self.proof.sites.binary_search(&(at as usize)).is_err() {
+                return None;
+            }
+            if at == self.tail.latch() {
+                pending.push(entry(self.tail.header(), Some(*state.tags.get(&self.tail.next().get())?)));
+                continue;
+            }
+            let block = plan.blocks().get(at as usize)?;
+            let definition = match block.action() {
+                Action::Scalar(Scalar::None) => None,
+                Action::Scalar(Scalar::Copy { source, output }) => Some((
+                    output.get(), state.tags.get(&source.get()).copied(),
+                    state.booleans.get(&source.get()).copied(),
+                )),
+                Action::Scalar(Scalar::Primitive { output, .. }) => Some((output.get(), None, None)),
+                Action::Structural { source, path, observation: Observation::EnumOrdinal { ordinal }, output }
+                    if path.is_empty() => Some((
+                        output.get(), None, state.tags.get(&source.get()).map(|&tag| tag == *ordinal),
+                    )),
+                Action::Structural { output, .. } => Some((output.get(), None, None)),
+                Action::LibraryCall { output, .. } => {
+                    let tag = match self.frames.action(at as usize)?.operation() {
+                        Frame::EnumPack { output: value, ordinal, .. } if value == output =>
+                            Some(*ordinal),
+                        Frame::Copy { source, output: value } if value == output =>
+                            state.tags.get(&source.get()).copied(),
+                        _ => None,
+                    };
+                    Some((output.get(), tag, None))
+                }
+                _ => return None,
+            };
+            if let Some((word, tag, truth)) = definition {
+                if word == carrier {
+                    return None;
+                }
+                state.tags.remove(&word);
+                state.booleans.remove(&word);
+                if let Some(tag) = tag {
+                    state.tags.insert(word, tag);
+                }
+                if let Some(truth) = truth {
+                    state.booleans.insert(word, truth);
+                }
+            }
+            match block.terminator() {
+                Term::TailHeader { body, .. } if at == self.tail.header() => state.at = body,
+                Term::Scalar(Branch::Jump(next)) => state.at = next,
+                Term::Scalar(Branch::Branch { yes, no, .. } | Branch::LiteralBranch { yes, no, .. }) => {
+                    let known = match block.terminator() {
+                        Term::Scalar(Branch::Branch { condition, .. }) => [Some(condition), None],
+                        Term::Scalar(Branch::LiteralBranch { left, right, .. }) => [Some(left), Some(right)],
+                        _ => unreachable!(),
+                    }.into_iter().flatten().find_map(|value| {
+                        let &truth = state.booleans.get(&value.get())?;
+                        let (false_edge, true_edge) = self.facts.boolean_branch_edges(at, value)?;
+                        Some(if truth { true_edge } else { false_edge })
+                    });
+                    state.at = if let Some(next) = known {
+                        next
+                    } else {
+                        pending.push(State { at: no, ..state.clone() });
+                        yes
+                    };
+                }
+                _ => return None,
+            }
+            pending.push(state);
+        }
+        None
+    }
+}
+
+impl StencilPair {
+    pub(in crate::native_artifact::program::codegen) fn derive(
+        plan: &Plan,
+        frames: &NativeBufferFrames,
+        tail: &NativeTailLoop,
+        proof: &Proof,
+        terminal: usize,
+        [(producer, first), (consumer, second)]: [(usize, &Replacement); 2],
+        grids: &[FixedCellWindows],
+    ) -> Option<Self> {
+        let [a, b] = grids else { return None };
+        if a.columns != b.columns || a.columns < 4 || a.columns % 2 != 0 || a.columns > 34 {
+            return None;
+        }
+        let first_kernel = Stencil::derive(a, first, second.target)?;
+        let second_kernel = Stencil::derive(b, second, first.target)?;
+        let entry_tag = proof.tagged.as_ref()?.prefix.as_ref()?.longest;
+        let facts = plan.facts();
+        let [p, c] = [u32::try_from(producer).ok()?, u32::try_from(consumer).ok()?];
+        let terminal = u32::try_from(terminal).ok()?;
+        let route = Route { facts: &facts, frames, tail, proof, writers: [p, c], terminal };
+        let start = route.boundaries(tail.header(), Some(entry_tag))?;
+        let allowed = BTreeSet::from([p, terminal]);
+        if !start.contains(&p) || !start.is_subset(&allowed)
+            || route.boundaries(first.source.after, None)? != BTreeSet::from([c])
+            || !route.boundaries(second.source.after, None)?.is_subset(&allowed)
+        {
+            return None;
+        }
+        Some(Self {
+            producer, consumer, returned: second.target, temporary: first.target,
+            pairs: (a.columns as i32 - 2) / 2, first: first_kernel, second: second_kernel,
+        })
+    }
+
+    pub(in crate::native_artifact::program::codegen) fn returned_cells(&self) -> usize {
+        self.pairs as usize * 2
+    }
+
+    pub(in crate::native_artifact::program::codegen) fn emit(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        result: Value,
+        temporary: Value,
+        bank: &RegisterBank,
+    ) -> Result<(), NativeCompileError> {
+        let captures = BTreeMap::new();
+        let flags = MemFlags::new();
+        let edge = |b: &mut FunctionBuilder<'_>, base, offset| {
+            let value = b.ins().load(types::F64, flags, base, offset);
+            b.ins().splat(types::F64X2, value)
+        };
+        let last_edge = 8 + self.pairs * 16;
+        let left_edge = edge(b, result, 0);
+        let mut center = bank.get_pair(b, 0);
+        let mut left = join_neighbors(b, left_edge, center);
+        let left_temp_edge = edge(b, temporary, 0);
+        let mut left_temp = None;
+        let mut center_temp = None;
+        for pair in 0..self.pairs {
+            let next = if pair + 1 == self.pairs {
+                edge(b, result, last_edge)
+            } else {
+                bank.get_pair(b, pair + 1)
+            };
+            let right = join_neighbors(b, center, next);
+            let computed = self.first.emit(b, &captures, [left, center, right])?;
+            if let Some(current) = center_temp {
+                let left = left_temp.unwrap_or_else(|| join_neighbors(b, left_temp_edge, current));
+                let right = join_neighbors(b, current, computed);
+                let update = self.second.emit(b, &captures, [left, current, right])?;
+                // The next producer pair has already read the last old cell
+                // in this store. The joined pair supplies the next left tap.
+                bank.set_pair(b, pair - 1, update);
+                left_temp = Some(right);
+            }
+            center_temp = Some(computed);
+            left = right;
+            center = next;
+        }
+        let right_temp = edge(b, temporary, last_edge);
+        let current = center_temp.expect("the admitted vector has an interior pair");
+        let left = left_temp.unwrap_or_else(|| join_neighbors(b, left_temp_edge, current));
+        let right = join_neighbors(b, current, right_temp);
+        let update = self.second.emit(b, &captures, [left, current, right])?;
+        bank.set_pair(b, self.pairs - 1, update);
+        Ok(())
+    }
+}

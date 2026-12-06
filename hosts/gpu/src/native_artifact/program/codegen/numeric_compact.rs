@@ -328,14 +328,20 @@ pub(in crate::native_artifact) fn emit(
             super::numeric_phase_magnitude::admit(b, &banks)
         })
     });
-    let register_bank = match (
-        shadow_phase.and_then(|phase| phase.direct_result),
-        bounded_fixed_maps,
-        private_bank_views.as_ref(),
-    ) {
-        (Some(returned), Some(bounded), Some(banks)) => super::numeric_phase_maps::register_bank(
-            b, &words, shadow, proof, &program.metadata().plan, &region.tail, banks, returned, bounded,
-        )?,
+    use super::numeric_phase_maps::VectorWindows;
+    let vector_windows = match (shadow_phase, bounded_fixed_maps, private_bank_views.as_ref()) {
+        (Some(phase), Some(bounded), Some(banks)) if let Some(returned) = phase.direct_result => {
+            let pair_scope = compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+                .then_some((&program.metadata().buffer_frames, phase.terminal));
+            super::numeric_phase_maps::vector_windows(
+                b, &words, shadow, proof, &program.metadata().plan, &region.tail, banks,
+                returned, bounded, pair_scope,
+            )?
+        }
+        _ => None,
+    };
+    let register_bank = match &vector_windows {
+        Some(VectorWindows::Register(bank)) => Some(bank),
         _ => None,
     };
     let setup_work = b.func.dfg.num_insts() - setup_start;
@@ -975,6 +981,33 @@ pub(in crate::native_artifact) fn emit(
                         report.summary_instructions(b.func.dfg.num_insts() - before, proof, &[site])?;
                         continue;
                     }
+                    let before = if let Some(VectorWindows::Stream { pair, returned }) = &vector_windows
+                        && (site == pair.producer || site == pair.consumer)
+                    {
+                        let selected = b.create_block();
+                        let ordinary = b.create_block();
+                        b.ins().brif(returned.admitted, selected, &[], ordinary, &[]);
+                        b.switch_to_block(selected);
+                        let kind = if site == pair.consumer {
+                            let result = words.read(b, shadow + proof.view(pair.returned));
+                            let temporary = words.read(b, shadow + proof.view(pair.temporary));
+                            pair.emit(b, result, temporary, returned)?;
+                            "streamed-vector-pair"
+                        } else {
+                            "deferred-vector-map"
+                        };
+                        b.ins().jump(target(replacement.source.after), &[]);
+                        let sites = [pair.producer, pair.consumer];
+                        let sites = if site == pair.consumer { &sites[..] } else { &sites[..1] };
+                        report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
+                        report.direct_private_maps.push((
+                            site, replacement.target, replacement.source.elements, kind,
+                        ));
+                        b.switch_to_block(ordinary);
+                        b.func.dfg.num_insts()
+                    } else {
+                        before
+                    };
                     let forwarded_column = projection_column.as_ref().filter(|column| {
                         site == column.divide || site == column.copy
                     });
@@ -987,7 +1020,7 @@ pub(in crate::native_artifact) fn emit(
                         && let Some(banks) = &private_bank_views
                         && let Some(fixed) = super::numeric_phase_maps::emit_fixed_windows(
                             b, &words, shadow, proof, replacement, &program.metadata().plan,
-                            banks, bounded_fixed_maps, register_bank.as_ref(), target(replacement.source.after), bailout,
+                            banks, bounded_fixed_maps, register_bank, target(replacement.source.after), bailout,
                         )?
                     {
                         use super::numeric_phase_maps::FixedWindowEmission;
@@ -1661,6 +1694,9 @@ pub(in crate::native_artifact) fn emit(
 
     if let Some(shadow) = shadow_phase {
         if shadow.direct_result.is_some() {
+            if let Some(VectorWindows::Stream { returned, .. }) = vector_windows.as_ref() {
+                returned.publish(b);
+            }
             if let Some((array, owned, bytes)) = alternating {
                 let current = words.read(b, native.shadow + proof.view(array));
                 super::numeric_phase_maps::settle_alternating(b, current, owned, bytes)?;

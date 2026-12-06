@@ -166,7 +166,7 @@ impl<'a> Window<'a> {
         let mut loaded = BTreeMap::new();
         for at in (0..self.count[0]).step_by(2) {
             let vector = at + 1 < self.count[0];
-            let value = evaluate(b, context, self.path, vector, |b, index| {
+            let value = evaluate(b, context.captures, self.path, vector, |b, index| {
                 let read = &self.reads[index];
                 let [first, step] = read.column;
                 let offset = first + step * at as i32;

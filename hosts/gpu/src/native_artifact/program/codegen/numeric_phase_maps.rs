@@ -353,7 +353,7 @@ pub(super) fn emit_private_bank(
     Ok(Some(placement))
 }
 
-use super::numeric_map_dots::cells::RegisterBank;
+use super::numeric_map_dots::cells::{RegisterBank, StencilPair};
 use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
 
 fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCellWindows)> {
@@ -372,10 +372,14 @@ fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCel
     Some((target, grid))
 }
 
-/// An unreturned vector with one writer and no other observation can use
-/// register homes throughout both fixed maps. Pin each map's source selector
-/// at phase entry so the checked paths never consume an unpublished register.
-pub(super) fn register_bank(
+pub(super) enum VectorWindows {
+    Register(RegisterBank),
+    Stream { pair: StencilPair, returned: RegisterBank },
+}
+
+/// Pin each map's selector at phase entry so the checked paths never consume
+/// an unpublished intermediate. A proved pair can stream it directly.
+pub(super) fn vector_windows(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
     shadow: usize,
@@ -385,18 +389,20 @@ pub(super) fn register_bank(
     banks: &BankViews,
     returned: usize,
     bounded: Value,
-) -> Result<Option<RegisterBank>, NativeCompileError> {
+    pair_scope: Option<(&mech_engine::native_artifact::NativeBufferFrames, usize)>,
+) -> Result<Option<VectorWindows>, NativeCompileError> {
     use crate::native_artifact::program::prepare::{
         captured_numeric::immutable_source_id, readonly_numeric::Operation,
     };
     if !cfg!(target_arch = "aarch64") || proof.arrays.len() != 2 {
         return Ok(None);
     }
-    let maps = proof.actions.iter().filter_map(|(_, action)| {
-        if let Operation::Map { replacement } = action { Some(replacement.as_ref()) } else { None }
+    let maps = proof.actions.iter().filter_map(|&(site, ref action)| {
+        if let Operation::Map { replacement } = action { Some((site, replacement.as_ref())) } else { None }
     }).collect::<Vec<_>>();
-    let [first, second] = maps.as_slice() else { return Ok(None) };
-    let (producer, consumer) = if first.target == returned { (second, first) } else { (first, second) };
+    let &[first, second] = maps.as_slice() else { return Ok(None) };
+    let [(producer_site, producer), (consumer_site, consumer)] =
+        if first.1.target == returned { [second, first] } else { [first, second] };
     if consumer.target != returned
         || producer.target == returned
         || proof.actions.iter().any(|(_, action)| !matches!(action,
@@ -405,6 +411,7 @@ pub(super) fn register_bank(
         return Ok(None);
     }
     let mut required = BTreeMap::new();
+    let mut windows = Vec::new();
     let mut range = None;
     for replacement in [producer, consumer] {
         let source = &replacement.source;
@@ -436,6 +443,7 @@ pub(super) fn register_bank(
         if replacement.target == producer.target {
             range = Some(span);
         }
+        windows.push(grid);
     }
     let (first, count) = range.expect("proved register producer");
     let mut admit = bounded;
@@ -444,8 +452,20 @@ pub(super) fn register_bank(
         let exact = b.ins().icmp_imm(IntCC::Equal, current, expected as i64);
         admit = b.ins().band(admit, exact);
     }
+    if let Some((frames, terminal)) = pair_scope
+        && let Some(pair) = StencilPair::derive(
+            plan, frames, tail, proof, terminal,
+            [(producer_site, producer), (consumer_site, consumer)], &windows,
+        )
+    {
+        let base = words.read(b, shadow + proof.view(pair.returned));
+        let returned = RegisterBank::bind(b, pair.returned, admit, base, 8, pair.returned_cells());
+        return Ok(Some(VectorWindows::Stream { pair, returned }));
+    }
     let base = words.read(b, shadow + proof.view(producer.target));
-    Ok(Some(RegisterBank::bind(b, producer.target, admit, base, first, count)))
+    Ok(Some(VectorWindows::Register(RegisterBank::bind(
+        b, producer.target, admit, base, first, count,
+    ))))
 }
 
 pub(super) enum FixedWindowEmission {

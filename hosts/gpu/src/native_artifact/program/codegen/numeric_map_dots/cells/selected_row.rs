@@ -285,7 +285,7 @@ impl Recipe {
             let path = &self.paths[span.path];
             for at in (0..span.count).step_by(2) {
                 let vector = at + 1 < span.count;
-                let value = evaluate(b, &context, path, vector, |b, index| {
+                let value = evaluate(b, context.captures, path, vector, |b, index| {
                     let [first, step] = span.reads[index].column;
                     let offset = first + step * at as i32;
                     let packed = vector && step == 8;

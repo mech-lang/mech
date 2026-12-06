@@ -60,6 +60,31 @@ impl RegisterBank {
         }
     }
 
+    pub(super) fn get_pair(&self, b: &mut FunctionBuilder<'_>, pair: i32) -> Value {
+        b.use_var(self.pairs[pair as usize])
+    }
+
+    pub(super) fn set_pair(&self, b: &mut FunctionBuilder<'_>, pair: i32, value: Value) {
+        b.def_var(self.pairs[pair as usize], value);
+    }
+
+    /// A returned register bank materializes once at the admitted terminal.
+    pub(in crate::native_artifact::program::codegen) fn publish(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+    ) {
+        let selected = b.create_block();
+        let done = b.create_block();
+        b.ins().brif(self.admitted, selected, &[], done, &[]);
+        b.switch_to_block(selected);
+        for (pair, &slot) in self.pairs.iter().enumerate() {
+            let value = b.use_var(slot);
+            b.ins().store(MemFlags::new(), value, self.base, self.first + pair as i32 * 16);
+        }
+        b.ins().jump(done, &[]);
+        b.switch_to_block(done);
+    }
+
     fn read(&self, b: &mut FunctionBuilder<'_>, offset: i32, packed: bool) -> Value {
         let locate = |offset: i32| {
             let relative = offset - self.first;
@@ -274,7 +299,7 @@ impl<'a> Window<'a> {
             };
         for at in (0..self.count).step_by(2) {
             let vector = at + 1 < self.count;
-            let result = evaluate(b, context, self.path, vector, |b, index| {
+            let result = evaluate(b, context.captures, self.path, vector, |b, index| {
                 let read = &self.reads[index];
                 let offset = read.first + read.step * at as i32;
                 let packed = vector && read.step != 0;
@@ -327,7 +352,7 @@ impl<'a> Window<'a> {
 }
 
 /// Concatenate the upper lane of the left pair with the lower lane of the right pair.
-fn join_neighbors(b: &mut FunctionBuilder<'_>, left: Value, right: Value) -> Value {
+pub(super) fn join_neighbors(b: &mut FunctionBuilder<'_>, left: Value, right: Value) -> Value {
     let flags = MemFlags::new().with_endianness(Endianness::Little);
     let left = b.ins().bitcast(types::I8X16, flags, left);
     let right = b.ins().bitcast(types::I8X16, flags, right);

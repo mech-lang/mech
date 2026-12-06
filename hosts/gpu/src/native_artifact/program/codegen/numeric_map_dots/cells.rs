@@ -7,6 +7,8 @@ mod fixed_rows;
 pub(in crate::native_artifact::program::codegen) use fixed_line::RegisterBank;
 mod row_pairs;
 mod selected_row;
+mod stencil_pair;
+pub(in crate::native_artifact::program::codegen) use stencil_pair::StencilPair;
 pub(in crate::native_artifact::program::codegen) use selected_row::Recipe as SelectedRow;
 use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
@@ -166,7 +168,7 @@ impl ResultMasks {
 
 fn evaluate(
     b: &mut FunctionBuilder<'_>,
-    context: &Context<'_>,
+    captures: &std::collections::BTreeMap<u32, Value>,
     path: &CellPath,
     vector: bool,
     mut read: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
@@ -190,8 +192,7 @@ fn evaluate(
                 }
             }
             CellValue::Capture(id) => {
-                let word = *context
-                    .captures
+                let word = *captures
                     .get(&id)
                     .ok_or_else(|| backend("affine cell lost current F64 capture"))?;
                 let value = b.ins().bitcast(types::F64, MemFlags::new(), word);
@@ -341,7 +342,7 @@ fn window(
     b.ins().brif(two, pair, &[], single, &[]);
     for (block, vector, step) in [(pair, true, 2), (single, false, 1)] {
         b.switch_to_block(block);
-        let result = evaluate(b, context, path, vector, |b, at| match row_reads[at] {
+        let result = evaluate(b, context.captures, path, vector, |b, at| match row_reads[at] {
             Some(value) if vector => b.ins().splat(types::F64.by(2).unwrap(), value),
             Some(value) => value,
             None => prepared[at].cell(b, at_x, at_y, vector),

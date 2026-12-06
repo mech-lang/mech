@@ -70,7 +70,7 @@ fn cells(
         .map(|input| input.read(b, byte, vector))
         .collect::<Vec<_>>();
     for (row, base) in output.into_iter().enumerate() {
-        let result = evaluate(b, context, path, vector, |_, at| reads[at][row])?;
+        let result = evaluate(b, context.captures, path, vector, |_, at| reads[at][row])?;
         masks.push(b, result, vector);
         let address = b.ins().iadd(base, byte);
         b.ins().store(MemFlags::new(), result, address, 0);
