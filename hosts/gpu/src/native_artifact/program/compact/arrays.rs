@@ -597,6 +597,33 @@ impl Arrays {
         Ok(self.result(b, geometry, self.forward_view_geometry.then_some(capacity)))
     }
 
+    /// Reserve two unpublished banks with independent owner records.
+    pub(super) fn allocate_private_f64_pair<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        lengths: [Value; 2],
+        error: Block,
+    ) -> Result<[[Value; 2]; 2], NativeCompileError> {
+        let alloc = declare_import(module, "mech_compact_allocate_f64_output_pair", 4, 1)?;
+        let alloc = module.declare_func_in_func(alloc, b.func);
+        let result = b.ins().stack_addr(types::I64, self.result, 0);
+        let call = b.ins().call(alloc, &[self.heap, lengths[0], lengths[1], result]);
+        let status = b.inst_results(call)[0];
+        success(b, status, error);
+        Ok(std::array::from_fn(|index| {
+            let offset = (index * 16) as i32;
+            [
+                b.ins().stack_load(types::I64, self.result, offset),
+                b.ins().stack_load(types::I64, self.result, offset + 8),
+            ]
+        }))
+    }
+
+    pub(super) fn observes_source_work(&self) -> bool {
+        self.work_observer.is_some()
+    }
+
     /// Keep three positive result spans and their independent owners in one block.
     pub(super) fn allocate_f64_output_group<M: Module>(
         &self,

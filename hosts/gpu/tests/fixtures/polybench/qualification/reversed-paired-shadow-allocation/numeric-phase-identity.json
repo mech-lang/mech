@@ -1,0 +1,26 @@
+{
+  "jacobi-2d": {
+    "original": {
+      "numeric_bytes": 3592,
+      "numeric_sha256": "adb86770b1c0bd056e921bb102b9ec1d7ac9d0f860b913f0b74b7cd3a3e61c58",
+      "identical_numeric_phase": true
+    },
+    "decoded": {
+      "numeric_bytes": 3592,
+      "numeric_sha256": "adb86770b1c0bd056e921bb102b9ec1d7ac9d0f860b913f0b74b7cd3a3e61c58",
+      "identical_numeric_phase": true
+    }
+  },
+  "heat-3d": {
+    "original": {
+      "numeric_bytes": 9932,
+      "numeric_sha256": "42c4a06d17b9b576d85ef9fec8a9d2c18431c86c126fbb917f2550d593888434",
+      "identical_numeric_phase": true
+    },
+    "decoded": {
+      "numeric_bytes": 9932,
+      "numeric_sha256": "42c4a06d17b9b576d85ef9fec8a9d2c18431c86c126fbb917f2550d593888434",
+      "identical_numeric_phase": true
+    }
+  }
+}

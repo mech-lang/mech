@@ -398,6 +398,28 @@ impl ShadowPhase {
                 .map(|bank| bank.elements * 8)
                 .sum::<u64>() <= MAX_CALLER_STACK_BYTES
         });
+        let mut pair = banks.clone();
+        if stack_except.is_none() && seed.is_none() && !storage.observes_source_work()
+            && let [Some(first), Some(second), None] = std::array::from_fn(|_| pair.next())
+        {
+            let pair = [first, second];
+            let lengths = pair.map(|bank| b.ins().iconst(types::I64, bank.elements as i64));
+            let denied = b.create_block();
+            b.append_block_param(denied, types::I64);
+            b.set_cold_block(denied);
+            let backing = storage.allocate_private_f64_pair(module, b, lengths, denied)?;
+            let success = b.current_block().expect("allocated pair");
+            b.switch_to_block(denied);
+            staged.abandon(b, storage, replayed, fallback, error);
+            b.switch_to_block(success);
+            for ((bank, len), [data, owner]) in pair.into_iter().zip(lengths).zip(backing) {
+                let base = arrays[bank.array].0;
+                let old = read(b, base);
+                staged.initialize(b, storage, bank, base, old, [data, len, owner], None, None);
+                staged.owners.push(owner);
+            }
+            return Ok(staged);
+        }
         let mut group = banks.clone();
         if stack_except.is_none()
             && let [Some(first), Some(second), Some(third), None] =
