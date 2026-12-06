@@ -477,11 +477,11 @@ fn define_entry<M: Module>(
             .is_ok_and(|value| value == "1"),
     );
     let transfers = owner_flow.transfers(&flow, &guards);
-    let pointwise_reuses = if worker.is_none() && memory
+    let matrix_reuses = if worker.is_none() && memory
         && !(cfg!(feature = "early-region-emission")
             && compiler_inputs.var_os("MECH_COMPACT_EARLY_SOURCE_REGION").is_some())
     {
-        super::numeric_matrices::pointwise_reuses(prepared, &flow, layout, actions, &owner_flow)
+        super::numeric_matrices::matrix_reuses(prepared, &flow, layout, actions, &owner_flow)
     } else {
         vec![None; actions.len()]
     };
@@ -507,7 +507,7 @@ fn define_entry<M: Module>(
                     .flat_map(|pack| pack.sites().chain([pack.next as usize])),
             )
             .chain(reductions.values().flat_map(|r| [r.header, r.exit]))
-            .chain(pointwise_reuses.iter().enumerate().filter_map(|(site, reuse)| reuse.map(|_| site)))
+            .chain(matrix_reuses.iter().enumerate().filter_map(|(site, reuse)| reuse.map(|_| site)))
             .collect::<BTreeSet<_>>();
         owner_flow.borrow_read_copies(plan, layout, &flow, actions, &transfers, &boundaries)
     } else {
@@ -869,11 +869,11 @@ fn define_entry<M: Module>(
             let available = |site| source_available(site) && !product_views.contains_key(&site);
             let can_resume = |site| owns_source(site) && cfg_reachable[site];
             let sums = super::numeric_matrices::reductions::Reduction::derive_all(
-                prepared, actions, layout, &owner_flow, &pointwise_reuses, &product_views,
+                prepared, actions, layout, &owner_flow, &matrix_reuses, &product_views,
                 &available, &can_resume,
             );
             let scaling = super::numeric_matrices::scaled_pointwise::ScaleAndCombine::derive_all(
-                prepared, actions, layout, &owner_flow, &pointwise_reuses, &available, &can_resume,
+                prepared, actions, layout, &owner_flow, &matrix_reuses, &available, &can_resume,
             );
             let (outer_updates, columns) = if observe {
                 (Vec::new(), Vec::new())
@@ -911,8 +911,8 @@ fn define_entry<M: Module>(
         let connected_updates = super::numeric_matrices::connected_outer_products::ConnectedUpdate::derive_all(
             prepared, &flow, layout, &owner_flow, compiler_inputs, &fused_outer_updates, &fused_columns,
         );
-        let reuse_pointwise_matrices = !partitioned && !is_helper && automatic.is_none()
-            && pointwise_reuses.iter().any(Option::is_some);
+        let reuse_owned_matrices = !partitioned && !is_helper && automatic.is_none()
+            && matrix_reuses.iter().any(Option::is_some);
         let shared_source_allocation_mode = !selected_grams.is_empty()
             || !triangular_products.is_empty()
             || !connected_updates.is_empty()
@@ -1044,6 +1044,7 @@ fn define_entry<M: Module>(
         let mut output_words = 0;
         let mut direct_shadow_returns = Vec::new();
         let mut omitted_copy_owners = Vec::new();
+        let inverse_sites;
         {
             let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
             let entry = b.create_block();
@@ -1132,7 +1133,8 @@ fn define_entry<M: Module>(
                 module, &mut b, zero, prepared, &flow, layout, actions, &owner_flow, &phases,
                 &product_views, worker.is_none() && !partitioned,
             )?;
-            let source_allocations = (reuse_pointwise_matrices || shared_source_allocation_mode
+            inverse_sites = inverse.sites().collect::<BTreeSet<_>>();
+            let source_allocations = (reuse_owned_matrices || shared_source_allocation_mode
                 || !fused_outer_updates.is_empty() || !fused_columns.is_empty()).then(|| {
                 super::arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)
             }).transpose()?.map(|id| module.declare_func_in_func(id, b.func));
@@ -1550,8 +1552,8 @@ fn define_entry<M: Module>(
                     }
                 }
                 let reuse_matrix = source_allocations
-                    .filter(|_| reuse_pointwise_matrices && private.is_none())
-                    .zip(pointwise_reuses[site]);
+                    .filter(|_| reuse_owned_matrices && private.is_none())
+                    .zip(matrix_reuses[site].filter(|_| !product_views.contains_key(&site) && !inverse_sites.contains(&site)));
                 let result_storage = buffer_results[site].or(
                     reuse_matrix.map(|(_, proof)| proof.storage()),
                 );
@@ -3241,29 +3243,31 @@ fn define_entry<M: Module>(
             if let Some(checked_phase_regions) = checked_phase_regions {
                 report["checked_phase_regions"] = checked_phase_regions;
             }
-            if reuse_pointwise_matrices {
-                let (divisions, other): (Vec<_>, Vec<_>) =
-                    pointwise_reuses.iter().enumerate().filter_map(|(site, candidate)| {
-                        candidate.map(|proof| {
-                            let division = match &actions[site] {
-                                Recipe::Numeric { operation, .. } => operation.is_division(),
-                                _ => false,
-                            };
-                            (division, serde_json::json!({
-                                "site": site, "source_owner_slot": proof.source_owner,
-                                "result_owner_slot": proof.result_owner, "operand": proof.operand,
-                            }))
-                        })
-                    }).partition(|(division, _)| *division);
-                if !divisions.is_empty() {
-                    report["pointwise_division_reuse"] =
-                        serde_json::json!(divisions.into_iter().map(|(_, row)| row).collect::<Vec<_>>());
+            if reuse_owned_matrices {
+                let mut candidates = BTreeMap::<_, Vec<_>>::new();
+                for (site, proof) in matrix_reuses.iter().enumerate().filter_map(|(site, proof)| {
+                    proof.map(|proof| (site, proof))
+                }) {
+                    if product_views.contains_key(&site) || inverse_sites.contains(&site) {
+                        continue;
+                    }
+                    let key = match &actions[site] {
+                        Recipe::Numeric { operation, .. } if operation.is_transpose() => "transpose_matrix_reuse",
+                        Recipe::Numeric { operation, .. } if operation.is_division() => "pointwise_division_reuse",
+                        _ => "pointwise_matrix_reuse",
+                    };
+                    candidates.entry(key).or_default().push(serde_json::json!({
+                        "site": site,
+                        "source_owner_slot": proof.source_owner,
+                        "result_owner_slot": proof.result_owner,
+                        "operand": proof.operand,
+                    }));
                 }
-                if !other.is_empty() {
-                    report["pointwise_matrix_reuse"] =
-                        serde_json::json!(other.into_iter().map(|(_, row)| row).collect::<Vec<_>>());
+                for (key, rows) in candidates {
+                    report[key] = rows.into();
                 }
             }
+
             if !overwrite_reuse.is_empty() {
                 report["overwrite_result_reuse"] = serde_json::json!(
                     overwrite_reuse

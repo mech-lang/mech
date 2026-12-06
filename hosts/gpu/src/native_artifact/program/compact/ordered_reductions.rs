@@ -44,7 +44,7 @@ impl<'a> Reduction<'a> {
         actions: &[Recipe],
         layout: &Layout,
         owners: &OwnerFlow,
-        pointwise_reuses: &[Option<super::PointwiseReuse>],
+        pointwise_reuses: &[Option<super::MatrixReuse>],
         product_views: &BTreeMap<usize, ProductView>,
         site_available: impl Fn(usize) -> bool,
         continuation_available: impl Fn(usize) -> bool,

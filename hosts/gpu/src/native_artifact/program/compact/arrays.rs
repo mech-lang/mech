@@ -648,10 +648,10 @@ impl Arrays {
         }))
     }
 
-    /// The source is dead on the collection's successful continuation, and
-    /// the total pointwise traversal reads a word before writing its result
-    /// to the same position. Preserve the original allocation geometry.
-    pub(super) fn pointwise_destination(
+    /// Move a dead array's exclusive backing to a result of the same capacity.
+    /// The caller proves that its traversal completes all conflicting reads
+    /// before each write and cannot fail after it begins writing.
+    pub(super) fn last_use_destination(
         &self,
         b: &mut FunctionBuilder<'_>,
         source: &[Value],

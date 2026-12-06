@@ -1,6 +1,6 @@
 //! Fuse the sole-use result of scaling an exact matrix into its binary consumer.
 use super::{
-    Arrays, Kernel, Layout, LayoutKind, Operation, OwnerFlow, PointwiseReuse,
+    Arrays, Kernel, Layout, LayoutKind, Operation, OwnerFlow, MatrixReuse,
     PreparedNativeProgram, Recipe, Source, View, Words, arrays,
 };
 use crate::native_artifact::{
@@ -37,7 +37,7 @@ impl ScaleAndCombine {
         actions: &[Recipe],
         layout: &Layout,
         owners: &OwnerFlow,
-        reuses: &[Option<PointwiseReuse>],
+        reuses: &[Option<MatrixReuse>],
         available: &impl Fn(usize) -> bool,
         can_resume: &impl Fn(usize) -> bool,
     ) -> Vec<Self> {
@@ -211,7 +211,7 @@ impl ScaleAndCombine {
         self.operation.check_shape(b, axes, rejected);
         let disjoint = peer.disjoint(b, &matrix);
         arrays.source(self.consumer);
-        let mut result = arrays.pointwise_destination(
+        let mut result = arrays.last_use_destination(
             b,
             &[
                 peer.data,

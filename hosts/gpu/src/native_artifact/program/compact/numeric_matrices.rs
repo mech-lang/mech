@@ -226,6 +226,19 @@ impl Operation {
         self.kernel == Kernel::Elementwise(NativeScalarOp::F64Div)
     }
 
+    pub(super) fn is_transpose(self) -> bool {
+        self.kernel == Kernel::Transpose
+    }
+
+    fn fixed_transpose_tile(self) -> Option<[u64; 2]> {
+        let [Axis::Fixed(rows), Axis::Fixed(columns)] = self.shape else {
+            return None;
+        };
+        [rows, columns].into_iter().all(|axis| {
+            axis >= 2 && axis % 2 == 0 && axis <= i32::MAX as u64 / 8
+        }).then_some([rows, columns])
+    }
+
     /// The exact selected factory determines both the numerical operation
     /// and its output schema. Compound dimensions keep their ordinary route.
     pub(super) fn derive(template: &NativeProgramLibraryTemplate) -> Option<Self> {
@@ -498,28 +511,27 @@ fn broadcast_axis(b: &mut FunctionBuilder<'_>, a: Value, c: Value, error: Block)
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct PointwiseReuse {
+pub(super) struct MatrixReuse {
     pub operand: usize,
     pub source_owner: usize,
     pub result_owner: usize,
 }
 
-impl PointwiseReuse {
+impl MatrixReuse {
     pub fn storage(self) -> (usize, usize, bool) {
         (self.source_owner, self.result_owner, true)
     }
 }
 
-/// An elementwise operator can reuse a private matrix after its final
-/// payload read. A transpose may still view a caller's input, so it
-/// cannot establish private storage.
-pub(super) fn pointwise_reuses(
+/// Select a final payload use whose held reference can move to the result.
+/// Execution checks that the selected backing is exclusive before writing it.
+pub(super) fn matrix_reuses(
     prepared: &PreparedNativeProgram,
     flow: &Flow,
     layout: &Layout,
     actions: &[Recipe],
     owners: &OwnerFlow,
-) -> Vec<Option<PointwiseReuse>> {
+) -> Vec<Option<MatrixReuse>> {
     let facts = prepared.plan().facts();
     actions
         .iter()
@@ -528,44 +540,57 @@ pub(super) fn pointwise_reuses(
             let Recipe::Numeric { operation, operands, output } = action else {
                 return None;
             };
-            if !flow.reachable[site] || flow.skip_action[site]
-                || !matches!(operation.kernel, Kernel::Elementwise(
-                    NativeScalarOp::F64Add | NativeScalarOp::F64Sub
-                    | NativeScalarOp::F64Mul | NativeScalarOp::F64Div
-                ))
-            {
+            if !flow.reachable[site] || flow.skip_action[site] {
                 return None;
             }
-            let [left, right] = operands.as_ref() else { return None };
-            if left == right {
-                return None;
-            }
-            operands.iter().enumerate().find_map(|(operand, source)| {
+            let last_use = |operand, source: Source| {
                 if !matches!(layout.ty(source.get()).kind, LayoutKind::Array { .. }) {
                     return None;
                 }
-                let from = layout.slot(source.get()) + ARRAY_OWNER;
-                if owners.live_after(site, from) || !owners.can_finish_consumed_source(site, from) {
-                    return None;
-                }
-                let [definition] = facts.definition_sites(source.get()).ok()? else {
-                    return None;
-                };
-                let producer = definition.site()?;
-                if flow.skip_action[producer as usize]
-                    || !facts.strictly_dominates(producer, site as u32).ok()?
-                    || !matches!(&actions[producer as usize],
-                        Recipe::Numeric { operation, output, .. }
-                            if output == source && operation.kernel != Kernel::Transpose)
+                let source_owner = layout.slot(source.get()) + ARRAY_OWNER;
+                if owners.live_after(site, source_owner)
+                    || !owners.can_finish_consumed_source(site, source_owner)
                 {
                     return None;
                 }
-                Some(PointwiseReuse {
+                Some(MatrixReuse {
                     operand,
-                    source_owner: from,
+                    source_owner,
                     result_owner: layout.slot(output.get()) + ARRAY_OWNER,
                 })
-            })
+            };
+            match (operation.kernel, operands.as_ref()) {
+                (Kernel::Transpose, [source])
+                    if operation.fixed_transpose_tile().is_some_and(|[rows, columns]| rows == columns) =>
+                {
+                    last_use(0, *source)
+                }
+                (
+                    Kernel::Elementwise(
+                        NativeScalarOp::F64Add | NativeScalarOp::F64Sub
+                        | NativeScalarOp::F64Mul | NativeScalarOp::F64Div,
+                    ),
+                    [left, right],
+                ) if left != right => operands.iter().enumerate().find_map(|(operand, source)| {
+                    let proof = last_use(operand, *source)?;
+                    let [definition] = facts.definition_sites(source.get()).ok()? else {
+                        return None;
+                    };
+                    let producer = definition.site()?;
+                    // A transpose can be a borrowed view. Keep the pointwise
+                    // rule restricted to independently produced backing.
+                    if flow.skip_action[producer as usize]
+                        || !facts.strictly_dominates(producer, site as u32).ok()?
+                        || !matches!(&actions[producer as usize],
+                            Recipe::Numeric { operation, output, .. }
+                                if output == source && operation.kernel != Kernel::Transpose)
+                    {
+                        return None;
+                    }
+                    Some(proof)
+                }),
+                _ => None,
+            }
         })
         .collect()
 }
@@ -677,25 +702,28 @@ pub(super) fn emit(
     // Every cell is initialized by the shared kernel before any result word
     // is installed. The compact heap retains ownership on every error exit.
     let mut result = if let Some((requires_source_allocations, operand)) = reuse {
-        let Computation::Binary(_, left, right) = &computation else {
-            return Err(backend("pointwise reuse lost its elementwise operation"));
-        };
-        let (source, peer) = if operand == 0 { (left, right) } else { (right, left) };
-        let Operand::Matrix(source) = source else {
-            return Err(backend("pointwise reuse lost its private matrix"));
-        };
-        let compatible = if let Operand::Matrix(peer) = peer {
-            // Both spans passed the overflow check. An exact source shape
-            // ensures that each original read precedes its same-cell write.
-            let same_rows = b.ins().icmp(IntCC::Equal, rows, source.rows);
-            let same_columns = b.ins().icmp(IntCC::Equal, columns, source.columns);
-            let same_shape = b.ins().band(same_rows, same_columns);
-            let disjoint = source.disjoint(b, peer);
-            Some(b.ins().band(same_shape, disjoint))
-        } else {
-            // A scalar has no backing that can alias the matrix, and it
-            // broadcasts to exactly the matrix's input shape.
-            None
+        let (source, compatible) = match &computation {
+            Computation::Transpose(input) => (input, None),
+            Computation::Binary(_, left, right) => {
+                let (source, peer) = if operand == 0 { (left, right) } else { (right, left) };
+                let Operand::Matrix(source) = source else {
+                    return Err(backend("pointwise reuse lost its private matrix"));
+                };
+                let compatible = if let Operand::Matrix(peer) = peer {
+                    // Both spans passed the overflow check. An exact source shape
+                    // makes each store follow the read of that cell.
+                    let same_rows = b.ins().icmp(IntCC::Equal, rows, source.rows);
+                    let same_columns = b.ins().icmp(IntCC::Equal, columns, source.columns);
+                    let same_shape = b.ins().band(same_rows, same_columns);
+                    let disjoint = source.disjoint(b, peer);
+                    Some(b.ins().band(same_shape, disjoint))
+                } else {
+                    // A scalar broadcasts to exactly the input matrix's shape.
+                    None
+                };
+                (source, compatible)
+            }
+            _ => return Err(backend("matrix reuse lost its supported operation")),
         };
         let automatic = if let Some(loan) = right_loan {
             loan
@@ -706,7 +734,7 @@ pub(super) fn emit(
         };
         let eligible = compatible.map_or(automatic, |proof| b.ins().band(proof, automatic));
         let source = [source.data, source.len, source.capacity, source.rows, source.columns, source.owner];
-        arrays.pointwise_destination(b, &source, count, element, Some(eligible), error)?
+        arrays.last_use_destination(b, &source, count, element, Some(eligible), error)?
     } else {
         arrays.allocate(b, count, element, false, error)?
     };
@@ -732,18 +760,16 @@ pub(super) fn emit(
         Computation::Transpose(input) => {
             // An admitted product view already elides the normal transpose.
             // Keep its checked materialization path in its existing layout.
-            let fixed_tile = match operation.shape {
-                [Axis::Fixed(rows), Axis::Fixed(columns)]
-                    if view.is_none()
-                        && [rows, columns].into_iter().all(|axis| {
-                            axis >= 2 && axis % 2 == 0 && axis <= i32::MAX as u64 / 8
-                        }) =>
-                {
-                    Some([rows, columns])
+            if let Some(extents) = operation.fixed_transpose_tile().filter(|_| view.is_none()) {
+                if reuse.is_some() {
+                    let same = b.ins().icmp(IntCC::Equal, input.data, result[0]);
+                    let in_place = b.create_block();
+                    let copy = b.create_block();
+                    b.ins().brif(same, in_place, &[], copy, &[]);
+                    b.switch_to_block(in_place);
+                    numeric_transpose::emit_square_in_place(b, input.data, extents[0], done);
+                    b.switch_to_block(copy);
                 }
-                _ => None,
-            };
-            if let Some(extents) = fixed_tile {
                 numeric_transpose::emit_fixed_pairs(b, input.data, result[0], extents, done);
             } else {
                 let emit_transpose = if view.is_none() {

@@ -220,6 +220,10 @@ impl Pairs {
         Ok(pairs)
     }
 
+    pub(in crate::native_artifact::program::compact) fn sites(&self) -> impl Iterator<Item = usize> + '_ {
+        self.sites.keys().copied()
+    }
+
     pub(in crate::native_artifact::program::compact) fn select(
         &self,
         b: &mut FunctionBuilder<'_>,

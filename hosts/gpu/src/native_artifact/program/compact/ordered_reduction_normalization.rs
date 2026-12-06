@@ -39,7 +39,7 @@ impl<'a> Normalization<'a> {
         actions: &[Recipe],
         layout: &Layout,
         owners: &OwnerFlow,
-        pointwise_reuses: &[Option<super::super::PointwiseReuse>],
+        pointwise_reuses: &[Option<super::super::MatrixReuse>],
         site_available: &impl Fn(usize) -> bool,
         continuation_available: &impl Fn(usize) -> bool,
     ) -> Option<Self> {

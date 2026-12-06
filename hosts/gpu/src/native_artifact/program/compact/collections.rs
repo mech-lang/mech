@@ -1531,7 +1531,7 @@ impl Collections {
                 let mut view = if reuse_pointwise_source
                     && layout.ty(kernel.proof.source).element()? == element
                 {
-                    arrays.pointwise_destination(b, &source, capacity, element, None, error)?
+                    arrays.last_use_destination(b, &source, capacity, element, None, error)?
                 } else {
                     arrays.allocate(b, capacity, element, false, error)?
                 };

@@ -1,4 +1,4 @@
-//! Exact-bit native transpose over runtime-admitted disjoint typed banks.
+//! Exact-bit native transpose over runtime-admitted typed banks.
 use super::numeric_binary::address;
 use cranelift_codegen::ir::{
     Block, ConstantData, Endianness, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
@@ -157,6 +157,63 @@ pub(in crate::native_artifact::program) fn emit_fixed_pairs(
     let remaining = b.ins().iadd_imm(remaining, -1);
     let again = [input_start, output_start, remaining];
     b.ins().brif(remaining, bands, &again.map(Into::into), done, &[]);
+}
+
+/// Transpose an exclusive, admitted even square. Each off-diagonal tile
+/// exchanges with its partner across the diagonal. Load both before writing.
+/// The diagonal tiles only exchange their two off-diagonal scalar words.
+pub(in crate::native_artifact::program) fn emit_square_in_place(
+    b: &mut FunctionBuilder<'_>,
+    data: Value,
+    extent: u64,
+    done: Block,
+) {
+    let pitch = (extent * 8) as i32;
+    let span = 2 * i64::from(pitch);
+    let bands = b.create_block();
+    let pairs = b.create_block();
+    let advance = b.create_block();
+    let diagonal = b.append_block_param(bands, types::I64);
+    let bands_left = b.append_block_param(bands, types::I64);
+    let across = b.append_block_param(pairs, types::I64);
+    let down = b.append_block_param(pairs, types::I64);
+    let pairs_left = b.append_block_param(pairs, types::I64);
+    let initial = b.ins().iconst(types::I64, (extent / 2) as i64);
+    b.ins().jump(bands, &[data.into(), initial.into()]);
+
+    b.switch_to_block(bands);
+    let flags = MemFlags::new();
+    let east = b.ins().load(types::I64, flags, diagonal, 8);
+    let south = b.ins().load(types::I64, flags, diagonal, pitch);
+    b.ins().store(flags, south, diagonal, 8);
+    b.ins().store(flags, east, diagonal, pitch);
+    let remaining = b.ins().iadd_imm(bands_left, -1);
+    let first_across = b.ins().iadd_imm(diagonal, 16);
+    let first_down = b.ins().iadd_imm(diagonal, span);
+    let args = [first_across, first_down, remaining];
+    b.ins().brif(remaining, pairs, &args.map(Into::into), done, &[]);
+
+    b.switch_to_block(pairs);
+    let north_top = b.ins().load(types::F64X2, flags, across, 0);
+    let north_bottom = b.ins().load(types::F64X2, flags, across, pitch);
+    let south_top = b.ins().load(types::F64X2, flags, down, 0);
+    let south_bottom = b.ins().load(types::F64X2, flags, down, pitch);
+    let [top, bottom] = interleave(b, north_top, north_bottom);
+    b.ins().store(flags, top, down, 0);
+    b.ins().store(flags, bottom, down, pitch);
+    let [top, bottom] = interleave(b, south_top, south_bottom);
+    b.ins().store(flags, top, across, 0);
+    b.ins().store(flags, bottom, across, pitch);
+    let next = [
+        b.ins().iadd_imm(across, 16),
+        b.ins().iadd_imm(down, span),
+        b.ins().iadd_imm(pairs_left, -1),
+    ];
+    b.ins().brif(next[2], pairs, &next.map(Into::into), advance, &[]);
+
+    b.switch_to_block(advance);
+    let diagonal = b.ins().iadd_imm(diagonal, span + 16);
+    b.ins().jump(bands, &[diagonal.into(), remaining.into()]);
 }
 
 pub(super) fn interleave(b: &mut FunctionBuilder<'_>, a: Value, c: Value) -> [Value; 2] {
