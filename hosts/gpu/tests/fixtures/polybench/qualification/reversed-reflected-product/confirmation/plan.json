@@ -1,0 +1,570 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "trial",
+  "id": "reflected-left-streamed-packs/confirmation",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "7c0904c504e24febfb6fdf05b651163e6bb3e3cf7172be0b85d210fc66bb331c"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol-reversed.json",
+      "sha256": "f79f9936b0954a46879ae02caecc79c915191e0a502e4fc6f3e18c575dc033ad"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "c1f798dc8708f46b0b7dd5f9764110b348ea15242dd553ef12f0df106297593c"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/unit-upper-direct-output/arm-optimization/arm.json",
+      "sha256": "f9b6169e4ec3fa1b458c1278afd0708928390b8ec83beb87bbad579e2a1af0f1"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/reflected-left-streamed-packs/arm-symm/arm.json",
+      "sha256": "d4072e5b0732bd7d556f7ea3101c11c65a2732e38590944a7028e2eb64b6fcaf"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/unit-upper-direct-output/compiler",
+      "sha256": "2ef2db70bc887ca91a315c7e01e516e2b03fd3284217c8b6c75e967a90fab4c3"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/reflected-left-streamed-packs/compiler",
+      "sha256": "53263cf2180d15f495e590e076980bafc32c6853505213af658163cc069edca4"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "symm"
+  ],
+  "actors": {
+    "whole": {
+      "symm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/unit-upper-direct-output/arm-optimization/whole/arm/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "eb233f3f68b495fe8a1dcbc984e66f6ea8a0130642c92fb31258af621eed8022",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/reflected-left-streamed-packs/arm-symm/whole/arm/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "b1cf7fa8b7d641a540f85d69395abc95f58c5e7eed42b8932a4654dcad8e1339",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/symm/strict-complete",
+            "whole"
+          ],
+          "sha256": "07fc6fb2ba23b436f445dcbe130e11f867ae7b4b73d0e5b2ce83c9b484de5adf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "symm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/unit-upper-direct-output/entry/symm/original/worker",
+            "sample"
+          ],
+          "sha256": "cd1b22e3c8d5005f0b61471d2edc00dcd01008e0f7360c0f178581d3ad99725b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/reflected-left-streamed-packs/entry-symm/symm/original/worker",
+            "sample"
+          ],
+          "sha256": "ea71c5f06184b7e0c22fd8ffbdb4e10dac42ff826bab188ee4f46e418b7ffeb2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/symm",
+            "1"
+          ],
+          "sha256": "a69ae6185b42e898ed754a774ca5fe9208984ee1157b6ea02e1424e0a0f3c537",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "symm"
+      ],
+      "population": [
+        "symm"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 12149911405298714715,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CAB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ACB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CBA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CBA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ABC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CBA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ACB",
+          "cases": [
+            "symm"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "symm"
+      ],
+      "population": [
+        "symm"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 16313201111972168243,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BAC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CBA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ACB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CAB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BCA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BCA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CAB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CBA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BAC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BCA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ABC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BCA",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ABC",
+          "cases": [
+            "symm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "symm"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  }
+}

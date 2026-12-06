@@ -19,6 +19,9 @@ pub(in crate::native_artifact::program) mod outer_updates;
 #[cfg(feature = "canonical-native-program")]
 #[path = "numeric_product_unit_upper.rs"]
 pub(in crate::native_artifact::program) mod unit_upper;
+#[cfg(feature = "canonical-native-program")]
+#[path = "numeric_product_reflected.rs"]
+pub(in crate::native_artifact::program) mod reflected;
 
 
 pub(in crate::native_artifact::program) use rows::{
@@ -448,3 +451,59 @@ mod view_tests;
 #[cfg(test)]
 #[path = "numeric_product_checked_tests.rs"]
 mod checked_tests;
+
+/// Fixed widths use the whole row up to the register budget. Dynamic widths
+/// take complete contiguous packs and an ordered scalar tail.
+#[cfg(feature = "canonical-native-program")]
+fn emit_column_tiles(
+    b: &mut FunctionBuilder<'_>,
+    columns: Value,
+    fixed_columns: Option<usize>,
+    zero: Value,
+    paired: bool,
+    mut emit: impl FnMut(&mut FunctionBuilder<'_>, Value, usize, bool),
+) {
+    if let Some(columns) = fixed_columns {
+        let pairs = columns / 2;
+        let tile = if paired && columns > MAX_PAIRED_COLUMNS as usize {
+            pairs.div_ceil(2)
+        } else {
+            pairs
+        };
+        for first in (0..pairs).step_by(tile) {
+            let column = b.ins().iconst(types::I64, first as i64 * 2);
+            emit(b, column, tile.min(pairs - first), true);
+        }
+        if columns % 2 != 0 {
+            let last = b.ins().iconst(types::I64, columns as i64 - 1);
+            emit(b, last, 1, false);
+        }
+        return;
+    }
+
+    let columns_head = b.create_block();
+    let columns_more = b.create_block();
+    let next_row = b.create_block();
+    let col = b.append_block_param(columns_head, types::I64);
+    b.ins().jump(columns_head, &[zero.into()]);
+    b.switch_to_block(columns_head);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, col, columns);
+    b.ins().brif(more, columns_more, &[], next_row, &[]);
+    b.switch_to_block(columns_more);
+    let left = b.ins().isub(columns, col);
+    for width in [8, 4, 2] {
+        let tile = b.create_block();
+        let tail = b.create_block();
+        let fits = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, left, width);
+        b.ins().brif(fits, tile, &[], tail, &[]);
+        b.switch_to_block(tile);
+        emit(b, col, (width / 2) as usize, true);
+        let next = b.ins().iadd_imm(col, width);
+        b.ins().jump(columns_head, &[next.into()]);
+        b.switch_to_block(tail);
+    }
+    emit(b, col, 1, false);
+    let next = b.ins().iadd_imm(col, 1);
+    b.ins().jump(columns_head, &[next.into()]);
+    b.switch_to_block(next_row);
+}

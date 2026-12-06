@@ -1,4 +1,4 @@
-//! Consume a closed unit upper triangle without building its dense matrix.
+//! Consume a closed triangular map without building its dense matrix.
 use super::super::{
     collections::MAX_RANGE_LENGTH,
     projection_transition::{region_boundary, stable_inputs},
@@ -6,17 +6,24 @@ use super::super::{
 };
 use super::{
     ARRAY_OWNER, Arrays, Flow, Kernel, Layout, LayoutKind, Operation, OwnerFlow,
-    PreparedNativeProgram, Recipe, Source, View, Words, arrays, numeric_product::unit_upper,
+    PreparedNativeProgram, Recipe, Source, View, Words, arrays,
+    numeric_product::{reflected, unit_upper},
 };
 use crate::native_artifact::{
     NativeCompileError,
     codegen::compilation_inputs::CompilationInputs,
     compact_runtime::INVALID,
     compiler::{backend, guard},
-    program::prepare::{
-        numeric_binary::Kind,
-        numeric_maps::{Region, dots::UnitUpperTriangle},
-        numeric_product_epilogues::{Source as Operand, Step},
+    program::{
+        codegen::numeric_product_epilogues::CompactProductCell,
+        prepare::{
+            numeric_binary::Kind,
+            numeric_maps::{
+                Region,
+                dots::{TriangleMap, TriangleStorage},
+            },
+            numeric_product_epilogues::{Candidate, Source as Operand, Step},
+        },
     },
 };
 use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, Value, condcodes::IntCC, types};
@@ -24,22 +31,37 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeScalarKind,
-    NativeScalarOp::F64Mul,
+    NativeScalarOp::{self, F64Add, F64Div, F64Mul, F64Sub},
 };
 use std::collections::BTreeSet;
+
+enum Form {
+    UnitUpper {
+        transposed: bool,
+        scalar_first: bool,
+    },
+    Reflected {
+        lower: bool,
+        operations: Vec<(NativeScalarOp, [Operand; 2])>,
+    },
+}
+
+impl Form {
+    fn unit_upper(&self) -> bool {
+        matches!(self, Self::UnitUpper { .. })
+    }
+}
 
 pub(in crate::native_artifact::program::compact) struct TriangularProduct {
     map: RectangleSpan,
     pub exit: usize,
-    scale_site: usize,
+    final_site: usize,
     matrix: Source,
     right: Source,
-    scale: Source,
     output: Source,
-    product: Operation,
-    scaled: Operation,
-    transposed: bool,
-    scalar_first: bool,
+    geometry: Vec<Operation>,
+    extras: Vec<(Source, bool)>,
+    form: Form,
     fixed_columns: Option<usize>,
     retire: Vec<usize>,
 }
@@ -62,7 +84,7 @@ impl TriangularProduct {
             .regions
             .iter()
             .filter_map(|region| {
-                let mut product = Self::derive(prepared, actions, region, compiler)?;
+                let mut product = Self::derive(prepared, actions, layout, region, compiler)?;
                 let sites = &product.map.sites;
                 let entry = product.entry();
                 let exit = product.exit;
@@ -71,18 +93,15 @@ impl TriangularProduct {
                     return None;
                 }
                 let owner = layout.slot(product.output.get()) + ARRAY_OWNER;
-                let inputs = [
-                    product.matrix.get(),
-                    product.right.get(),
-                    product.scale.get(),
-                ]
-                .into_iter()
-                .chain(product.map.ends)
-                .chain(product.map.declared_rows.and_then(|rows| match rows {
-                    RowCount::Fixed(_) => None,
-                    RowCount::InputElements(input) => Some(input.get()),
-                }))
-                .collect();
+                let inputs = [product.matrix.get(), product.right.get()]
+                    .into_iter()
+                    .chain(product.extras.iter().map(|(source, _)| source.get()))
+                    .chain(product.map.ends)
+                    .chain(product.map.declared_rows.and_then(|rows| match rows {
+                        RowCount::Fixed(_) => None,
+                        RowCount::InputElements(input) => Some(input.get()),
+                    }))
+                    .collect();
                 if !can_resume(exit)
                     || !claimed.is_disjoint(sites)
                     || sites.iter().any(|&site| {
@@ -111,11 +130,12 @@ impl TriangularProduct {
     fn derive(
         prepared: &PreparedNativeProgram,
         actions: &[Recipe],
+        layout: &Layout,
         region: &Region,
         compiler: &CompilationInputs,
     ) -> Option<Self> {
         let plan = prepared.plan();
-        let triangle = UnitUpperTriangle::derive(plan, region)?;
+        let triangle = TriangleMap::derive(plan, region)?;
         let operand = region.matrices.get(triangle.matrix)?;
         let Action::LibraryCall { operands, .. } =
             plan.blocks().get(operand.witness as usize)?.action()
@@ -127,7 +147,7 @@ impl TriangularProduct {
             return None;
         }
         let mut map = RectangleSpan::derive(plan, region, None)?;
-        let mut upper = map.output;
+        let mut mapped = map.output;
         let mut next = map.exit;
         while !matches!(
             actions.get(next)?,
@@ -138,7 +158,7 @@ impl TriangularProduct {
             }
             match plan.blocks().get(next)?.action() {
                 Action::Scalar(Scalar::None) => {}
-                Action::Scalar(Scalar::Copy { source, output }) if *source == upper => {
+                Action::Scalar(Scalar::Copy { source, output }) if *source == mapped => {
                     let previous = plan.values().get(source.get() as usize)?;
                     let copied = plan.values().get(output.get() as usize)?;
                     if previous.schema() != copied.schema()
@@ -146,19 +166,16 @@ impl TriangularProduct {
                     {
                         return None;
                     }
-                    upper = *output;
+                    mapped = *output;
                 }
                 _ => return None,
             }
             next = jump(plan, next)?;
         }
         let expression = prepared.metadata().numeric_binary.epilogue(next)?;
-        let [product, scale] = expression.nodes.as_slice() else {
-            return None;
-        };
+        let product = expression.nodes.first()?;
         if expression.parent.is_some()
             || product.kind != Kind::Product
-            || scale.kind != Kind::Elementwise(F64Mul)
             || expression
                 .steps
                 .iter()
@@ -169,33 +186,63 @@ impl TriangularProduct {
         let [Operand::External(left), Operand::External(right)] = product.inputs else {
             return None;
         };
-        if expression.external[left] != upper {
+        if expression.external[left] != mapped {
             return None;
         }
         let right = expression.external[right];
-        let (scale_input, scalar_first) = match scale.inputs {
-            [Operand::External(input), Operand::Node(0)] => (input, true),
-            [Operand::Node(0), Operand::External(input)] => (input, false),
-            _ => return None,
+        let (form, extras) = match triangle.storage {
+            TriangleStorage::UnitUpper { transposed } => {
+                let [_, scale] = expression.nodes.as_slice() else {
+                    return None;
+                };
+                if scale.kind != Kind::Elementwise(F64Mul) {
+                    return None;
+                }
+                let (scale_input, scalar_first) = match scale.inputs {
+                    [Operand::External(input), Operand::Node(0)] => (input, true),
+                    [Operand::Node(0), Operand::External(input)] => (input, false),
+                    _ => return None,
+                };
+                let scale_input = expression.external[scale_input];
+                if plan.values().get(scale_input.get() as usize)?.scalar_kind()
+                    != Some(NativeScalarKind::F64)
+                {
+                    return None;
+                }
+                (
+                    Form::UnitUpper {
+                        transposed,
+                        scalar_first,
+                    },
+                    vec![(scale_input, true)],
+                )
+            }
+            TriangleStorage::Reflected { lower } => {
+                Self::reflected_epilogue(expression, layout, lower)?
+            }
         };
-        let scale_input = expression.external[scale_input];
-        if plan.values().get(scale_input.get() as usize)?.scalar_kind()
-            != Some(NativeScalarKind::F64)
-        {
-            return None;
-        }
-        let operation = |site, value, kernel| match actions.get(site)? {
-            Recipe::Numeric {
-                operation, output, ..
-            } if operation.kernel == kernel && *output == value => Some(*operation),
-            _ => None,
-        };
-        let product_operation = operation(next, product.output, Kernel::Product)?;
-        let scaled = operation(
-            scale.site as usize,
-            scale.output,
-            Kernel::Elementwise(F64Mul),
-        )?;
+        let geometry = expression
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(at, node)| {
+                let operation_kind = if at == 0 {
+                    Kernel::Product
+                } else if let Kind::Elementwise(op) = node.kind {
+                    Kernel::Elementwise(op)
+                } else {
+                    return None;
+                };
+                match actions.get(node.site as usize)? {
+                    Recipe::Numeric {
+                        operation, output, ..
+                    } if operation.kernel == operation_kind && *output == node.output => {
+                        Some(*operation)
+                    }
+                    _ => None,
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
         for step in &expression.steps {
             if !map.sites.insert(step.site() as usize) {
                 return None;
@@ -211,18 +258,64 @@ impl TriangularProduct {
         Some(Self {
             map,
             exit: expression.resume as usize,
-            scale_site: scale.site as usize,
+            final_site: expression.nodes.last()?.site as usize,
             matrix,
             right,
-            scale: scale_input,
             output: expression.output,
-            product: product_operation,
-            scaled,
-            transposed: triangle.transposed,
-            scalar_first,
+            geometry,
+            extras,
+            form,
             fixed_columns,
             retire: Vec::new(),
         })
+    }
+
+    fn reflected_epilogue(
+        expression: &Candidate,
+        layout: &Layout,
+        lower: bool,
+    ) -> Option<(Form, Vec<(Source, bool)>)> {
+        let mut extras = Vec::new();
+        let mut operations = Vec::new();
+        for (at, node) in expression.nodes.iter().enumerate().skip(1) {
+            let Kind::Elementwise(op @ (F64Add | F64Sub | F64Mul | F64Div)) = node.kind else {
+                return None;
+            };
+            let mut remap = |operand| match operand {
+                Operand::Node(prior) if prior < at => Some(operand),
+                Operand::Node(_) => None,
+                Operand::External(index) => {
+                    let source = *expression.external.get(index)?;
+                    let float = |kind: &LayoutKind| {
+                        matches!(
+                            kind,
+                            LayoutKind::Scalar {
+                                bytes: 8,
+                                float: true,
+                                ..
+                            }
+                        )
+                    };
+                    let scalar = match &layout.ty(source.get()).kind {
+                        kind if float(kind) => true,
+                        LayoutKind::Array { element } if float(&element.kind) => false,
+                        _ => return None,
+                    };
+                    let index = extras
+                        .iter()
+                        .position(|&(previous, _)| previous == source)
+                        .unwrap_or_else(|| {
+                            let index = extras.len();
+                            extras.push((source, scalar));
+                            index
+                        });
+                    Some(Operand::External(index))
+                }
+            };
+            let [left, right] = node.inputs;
+            operations.push((op, [remap(left)?, remap(right)?]));
+        }
+        Some((Form::Reflected { lower, operations }, extras))
     }
 
     pub(in crate::native_artifact::program::compact) fn entry(&self) -> usize {
@@ -230,12 +323,19 @@ impl TriangularProduct {
     }
 
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> serde_json::Value {
-        serde_json::json!({
+        let mut summary = serde_json::json!({
             "entry":self.entry(),
             "exit":self.exit,
-            "transposed":self.transposed,
             "guarded_columns":self.fixed_columns,
-        })
+        });
+        match &self.form {
+            Form::UnitUpper { transposed, .. } => summary["transposed"] = (*transposed).into(),
+            Form::Reflected { lower, operations } => {
+                summary["reflected_lower"] = (*lower).into();
+                summary["pointwise"] = operations.len().into();
+            }
+        }
+        summary
     }
 
     fn define_kernel<M: Module>(
@@ -245,9 +345,14 @@ impl TriangularProduct {
     ) -> Result<FuncId, NativeCompileError> {
         let mut context = module.make_context();
         let mut signature = module.make_signature();
-        signature.params = vec![AbiParam::new(types::I64); 6];
-        signature.returns = vec![AbiParam::new(types::I64)];
-        let name = format!("{symbol}_unit_upper_{}", self.entry());
+        signature.params = vec![AbiParam::new(types::I64); 5 + self.extras.len()];
+        let family = if self.form.unit_upper() {
+            signature.returns = vec![AbiParam::new(types::I64)];
+            "unit_upper"
+        } else {
+            "reflected_product"
+        };
+        let name = format!("{symbol}_{family}_{}", self.entry());
         let id = module
             .declare_function(&name, Linkage::Local, &signature)
             .map_err(backend)?;
@@ -257,26 +362,58 @@ impl TriangularProduct {
             let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
             let entry = b.create_block();
             let done = b.create_block();
-            let cancelled = b.create_block();
-            b.set_cold_block(cancelled);
             b.append_block_params_for_function_params(entry);
             b.switch_to_block(entry);
-            let arguments = <[Value; 6]>::try_from(b.block_params(entry)).unwrap();
-            unit_upper::emit(
-                &mut b,
-                arguments,
-                self.transposed,
-                self.scalar_first,
-                self.fixed_columns,
-                done,
-                cancelled,
-            );
-            b.switch_to_block(done);
-            let success = b.ins().iconst(types::I64, 1);
-            b.ins().return_(&[success]);
-            b.switch_to_block(cancelled);
-            let failed = b.ins().iconst(types::I64, 0);
-            b.ins().return_(&[failed]);
+            let arguments = b.block_params(entry).to_vec();
+            match &self.form {
+                Form::UnitUpper {
+                    transposed,
+                    scalar_first,
+                } => {
+                    let cancelled = b.create_block();
+                    b.set_cold_block(cancelled);
+                    let arguments = <[Value; 6]>::try_from(arguments).unwrap();
+                    unit_upper::emit(
+                        &mut b,
+                        arguments,
+                        *transposed,
+                        *scalar_first,
+                        self.fixed_columns,
+                        done,
+                        cancelled,
+                    );
+                    b.switch_to_block(done);
+                    let success = b.ins().iconst(types::I64, 1);
+                    b.ins().return_(&[success]);
+                    b.switch_to_block(cancelled);
+                    let failure = b.ins().iconst(types::I64, 0);
+                    b.ins().return_(&[failure]);
+                }
+                Form::Reflected { lower, operations } => {
+                    let (shape, extras) = arguments.split_at(5);
+                    let leaves: Vec<_> = extras
+                        .iter()
+                        .copied()
+                        .zip(self.extras.iter())
+                        .map(|(value, &(_, scalar))| (value, scalar))
+                        .collect();
+                    let epilogue = CompactProductCell {
+                        ops: operations,
+                        inputs: &leaves,
+                        transposed_left: false,
+                    };
+                    reflected::emit(
+                        &mut b,
+                        <[Value; 5]>::try_from(shape).unwrap(),
+                        *lower,
+                        self.fixed_columns,
+                        &epilogue,
+                        done,
+                    );
+                    b.switch_to_block(done);
+                    b.ins().return_(&[]);
+                }
+            }
             b.seal_all_blocks();
             b.finalize();
         }
@@ -332,24 +469,41 @@ impl TriangularProduct {
         let present = b.ins().band(nonempty, in_range);
         guard(b, present, rejected, INVALID);
         let axes = [rows, right.columns];
-        self.product.check_shape(b, axes, rejected);
-        self.scaled.check_shape(b, axes, rejected);
-        let scale = words.read(b, layout.slot(self.scale.get()));
+        for operation in &self.geometry {
+            operation.check_shape(b, axes, rejected);
+        }
+        let mut extras = Vec::with_capacity(self.extras.len());
+        for &(source, scalar) in &self.extras {
+            let value = if scalar {
+                words.read(b, layout.slot(source.get()))
+            } else {
+                let view = View::read(b, words, layout, source, rejected)?;
+                let same_rows = b.ins().icmp(IntCC::Equal, view.rows, rows);
+                let same_columns = b.ins().icmp(IntCC::Equal, view.columns, right.columns);
+                let exact = b.ins().band(same_rows, same_columns);
+                guard(b, exact, rejected, INVALID);
+                view.data
+            };
+            extras.push(value);
+        }
         if let Some(width) = self.fixed_columns {
             let exact = b.ins().icmp_imm(IntCC::Equal, right.columns, width as i64);
             guard(b, exact, rejected, INVALID);
-        } else {
+        } else if self.form.unit_upper() {
             unit_upper::guard_right(b, right.data, right.len, ordinary);
         }
 
-        arrays.source(self.scale_site);
+        arrays.source(self.final_site);
         let element = layout.ty(self.output.get()).element()?;
         let mut result = arrays.allocate(b, right.len, element, false, rejected)?;
         let kernel = self.define_kernel(module, symbol)?;
         let kernel = module.declare_func_in_func(kernel, b.func);
-        let arguments = [left.data, right.data, result[0], rows, right.columns, scale];
+        let arguments: Vec<_> = [left.data, right.data, result[0], rows, right.columns]
+            .into_iter()
+            .chain(extras)
+            .collect();
         let call = b.ins().call(kernel, &arguments);
-        if self.fixed_columns.is_some() {
+        if self.form.unit_upper() && self.fixed_columns.is_some() {
             let ready = b.create_block();
             let discard = b.create_block();
             b.set_cold_block(discard);

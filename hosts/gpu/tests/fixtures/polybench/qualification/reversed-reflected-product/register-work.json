@@ -1,0 +1,81 @@
+{
+  "reflected-left-row-epilogue": {
+    "object_sha256": "4402d5fe766fbe1538dff0c5e8d57ea20155bf3a3e6f3e83599060f0edbee78e",
+    "kernel_code_bytes_through_return": 944,
+    "prefix": {
+      "first_offset": 228,
+      "backedge_offset": 420,
+      "continuing_instructions": 49,
+      "opcode_counts": {
+        "ldr": 2,
+        "ldp": 7,
+        "sub": 1,
+        "add": 2,
+        "dup.2d": 1,
+        "fmul.2d": 15,
+        "fadd.2d": 15,
+        "ldur": 1,
+        "mov.16b": 2,
+        "cbz": 1,
+        "stur": 1,
+        "b": 1
+      },
+      "stack_operations": [
+        "ldur q6, [sp]",
+        "stur q6, [sp]"
+      ]
+    },
+    "suffix": {
+      "first_offset": 452,
+      "backedge_offset": 624,
+      "continuing_instructions": 44,
+      "opcode_counts": {
+        "ldr": 2,
+        "ldp": 7,
+        "sub": 1,
+        "add": 2,
+        "dup.2d": 1,
+        "fmul.2d": 15,
+        "fadd.2d": 15,
+        "cbnz": 1
+      },
+      "stack_operations": []
+    }
+  },
+  "reflected-left-streamed-packs": {
+    "object_sha256": "6ae6ddfbb65c5085e22d2e514b08a54689db3e3c33509d43908c636f5d075efd",
+    "kernel_code_bytes_through_return": 868,
+    "prefix": {
+      "first_offset": 196,
+      "backedge_offset": 368,
+      "continuing_instructions": 44,
+      "opcode_counts": {
+        "ldr": 2,
+        "dup.2d": 1,
+        "ldp": 7,
+        "fmul.2d": 15,
+        "fadd.2d": 15,
+        "sub": 1,
+        "add": 2,
+        "cbnz": 1
+      },
+      "stack_operations": []
+    },
+    "suffix": {
+      "first_offset": 400,
+      "backedge_offset": 572,
+      "continuing_instructions": 44,
+      "opcode_counts": {
+        "ldr": 2,
+        "dup.2d": 1,
+        "ldp": 7,
+        "fmul.2d": 15,
+        "fadd.2d": 15,
+        "sub": 1,
+        "add": 2,
+        "cbnz": 1
+      },
+      "stack_operations": []
+    }
+  }
+}

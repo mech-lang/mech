@@ -299,16 +299,23 @@ pub(super) fn emit_register_tile_from(
     right: Stream,
     count: Value,
     seed: &[Value],
+    stream_packs: bool,
 ) -> Vec<Value> {
+    let layout = if stream_packs {
+        PairLanes::StreamedColumns
+    } else {
+        PairLanes::Columns { indexed_left: false }
+    };
     emit_address_tile(
         b, left, row_pitch, height, right, seed.len() / height, count, right.vector,
-        false, true, None, PairLanes::Columns { indexed_left: false }, Some(seed),
+        false, true, None, layout, Some(seed),
     )
 }
 
 #[derive(Clone, Copy)]
 pub(super) enum PairLanes {
     Columns { indexed_left: bool },
+    StreamedColumns,
     InterleavedRows,
     SeparateRows { stride_bytes: i32 },
 }
@@ -368,8 +375,9 @@ impl RowTile {
         previous: &[Value],
         stream_rows: bool,
     ) -> Vec<Value> {
-        let indexed_left = match self.layout {
-            PairLanes::Columns { indexed_left } => indexed_left,
+        let (indexed_left, stream_packs) = match self.layout {
+            PairLanes::Columns { indexed_left } => (indexed_left, self.height > 1 && self.packs > 2),
+            PairLanes::StreamedColumns => (false, true),
             PairLanes::InterleavedRows | PairLanes::SeparateRows { .. } => {
                 return self.row_lane_term(b, lhs, rhs, previous);
             }
@@ -392,7 +400,6 @@ impl RowTile {
                 })
                 .collect();
         }
-        let wide_row_pair = self.height > 1 && self.packs > 2;
         let mut left_row = lhs;
         let factors = (0..self.height)
             .map(|row| {
@@ -405,7 +412,7 @@ impl RowTile {
                     return b.ins().splat(types::F64X2, scalar);
                 }
                 let factor = self.left.load_at(b, left_row, self.vector);
-                if wide_row_pair {
+                if stream_packs {
                     // The same replicated load serves every adjacent column pair.
                     b.func.preserve_value_placement(factor);
                 }
@@ -438,7 +445,7 @@ impl RowTile {
                 };
                 let term = f64_arithmetic(b, NativeScalarOp::F64Mul, lhs, rhs);
                 let sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
-                if wide_row_pair {
+                if stream_packs {
                     // Keep each RHS vector live for its immediate updates.
                     // Lifting all RHS loads ahead of all sums spills the tile.
                     b.func.preserve_value_placement(sum);
@@ -461,7 +468,7 @@ impl RowTile {
             PairLanes::SeparateRows { stride_bytes } => {
                 b.ins().load_f64x2_strided(types::F64X2, MemFlags::new(), lhs, stride_bytes)
             }
-            PairLanes::Columns { .. } => unreachable!("row-lane schedule required"),
+            PairLanes::Columns { .. } | PairLanes::StreamedColumns => unreachable!("row-lane schedule required"),
         };
         b.func.preserve_value_placement(factors);
         let mut sums = Vec::with_capacity(previous.len());

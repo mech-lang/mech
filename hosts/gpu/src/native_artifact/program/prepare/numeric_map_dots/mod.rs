@@ -7,7 +7,7 @@ pub(in crate::native_artifact) use affine::{Expr, Index, Operand};
 mod cells;
 pub(in crate::native_artifact) use cells::{CellPath, CellProgram, CellValue, FixedCellWindows, RowSelection};
 #[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) use cells::UnitUpperTriangle;
+pub(in crate::native_artifact) use cells::{TriangleMap, TriangleStorage};
 mod batch;
 pub(in crate::native_artifact) use batch::{Batch, Predicate};
 

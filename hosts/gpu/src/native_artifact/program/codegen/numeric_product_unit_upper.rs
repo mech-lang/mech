@@ -1,6 +1,6 @@
 //! Ordered products of a source-proved unit upper triangle.
 use super::super::numeric_product_epilogues::{nonfinite_mask, require_finite_mask};
-use super::{MAX_PAIRED_COLUMNS, Stream, address, numeric_dot_core};
+use super::{Stream, address, numeric_dot_core};
 use crate::native_artifact::compiler::f64_arithmetic;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
@@ -146,6 +146,7 @@ impl Row {
             right,
             self.terms,
             &seed,
+            false,
         );
         if let Some(cancelled) = self.cancelled {
             let mut invalid = nonfinite_mask(b, sums[0], vector);
@@ -180,54 +181,14 @@ impl Row {
         fixed_columns: Option<usize>,
         zero: Value,
     ) {
-        if let Some(columns) = fixed_columns {
-            let pairs = columns / 2;
-            let tile = if self.pair.is_some() && columns > MAX_PAIRED_COLUMNS as usize {
-                pairs.div_ceil(2)
-            } else {
-                pairs
-            };
-            for first in (0..pairs).step_by(tile) {
-                let column = b.ins().iconst(types::I64, first as i64 * 2);
-                self.tile(b, column, tile.min(pairs - first), true);
-            }
-            if columns % 2 != 0 {
-                let last = b.ins().iconst(types::I64, columns as i64 - 1);
-                self.tile(b, last, 1, false);
-            }
-        } else {
-            self.dynamic(b, columns, zero);
-        }
-    }
-
-    fn dynamic(&self, b: &mut FunctionBuilder<'_>, columns: Value, zero: Value) {
-        let columns_head = b.create_block();
-        let columns_more = b.create_block();
-        let next_row = b.create_block();
-        let col = b.append_block_param(columns_head, types::I64);
-        b.ins().jump(columns_head, &[zero.into()]);
-        b.switch_to_block(columns_head);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, col, columns);
-        b.ins().brif(more, columns_more, &[], next_row, &[]);
-        b.switch_to_block(columns_more);
-        let left = b.ins().isub(columns, col);
-        for width in [8, 4, 2] {
-            let tile = b.create_block();
-            let tail = b.create_block();
-            let fits = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, left, width);
-            b.ins().brif(fits, tile, &[], tail, &[]);
-            b.switch_to_block(tile);
-            self.tile(b, col, (width / 2) as usize, true);
-            let next = b.ins().iadd_imm(col, width);
-            b.ins().jump(columns_head, &[next.into()]);
-            b.switch_to_block(tail);
-        }
-        self.tile(b, col, 1, false);
-        let next = b.ins().iadd_imm(col, 1);
-        b.ins().jump(columns_head, &[next.into()]);
-        b.switch_to_block(next_row);
+        super::emit_column_tiles(
+            b,
+            columns,
+            fixed_columns,
+            zero,
+            self.pair.is_some(),
+            |b, column, packs, vector| self.tile(b, column, packs, vector),
+        );
     }
 }
 

@@ -560,33 +560,29 @@ impl RowSelection {
     }
 }
 
-/// A unit-upper map writes literal +0 below its diagonal, literal one on
-/// the diagonal and a same-position or transposed matrix read above it.
+/// Layout of a one-based square map derived entirely from its source arms.
 #[cfg(feature = "canonical-native-program")]
 #[derive(Clone, Copy)]
-pub(in crate::native_artifact) struct UnitUpperTriangle {
-    pub matrix: usize,
-    pub transposed: bool,
+pub(in crate::native_artifact) enum TriangleStorage {
+    UnitUpper { transposed: bool },
+    Reflected { lower: bool },
 }
 
 #[cfg(feature = "canonical-native-program")]
-impl UnitUpperTriangle {
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact) struct TriangleMap {
+    pub matrix: usize,
+    pub storage: TriangleStorage,
+}
+
+#[cfg(feature = "canonical-native-program")]
+impl TriangleMap {
     pub fn derive(plan: &Plan, region: &Region) -> Option<Self> {
         use NativeScalarOp::*;
-        use std::cmp::Ordering;
-        use Ordering::{Equal, Greater, Less};
+        use std::cmp::Ordering::{Equal, Greater, Less};
 
         let row = region.rectangle.as_ref()?.inner_element;
         let program = CellProgram::derive_with_row_bound(plan, region, true)?;
-        let covers = |predicate: &CellPredicate, relation: Ordering| match predicate.op {
-            U64Lt => relation == Less,
-            U64Le => relation != Greater,
-            U64Eq => relation == Equal,
-            U64Ne => relation != Equal,
-            U64Ge => relation != Less,
-            U64Gt => relation == Greater,
-            _ => false,
-        };
         if program.paths.iter().any(|path| {
             path.predicates
                 .iter()
@@ -596,36 +592,59 @@ impl UnitUpperTriangle {
         }
         let arm = |relation| {
             let mut paths = program.paths.iter().filter(|path| {
-                path.predicates.iter().all(|test| covers(test, relation))
+                path.predicates.iter().all(|test| match test.op {
+                    U64Lt => relation == Less,
+                    U64Le => relation != Greater,
+                    U64Eq => relation == Equal,
+                    U64Ne => relation != Equal,
+                    U64Ge => relation != Less,
+                    U64Gt => relation == Greater,
+                    _ => false,
+                })
             });
             let path = paths.next()?;
             (path.result == 0 && paths.next().is_none()).then_some(path)
         };
+        let read = |path: &CellPath| {
+            let [read] = path.reads.as_slice() else { return None; };
+            let [r, c] = read.indices.as_slice() else { return None; };
+            if path.values != [CellValue::Read(0)] || region.matrices.get(read.matrix)?.width != 8 {
+                return None;
+            }
+            let transposed = match (&r.expr, &c.expr) {
+                (Expr::Coordinate(0), Expr::Coordinate(1)) => true,
+                (Expr::Coordinate(1), Expr::Coordinate(0)) => false,
+                _ => return None,
+            };
+            Some((read.matrix, transposed))
+        };
         let below = arm(Less)?;
         let diagonal = arm(Equal)?;
-        if below.values != [CellValue::Constant(0)]
-            || diagonal.values != [CellValue::Constant(1.0f64.to_bits())]
-            || !below.reads.is_empty()
-            || !diagonal.reads.is_empty()
+        let above = arm(Greater)?;
+        let (matrix, transposed) = read(above)?;
+        if below.values == [CellValue::Constant(0)]
+            && diagonal.values == [CellValue::Constant(1.0f64.to_bits())]
+            && below.reads.is_empty()
+            && diagonal.reads.is_empty()
+        {
+            return Some(Self {
+                matrix,
+                storage: TriangleStorage::UnitUpper { transposed },
+            });
+        }
+        let (prefix, prefix_transposed) = read(below)?;
+        let (diagonal, _) = read(diagonal)?;
+        let root = region.matrices.get(matrix)?.value;
+        if prefix_transposed == transposed
+            || region.matrices.get(prefix)?.value != root
+            || region.matrices.get(diagonal)?.value != root
         {
             return None;
         }
-        let above = arm(Greater)?;
-        let [read] = above.reads.as_slice() else {
-            return None;
-        };
-        let [r, c] = read.indices.as_slice() else {
-            return None;
-        };
-        if above.values != [CellValue::Read(0)] || region.matrices.get(read.matrix)?.width != 8 {
-            return None;
-        }
-        let transposed = match (&r.expr, &c.expr) {
-            (Expr::Coordinate(0), Expr::Coordinate(1)) => true,
-            (Expr::Coordinate(1), Expr::Coordinate(0)) => false,
-            _ => return None,
-        };
-        Some(Self { matrix: read.matrix, transposed })
+        Some(Self {
+            matrix,
+            storage: TriangleStorage::Reflected { lower: transposed },
+        })
     }
 }
 
